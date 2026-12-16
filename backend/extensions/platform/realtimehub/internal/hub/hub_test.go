@@ -388,3 +388,86 @@ func TestCrossNodeBrokerFanoutWithOwnNodeDeduplication(t *testing.T) {
 		t.Fatalf("remaining broker subscriptions = %d, want 0", got)
 	}
 }
+
+func TestCanonicalBrokerTopicsAndWireFrames(t *testing.T) {
+	var mu sync.Mutex
+	published := make(map[string][]byte)
+	broker := newMemoryBroker()
+	h := hub.New(hub.Options{NodeID: "node-canon", Broker: broker})
+	defer func() { _ = h.Close(context.Background()) }()
+
+	roomTopic := realtime.RoomBrokerTopic("video:vid-canon")
+	userTopic := realtime.UserBrokerTopic("acct-canon")
+
+	unsubRoom, err := broker.Subscribe(t.Context(), roomTopic, func(_ context.Context, raw []byte) {
+		mu.Lock()
+		published[roomTopic] = append([]byte(nil), raw...)
+		mu.Unlock()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubRoom()
+
+	unsubUser, err := broker.Subscribe(t.Context(), userTopic, func(_ context.Context, raw []byte) {
+		mu.Lock()
+		published[userTopic] = append([]byte(nil), raw...)
+		mu.Unlock()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubUser()
+
+	if err := h.PublishRoom(t.Context(), "video:vid-canon", "danmaku.new", []byte(`{"text":"canon"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.PublishUser(t.Context(), "acct-canon", "notification.new", []byte(`{"id":"n-1"}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	rawRoom := published[roomTopic]
+	rawUser := published[userTopic]
+	mu.Unlock()
+
+	origin, roomEnv, ok := realtime.DecodeBrokerFrame(rawRoom)
+	if !ok || origin != "node-canon" || roomEnv.Event != "danmaku.new" || string(roomEnv.Payload) != `{"text":"canon"}` {
+		t.Fatalf("RoomBrokerTopic DecodeBrokerFrame failed: ok=%v origin=%q env=%+v", ok, origin, roomEnv)
+	}
+	origin, userEnv, ok := realtime.DecodeBrokerFrame(rawUser)
+	if !ok || origin != "node-canon" || userEnv.Event != "notification.new" || string(userEnv.Payload) != `{"id":"n-1"}` {
+		t.Fatalf("UserBrokerTopic DecodeBrokerFrame failed: ok=%v origin=%q env=%+v", ok, origin, userEnv)
+	}
+
+	// Verify Hub also decodes canonical frames originating from external nodes.
+	sess, err := h.Register("acct-canon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	if err := h.JoinRoom(t.Context(), sess.ID, "video:vid-canon"); err != nil {
+		t.Fatal(err)
+	}
+
+	extRoomRaw, err := realtime.EncodeBrokerFrame("other-node", realtime.Envelope{
+		Channel:   "video:vid-canon",
+		Event:     "danmaku.new",
+		Payload:   []byte(`{"from":"other"}`),
+		Timestamp: 1700000000000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := broker.Publish(t.Context(), roomTopic, extRoomRaw); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case env := <-sess.Send:
+		if env.Event != "danmaku.new" || string(env.Payload) != `{"from":"other"}` {
+			t.Fatalf("unexpected decoded room frame from external node: %+v", env)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for canonical broker room frame")
+	}
+}

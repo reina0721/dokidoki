@@ -263,3 +263,56 @@ func TestStaticAndDynamicConfigDerivation(t *testing.T) {
 		t.Fatalf("unexpected enum normalization: uv=%q att=%q", dyn.UserVerification, dyn.AttestationPreference)
 	}
 }
+
+func TestAndroidAPKKeyHashOriginsPreserveExactCaseAndRejectInvalid(t *testing.T) {
+	// 32-byte SHA-256 digest encoded as 43-char unpadded Base64URL with mixed uppercase/lowercase/URL chars (- and _).
+	const validMixedCaseHash = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE"
+	const validAndroidOrigin = "android:apk-key-hash:" + validMixedCaseHash
+
+	cfg, err := passkeys.LoadStaticSettings(t.Context(), configport.Values{
+		"SERVER_ENV":          "prod",
+		"WEBAUTHN_RP_ORIGINS": validAndroidOrigin + ", https://DokiDoki.Example",
+	})
+	if err != nil {
+		t.Fatalf("LoadStaticSettings(android origin): %v", err)
+	}
+	if cfg.RPID != "dokidoki.example" {
+		t.Fatalf("expected RPID derived from HTTP origin skipping android origin, got %q", cfg.RPID)
+	}
+	wantOrigins := []string{validAndroidOrigin, "https://dokidoki.example"}
+	if !slices.Equal(cfg.RPOrigins, wantOrigins) {
+		t.Fatalf("RPOrigins = %v, want exact case-preserved %v", cfg.RPOrigins, wantOrigins)
+	}
+
+	// Hybrid custom-scheme origins in CORS_ALLOWED_ORIGINS must not break fallback derivation.
+	hybridFallback, err := passkeys.LoadStaticSettings(t.Context(), configport.Values{
+		"SERVER_ENV":           "prod",
+		"SERVER_ROOT_URL":      "https://dokidoki.example",
+		"CORS_ALLOWED_ORIGINS": "https://app.dokidoki.example, tauri://localhost, capacitor://localhost",
+	})
+	if err != nil {
+		t.Fatalf("LoadStaticSettings with hybrid CORS_ALLOWED_ORIGINS failed: %v", err)
+	}
+	if !slices.Equal(hybridFallback.RPOrigins, []string{"https://app.dokidoki.example", "https://dokidoki.example"}) {
+		t.Fatalf("unexpected hybrid fallback RPOrigins: %v", hybridFallback.RPOrigins)
+	}
+
+	// Reject padding, wrong byte length, standard base64 +/, whitespace, wildcards, or empty hash.
+	for _, bad := range []string{
+		"android:apk-key-hash:",
+		"android:apk-key-hash:" + validMixedCaseHash + "=",
+		"android:apk-key-hash:shortBase64Hash",
+		"android:apk-key-hash:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE",
+		"android:apk-key-hash:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789*_AbCdE",
+		"android:apk-key-hash:AbCdEfGhIjKlMnOpQrStUvWxYz 123456789-_AbCdE",
+		"ANDROID:apk-key-hash:" + validMixedCaseHash,
+	} {
+		if _, err := passkeys.LoadStaticSettings(t.Context(), configport.Values{
+			"SERVER_ENV":          "prod",
+			"WEBAUTHN_RP_ID":      "dokidoki.example",
+			"WEBAUTHN_RP_ORIGINS": bad,
+		}); err == nil {
+			t.Fatalf("expected invalid android origin %q to be rejected", bad)
+		}
+	}
+}

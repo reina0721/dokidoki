@@ -163,6 +163,7 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
         const apiErr = normalizeApiError(err, method, path)
         if (apiErr.status === 401) {
           if (apiErr.code === 'auth.bearer_required' || options.highSec) {
+            apiErr.highSecRequired = true
             opts.onHighSecRequired?.(apiErr)
           } else {
             opts.onUnauthorized?.(apiErr)
@@ -248,6 +249,7 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
           path,
         )
         if (apiErr.status === 401 && (apiErr.code === 'auth.bearer_required' || options.highSec)) {
+          apiErr.highSecRequired = true
           opts.onHighSecRequired?.(apiErr)
         } else if (apiErr.status === 403 && FROZEN_ACCOUNT_CODES.has(apiErr.code)) {
           opts.onAccountFrozen?.(apiErr)

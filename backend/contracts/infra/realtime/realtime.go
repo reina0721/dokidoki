@@ -4,8 +4,45 @@ package realtime
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"time"
 )
+
+const (
+	roomBrokerPrefix = "rt:room:"
+	userBrokerPrefix = "rt:user:"
+)
+
+// RoomBrokerTopic returns the canonical cross-node pub/sub topic for a room key
+// (e.g. "video:<uuid>" -> "rt:room:video:<uuid>"). Idempotent if already prefixed.
+func RoomBrokerTopic(roomKey string) string {
+	trimmed := strings.TrimSpace(roomKey)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, roomBrokerPrefix) {
+		return trimmed
+	}
+	return roomBrokerPrefix + trimmed
+}
+
+// UserBrokerTopic returns the canonical cross-node pub/sub topic for an account ID
+// (e.g. "<accountId>" -> "rt:user:<accountId>"). Idempotent if already prefixed.
+func UserBrokerTopic(accountID string) string {
+	trimmed := strings.TrimSpace(accountID)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, userBrokerPrefix) {
+		return trimmed
+	}
+	trimmed = strings.TrimPrefix(trimmed, "user:")
+	if trimmed == "" {
+		return ""
+	}
+	return userBrokerPrefix + trimmed
+}
 
 // Envelope carries one realtime event frame routed to a room or user channel.
 type Envelope struct {
@@ -13,6 +50,62 @@ type Envelope struct {
 	Event     string `json:"event"`
 	Payload   []byte `json:"payload"`
 	Timestamp int64  `json:"timestamp"`
+}
+
+// BrokerFrame is the canonical wire payload published over Broker topics,
+// carrying OriginNode so multi-pod hubs can suppress self-echo while gateways
+// decode the embedded Envelope uniformly.
+type BrokerFrame struct {
+	OriginNode string   `json:"origin,omitempty"`
+	Envelope   Envelope `json:"env"`
+}
+
+// EncodeBrokerFrame serializes an Envelope with optional origin-node metadata.
+func EncodeBrokerFrame(originNode string, env Envelope) ([]byte, error) {
+	return json.Marshal(BrokerFrame{
+		OriginNode: originNode,
+		Envelope:   env,
+	})
+}
+
+// DecodeBrokerFrame decodes either a wrapped BrokerFrame or a bare Envelope
+// from a Broker subscription callback.
+func DecodeBrokerFrame(raw []byte) (originNode string, env Envelope, ok bool) {
+	if len(raw) == 0 {
+		return "", Envelope{}, false
+	}
+	var wrapped BrokerFrame
+	if err := json.Unmarshal(raw, &wrapped); err == nil && wrapped.Envelope.Event != "" {
+		return wrapped.OriginNode, wrapped.Envelope, true
+	}
+	var bare Envelope
+	if err := json.Unmarshal(raw, &bare); err == nil && bare.Event != "" {
+		return "", bare, true
+	}
+	return "", Envelope{}, false
+}
+
+// IsCriticalEvent reports whether an event belongs to the high-priority delivery
+// tier (notifications, moderation/account control, financial/gift settlements) that
+// must never be silently dropped behind low-priority danmaku or presence bursts.
+func IsCriticalEvent(event string) bool {
+	e := strings.ToLower(strings.TrimSpace(event))
+	if e == "" {
+		return false
+	}
+	switch {
+	case strings.HasPrefix(e, "notification."),
+		strings.HasPrefix(e, "moderation."),
+		strings.HasPrefix(e, "system."),
+		strings.HasPrefix(e, "control."),
+		strings.HasPrefix(e, "commerce."),
+		strings.HasPrefix(e, "payment."),
+		strings.HasPrefix(e, "gift."),
+		strings.HasPrefix(e, "session."):
+		return true
+	default:
+		return false
+	}
 }
 
 // Broker is the vendor-neutral cross-instance pub/sub contract ("realtime.broker@1").

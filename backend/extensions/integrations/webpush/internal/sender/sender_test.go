@@ -91,6 +91,9 @@ func TestChannelsReportingAndUnconfiguredGracefulErrors(t *testing.T) {
 	if err := adapter.SendDevice(t.Context(), push.DeviceMessage{Platform: "android", Token: "tok"}); !errors.Is(err, ErrChannelNotConfigured) {
 		t.Fatalf("SendDevice android unconfigured = %v, want ErrChannelNotConfigured", err)
 	}
+	if err := adapter.SendDevice(t.Context(), push.DeviceMessage{Platform: "desktop", Token: "tok"}); !errors.Is(err, ErrChannelNotConfigured) {
+		t.Fatalf("SendDevice desktop unconfigured = %v, want ErrChannelNotConfigured", err)
+	}
 	if err := adapter.SendDevice(t.Context(), push.DeviceMessage{Platform: "windows", Token: "tok"}); !errors.Is(err, ErrUnsupportedPlatform) {
 		t.Fatalf("SendDevice unsupported = %v, want ErrUnsupportedPlatform", err)
 	}
@@ -214,6 +217,12 @@ func TestFCMOAuth2AndSendDeviceMockHTTP(t *testing.T) {
 			sendAuth = r.Header.Get("Authorization")
 			sendPath = r.URL.Path
 			_ = json.NewDecoder(r.Body).Decode(&sendPayload)
+			if m, ok := sendPayload["message"].(map[string]any); ok && m["token"] == "fcm-unregistered-token" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}`))
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"name":"projects/dokidoki-prod/messages/1"}`))
 		default:
@@ -268,6 +277,24 @@ func TestFCMOAuth2AndSendDeviceMockHTTP(t *testing.T) {
 	m, ok := sendPayload["message"].(map[string]any)
 	if !ok || m["token"] != "fcm-device-token-1" {
 		t.Fatalf("unexpected FCM payload: %+v", sendPayload)
+	}
+
+	// Desktop platform routes through FCM cleanly, and unregistered tokens return push.ErrSubscriptionGone.
+	if err := adapter.SendDevice(t.Context(), push.DeviceMessage{
+		Platform: "desktop",
+		Token:    "fcm-desktop-token-1",
+		Title:    "Desktop Ping",
+		Body:     "Hello Desktop",
+	}); err != nil {
+		t.Fatalf("SendDevice desktop: %v", err)
+	}
+	if err := adapter.SendDevice(t.Context(), push.DeviceMessage{
+		Platform: "desktop",
+		Token:    "fcm-unregistered-token",
+		Title:    "Stale",
+		Body:     "Gone",
+	}); !errors.Is(err, push.ErrSubscriptionGone) {
+		t.Fatalf("expected push.ErrSubscriptionGone for unregistered FCM token, got %v", err)
 	}
 
 	// Verify APNs payload builder includes badge and custom fields without overwriting aps.

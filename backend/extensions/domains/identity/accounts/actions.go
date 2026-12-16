@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -118,6 +119,18 @@ type HTTPInputs struct {
 
 func BindHTTPSources(in HTTPInputs) error {
 	revocationHooks := in.RevocationHooks.Seal()
+	if rtStore, ok := in.Credentials.(api.RefreshTokenStore); ok {
+		revocationHooks = append([]access.CredentialRevocationHook{{
+			ID: "accounts.refresh-tokens",
+			RevokeAccountCredentials: func(ctx context.Context, accountID, reason string, atMillis int64) error {
+				if reason == access.RevokeReasonLogoutAll || reason == access.RevokeReasonPasswordChange {
+					// LogoutAll and ChangePassword already cascade with exact exceptSessionID semantics.
+					return nil
+				}
+				return rtStore.RevokeAllRefreshTokens(ctx, accountID, "", atMillis)
+			},
+		}}, revocationHooks...)
+	}
 	guard := policy.NewGuard(in.RuntimeCfg, in.Credentials, in.Clock)
 	sessions := &session.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
@@ -143,6 +156,7 @@ func BindHTTPSources(in HTTPInputs) error {
 type SecurityHTTPInputs struct {
 	Routes         transport.Routes
 	Credentials    api.CredentialStore
+	Proofs         Proofs
 	Guard          Guard
 	Cookies        Cookies
 	Responder      transport.Responder
@@ -165,7 +179,7 @@ func BindSecurityHTTP(in SecurityHTTPInputs) error {
 	guard := policy.NewGuard(in.RuntimeCfg, in.Credentials, in.Clock)
 	sessions := &session.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
-		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials,
+		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs,
 		UsernameLookup: in.UsernameLookup, MagicLink: in.MagicLink,
 		SecurityAlert: in.SecurityAlert, ActiveRegion: in.ActiveRegion,
 		Enqueuer: in.Enqueuer, Policy: guard,

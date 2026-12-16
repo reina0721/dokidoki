@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
@@ -25,6 +27,18 @@ func (p *Profiles) AdminListUsers(ctx context.Context, q api.AdminUsersQuery) ([
 	}
 	if q.PendingOnly {
 		parts = append(parts, datastore.Eq("isUpdatedAfterReview", true))
+	}
+	if kw := strings.TrimSpace(q.Query); kw != "" {
+		lower := strings.ToLower(kw)
+		orClauses := []datastore.Filter{
+			datastore.Contains("usernameLowerCase", lower, false),
+			datastore.Contains("username", kw, true),
+			datastore.Contains("userNickname", kw, true),
+		}
+		if parsedUID, err := strconv.ParseInt(strings.TrimPrefix(lower, "#"), 10, 64); err == nil && parsedUID > 0 {
+			orClauses = append(orClauses, datastore.Eq("uid", parsedUID))
+		}
+		parts = append(parts, datastore.Or(orClauses...))
 	}
 	filter := datastore.And(parts...)
 	total, err := p.infos().Count(ctx, filter)

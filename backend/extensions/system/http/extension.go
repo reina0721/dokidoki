@@ -117,8 +117,12 @@ func registerHTTPListenerWithPreDrain(out spi.UnitSink, cfg Settings, handler st
 					if controlCA != nil {
 						message = "log control listener unavailable"
 					}
-					log.ErrorContext(ctx, message)
+					sanitized := listener.SanitizeError(err)
+					log.ErrorContext(ctx, message, "error", sanitized)
 					return host.Once(tasks, message, false, func(context.Context) error {
+						if sanitized != "" {
+							return errors.New(message + ": " + sanitized)
+						}
 						return errors.New(message)
 					})
 				}

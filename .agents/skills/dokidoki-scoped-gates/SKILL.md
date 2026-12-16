@@ -31,6 +31,7 @@ git status --short --branch
 | **跨插槽 / 提供者叶改动**（`class-2` / `class-3`） | `make gate-auto`（零外部数据库、纯 Go SQLite 直测）；若改动涉及 PostgreSQL 或 MongoDB 驱动，按需运行 `make verify-postgres` 或 `make verify-mongo` |
 | **改动契约 / 配置键 / `store:` 持久化字段** | 在上述基础上必跑 `make surface-check` |
 | **触碰共享底座或收官合流**（`base-l3`） | 三模块 `make vet` + `make test-l1`；合入主干前在零外库环境下执行完整 `make verify`、`make race` 与 `make doccheck`（改动特定存储驱动时补跑对应适配器套） |
+| **`console/` 管理控制台改动** | 轻量逻辑/样式改动跑 `pnpm run arch:check`、`pnpm run typecheck`、`pnpm run test:unit`；触碰 OpenAPI、分包或收官合流跑 `pnpm run verify` 与 `pnpm run test:e2e` |
 
 ## 3. 执行纪律与历史改写后的复验（Post-Sync Validation）
 

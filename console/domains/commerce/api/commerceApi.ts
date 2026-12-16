@@ -3,11 +3,13 @@ import type { NormalizedPage } from '~/sdk'
 import type {
   AdminCreditWalletRequest,
   AdminCreditWalletResult,
+  BrandDealStatus,
   IncentiveRun,
   IngestTelemetryRequest,
   IngestTelemetryResult,
   MallBundleType,
   PaymentCallbackOutcome,
+  PromotionBrandDeal,
   PromotionCampaign,
   PromotionCampaignRefundResult,
   PromotionCampaignStatus,
@@ -180,6 +182,32 @@ export function createCommerceApi(
           body,
         },
       )
+    },
+
+    listAdminBrandDeals(
+      query?: {
+        status?: BrandDealStatus | ''
+        briefId?: string
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<PromotionBrandDeal>> {
+      return client.requestList<PromotionBrandDeal>('/api/v1/admin/brand-deals', {
+        query: {
+          status: query?.status || undefined,
+          briefId: query?.briefId?.trim() || undefined,
+          page: query?.page,
+          pageSize: query?.pageSize,
+        },
+        signal,
+      })
+    },
+
+    inspectBrandDeal(dealId: string, signal?: AbortSignal): Promise<PromotionBrandDeal> {
+      return client.requestData<PromotionBrandDeal>(`/api/v1/admin/brand-deals/${enc(dealId)}`, {
+        signal,
+      })
     },
 
     async resolveAdminBrandDeal(

@@ -49,7 +49,9 @@ paths:
     post:
       operationId: accountsRegister
       tags: [identity, auth]
-      summary: Register a new user account under the active admission policy and issue a session
+      summary: Register a new user account under the active admission policy and issue a cookie or bearer session
+      parameters:
+        - $ref: '#/components/parameters/ClientPlatformHeader'
       requestBody:
         required: true
         content:
@@ -58,7 +60,7 @@ paths:
               $ref: '#/components/schemas/AccountsRegisterRequest'
       responses:
         "201":
-          description: Account registered and session cookie issued
+          description: Account registered and session issued
           content:
             application/json:
               schema:
@@ -81,6 +83,8 @@ paths:
       operationId: accountsLogin
       tags: [identity, auth]
       summary: Authenticate with email, numeric UID, or username plus password and optional second factor
+      parameters:
+        - $ref: '#/components/parameters/ClientPlatformHeader'
       requestBody:
         required: true
         content:
@@ -90,6 +94,42 @@ paths:
       responses:
         "200":
           description: Authenticated session issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAuthSessionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/auth/refresh:
+    post:
+      operationId: accountsRefreshSession
+      tags: [identity, auth]
+      summary: Atomically rotate an active 90-day refresh token into a fresh 30-minute Bearer access token and 90-day refresh token, revoking the entire token family upon replay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsRefreshTokenRequest'
+      responses:
+        "200":
+          description: Rotated Bearer access token and refresh token pair
+          headers:
+            Cache-Control:
+              description: Always set to no-store
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -152,13 +192,21 @@ paths:
     post:
       operationId: accountsLogout
       tags: [identity, auth]
-      summary: Revoke current session and clear session cookie
+      summary: Revoke current session and bound refresh token family, and clear browser session cookie
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsLogoutRequest'
       responses:
         "204":
           description: Session revoked
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -651,7 +699,9 @@ paths:
     post:
       operationId: accountsVerifyMagicLink
       tags: [identity, auth]
-      summary: Consume a single-use email magic login token and issue an authenticated session
+      summary: Consume either a single-use email magic login URL token or a 6-digit email OTP login code and issue an authenticated session
+      parameters:
+        - $ref: '#/components/parameters/ClientPlatformHeader'
       requestBody:
         required: true
         content:
@@ -660,7 +710,7 @@ paths:
               $ref: '#/components/schemas/AccountsMagicLinkVerifyRequest'
       responses:
         "200":
-          description: Authenticated session issued via magic link
+          description: Authenticated session issued via magic link or email OTP
           content:
             application/json:
               schema:
@@ -785,6 +835,8 @@ paths:
       operationId: accountsCancelDeactivation
       tags: [identity, auth]
       summary: Cancel an in-progress cooling-off deactivation using credentials and issue a fresh session
+      parameters:
+        - $ref: '#/components/parameters/ClientPlatformHeader'
       requestBody:
         required: true
         content:
@@ -892,6 +944,15 @@ paths:
           $ref: '#/components/responses/Error'
 
 components:
+  parameters:
+    ClientPlatformHeader:
+      name: X-Client-Platform
+      in: header
+      required: false
+      description: Optional client platform hint. Values android, desktop, ios, or native (case-insensitive) automatically select Bearer token delivery (30-minute accessToken + 90-day rotating refreshToken without Set-Cookie).
+      schema:
+        type: string
+
   schemas:
     AccountsResponseMeta:
       type: object
@@ -931,6 +992,10 @@ components:
           type: string
         deviceFingerprint:
           type: string
+        tokenDelivery:
+          type: string
+          enum: [cookie, bearer]
+          description: Session credential delivery mode. Omit or set cookie for default 30-day HttpOnly cookie; set bearer for 30-minute accessToken + 90-day rotating refreshToken without Set-Cookie.
 
     AccountsLoginRequest:
       type: object
@@ -960,6 +1025,31 @@ components:
           description: Atomically cancel an in-progress cooling-off deactivation upon valid credentials and 2FA.
         deviceFingerprint:
           type: string
+        tokenDelivery:
+          type: string
+          enum: [cookie, bearer]
+          description: Session credential delivery mode (cookie default or bearer).
+
+    AccountsRefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+          description: Unconsumed 90-day rotating refresh token issued in Bearer delivery mode.
+        deviceFingerprint:
+          type: string
+          description: Optional client device fingerprint recorded on the refreshed session.
+
+    AccountsLogoutRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+          description: Optional refresh token whose family is revoked alongside the caller's active session.
 
     AccountsElevateSessionRequest:
       type: object
@@ -980,17 +1070,30 @@ components:
 
     AccountsMagicLinkVerifyRequest:
       type: object
-      required: [token]
       additionalProperties: false
+      description: Supply either token (single-use magic-link URL token) OR email + code (6-digit email OTP code issued with purpose=login); the two forms are mutually exclusive.
       properties:
         token:
           type: string
           minLength: 1
+          description: Single-use magic-link URL token (mutually exclusive with email and code).
+        email:
+          type: string
+          format: email
+          description: Target account email address when verifying an in-app 6-digit login OTP code.
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+          description: Six-digit email verification code issued via POST /api/v1/verification/email-codes with purpose=login.
         cancelDeactivation:
           type: boolean
           default: false
         deviceFingerprint:
           type: string
+        tokenDelivery:
+          type: string
+          enum: [cookie, bearer]
 
     AccountsUpdateRegistrationPolicyRequest:
       type: object
@@ -1083,6 +1186,9 @@ components:
           maxLength: 1024
         deviceFingerprint:
           type: string
+        tokenDelivery:
+          type: string
+          enum: [cookie, bearer]
 
     AccountsMemorializeRequest:
       type: object
@@ -1191,9 +1297,19 @@ components:
         factor:
           type: string
           enum: [none, totp, email, magic_link]
+        accessToken:
+          type: string
+          description: Short-lived 30-minute non-elevated Bearer access token (present only in Bearer delivery mode and on POST /api/v1/auth/refresh).
+        refreshToken:
+          type: string
+          description: Rotating 90-day single-use refresh token bound to a revocable token family (present only in Bearer delivery mode and on POST /api/v1/auth/refresh).
         expiresAt:
           type: string
           format: date-time
+        refreshExpiresAt:
+          type: string
+          format: date-time
+          description: RFC3339 expiration timestamp of the 90-day refreshToken (present only when refreshToken is issued).
 
     AccountsAuthSessionEnvelope:
       type: object

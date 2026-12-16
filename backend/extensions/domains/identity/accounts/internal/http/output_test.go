@@ -94,6 +94,7 @@ func (stubResponder) Decode(w stdhttp.ResponseWriter, r *stdhttp.Request, dst an
 type fakeActions struct {
 	regResult     api.RegistrationResult
 	loginResult   signin.Result
+	refreshResult signin.Result
 	elevateResult signin.Result
 	existsResult  security.SessionResult
 	logoutResult  security.SessionResult
@@ -104,6 +105,9 @@ func (f fakeActions) Register(context.Context, api.RegistrationInput) api.Regist
 	return f.regResult
 }
 func (f fakeActions) Login(context.Context, signin.Input) signin.Result { return f.loginResult }
+func (f fakeActions) RefreshSession(context.Context, signin.RefreshInput) signin.Result {
+	return f.refreshResult
+}
 func (f fakeActions) ElevateSession(context.Context, signin.ElevateInput) signin.Result {
 	return f.elevateResult
 }
@@ -169,8 +173,8 @@ func TestAccountsModernHTTPEnvelopesAndI18n(t *testing.T) {
 	if err := Register(routes, Actions{RegistrationAction: acts, Sessions: acts, Changes: acts}, fakeGuard{principal: &p}, cookies, stubResponder{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 16 {
-		t.Fatalf("expected 16 modern accounts routes, got %d", len(routes))
+	if len(routes) != 17 {
+		t.Fatalf("expected 17 modern accounts routes, got %d", len(routes))
 	}
 
 	// 1. Register -> 201 Created, single cookie set, minimal data envelope (no raw token leak)

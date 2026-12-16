@@ -209,3 +209,59 @@ func TestElevateSessionIssuesShortLivedBearerAndEnforcesCredentials(t *testing.T
 		t.Fatalf("expected passwordless TOTP step-up to succeed, got %+v sessions=%d", viaTOTP, pwlessStore.sessions)
 	}
 }
+
+type missingAccountStore struct {
+	api.CredentialStore
+}
+
+func (missingAccountStore) ByEmail(context.Context, string) (api.Credentials, error) {
+	return api.Credentials{}, missingAccountErr{}
+}
+
+type missingAccountErr struct{}
+
+func (missingAccountErr) Error() string       { return "missing" }
+func (missingAccountErr) AccountAbsent() bool { return true }
+
+func TestLoginSaturatedArgonSlotsFailFastWithCapacityDeniedWithoutEnumeration(t *testing.T) {
+	pw, err := credentials.NewPasswords(credentials.PasswordSettings{
+		MemoryKiB:   1024,
+		Time:        1,
+		Threads:     1,
+		MaxInFlight: 1,
+		WaitTimeout: 10 * 1e6,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := pw.Hash(t.Context(), "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, release, err := pw.ReserveHash(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	uid := int64(7)
+	existingSvc := Accounts{
+		Passwords: pw,
+		Store: &recordedAccount{
+			credential: api.Credentials{UUID: "acc-7", UID: &uid, Email: "real@example.test", Password: hash, Factor: "none"},
+		},
+	}
+	missingSvc := Accounts{
+		Passwords: pw,
+		Store:     missingAccountStore{},
+	}
+
+	resExisting := existingSvc.Login(t.Context(), signin.Input{Email: "real@example.test", Password: "secret"})
+	if resExisting.Decision != signin.CapacityDenied || resExisting.RetryAfterSeconds < 1 {
+		t.Fatalf("expected CapacityDenied with RetryAfterSeconds>=1 for existing account under saturation, got %+v", resExisting)
+	}
+	resMissing := missingSvc.Login(t.Context(), signin.Input{Email: "ghost@example.test", Password: "secret"})
+	if resMissing.Decision != signin.CapacityDenied || resMissing.RetryAfterSeconds < 1 {
+		t.Fatalf("expected CapacityDenied with RetryAfterSeconds>=1 for missing account under saturation, got %+v", resMissing)
+	}
+}

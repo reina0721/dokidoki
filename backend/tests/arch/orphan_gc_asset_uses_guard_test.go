@@ -32,7 +32,7 @@ func orphanGCAssetUsesViolations(assetUnits []string, profiles map[string][]stri
 
 // TestOrphanGCAndInventoryCoverAllAssetUsesContributors enforces that every domain
 // unit contributing to passive slot assets.uses@1 is selected in both asyncworker
-// (domains.assets.orphan-gc) and datamaintain (domains.assets.inventory), so
+// (domains.assets.orphan-gc) and ops (domains.assets.inventory), so
 // orphan garbage collection can never mistakenly purge live domain files.
 func TestOrphanGCAndInventoryCoverAllAssetUsesContributors(t *testing.T) {
 	// Negative control: verify omitting an assets.uses@1 contributor is caught.

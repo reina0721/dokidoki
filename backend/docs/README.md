@@ -17,16 +17,16 @@
 |---|---|
 | [HTTP 协议与认证权限](specs/http-and-auth.md) | `/api/v1` 资源路由与 HTTP 方法约定、状态码与响应信封、`dokidoki_session` Cookie / Bearer / `dk_pat_` 令牌 / Argon2id、权限与合规守卫及 OpenAPI 拼装。 |
 | [多语言与表达](specs/i18n-and-expression.md) | 无状态 BCP-47 语言协商（保底 `en`）、5 语种（`en`/`zh-Hans`/`zh-Hant`/`ja`/`ko`）键对齐校验、叶内轻量 `Catalog` 与 `platform/expression` 模板分工、多语言标签与按需翻译。 |
-| [存储拓扑与持久契约](specs/storage-and-datastore.md) | 命名存储实例与逻辑角色映射、单机零配置四库 SQLite 隔离与无状态集群门禁、`contracts/infra/datastore` 规范标签与索引/查询语义、49 个动态配置 Schema、无停机热切换、跨引擎在线迁移及事务发件箱契约。 |
-| [业务域目录](specs/domain-catalog.md) | 内外业务主键设计（`UUIDv7` + `int64`），以及 `identity`、`community`、`library`、`video`、`site`、`realtime`、`commerce` 共 64 个业务扩展叶的职责、跨叶端口与路由索引。 |
-| [运行配置字典](specs/configuration.md) | Tier-0 引导配置、环境变量分组说明（服务/流式网关/TLS、存储拓扑与控制面、准入限流、安全审计、遥测、外部集成、异步队列与更新守护）及 49 个动态配置命名空间。 |
+| [存储拓扑与持久契约](specs/storage-and-datastore.md) | 命名存储实例与逻辑角色映射、单机零配置四库 SQLite 隔离与无状态集群门禁、`contracts/infra/datastore` 规范标签与索引/查询语义、56 个动态配置 Schema、无停机热切换、跨引擎在线迁移及事务发件箱契约。 |
+| [业务域目录](specs/domain-catalog.md) | 内外业务主键设计（`UUIDv7` + `int64`），以及 `identity`、`community`、`library`、`video`、`site`、`realtime`、`commerce` 共 63 个业务扩展叶的职责、跨叶端口与路由索引。 |
+| [运行配置字典](specs/configuration.md) | Tier-0 引导配置、环境变量分组说明（服务/流式网关/TLS、存储拓扑与控制面、准入限流、安全审计、遥测、外部集成、异步队列与更新守护）及 56 个动态配置命名空间。 |
 
 ## 指南（`guides/`）
 
 | 文档 | 内容 |
 |---|---|
 | [开发与测试](guides/development-and-testing.md) | 工作区准备、引擎无关业务扩展开发步骤、第三方依赖准入条件、零 Docker 纯 SQLite 快测与分层验证门禁排查。 |
-| [运行维护与发布](guides/operations-and-release.md) | 九个可交付进程运行方式、持久审计与动态日志调级、运行期存储热切换与凭据轮换、监控指标排障、隔离恢复演练与多架构构建审计。 |
+| [运行维护与发布](guides/operations-and-release.md) | 六个可交付进程运行方式、持久审计与动态日志调级、运行期存储热切换与凭据轮换、监控指标排障、隔离恢复演练与多架构构建审计。 |
 
 ## 计划与清单（`plans/`）
 

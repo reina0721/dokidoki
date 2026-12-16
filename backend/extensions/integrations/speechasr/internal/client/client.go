@@ -156,14 +156,19 @@ func (c *Client) transcribeHTTP(ctx context.Context, cfg Settings, req asr.Reque
 		return out, fmt.Errorf("audio path is required")
 	}
 
-	body, contentType, err := c.buildMultipartPayload(cfg, req)
+	audioFile, err := os.Open(req.AudioPath)
 	if err != nil {
-		return out, err
+		return out, fmt.Errorf("open audio input: %w", err)
 	}
+	closeAudioOnce := sync.OnceFunc(func() {
+		// Read-only local audio descriptor closed on early exit or once pipe streaming finishes.
+		_ = audioFile.Close()
+	})
 
 	parent := ctx
 	ctx, finish, err := dependency.Begin(ctx, c.gate)
 	if err != nil {
+		closeAudioOnce()
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return out, err
 		}
@@ -173,8 +178,15 @@ func (c *Client) transcribeHTTP(ctx context.Context, cfg Settings, req asr.Reque
 		finish(opErr != nil && parent.Err() == nil && !errors.Is(opErr, context.Canceled))
 	}()
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.HTTPEndpoint, bytes.NewReader(body))
+	pr, pw := io.Pipe()
+	mw := multipart.NewWriter(pw)
+	contentType := mw.FormDataContentType()
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.HTTPEndpoint, pr)
 	if err != nil {
+		closeAudioOnce()
+		_ = pr.Close() // Release unused pipe reader before returning request construction error.
+		_ = pw.Close() // Release unused pipe writer before returning request construction error.
 		return out, fmt.Errorf("%w: %v", asr.ErrUnavailable, err)
 	}
 	httpReq.Header.Set("Content-Type", contentType)
@@ -182,6 +194,20 @@ func (c *Client) transcribeHTTP(ctx context.Context, cfg Settings, req asr.Reque
 	if cfg.HTTPAPIKey != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+cfg.HTTPAPIKey)
 	}
+
+	streamDone := make(chan struct{})
+	go func() {
+		defer close(streamDone)
+		defer closeAudioOnce()
+		writeErr := writeMultipartStream(mw, audioFile, filepath.Base(req.AudioPath), cfg, req.LanguageHint)
+		// Propagate nil (EOF) or exact read/multipart error to the HTTP client request reader.
+		_ = pw.CloseWithError(writeErr)
+	}()
+	defer func() {
+		// Closing pr unblocks any pending pw.Write immediately on early upstream rejection or context cancel.
+		_ = pr.Close()
+		<-streamDone
+	}()
 
 	resp, err := httpClient.Do(httpReq)
 	if err != nil {
@@ -214,45 +240,33 @@ func (c *Client) transcribeHTTP(ctx context.Context, cfg Settings, req asr.Reque
 	}, nil
 }
 
-func (c *Client) buildMultipartPayload(cfg Settings, req asr.Request) ([]byte, string, error) {
-	audioFile, err := os.Open(req.AudioPath)
-	if err != nil {
-		return nil, "", fmt.Errorf("open audio input: %w", err)
-	}
-	defer func() {
-		_ = audioFile.Close() // Read-only audio descriptor close cannot affect copied multipart payload.
-	}()
-
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-
-	part, err := writer.CreateFormFile("file", filepath.Base(req.AudioPath))
-	if err != nil {
-		return nil, "", fmt.Errorf("create multipart file field: %w", err)
-	}
-	if _, err := io.Copy(part, audioFile); err != nil {
-		return nil, "", fmt.Errorf("copy audio into multipart body: %w", err)
-	}
-
+func writeMultipartStream(writer *multipart.Writer, audioFile io.Reader, filename string, cfg Settings, languageHint string) error {
 	model := cfg.Model
 	if model == "" {
 		model = DefaultHTTPModel
 	}
 	if err := writer.WriteField("model", model); err != nil {
-		return nil, "", fmt.Errorf("write model field: %w", err)
+		return fmt.Errorf("write model field: %w", err)
 	}
 	if err := writer.WriteField("response_format", "vtt"); err != nil {
-		return nil, "", fmt.Errorf("write response_format field: %w", err)
+		return fmt.Errorf("write response_format field: %w", err)
 	}
-	if lang := strings.TrimSpace(req.LanguageHint); lang != "" {
+	if lang := strings.TrimSpace(languageHint); lang != "" {
 		if err := writer.WriteField("language", lang); err != nil {
-			return nil, "", fmt.Errorf("write language field: %w", err)
+			return fmt.Errorf("write language field: %w", err)
 		}
 	}
-	if err := writer.Close(); err != nil {
-		return nil, "", fmt.Errorf("finalize multipart payload: %w", err)
+	part, err := writer.CreateFormFile("file", filename)
+	if err != nil {
+		return fmt.Errorf("create multipart file field: %w", err)
 	}
-	return buf.Bytes(), writer.FormDataContentType(), nil
+	if _, err := io.Copy(part, audioFile); err != nil {
+		return fmt.Errorf("stream audio into multipart body: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("finalize multipart payload: %w", err)
+	}
+	return nil
 }
 
 func (c *Client) transcribeCLI(ctx context.Context, cfg Settings, req asr.Request) (out asr.Result, opErr error) {

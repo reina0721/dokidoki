@@ -2,8 +2,11 @@ package engine
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"maps"
 	"math"
 	"os"
@@ -23,6 +26,7 @@ const (
 	journalCompactEvery    = 1024
 	snapFileName           = "searchindex.snap.json"
 	journalFileName        = "searchindex.journal.jsonl"
+	lockFileName           = ".searchindex.lock"
 )
 
 type embeddedJournalOp struct {
@@ -38,31 +42,46 @@ type embeddedSnapshotDoc struct {
 	Docs     []search.Document `json:"docs"`
 }
 
-// EmbeddedEngine is a zero-dependency, thread-safe full-text, CJK/Pinyin, synonym,
-// inverted-postings, hybrid cosine-vector search engine with optional crash-safe
-// disk persistence and bounded memory eviction.
+type indexedDoc struct {
+	raw          search.Document
+	titleTrimmed string
+	titleLower   string
+	tagsLower    string
+	pinyinLower  string
+	pinyinTokens []string
+	bodyLower    string
+	phraseText   string
+	searchText   string
+	tokens       []string
+}
+
+// EmbeddedEngine is a zero-dependency, thread-safe and multi-process consistent full-text,
+// CJK/Pinyin, synonym, inverted-postings, hybrid cosine-vector search engine with precomputed
+// normalized search text, cross-process advisory file locking, incremental journal tailing,
+// and bounded memory eviction.
 type EmbeddedEngine struct {
-	mu           sync.RWMutex
-	docs         map[string]search.Document
-	docTokens    map[string][]string
-	postings     map[string]map[string]struct{}
-	rawSynonyms  []string
-	synonyms     map[string][]string
-	maxDocs      int
-	persistDir   string
-	journalOps   int
-	journalFile  *os.File
+	mu            sync.RWMutex
+	docs          map[string]*indexedDoc
+	postings      map[string]map[string]struct{}
+	rawSynonyms   []string
+	synonyms      map[string][]string
+	maxDocs       int
+	persistDir    string
+	lockFile      *os.File
+	snapStamp     fileStamp
+	journalStamp  fileStamp
+	journalOffset int64
+	journalOps    int
 }
 
 // NewEmbedded constructs an in-memory CJK/Pinyin search engine bounded by DefaultMaxEmbeddedDocs
 // without performing any filesystem I/O at registration time.
 func NewEmbedded() *EmbeddedEngine {
 	return &EmbeddedEngine{
-		docs:      make(map[string]search.Document),
-		docTokens: make(map[string][]string),
-		postings:  make(map[string]map[string]struct{}),
-		synonyms:  make(map[string][]string),
-		maxDocs:   DefaultMaxEmbeddedDocs,
+		docs:     make(map[string]*indexedDoc),
+		postings: make(map[string]map[string]struct{}),
+		synonyms: make(map[string][]string),
+		maxDocs:  DefaultMaxEmbeddedDocs,
 	}
 }
 
@@ -73,8 +92,7 @@ func NewEmbeddedWithConfig(persistDir string, maxDocs int) (*EmbeddedEngine, err
 		maxDocs = DefaultMaxEmbeddedDocs
 	}
 	e := &EmbeddedEngine{
-		docs:       make(map[string]search.Document),
-		docTokens:  make(map[string][]string),
+		docs:       make(map[string]*indexedDoc),
 		postings:   make(map[string]map[string]struct{}),
 		synonyms:   make(map[string][]string),
 		maxDocs:    maxDocs,
@@ -88,165 +106,376 @@ func NewEmbeddedWithConfig(persistDir string, maxDocs int) (*EmbeddedEngine, err
 	return e, nil
 }
 
+func (e *EmbeddedEngine) snapPath() string {
+	return filepath.Join(e.persistDir, snapFileName)
+}
+
+func (e *EmbeddedEngine) journalPath() string {
+	return filepath.Join(e.persistDir, journalFileName)
+}
+
 func (e *EmbeddedEngine) openPersistence() error {
 	if err := os.MkdirAll(e.persistDir, 0o750); err != nil {
 		return err
 	}
-	snapPath := filepath.Join(e.persistDir, snapFileName)
-	if raw, err := os.ReadFile(snapPath); err == nil && len(raw) > 0 {
-		var snap embeddedSnapshotDoc
-		if json.Unmarshal(raw, &snap) == nil {
-			e.rawSynonyms = slices.Clone(snap.Synonyms)
-			e.synonyms = parseSynonymRules(snap.Synonyms)
-			for _, d := range snap.Docs {
-				e.indexDocLocked(d)
-			}
-		}
-	}
-	jPath := filepath.Join(e.persistDir, journalFileName)
-	if f, err := os.Open(jPath); err == nil {
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 64<<10), 8<<20)
-		for sc.Scan() {
-			var op embeddedJournalOp
-			if json.Unmarshal(sc.Bytes(), &op) != nil {
-				continue
-			}
-			switch op.Op {
-			case "upsert":
-				if op.Doc != nil {
-					e.indexDocLocked(*op.Doc)
-				}
-			case "delete":
-				e.removeDocLocked(compositeDocID(op.Kind, op.ID))
-			case "synonyms":
-				e.rawSynonyms = slices.Clone(op.Synonyms)
-				e.synonyms = parseSynonymRules(op.Synonyms)
-			}
-			e.journalOps++
-		}
-		_ = f.Close() // Read-only journal handle is closed after replay; descriptor holds no unflushed writes.
-	}
-	jf, err := os.OpenFile(jPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	lf, err := os.OpenFile(filepath.Join(e.persistDir, lockFileName), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
-	e.journalFile = jf
+	e.lockFile = lf
+
+	unlock, err := lockFileExclusive(e.lockFile)
+	if err != nil {
+		_ = lf.Close() // Lock acquisition failed during init; release lock file handle before returning.
+		e.lockFile = nil
+		return err
+	}
+	defer unlock()
+
+	if err := e.syncFromDiskLocked(); err != nil {
+		_ = lf.Close() // Initial replay failed; release lock file handle before returning.
+		e.lockFile = nil
+		return err
+	}
 	if e.journalOps >= journalCompactEvery {
 		_ = e.compactLocked()
 	}
 	return nil
 }
 
-// Close compacts pending journal entries and closes any open persistence journal handle.
+func (e *EmbeddedEngine) diskChangedLocked() bool {
+	if e.persistDir == "" {
+		return false
+	}
+	snapNow := statFileStamp(e.snapPath())
+	if snapNow != e.snapStamp {
+		return true
+	}
+	jNow := statFileStamp(e.journalPath())
+	if jNow.exists != e.journalStamp.exists {
+		return true
+	}
+	if jNow.exists && (!sameFileIdentity(jNow, e.journalStamp) || jNow.size != e.journalOffset) {
+		return true
+	}
+	return false
+}
+
+func (e *EmbeddedEngine) ensureFreshForRead() {
+	if e.persistDir == "" {
+		return
+	}
+	e.mu.RLock()
+	changed := e.diskChangedLocked()
+	e.mu.RUnlock()
+	if !changed {
+		return
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.diskChangedLocked() {
+		return
+	}
+	unlock, err := lockFileShared(e.lockFile)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	_ = e.syncFromDiskLocked()
+}
+
+func (e *EmbeddedEngine) syncFromDiskLocked() error {
+	if e.persistDir == "" {
+		return nil
+	}
+	snapPath := e.snapPath()
+	jPath := e.journalPath()
+	snapNow := statFileStamp(snapPath)
+	jNow := statFileStamp(jPath)
+
+	needFullReload := snapNow != e.snapStamp ||
+		(e.journalStamp.exists && !jNow.exists) ||
+		(e.journalStamp.exists && jNow.exists && !sameFileIdentity(jNow, e.journalStamp)) ||
+		(jNow.exists && jNow.size < e.journalOffset)
+
+	if needFullReload {
+		clear(e.docs)
+		clear(e.postings)
+		e.rawSynonyms = nil
+		e.synonyms = make(map[string][]string)
+		e.journalOffset = 0
+		e.journalOps = 0
+		if snapNow.exists && snapNow.size > 0 {
+			raw, err := os.ReadFile(snapPath)
+			if err != nil {
+				return err
+			}
+			var snap embeddedSnapshotDoc
+			if json.Unmarshal(raw, &snap) == nil {
+				e.rawSynonyms = slices.Clone(snap.Synonyms)
+				e.synonyms = parseSynonymRules(snap.Synonyms)
+				for _, d := range snap.Docs {
+					e.indexDocLocked(d)
+				}
+			}
+		}
+		e.snapStamp = snapNow
+		e.journalStamp = fileStamp{}
+	}
+
+	if jNow.exists && jNow.size > e.journalOffset {
+		f, err := os.Open(jPath)
+		if err != nil {
+			if os.IsNotExist(err) {
+				e.journalStamp = fileStamp{}
+				e.journalOffset = 0
+				return nil
+			}
+			return err
+		}
+		if e.journalOffset > 0 {
+			if _, err := f.Seek(e.journalOffset, io.SeekStart); err != nil {
+				_ = f.Close() // Read-only journal seek failed; close descriptor immediately.
+				return err
+			}
+		}
+		reader := bufio.NewReaderSize(f, 64<<10)
+		for {
+			line, readErr := reader.ReadBytes('\n')
+			if len(line) > 0 && line[len(line)-1] == '\n' {
+				e.journalOffset += int64(len(line))
+				trimmed := bytes.TrimSpace(line)
+				if len(trimmed) > 0 {
+					var op embeddedJournalOp
+					if json.Unmarshal(trimmed, &op) == nil {
+						switch op.Op {
+						case "upsert":
+							if op.Doc != nil {
+								e.indexDocLocked(*op.Doc)
+							}
+						case "delete":
+							e.removeDocLocked(compositeDocID(op.Kind, op.ID))
+						case "synonyms":
+							e.rawSynonyms = slices.Clone(op.Synonyms)
+							e.synonyms = parseSynonymRules(op.Synonyms)
+						}
+						e.journalOps++
+					}
+				}
+			}
+			if readErr != nil {
+				if errors.Is(readErr, io.EOF) {
+					break
+				}
+				_ = f.Close() // Read-only journal read failed; close descriptor before returning error.
+				return readErr
+			}
+		}
+		_ = f.Close() // Read-only journal handle is closed after replay; descriptor holds no unflushed writes.
+	}
+	if jNow.exists {
+		jNow.size = e.journalOffset
+		e.journalStamp = jNow
+	} else {
+		e.journalStamp = fileStamp{}
+		e.journalOffset = 0
+	}
+	return nil
+}
+
+// Close syncs from disk under cross-process lock, compacts pending journal entries, and closes the lock handle.
 func (e *EmbeddedEngine) Close(_ context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.persistDir != "" && e.journalOps > 0 {
-		_ = e.compactLocked()
+	if e.persistDir != "" && e.lockFile != nil {
+		if unlock, err := lockFileExclusive(e.lockFile); err == nil {
+			if syncErr := e.syncFromDiskLocked(); syncErr == nil && e.journalOps > 0 {
+				_ = e.compactLocked()
+			}
+			unlock()
+		}
 	}
-	if e.journalFile != nil {
-		f := e.journalFile
-		e.journalFile = nil
-		return f.Close()
+	if e.lockFile != nil {
+		lf := e.lockFile
+		e.lockFile = nil
+		return lf.Close()
 	}
 	return nil
 }
 
 // ExportSnapshot returns a deep copy of all indexed documents and synonym rules for live engine migration.
 func (e *EmbeddedEngine) ExportSnapshot() ([]search.Document, []string) {
+	e.ensureFreshForRead()
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	docs := make([]search.Document, 0, len(e.docs))
 	for _, d := range e.docs {
-		docs = append(docs, cloneDocument(d))
+		docs = append(docs, cloneDocument(d.raw))
 	}
 	return docs, slices.Clone(e.rawSynonyms)
 }
 
-func (e *EmbeddedEngine) appendJournalLocked(op embeddedJournalOp) {
-	if e.journalFile == nil {
-		return
+func (e *EmbeddedEngine) appendJournalLocked(op embeddedJournalOp) error {
+	if e.persistDir == "" {
+		return nil
 	}
 	raw, err := json.Marshal(op)
 	if err != nil {
-		return
+		return err
 	}
 	raw = append(raw, '\n')
-	_, _ = e.journalFile.Write(raw)
+	jPath := e.journalPath()
+	jf, err := os.OpenFile(jPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := jf.Write(raw); err != nil {
+		_ = jf.Close() // Failed append closes descriptor before returning write error.
+		return err
+	}
+	if err := jf.Close(); err != nil {
+		return err
+	}
+	e.journalOffset += int64(len(raw))
+	st := statFileStamp(jPath)
+	st.size = e.journalOffset
+	e.journalStamp = st
 	e.journalOps++
 	if e.journalOps >= journalCompactEvery {
-		_ = e.compactLocked()
+		return e.compactLocked()
 	}
+	return nil
 }
 
+// compactLocked atomically writes a merged snapshot and rotates the journal to a fresh inode.
+// Callers MUST hold e.mu.Lock(), lockFileExclusive(e.lockFile), and have run syncFromDiskLocked() first.
 func (e *EmbeddedEngine) compactLocked() error {
 	if e.persistDir == "" {
 		return nil
 	}
+	keys := make([]string, 0, len(e.docs))
+	for k := range e.docs {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
 	snap := embeddedSnapshotDoc{
 		Synonyms: slices.Clone(e.rawSynonyms),
-		Docs:     make([]search.Document, 0, len(e.docs)),
+		Docs:     make([]search.Document, 0, len(keys)),
 	}
-	for _, d := range e.docs {
-		snap.Docs = append(snap.Docs, d)
+	for _, k := range keys {
+		snap.Docs = append(snap.Docs, e.docs[k].raw)
 	}
 	encoded, err := json.Marshal(snap)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(e.persistDir, ".searchsnap-*.tmp")
+
+	tmpSnap, err := os.CreateTemp(e.persistDir, ".searchsnap-*.tmp")
 	if err != nil {
 		return err
 	}
-	tmpName := tmp.Name()
-	_ = tmp.Chmod(0o600)
-	if _, err := tmp.Write(encoded); err != nil {
-		_ = tmp.Close()        // Unrenamed temp snapshot is discarded right below on write failure.
-		_ = os.Remove(tmpName) // Leftover temporary snapshot file holds no committed state.
+	tmpSnapName := tmpSnap.Name()
+	_ = tmpSnap.Chmod(0o600)
+	if _, err := tmpSnap.Write(encoded); err != nil {
+		_ = tmpSnap.Close()        // Unrenamed temp snapshot is discarded right below on write failure.
+		_ = os.Remove(tmpSnapName) // Leftover temporary snapshot file holds no committed state.
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()        // Unrenamed temp snapshot is discarded right below on sync failure.
-		_ = os.Remove(tmpName) // Leftover temporary snapshot file holds no committed state.
+	if err := tmpSnap.Sync(); err != nil {
+		_ = tmpSnap.Close()        // Unrenamed temp snapshot is discarded right below on sync failure.
+		_ = os.Remove(tmpSnapName) // Leftover temporary snapshot file holds no committed state.
 		return err
 	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName) // Unrenamed temporary snapshot file holds no committed state.
+	if err := tmpSnap.Close(); err != nil {
+		_ = os.Remove(tmpSnapName) // Unrenamed temporary snapshot file holds no committed state.
 		return err
 	}
-	snapPath := filepath.Join(e.persistDir, snapFileName)
-	if err := os.Rename(tmpName, snapPath); err != nil {
-		_ = os.Remove(tmpName) // Rename failed; existing snapshot remains intact and temp file is unused.
+
+	tmpJournal, err := os.CreateTemp(e.persistDir, ".searchjournal-*.tmp")
+	if err != nil {
+		_ = os.Remove(tmpSnapName) // Discard uncommitted temp snapshot if journal temp creation fails.
 		return err
 	}
-	if e.journalFile != nil {
-		_ = e.journalFile.Close() // Snapshot already persisted atomically before rotating journal file.
-		jPath := filepath.Join(e.persistDir, journalFileName)
-		jf, openErr := os.OpenFile(jPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if openErr == nil {
-			e.journalFile = jf
-			e.journalOps = 0
-		}
+	tmpJournalName := tmpJournal.Name()
+	_ = tmpJournal.Chmod(0o600)
+	if err := tmpJournal.Close(); err != nil {
+		_ = os.Remove(tmpSnapName)    // Discard uncommitted temp snapshot on journal temp close failure.
+		_ = os.Remove(tmpJournalName) // Discard uncommitted temp journal on close failure.
+		return err
 	}
+
+	snapPath := e.snapPath()
+	if err := os.Rename(tmpSnapName, snapPath); err != nil {
+		_ = os.Remove(tmpSnapName)    // Rename failed; existing snapshot remains intact and temp file is unused.
+		_ = os.Remove(tmpJournalName) // Unused temp journal holds no state.
+		return err
+	}
+	jPath := e.journalPath()
+	if err := os.Rename(tmpJournalName, jPath); err != nil {
+		_ = os.Remove(tmpJournalName) // Unused temp journal cleaned up on rename error.
+		return err
+	}
+
+	e.snapStamp = statFileStamp(snapPath)
+	e.journalOffset = 0
+	e.journalOps = 0
+	jSt := statFileStamp(jPath)
+	jSt.size = 0
+	e.journalStamp = jSt
 	return nil
 }
 
-func (e *EmbeddedEngine) indexDocLocked(doc search.Document) {
+func buildIndexedDoc(doc search.Document) *indexedDoc {
 	stored := cloneDocument(doc)
 	if strings.TrimSpace(stored.Pinyin) == "" {
 		stored.Pinyin = BuildPinyin(stored.Title, stored.Tags)
 	}
-	key := compositeDocID(stored.Kind, stored.ID)
-	if _, exists := e.docs[key]; exists {
-		e.removeDocPostingsLocked(key)
+	titleTrimmed := strings.TrimSpace(stored.Title)
+	titleLower := strings.ToLower(stored.Title)
+	tagsLower := strings.ToLower(strings.Join(stored.Tags, " "))
+	pinyinLower := strings.ToLower(stored.Pinyin)
+	pinyinTokens := strings.Fields(pinyinLower)
+	bodyLower := strings.ToLower(stored.Body)
+	phraseText := titleLower + "\n" + tagsLower + "\n" + bodyLower
+	searchText := titleLower + "\n" + tagsLower + "\n" + pinyinLower + "\n" + bodyLower
+
+	toks := tokenizeSearchText(searchText)
+	seen := make(map[string]bool, len(toks)+len(pinyinTokens))
+	for _, t := range toks {
+		seen[t] = true
+	}
+	for _, pt := range pinyinTokens {
+		if pt != "" && !seen[pt] {
+			seen[pt] = true
+			toks = append(toks, pt)
+		}
+	}
+
+	return &indexedDoc{
+		raw:          stored,
+		titleTrimmed: titleTrimmed,
+		titleLower:   titleLower,
+		tagsLower:    tagsLower,
+		pinyinLower:  pinyinLower,
+		pinyinTokens: pinyinTokens,
+		bodyLower:    bodyLower,
+		phraseText:   phraseText,
+		searchText:   searchText,
+		tokens:       toks,
+	}
+}
+
+func (e *EmbeddedEngine) indexDocLocked(doc search.Document) *indexedDoc {
+	built := buildIndexedDoc(doc)
+	key := compositeDocID(built.raw.Kind, built.raw.ID)
+	if existing, exists := e.docs[key]; exists {
+		e.removeDocPostingsLocked(key, existing.tokens)
 	} else if e.maxDocs > 0 && len(e.docs) >= e.maxDocs {
 		e.evictOldestLocked()
 	}
-	e.docs[key] = stored
-	toks := tokenizeDocumentForPostings(stored)
-	e.docTokens[key] = toks
-	for _, tok := range toks {
+	e.docs[key] = built
+	for _, tok := range built.tokens {
 		set := e.postings[tok]
 		if set == nil {
 			set = make(map[string]struct{})
@@ -254,10 +483,11 @@ func (e *EmbeddedEngine) indexDocLocked(doc search.Document) {
 		}
 		set[key] = struct{}{}
 	}
+	return built
 }
 
-func (e *EmbeddedEngine) removeDocPostingsLocked(key string) {
-	for _, tok := range e.docTokens[key] {
+func (e *EmbeddedEngine) removeDocPostingsLocked(key string, toks []string) {
+	for _, tok := range toks {
 		if set := e.postings[tok]; set != nil {
 			delete(set, key)
 			if len(set) == 0 {
@@ -265,14 +495,14 @@ func (e *EmbeddedEngine) removeDocPostingsLocked(key string) {
 			}
 		}
 	}
-	delete(e.docTokens, key)
 }
 
 func (e *EmbeddedEngine) removeDocLocked(key string) {
-	if _, exists := e.docs[key]; !exists {
+	existing, exists := e.docs[key]
+	if !exists {
 		return
 	}
-	e.removeDocPostingsLocked(key)
+	e.removeDocPostingsLocked(key, existing.tokens)
 	delete(e.docs, key)
 }
 
@@ -281,32 +511,15 @@ func (e *EmbeddedEngine) evictOldestLocked() {
 	var victimTs int64
 	first := true
 	for k, d := range e.docs {
-		if first || d.PublishedAt < victimTs || (d.PublishedAt == victimTs && k < victimKey) {
+		if first || d.raw.PublishedAt < victimTs || (d.raw.PublishedAt == victimTs && k < victimKey) {
 			victimKey = k
-			victimTs = d.PublishedAt
+			victimTs = d.raw.PublishedAt
 			first = false
 		}
 	}
 	if !first {
 		e.removeDocLocked(victimKey)
 	}
-}
-
-func tokenizeDocumentForPostings(doc search.Document) []string {
-	combined := doc.Title + "\n" + strings.Join(doc.Tags, " ") + "\n" + doc.Pinyin + "\n" + doc.Body
-	toks := tokenizeSearchText(combined)
-	// Also include whitespace-separated pinyin syllables/acronyms.
-	seen := make(map[string]bool, len(toks)+8)
-	for _, t := range toks {
-		seen[t] = true
-	}
-	for field := range strings.FieldsSeq(strings.ToLower(doc.Pinyin)) {
-		if field != "" && !seen[field] {
-			seen[field] = true
-			toks = append(toks, field)
-		}
-	}
-	return toks
 }
 
 func (e *EmbeddedEngine) Enabled() bool { return true }
@@ -317,11 +530,20 @@ func (e *EmbeddedEngine) EnsureSchema(ctx context.Context, synonyms []string) er
 	}
 	synMap := parseSynonymRules(synonyms)
 	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.persistDir != "" {
+		unlock, err := lockFileExclusive(e.lockFile)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		if err := e.syncFromDiskLocked(); err != nil {
+			return err
+		}
+	}
 	e.rawSynonyms = slices.Clone(synonyms)
 	e.synonyms = synMap
-	e.appendJournalLocked(embeddedJournalOp{Op: "synonyms", Synonyms: slices.Clone(synonyms)})
-	e.mu.Unlock()
-	return nil
+	return e.appendJournalLocked(embeddedJournalOp{Op: "synonyms", Synonyms: slices.Clone(synonyms)})
 }
 
 func (e *EmbeddedEngine) Upsert(ctx context.Context, doc search.Document) error {
@@ -332,11 +554,20 @@ func (e *EmbeddedEngine) Upsert(ctx context.Context, doc search.Document) error 
 		return ErrInvalidDocument
 	}
 	e.mu.Lock()
-	e.indexDocLocked(doc)
-	stored := e.docs[compositeDocID(doc.Kind, doc.ID)]
-	e.appendJournalLocked(embeddedJournalOp{Op: "upsert", Doc: &stored})
-	e.mu.Unlock()
-	return nil
+	defer e.mu.Unlock()
+	if e.persistDir != "" {
+		unlock, err := lockFileExclusive(e.lockFile)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		if err := e.syncFromDiskLocked(); err != nil {
+			return err
+		}
+	}
+	built := e.indexDocLocked(doc)
+	stored := built.raw
+	return e.appendJournalLocked(embeddedJournalOp{Op: "upsert", Doc: &stored})
 }
 
 func (e *EmbeddedEngine) Delete(ctx context.Context, kind, id string) error {
@@ -348,10 +579,55 @@ func (e *EmbeddedEngine) Delete(ctx context.Context, kind, id string) error {
 	}
 	key := compositeDocID(kind, id)
 	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.persistDir != "" {
+		unlock, err := lockFileExclusive(e.lockFile)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		if err := e.syncFromDiskLocked(); err != nil {
+			return err
+		}
+	}
 	e.removeDocLocked(key)
-	e.appendJournalLocked(embeddedJournalOp{Op: "delete", Kind: kind, ID: id})
-	e.mu.Unlock()
-	return nil
+	return e.appendJournalLocked(embeddedJournalOp{Op: "delete", Kind: kind, ID: id})
+}
+
+type preparedQueryFilters struct {
+	query         search.Query
+	kindsLower    []string
+	partition     string
+	subPartition  string
+	phrasesLower  []string
+	excludesLower []string
+}
+
+func prepareQueryFilters(q search.Query) preparedQueryFilters {
+	pf := preparedQueryFilters{
+		query:        q,
+		partition:    strings.TrimSpace(q.Partition),
+		subPartition: strings.TrimSpace(q.SubPartition),
+	}
+	if len(q.Kinds) > 0 {
+		pf.kindsLower = make([]string, 0, len(q.Kinds))
+		for _, k := range q.Kinds {
+			if t := strings.ToLower(strings.TrimSpace(k)); t != "" {
+				pf.kindsLower = append(pf.kindsLower, t)
+			}
+		}
+	}
+	for _, phrase := range q.ExactPhrases {
+		if p := strings.ToLower(strings.TrimSpace(phrase)); p != "" {
+			pf.phrasesLower = append(pf.phrasesLower, p)
+		}
+	}
+	for _, term := range q.ExcludeTerms {
+		if t := strings.ToLower(strings.TrimSpace(term)); t != "" {
+			pf.excludesLower = append(pf.excludesLower, t)
+		}
+	}
+	return pf
 }
 
 func (e *EmbeddedEngine) Search(ctx context.Context, q search.Query) (search.SearchResult, error) {
@@ -370,27 +646,54 @@ func (e *EmbeddedEngine) Search(ctx context.Context, q search.Query) (search.Sea
 	}
 	from := (page - 1) * pageSize
 	kw := strings.TrimSpace(q.Keyword)
+	kwLower := strings.ToLower(kw)
+	pf := prepareQueryFilters(q)
+
+	e.ensureFreshForRead()
+
+	type scored struct {
+		doc      *indexedDoc
+		lexScore float64
+		vecScore float64
+		snippet  string
+	}
+	var candidates []scored
 
 	e.mu.RLock()
-	synMap := e.synonyms
-	tokens := expandQueryTokens(tokenizeSearchText(kw), synMap)
+	tokens := expandQueryTokens(tokenizeSearchText(kwLower), e.synonyms)
 
-	var docs []search.Document
-	if kw != "" && len(q.Vector) == 0 && len(tokens) > 0 {
-		candidateKeys := make(map[string]struct{})
-		for _, tok := range tokens {
-			if set := e.postings[tok]; len(set) > 0 {
-				for k := range set {
-					candidateKeys[k] = struct{}{}
-				}
+	evalDoc := func(idoc *indexedDoc) {
+		if !matchesPreparedFilters(idoc.raw, pf) {
+			return
+		}
+		if !matchesPreparedPhrasesAndExcludes(idoc, pf) {
+			return
+		}
+		lexScore := 1.0
+		snippet := ""
+		if kw != "" {
+			lexScore, snippet = scoreIndexedLexical(idoc, kw, kwLower, tokens)
+			if lexScore <= 0 && len(q.Vector) == 0 {
+				return
 			}
 		}
-		// Substring queries (e.g. partial ASCII word prefix like "doki" matching "dokidoki") may not
-		// match exact whole-word posting keys; fall back to full scan only when postings yield fewer
-		// candidates or substring scan is needed, while hitting O(K) postings when posting hits exist
-		// and all tokens are CJK unigrams/bigrams or exact words.
+		var vecScore float64
+		if len(q.Vector) > 0 && len(idoc.raw.Embedding) == len(q.Vector) {
+			vecScore = cosineSimilarity(q.Vector, idoc.raw.Embedding)
+		}
+		if kw != "" && lexScore <= 0 && vecScore <= 0 {
+			return
+		}
+		candidates = append(candidates, scored{
+			doc:      idoc,
+			lexScore: lexScore,
+			vecScore: vecScore,
+			snippet:  snippet,
+		})
+	}
+
+	if kw != "" && len(q.Vector) == 0 && len(tokens) > 0 {
 		needSubstringFallback := false
-		kwLower := strings.ToLower(kw)
 		for _, r := range kwLower {
 			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
 				needSubstringFallback = true
@@ -398,63 +701,28 @@ func (e *EmbeddedEngine) Search(ctx context.Context, q search.Query) (search.Sea
 			}
 		}
 		if !needSubstringFallback {
-			docs = make([]search.Document, 0, len(candidateKeys))
+			candidateKeys := make(map[string]struct{})
+			for _, tok := range tokens {
+				for k := range e.postings[tok] {
+					candidateKeys[k] = struct{}{}
+				}
+			}
 			for k := range candidateKeys {
-				if d, ok := e.docs[k]; ok {
-					docs = append(docs, d)
+				if idoc, ok := e.docs[k]; ok {
+					evalDoc(idoc)
 				}
 			}
 		} else {
-			docs = make([]search.Document, 0, len(e.docs))
-			for _, d := range e.docs {
-				docs = append(docs, d)
+			for _, idoc := range e.docs {
+				evalDoc(idoc)
 			}
 		}
 	} else {
-		docs = make([]search.Document, 0, len(e.docs))
-		for _, d := range e.docs {
-			docs = append(docs, d)
+		for _, idoc := range e.docs {
+			evalDoc(idoc)
 		}
 	}
 	e.mu.RUnlock()
-
-	type scored struct {
-		doc      search.Document
-		lexScore float64
-		vecScore float64
-		snippet  string
-	}
-	var candidates []scored
-
-	for _, doc := range docs {
-		if !matchesFilters(doc, q) {
-			continue
-		}
-		if !matchesPhrasesAndExcludes(doc, q) {
-			continue
-		}
-		lexScore := 1.0
-		snippet := ""
-		if kw != "" {
-			lexScore, snippet = scoreLexical(doc, kw, tokens)
-			if lexScore <= 0 && len(q.Vector) == 0 {
-				continue
-			}
-		}
-		var vecScore float64
-		if len(q.Vector) > 0 && len(doc.Embedding) == len(q.Vector) {
-			vecScore = cosineSimilarity(q.Vector, doc.Embedding)
-		}
-		if kw != "" && lexScore <= 0 && vecScore <= 0 {
-			continue
-		}
-		candidates = append(candidates, scored{
-			doc:      doc,
-			lexScore: lexScore,
-			vecScore: vecScore,
-			snippet:  snippet,
-		})
-	}
 
 	hits := make([]search.Hit, 0, len(candidates))
 	if len(q.Vector) > 0 && len(candidates) > 0 {
@@ -486,17 +754,17 @@ func (e *EmbeddedEngine) Search(ctx context.Context, q search.Query) (search.Sea
 			fused[idx] += alpha / (rrfConstantK + float64(rank+1))
 		}
 		for i, c := range candidates {
-			hits = append(hits, docToHit(c.doc, fused[i], c.snippet))
+			hits = append(hits, docToHit(c.doc.raw, fused[i], c.snippet))
 		}
 	} else {
 		for _, c := range candidates {
-			hits = append(hits, docToHit(c.doc, c.lexScore, c.snippet))
+			hits = append(hits, docToHit(c.doc.raw, c.lexScore, c.snippet))
 		}
 	}
 
 	docByKey := make(map[string]search.Document, len(candidates))
 	for _, c := range candidates {
-		docByKey[compositeDocID(c.doc.Kind, c.doc.ID)] = c.doc
+		docByKey[compositeDocID(c.doc.raw.Kind, c.doc.raw.ID)] = c.doc.raw
 	}
 	sortEmbeddedHits(hits, docByKey, q.SortBy)
 
@@ -525,6 +793,8 @@ func (e *EmbeddedEngine) Suggest(ctx context.Context, prefix string, limit int) 
 	}
 
 	lower := strings.ToLower(trimmed)
+	e.ensureFreshForRead()
+
 	e.mu.RLock()
 	type match struct {
 		title string
@@ -532,12 +802,11 @@ func (e *EmbeddedEngine) Suggest(ctx context.Context, prefix string, limit int) 
 		views int64
 	}
 	var matches []match
-	for _, doc := range e.docs {
-		title := strings.TrimSpace(doc.Title)
-		if title == "" {
+	for _, idoc := range e.docs {
+		if idoc.titleTrimmed == "" {
 			continue
 		}
-		titleLower := strings.ToLower(title)
+		titleLower := strings.TrimSpace(idoc.titleLower)
 		var sc float64
 		switch {
 		case strings.HasPrefix(titleLower, lower):
@@ -545,7 +814,7 @@ func (e *EmbeddedEngine) Suggest(ctx context.Context, prefix string, limit int) 
 		case strings.Contains(titleLower, lower):
 			sc = 2.0
 		default:
-			for tok := range strings.FieldsSeq(strings.ToLower(doc.Pinyin)) {
+			for _, tok := range idoc.pinyinTokens {
 				if strings.HasPrefix(tok, lower) {
 					sc = 2.5
 					break
@@ -553,7 +822,7 @@ func (e *EmbeddedEngine) Suggest(ctx context.Context, prefix string, limit int) 
 			}
 		}
 		if sc > 0 {
-			matches = append(matches, match{title: title, score: sc, views: doc.Views})
+			matches = append(matches, match{title: idoc.titleTrimmed, score: sc, views: idoc.raw.Views})
 		}
 	}
 	e.mu.RUnlock()
@@ -734,11 +1003,11 @@ func expandQueryTokens(base []string, synMap map[string][]string) []string {
 	return out
 }
 
-func matchesFilters(doc search.Document, q search.Query) bool {
-	if len(q.Kinds) > 0 {
+func matchesPreparedFilters(doc search.Document, pf preparedQueryFilters) bool {
+	if len(pf.kindsLower) > 0 {
 		matched := false
-		for _, k := range q.Kinds {
-			if strings.EqualFold(strings.TrimSpace(k), doc.Kind) {
+		for _, k := range pf.kindsLower {
+			if strings.EqualFold(k, doc.Kind) {
 				matched = true
 				break
 			}
@@ -747,13 +1016,14 @@ func matchesFilters(doc search.Document, q search.Query) bool {
 			return false
 		}
 	}
+	q := pf.query
 	if q.AuthorUID != nil && doc.AuthorUID != *q.AuthorUID {
 		return false
 	}
-	if p := strings.TrimSpace(q.Partition); p != "" && doc.Partition != p {
+	if pf.partition != "" && doc.Partition != pf.partition {
 		return false
 	}
-	if sp := strings.TrimSpace(q.SubPartition); sp != "" && doc.SubPartition != sp {
+	if pf.subPartition != "" && doc.SubPartition != pf.subPartition {
 		return false
 	}
 	if q.HasSubtitles != nil && doc.HasSubtitles != *q.HasSubtitles {
@@ -774,65 +1044,88 @@ func matchesFilters(doc search.Document, q search.Query) bool {
 	return true
 }
 
-func matchesPhrasesAndExcludes(doc search.Document, q search.Query) bool {
-	haystack := strings.ToLower(doc.Title + "\n" + strings.Join(doc.Tags, " ") + "\n" + doc.Body)
-	for _, phrase := range q.ExactPhrases {
-		p := strings.ToLower(strings.TrimSpace(phrase))
-		if p != "" && !strings.Contains(haystack, p) {
+func matchesPreparedPhrasesAndExcludes(idoc *indexedDoc, pf preparedQueryFilters) bool {
+	if len(pf.phrasesLower) == 0 && len(pf.excludesLower) == 0 {
+		return true
+	}
+	for _, p := range pf.phrasesLower {
+		if !strings.Contains(idoc.phraseText, p) {
 			return false
 		}
 	}
-	for _, term := range q.ExcludeTerms {
-		t := strings.ToLower(strings.TrimSpace(term))
-		if t != "" && strings.Contains(haystack, t) {
+	for _, t := range pf.excludesLower {
+		if strings.Contains(idoc.phraseText, t) {
 			return false
 		}
 	}
 	return true
 }
 
-func scoreLexical(doc search.Document, rawKeyword string, tokens []string) (float64, string) {
-	titleLower := strings.ToLower(doc.Title)
-	tagsLower := strings.ToLower(strings.Join(doc.Tags, " "))
-	pinyinLower := strings.ToLower(doc.Pinyin)
-	bodyLower := strings.ToLower(doc.Body)
-	kwLower := strings.ToLower(rawKeyword)
+func scoreIndexedLexical(idoc *indexedDoc, rawKeyword, kwLower string, tokens []string) (float64, string) {
+	// Fast zero-allocation negative check against precomputed searchText.
+	hasAny := strings.Contains(idoc.searchText, kwLower)
+	if !hasAny {
+		for _, tok := range tokens {
+			if strings.Contains(idoc.searchText, tok) {
+				hasAny = true
+				break
+			}
+		}
+		if !hasAny {
+			return 0, ""
+		}
+	}
 
 	var score float64
-	if strings.Contains(titleLower, kwLower) {
+	if strings.Contains(idoc.titleLower, kwLower) {
 		score += 8.0
 	}
-	if strings.Contains(tagsLower, kwLower) {
+	if strings.Contains(idoc.tagsLower, kwLower) {
 		score += 5.0
 	}
-	if strings.Contains(pinyinLower, kwLower) {
+	if strings.Contains(idoc.pinyinLower, kwLower) {
 		score += 4.0
 	}
-	if strings.Contains(bodyLower, kwLower) {
+	if strings.Contains(idoc.bodyLower, kwLower) {
 		score += 2.0
 	}
 	for _, tok := range tokens {
-		if strings.Contains(titleLower, tok) {
+		if strings.Contains(idoc.titleLower, tok) {
 			score += 4.0
 		}
-		if strings.Contains(tagsLower, tok) {
+		if strings.Contains(idoc.tagsLower, tok) {
 			score += 3.0
 		}
-		if strings.Contains(pinyinLower, tok) {
+		if strings.Contains(idoc.pinyinLower, tok) {
 			score += 2.0
 		}
-		if strings.Contains(bodyLower, tok) {
+		if strings.Contains(idoc.bodyLower, tok) {
 			score += 1.0
 		}
 	}
 	if score <= 0 {
 		return 0, ""
 	}
-	snippet := buildSnippet(doc.Body, rawKeyword)
+	snippet := buildIndexedSnippet(idoc.raw.Body, idoc.bodyLower, rawKeyword, kwLower)
 	if snippet == "" {
-		snippet = buildSnippet(doc.Title, rawKeyword)
+		snippet = buildIndexedSnippet(idoc.raw.Title, idoc.titleLower, rawKeyword, kwLower)
 	}
 	return score, snippet
+}
+
+func buildIndexedSnippet(text, lowerText, rawNeedle, lowerNeedle string) string {
+	if text == "" || lowerNeedle == "" {
+		return ""
+	}
+	if len(text) == len(lowerText) && len(rawNeedle) == len(lowerNeedle) {
+		idx := strings.Index(lowerText, lowerNeedle)
+		if idx < 0 {
+			return ""
+		}
+		matched := text[idx : idx+len(lowerNeedle)]
+		return text[:idx] + "<em>" + matched + "</em>" + text[idx+len(lowerNeedle):]
+	}
+	return buildSnippet(text, rawNeedle)
 }
 
 func buildSnippet(text, needle string) string {

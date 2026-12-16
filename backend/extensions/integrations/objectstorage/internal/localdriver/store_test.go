@@ -298,3 +298,35 @@ func TestLocalStoreUnconfiguredReturnsUnavailable(t *testing.T) {
 		t.Fatalf("expected ErrUnavailable, got %v", err)
 	}
 }
+
+func TestLocalStoreListMultipartPartsReturnsPersistedChunksSorted(t *testing.T) {
+	st := New(Options{
+		RootDir:       t.TempDir(),
+		SigningSecret: "0123456789abcdef0123456789abcdef",
+	})
+	if err := st.Open(t.Context()); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	initRes, err := st.InitMultipart(t.Context(), "video-stream/resume.mp4", "video/mp4")
+	if err != nil {
+		t.Fatalf("InitMultipart: %v", err)
+	}
+	etag2, err := st.PutMultipartPart(t.Context(), "video-stream/resume.mp4", initRes.UploadID, 2, strings.NewReader("part-two-payload"))
+	if err != nil {
+		t.Fatalf("PutMultipartPart(2): %v", err)
+	}
+	etag1, err := st.PutMultipartPart(t.Context(), "video-stream/resume.mp4", initRes.UploadID, 1, strings.NewReader("part-one"))
+	if err != nil {
+		t.Fatalf("PutMultipartPart(1): %v", err)
+	}
+
+	listed, err := st.ListMultipartParts(t.Context(), "video-stream/resume.mp4", initRes.UploadID)
+	if err != nil {
+		t.Fatalf("ListMultipartParts: %v", err)
+	}
+	if len(listed) != 2 || listed[0].PartNumber != 1 || listed[0].ETag != etag1 || listed[0].Size != 8 || listed[1].PartNumber != 2 || listed[1].ETag != etag2 || listed[1].Size != 16 {
+		t.Fatalf("unexpected listed parts: %+v", listed)
+	}
+}

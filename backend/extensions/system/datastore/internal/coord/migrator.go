@@ -279,7 +279,22 @@ func (m *DataMigrator) ExecuteMigration(
 	if sourceStoreID == "" {
 		return fail(fmt.Errorf("%w: unable to resolve source store for %s:%s", storageport.ErrStoreNotFound, scopeKind, target))
 	}
-	if sourceStoreID == targetStoreID {
+	srcPool, ok := top.ResolvePool(sourceStoreID)
+	if !ok {
+		return fail(fmt.Errorf("%w: source store %q", storageport.ErrStoreNotFound, sourceStoreID))
+	}
+	if !storageport.IsDataStoreKind(srcPool.Primary.Kind) {
+		return fail(fmt.Errorf("%w: source store %q has non-datastore kind %s", storageport.ErrEngineIncompatible, sourceStoreID, srcPool.Primary.Kind))
+	}
+	targetPool, ok := top.ResolvePool(targetStoreID)
+	if !ok {
+		return fail(fmt.Errorf("%w: target store %q", storageport.ErrStoreNotFound, targetStoreID))
+	}
+	targetEP := targetPool.Primary
+	if !storageport.IsDataStoreKind(targetEP.Kind) {
+		return fail(fmt.Errorf("%w: target store %q has non-datastore kind %s", storageport.ErrEngineIncompatible, targetStoreID, targetEP.Kind))
+	}
+	if sourceStoreID == targetStoreID || srcPool.Primary.ID == targetEP.ID {
 		return fail(fmt.Errorf("%w: source and target store %q must differ", storageport.ErrInvalidStorageState, sourceStoreID))
 	}
 
@@ -287,16 +302,9 @@ func (m *DataMigrator) ExecuteMigration(
 		return fail(fmt.Errorf("%w: no active scope for %s", storageport.ErrInvalidStorageState, target))
 	}
 	for _, slot := range plan.slots {
-		if g := slot.active.Load(); g == nil || g.endpoint.ID != sourceStoreID {
+		if g := slot.active.Load(); g == nil || (g.endpoint.ID != srcPool.Primary.ID && g.poolSpec.PoolID != sourceStoreID) {
 			return fail(fmt.Errorf("%w: source changed for %s", storageport.ErrMigrationConflict, slot.owner))
 		}
-	}
-	targetEP, ok := top.Stores[targetStoreID]
-	if !ok {
-		return fail(fmt.Errorf("%w: target store %q", storageport.ErrStoreNotFound, targetStoreID))
-	}
-	if !storageport.IsDataStoreKind(targetEP.Kind) {
-		return fail(fmt.Errorf("%w: target store %q has non-datastore kind %s", storageport.ErrEngineIncompatible, targetStoreID, targetEP.Kind))
 	}
 
 	// Stage 1: preparing — open or reuse source and target backends, Ping, and EnsureCollection.
@@ -582,12 +590,22 @@ func scopeMatchesTarget(top storageport.Topology, scope spi.ConsumerScope, scope
 
 func (m *DataMigrator) inferSourceStoreID(top storageport.Topology, plan migrationPlan, scopeKind, target string) string {
 	for _, slot := range plan.slots {
-		if g := slot.active.Load(); g != nil && g.endpoint.ID != "" {
-			return g.endpoint.ID
+		if g := slot.active.Load(); g != nil {
+			if g.poolSpec.PoolID != "" {
+				return g.poolSpec.PoolID
+			}
+			if g.endpoint.ID != "" {
+				return g.endpoint.ID
+			}
 		}
 	}
 	switch scopeKind {
 	case "extension":
+		if id := top.Bindings.Extensions[target]; id != "" {
+			if _, ok := top.ResolvePool(id); ok {
+				return id
+			}
+		}
 		if ep, err := top.ResolveExtension(target, "", storageport.KindRelational, storageport.KindDocument); err == nil {
 			return ep.ID
 		}
@@ -597,6 +615,22 @@ func (m *DataMigrator) inferSourceStoreID(top storageport.Topology, plan migrati
 		}
 		return top.Bindings.Default
 	case "role":
+		switch target {
+		case storageport.RoleAudit:
+			if top.Bindings.Audit != "" {
+				return top.Bindings.Audit
+			}
+			return top.Bindings.Default
+		case storageport.RoleJobs:
+			if top.Bindings.Jobs != "" {
+				return top.Bindings.Jobs
+			}
+			return top.Bindings.Default
+		case storageport.RoleDefault:
+			if top.Bindings.Default != "" {
+				return top.Bindings.Default
+			}
+		}
 		if ep, ok := top.ResolveRole(target); ok {
 			return ep.ID
 		}
@@ -610,30 +644,32 @@ func (m *DataMigrator) acquireBackendForStore(
 	storeID string,
 	hintSlots []*scopeSlot,
 ) (datastoreport.Backend, func(), error) {
-	// Prefer an active poolGeneration referenced by hintSlots matching storeID.
+	resolvedPool, ok := top.ResolvePool(storeID)
+	if !ok {
+		return nil, func() {}, fmt.Errorf("%w: store %q", storageport.ErrStoreNotFound, storeID)
+	}
+	ep := resolvedPool.Primary
+
+	// Prefer an active poolGeneration referenced by hintSlots matching storeID or resolved primary.
 	for _, slot := range hintSlots {
 		g := slot.active.Load()
-		if g != nil && g.endpoint.ID == storeID && g.acquire() {
+		if g != nil && (g.poolSpec.PoolID == storeID || g.endpoint.ID == ep.ID) && endpointEqual(g.endpoint, ep) && g.acquire() {
 			return g.backend, g.release, nil
 		}
 	}
 
-	// Next check coordinator's deduplicated active pool map.
+	// Next check coordinator's deduplicated active pool map by pool/store ID or physical primary ID.
 	m.coord.mu.RLock()
 	activeGen := m.coord.activeByStore[storeID]
+	if activeGen == nil && ep.ID != storeID {
+		activeGen = m.coord.activeByStore[ep.ID]
+	}
 	m.coord.mu.RUnlock()
-	if activeGen != nil && activeGen.acquire() {
-		if ep, ok := top.Stores[storeID]; !ok || endpointEqual(activeGen.endpoint, ep) {
-			return activeGen.backend, activeGen.release, nil
-		}
-		activeGen.release()
+	if activeGen != nil && endpointEqual(activeGen.endpoint, ep) && activeGen.acquire() {
+		return activeGen.backend, activeGen.release, nil
 	}
 
-	// Otherwise open a temporary backend handle for storeID via the registered driver plugin.
-	ep, ok := top.Stores[storeID]
-	if !ok {
-		return nil, func() {}, fmt.Errorf("%w: store %q", storageport.ErrStoreNotFound, storeID)
-	}
+	// Otherwise open a temporary backend handle for the resolved primary endpoint via the registered driver plugin.
 	plugin, ok := m.coord.drivers.Lookup(ep.Driver)
 	if !ok {
 		return nil, func() {}, fmt.Errorf("datastore driver %q is not registered for store %q", ep.Driver, storeID)
@@ -668,6 +704,11 @@ func (m *DataMigrator) finishCutover(
 		m.saveStatus(*status)
 	}
 	stage("freezing")
+	srcPrimaryID := status.SourceStoreID
+	if rp, ok := m.coord.router.Snapshot().ResolvePool(status.SourceStoreID); ok && rp.Primary.ID != "" {
+		srcPrimaryID = rp.Primary.ID
+	}
+
 	// A physical relay can claim through any proxy on the source endpoint.
 	// Drain all of those writers while copying shared partitions.
 	frozen := make([]*scopeSlot, 0, len(plan.slots))
@@ -683,7 +724,7 @@ func (m *DataMigrator) finishCutover(
 		slots = nil
 		for _, key := range slices.Sorted(maps.Keys(m.coord.slots)) {
 			slot := m.coord.slots[key]
-			if g := slot.active.Load(); g != nil && g.endpoint.ID == status.SourceStoreID {
+			if g := slot.active.Load(); g != nil && (g.endpoint.ID == srcPrimaryID || g.poolSpec.PoolID == status.SourceStoreID) {
 				slots = append(slots, slot)
 				sharedOwners = append(sharedOwners, slot.owner)
 			}
@@ -700,7 +741,7 @@ func (m *DataMigrator) finishCutover(
 		unfreezeCluster, err := onFreeze(ctx, storageport.WriteFreeze{
 			ScopeKind:     status.ScopeKind,
 			Target:        status.Target,
-			SourceStoreID: status.SourceStoreID,
+			SourceStoreID: srcPrimaryID,
 			SharedOwners:  sharedOwners,
 		})
 		if err != nil {
@@ -786,8 +827,14 @@ func (m *DataMigrator) finishCutover(
 	if err := cutover(ctx); err != nil {
 		return fmt.Errorf("migration cutover failed: %w", err)
 	}
+	latestTop := m.coord.router.Snapshot()
+	wantPrimaryID := status.TargetStoreID
+	if rp, ok := latestTop.ResolvePool(status.TargetStoreID); ok && rp.Primary.ID != "" {
+		wantPrimaryID = rp.Primary.ID
+	}
 	for _, slot := range plan.slots {
-		if g := slot.active.Load(); g == nil || g.endpoint.ID != status.TargetStoreID {
+		g := slot.active.Load()
+		if g == nil || (g.endpoint.ID != wantPrimaryID && g.poolSpec.PoolID != status.TargetStoreID) {
 			return fmt.Errorf("migration cutover did not activate %q for %s", status.TargetStoreID, slot.owner)
 		}
 	}

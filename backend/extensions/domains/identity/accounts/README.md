@@ -17,12 +17,13 @@
 | `POST /api/v1/auth/entrance-quiz/submit` | 匿名公开 | 非幂等 · `Cache-Control: no-store` | 判卷入站答卷，得分率不少于 `80%` 时签发 `30` 分钟单次注册通行证 |
 | `PUT /api/v1/admin/auth/entrance-quiz` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 整体替换入站答题题库（`1–100` 题） |
 | `GET /api/v1/accounts/availability` | 匿名公开 | 只读 · `admission.Lookup` 限流 | 检查邮箱地址是否尚未被注册 |
-| `POST /api/v1/auth/register` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Register` + Argon2id 并发槽保护 | 通过三步补偿 Saga 完成账号创建、准入凭证核销与资料初始化，并下发 `dokidoki_session` Cookie |
-| `POST /api/v1/auth/login` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Login` 限流 | 支持邮箱、公开 `uid` 或 `username` 加密码与可选二步验证登录 |
+| `POST /api/v1/auth/register` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Register` + Argon2id 并发槽保护 | 通过三步补偿 Saga 完成账号创建、准入凭证核销与资料初始化，默认下发 `30` 天 `dokidoki_session` Cookie（原生/桌面端可请求 Bearer 双令牌下发） |
+| `POST /api/v1/auth/login` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Login` 限流 | 支持邮箱、公开 `uid` 或 `username` 加密码与可选二步验证登录，支持浏览器 Cookie 默认模式与原生/桌面端 Bearer 双令牌下发 |
+| `POST /api/v1/auth/refresh` | 匿名公开（校验同源 `Origin`） | 非幂等（单次原子轮换）· `admission.Login` 限流 · `Cache-Control: no-store` | 原子消费有效 `90` 天 `refreshToken` 并轮换签发全新 `30` 分钟非提权 `accessToken` 与 `90` 天 `refreshToken`；检测到已消费令牌重放时立即吊销整个令牌家族并写入 `accounts.refresh_token.replay_revoked` 审计 |
 | `POST /api/v1/auth/elevate` | `RequireSession`（交互式会话 + Cookie 写校验 `Origin`，拒收 PAT） | 非幂等 · `admission.Credentials` 限流 · `Cache-Control: no-store` | 二次复核当前密码及已启用的 2FA（无密码账号可凭 `totpCode` / `verificationCode` 提权），签发 15 分钟短寿命 `sessionKind="elevated"` 高敏 `Bearer` 令牌（不覆写主 `dokidoki_session` Cookie、不混入活跃设备列表）供 `RequireBearerOnly` 路由使用并写入 `accounts.session.elevate` 审计 |
-| `POST /api/v1/auth/magic-link/verify` | 匿名公开（校验同源 `Origin`） | 非幂等（单次核销）· `admission.Login` 限流 | 核销邮箱免密登录魔法链接令牌并签发登录会话 |
+| `POST /api/v1/auth/magic-link/verify` | 匿名公开（校验同源 `Origin`） | 非幂等（单次核销）· `admission.Login` 限流 | 核销邮箱免密魔法链接 `token` 或应用内 6 位 `login` 邮件验证码 `{email, code}`，按请求终端模式签发 Cookie 或 Bearer 登录会话 |
 | `GET /api/v1/auth/session` | `Optional`（匿名与已登录均可调用） | 只读 · `Cache-Control: no-store` | 探测当前请求凭据对应的认证态、主体标识与认证方式 |
-| `POST /api/v1/auth/logout` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 吊销当前会话并清除 `dokidoki_session` Cookie |
+| `POST /api/v1/auth/logout` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 吊销当前会话及关联刷新令牌家族（可选附带 `{refreshToken}` 请求体），浏览器端同步清除 `dokidoki_session` Cookie |
 | `POST /api/v1/auth/logout-all` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 吊销当前账号全部活跃设备会话（可选 `keepCurrent=true` 保留本机） |
 | `GET /api/v1/me/sessions` | `RequireSession` | 只读 · `Cache-Control: no-store` | 列出当前账号全部未过期的活跃设备会话、脱敏 IP、离线属地与信任标记 |
 | `DELETE /api/v1/me/sessions/{sessionId}` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等（重复吊销返回 `404`） | 按 `sessionId` 吊销本人名下的指定设备会话 |
@@ -94,7 +95,14 @@ Origin: https://dokidoki.example
 - **二步验证两阶段握手**：
   - 当账号已开启 `totp` 二步验证且首次请求未携带 `totpCode` 时，返回 `401 accounts.totp_required`；客户端弹出输入框后携带同一账号密码与 `totpCode`（支持 6 位动态码、6 位单次备用码或 24 位紧急恢复码）重发请求。
   - 当账号开启 `email` 二步验证且首次请求未携带 `verificationCode` 时，返回 `401 accounts.email_code_required`；客户端引导用户调用 `POST /api/v1/verification/email-codes`（`purpose: "login"`）获取 6 位邮件验证码后填入 `verificationCode` 完成登录。
-- **魔法链接免密登录**：用户通过 `POST /api/v1/auth/magic-link` 收到邮件后，前端提取单次 `token` 调用 `POST /api/v1/auth/magic-link/verify` 核销并建立 `30` 天会话（响应 `data.factor` 为 `"magic_link"`）。
+- **免密登录双形态（URL 魔法链接与应用内 6 位邮件验证码）**：`POST /api/v1/auth/magic-link/verify` 支持两种互斥载荷：
+  1. 浏览器链接核销：提交 `{"token": "<magic-link-token>"}`，单次核销 `POST /api/v1/auth/magic-link` 发送的链接令牌（`data.factor = "magic_link"`）；
+  2. 应用内 6 位 OTP 免密核销：客户端先调用 `POST /api/v1/verification/email-codes`（`purpose: "login"`）发码，再提交 `{"email": "alice@example.com", "code": "123456"}` 经 `verification.proof@2` 单次核销建连（`data.factor = "email"`；验证码错误与邮箱未注册统一返回 `401 accounts.email_code_invalid` 防枚举）。
+- **多端双模凭据下发、刷新令牌轮换与重放家族熔断**：
+  - **浏览器默认模式（零回归）**：未显式声明原生平台或 `tokenDelivery: "bearer"` 时，`register`、`login`、`magic-link/verify`、`deactivation/cancel` 与 `passkeys/login/finish` 固定通过 `Set-Cookie` 下发 `30` 天 `HttpOnly; Secure; SameSite=Lax` 的 `dokidoki_session`，响应 JSON 不含任何明文令牌。
+  - **原生/桌面 Bearer 双令牌模式**：当请求头 `X-Client-Platform`（忽略大小写）为 `android`、`desktop`、`ios` 或 `native`，或请求体传入 `"tokenDelivery": "bearer"`（传 `"cookie"` 或空串走默认模式，其他未知值返回 `422 accounts.invalid_input`）时，服务端**不发送 `Set-Cookie`**，改为签发 `30` 分钟短效非提权 `accessToken`（`user_sessions` 中 `sessionKind` 为常规交互态，`ResolveSessionDirect` / `RequireBearerOnly` 高危管理接口照常拒收）与 `90` 天单次轮换 `refreshToken`（`user_refresh_tokens` 仅持久化 SHA-256 `tokenHash`，绑定 `familyId` 与 `sessionId`），一并返回 `expiresAt` 与 `refreshExpiresAt`。
+  - **无感轮换与重放家族熔断（`POST /api/v1/auth/refresh`）**：提交 `{"refreshToken": "...", "deviceFingerprint": "..."}` 原子标记旧刷新令牌 `consumedAt` 并签发同 `familyId` 下的新 `30` 分钟 `accessToken`（立即淘汰旧 `accessToken` 的 L1 缓存）与新 `90` 天 `refreshToken`。一旦任意一方重放**已被消费（`consumedAt != nil`）**的旧 `refreshToken`，服务端判定令牌泄露，立即原子吊销该 `familyId` 名下**全部**刷新令牌与关联活跃 `user_sessions`，写入 `accounts.refresh_token.replay_revoked` 审计并返回 `401 accounts.invalid_refresh_token`。
+  - **全链路级联吊销**：`POST /api/v1/auth/logout`（支持 `Authorization: Bearer <accessToken>` 及可选 `{"refreshToken": "..."}` 请求体）、`DELETE /api/v1/me/sessions/{sessionId}`、`POST /api/v1/auth/logout-all`（`keepCurrent=true` 时仅保留本机会话家族）、修改密码、重置密码、自助注销、管理封禁、纪念化与角色降权均同步级联吊销对应的 `user_refresh_tokens` 家族。
 - **异地/新设备告警与属地刷新**：登录签发会话时自动比对最近 `50` 条会话指纹与离线 GeoIP 省市记录；若检测到全新 `deviceFingerprint` 或新省市登录，异步触发安全告警邮件（最佳努力投递，不阻塞登录成功）并刷新用户主页活跃 IP 属地。
 
 请求示例（携带 TOTP 动态码登录）：
@@ -160,7 +168,7 @@ Origin: https://dokidoki.example
     - `enforcePrivilegeHierarchy`（默认 `true`）：非 `super_admin` 禁止对 `super_admin` 执行封控、纪念化或资料改清，亦禁止授予或剥夺 `super_admin` 角色；
     - `adminTargetActionPolicy`（默认 `"require_role_unassign"`，可选 `"allow_super_admin_direct"`）：默认要求先在 RBAC 卸除目标管理角色后方可对其执行纪念化、封禁、能力封控或资料清空；
     - `requireMemorialReason`（默认 `true`）：设为纪念账号时强制要求填写非空 `reason`。
-  - 当因离线策略放宽或数据库误改导致全部超管被纪念化或封禁锁死时，宿主机运维命令 `account-ops`（单元 `domains.accounts.ops`）支持离线调用底层通用存储机制执行 `inspect` 巡检与 `recover` 破冰恢复，并落盘 `accounts.ops.break_glass` 审计记录。
+  - 当因离线策略放宽或数据库误改导致全部超管被纪念化或封禁锁死时，宿主机运维命令 `dokidoki-ops account`（单元 `domains.accounts.ops`）支持离线调用底层通用存储机制执行 `inspect` 巡检与 `recover` 破冰恢复，并落盘 `accounts.ops.break_glass` 审计记录。
 
 请求示例（申请 14 天冷静期注销）：
 
@@ -288,6 +296,29 @@ Cookie: dokidoki_session=<opaque-session>
   ```
 - **原因与正确写法**：默认运行时安全策略拦截自我失能、唯一活跃 `super_admin` 灭失（`accounts.last_super_admin_protected`）及对未卸除管理角色目标的直接处置（`accounts.admin_role_unassign_required`）。管理台初始化时应读取 `GET /api/v1/admin/auth/governance-policy` 联动前置禁用与引导提示；处置其他管理员前须先在 `domains.rbac` 移除其管理角色（或将 `accounts.adminTargetActionPolicy` 调整为 `allow_super_admin_direct`）。
 
+### 重放已轮换消费的旧 `refreshToken` 触发整族会话熔断
+
+- **错误写法**：原生或桌面客户端并发发起两次刷新请求且未加单飞互斥锁（Single-Flight Mutex），或旧 `refreshToken` 失窃后被二次提交至 `POST /api/v1/auth/refresh`：
+  ```http
+  POST /api/v1/auth/refresh HTTP/1.1
+  Content-Type: application/json
+
+  {
+    "refreshToken": "<already-consumed-refresh-token>"
+  }
+  ```
+- **错误响应（`401 Unauthorized`）**：
+  ```json
+  {
+    "error": {
+      "code": "accounts.invalid_refresh_token",
+      "message": "The refresh token is invalid, expired, or has been revoked.",
+      "requestId": "3c71e9a40b224f1994e18d72a1c50b88"
+    }
+  }
+  ```
+- **原因与正确写法**：刷新令牌严格单次有效。服务端检测到 `consumedAt` 非空的令牌被重放时，会当场吊销整个 `familyId` 下的最新 `accessToken` 与最新 `refreshToken` 并记录 `accounts.refresh_token.replay_revoked` 安全审计。客户端 SDK 必须在本地使用单飞锁串行化刷新操作，并在收到 `401 accounts.invalid_refresh_token` 时清空本地凭据引导用户重新登录。
+
 ### 业务错误码对照
 
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
@@ -313,6 +344,7 @@ Cookie: dokidoki_session=<opaque-session>
 | `accounts.email_code_invalid` | `401` | 登录或提权二步验证的 `verificationCode` 非 6 位或校验未通过 | 提示核对或重新发送登录邮件验证码 |
 | `accounts.passwordless_step_up_required` | `409` | 未设置密码的无密码账号调用 `POST /api/v1/auth/elevate` 时未提供 `totpCode` 或 `verificationCode` | 引导使用通行密钥提权接口 `/api/v1/auth/passkeys/elevate/begin` 或先发送邮件/TOTP 验证码提权 |
 | `accounts.magic_link_invalid` | `401` | 魔法登录链接 `token` 不存在、已超过 15 分钟有效期或已被单次消费 | 引导用户重新发起免密登录邮件申请 |
+| `accounts.invalid_refresh_token` | `401` | `POST /api/v1/auth/refresh` 提交的 `refreshToken` 不存在、已过期、已被吊销，或因重放已消费令牌触发整族熔断 | 清空客户端本地 `accessToken`/`refreshToken` 并引导用户重新登录 |
 | `accounts.account_banned` | `403` | 账号处于永久封禁状态，禁止建立登录会话 | 展示封禁提示与申诉联系渠道 |
 | `accounts.account_banned_until` | `403` | 账号处于限时封禁状态（`params.until` 返回解封 RFC3339 时间戳） | 向用户展示具体解封时间 |
 | `accounts.account_memorialized` | `403` | 账号处于永久纪念保护态，拒绝登录、改密、改邮箱或申请注销 | 提示该账号已转为纪念保护状态，不可登录或变更 |

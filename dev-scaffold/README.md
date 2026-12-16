@@ -16,7 +16,7 @@ docker compose up --watch
 
 | 服务 | 监听范围 | 重载机制 |
 |---|---|---|
-| `backend` / `realtime-gateway` / `async-worker` | `backend/` 下 Go 源码、配置及全部 `//go:embed` 静态资源（`.go` / `.json` / `.yaml` / `.yml` / `.toml` / `.html` / `.txt` / `.tmpl`） | Air 使用 `-ldflags="-w"` 增量重编、保留旧进程在线至编译成功并发送 `SIGINT` 优雅排空切换；修改 `air.toml` 自动重启容器；修改 `go.mod` / `go.sum` 自动重建镜像。Go 模块与编译缓存分别持久化在并发安全的 `backend_go_modcache` 与 `backend_go_buildcache` 卷中，各容器的 `devgo` 与 `go.work` 相互隔离 |
+| `backend` / `realtime-gateway` / `async-worker` / `media-worker` | `backend/` 下 Go 源码、配置及全部 `//go:embed` 静态资源（`.go` / `.json` / `.yaml` / `.yml` / `.toml` / `.html` / `.txt` / `.tmpl`） | Air 使用 `-ldflags="-w"` 增量重编、保留旧进程在线至编译成功并发送 `SIGINT` 优雅排空切换；修改 `air.toml` 自动重启容器；修改 `go.mod` / `go.sum` 自动重建镜像。Go 模块与编译缓存分别持久化在并发安全的 `backend_go_modcache` 与 `backend_go_buildcache` 卷中，各容器的 `devgo` 与 `go.work` 相互隔离 |
 | `console` | `console/` 全部页面、组件、平台底座与 Nitro BFF 服务端代码 | Vite HMR 即时更新页面、组件与多语言；`<head>` 首帧偏好脚本由 Nitro `render:html` 插件动态注入，修改 `boot-script.ts` 触发 Nitro 热重编；修改 Nuxt 配置或锁文件自动重启/重建镜像 |
 
 ## 常用命令

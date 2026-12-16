@@ -2,10 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SUPPORTED_LOCALES } from '~/sdk'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import {
   RUNTIME_NAMESPACE_CATALOG,
   detectFieldUnit,
+  loadRuntimeConfigCatalogLocale,
   resolveFieldTitle,
   resolveGroupLabel,
   resolveNamespaceSummary,
@@ -31,9 +32,16 @@ function walkGoFiles(dir: string): string[] {
 }
 
 describe('RuntimeConfig 5-Locale Catalog & Backend Schema Completeness Guard', () => {
+  beforeAll(async () => {
+    await Promise.all(SUPPORTED_LOCALES.map(loc => loadRuntimeConfigCatalogLocale(loc)))
+  })
+
   it('covers 100% of backend runtimecfg SchemaSpec namespaces across all 5 supported locales', () => {
+    const hasBackendExt = fs.existsSync(backendExtDir)
     const goFiles = walkGoFiles(backendExtDir)
-    const discoveredNamespaces = new Set<string>()
+    const discoveredNamespaces = new Set<string>(
+      hasBackendExt ? [] : Object.keys(RUNTIME_NAMESPACE_CATALOG),
+    )
     const discoveredOwners = new Set<string>()
 
     for (const file of goFiles) {

@@ -129,8 +129,12 @@ func (routes *Routes) BuildWithErrors(layers *Layers, errHandlers *ErrorHandlers
 	}
 	owners := make(map[string]string, len(routes.items))
 	for _, r := range routes.items {
-		key := r.Method + " " + r.Path
+		chiPath, wildcardParam := translateChiCatchAll(r.Path)
+		key := r.Method + " " + chiPath
 		var bound http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if wildcardParam != "" {
+				req.SetPathValue(wildcardParam, strings.TrimPrefix(chi.URLParam(req, "*"), "/"))
+			}
 			r.Handle.ServeHTTP(w, req.WithContext(r.Dispatch(req.Context())))
 		})
 		if !r.Streaming {
@@ -138,8 +142,8 @@ func (routes *Routes) BuildWithErrors(layers *Layers, errHandlers *ErrorHandlers
 				bound = perRouteLayers[i].Wrap(bound)
 			}
 		}
-		if err := mountRoute(mux, r.Method, r.Path, bound); err != nil {
-			return nil, fmt.Errorf("route %s owned by %q: %w", key, routes.owners[r.ID], err)
+		if err := mountRoute(mux, r.Method, chiPath, bound); err != nil {
+			return nil, fmt.Errorf("route %s owned by %q: %w", r.Method+" "+r.Path, routes.owners[r.ID], err)
 		}
 		owners[key] = routes.owners[r.ID]
 	}
@@ -155,4 +159,21 @@ func (routes *Routes) BuildWithErrors(layers *Layers, errHandlers *ErrorHandlers
 	}
 	negotiation.Install(mux, routes.items, fallback)
 	return mux, nil
+}
+
+// translateChiCatchAll maps Go 1.22 trailing "/{param...}" multi-segment catch-all syntax
+// onto chi/v5's "/*" wildcard pattern while preserving the named PathValue key.
+func translateChiCatchAll(routePath string) (chiPath string, wildcardParam string) {
+	slash := strings.LastIndexByte(routePath, '/')
+	if slash < 0 {
+		return routePath, ""
+	}
+	last := routePath[slash+1:]
+	if strings.HasPrefix(last, "{") && strings.HasSuffix(last, "...}") && len(last) > 5 {
+		param := strings.TrimSpace(last[1 : len(last)-4])
+		if param != "" && !strings.ContainsAny(param, "{}:/*") {
+			return routePath[:slash+1] + "*", param
+		}
+	}
+	return routePath, ""
 }

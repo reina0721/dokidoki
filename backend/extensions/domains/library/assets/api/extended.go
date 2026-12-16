@@ -279,8 +279,26 @@ type CompletedUpload = struct {
 	Size     int64
 }
 
+type UploadedPartInfo = struct {
+	PartNumber int32
+	ETag       string
+	Size       int64
+}
+
+type MultipartUploadStatus = struct {
+	UploadID      string
+	AssetKey      string
+	Purpose       string
+	ContentType   string
+	DeclaredBytes int64
+	Status        string
+	Parts         []UploadedPartInfo
+	ExpiresAt     int64
+}
+
 type MultipartManager interface {
 	InitMultipart(ctx context.Context, owner, purpose, contentType string, declaredBytes int64) (MultipartSession, error)
+	GetMultipartStatus(ctx context.Context, owner, uploadID string) (MultipartUploadStatus, error)
 	PresignPart(ctx context.Context, owner, uploadID string, partNumber int32) (PartGrant, error)
 	PresignPartsBatch(ctx context.Context, owner, uploadID string, partNumbers []int32) ([]PartGrant, error)
 	CompleteMultipart(ctx context.Context, owner, uploadID string, parts []CompletedPartInput) (CompletedUpload, error)

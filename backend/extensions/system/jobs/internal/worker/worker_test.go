@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/queue"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/store"
@@ -141,6 +142,7 @@ type fakeStore struct {
 	}
 	released    []string
 	onExtend    func()
+	extendFn    func(ctx context.Context, call int) (bool, error)
 	onComplete  func()
 	onFail      func()
 	onRelease   func()
@@ -159,15 +161,20 @@ func (f *fakeStore) Claim(_ context.Context, _ string, _ time.Duration, _ map[st
 	return c, true, nil
 }
 
-func (f *fakeStore) ExtendLease(_ context.Context, _, _ string, _ time.Duration, _ int, _ string) (bool, error) {
+func (f *fakeStore) ExtendLease(ctx context.Context, _, _ string, _ time.Duration, _ int, _ string) (bool, error) {
 	f.activeExtend.Add(1)
 	defer f.activeExtend.Add(-1)
 	f.mu.Lock()
 	f.extendCalls++
+	call := f.extendCalls
 	cb := f.onExtend
+	fn := f.extendFn
 	f.mu.Unlock()
 	if cb != nil {
 		cb()
+	}
+	if fn != nil {
+		return fn(ctx, call)
 	}
 	return true, nil
 }
@@ -726,4 +733,211 @@ func TestRealHostQuiesceDrainsAndReleasesLeaseForTakeover(t *testing.T) {
 	if err != nil || !ok || claim.JobID != jobID {
 		t.Fatalf("reclaim after quiesce = (%+v, %v, %v)", claim, ok, err)
 	}
+}
+
+func TestWorkerPopulatesLeaseEpochAndLeaseUntilAndSelfCancelsBeforeExpiry(t *testing.T) {
+	t.Run("persistent ExtendLease outage cancels jobCtx before LeaseUntil expires", func(t *testing.T) {
+		const lease = 120 * time.Millisecond
+		leaseUntil := time.Now().UTC().Add(lease)
+		canceledAtCh := make(chan time.Time, 1)
+		gotJCtxCh := make(chan jobs.JobContext, 1)
+
+		fs := &fakeStore{
+			claims: []queue.ClaimedJob{{
+				JobID:       "j-outage",
+				Queue:       jobs.QueueGeneral,
+				Kind:        "fenced.work",
+				Attempt:     2,
+				MaxAttempts: 5,
+				LeaseEpoch:  2,
+				LeaseToken:  "tok-outage",
+				LeaseUntil:  leaseUntil,
+			}},
+			extendFn: func(_ context.Context, _ int) (bool, error) {
+				return false, errors.New("datastore unreachable")
+			},
+		}
+
+		h := worker.NewHandlers()
+		if err := h.AddHandler(jobs.HandlerSpec{
+			ID: "h-fenced", Queue: jobs.QueueGeneral, Kind: "fenced.work", Lease: lease,
+			Handle: func(jobCtx context.Context, j jobs.JobContext) error {
+				gotJCtxCh <- j
+				<-jobCtx.Done()
+				canceledAtCh <- time.Now().UTC()
+				return jobCtx.Err()
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		u, err := worker.Unit(worker.Options{
+			UnitID:       "system.jobs.general-worker",
+			Queue:        jobs.QueueGeneral,
+			Enabled:      true,
+			Concurrency:  1,
+			PollInterval: 5 * time.Millisecond,
+		}, fs, h, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := host.New(host.Plan{Units: []host.Unit{u}}, host.Options{ShutdownTimeout: 2 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := app.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = app.Stop(context.Background()) }()
+
+		select {
+		case got := <-gotJCtxCh:
+			if got.LeaseEpoch != 2 || !got.LeaseUntil.Equal(leaseUntil) {
+				t.Fatalf("JobContext fencing metadata = (epoch=%d, until=%v), want (2, %v)", got.LeaseEpoch, got.LeaseUntil, leaseUntil)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("handler never started")
+		}
+
+		select {
+		case canceledAt := <-canceledAtCh:
+			if !canceledAt.Before(leaseUntil) {
+				t.Fatalf("expected jobCtx self-cancellation BEFORE LeaseUntil (%v), canceled at %v", leaseUntil, canceledAt)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("handler was never self-canceled on persistent ExtendLease failure")
+		}
+
+		if err := app.Stop(context.Background()); err != nil {
+			t.Fatalf("app.Stop: %v", err)
+		}
+		fs.mu.Lock()
+		defer fs.mu.Unlock()
+		if len(fs.completed) != 0 || len(fs.failed) != 0 || len(fs.released) != 0 {
+			t.Fatalf("expected lost-lease execution to skip terminal settlement, got completed=%v failed=%v released=%v",
+				fs.completed, fs.failed, fs.released)
+		}
+	})
+
+	t.Run("ExtendLease ErrNotFound cancels jobCtx immediately", func(t *testing.T) {
+		canceledCh := make(chan struct{}, 1)
+		fs := &fakeStore{
+			claims: []queue.ClaimedJob{{
+				JobID:       "j-gone",
+				Queue:       jobs.QueueGeneral,
+				Kind:        "gone.work",
+				Attempt:     3,
+				MaxAttempts: 5,
+				LeaseToken:  "tok-gone",
+				LeaseUntil:  time.Now().UTC().Add(500 * time.Millisecond),
+			}},
+			extendFn: func(_ context.Context, _ int) (bool, error) {
+				return false, datastore.ErrNotFound
+			},
+		}
+		h := worker.NewHandlers()
+		if err := h.AddHandler(jobs.HandlerSpec{
+			ID: "h-gone", Queue: jobs.QueueGeneral, Kind: "gone.work", Lease: 90 * time.Millisecond,
+			Handle: func(jobCtx context.Context, j jobs.JobContext) error {
+				if j.LeaseEpoch != 3 {
+					t.Errorf("LeaseEpoch fallback from Attempt = %d, want 3", j.LeaseEpoch)
+				}
+				<-jobCtx.Done()
+				canceledCh <- struct{}{}
+				return jobCtx.Err()
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		u, err := worker.Unit(worker.Options{
+			UnitID:       "system.jobs.general-worker",
+			Queue:        jobs.QueueGeneral,
+			Enabled:      true,
+			Concurrency:  1,
+			PollInterval: 5 * time.Millisecond,
+		}, fs, h, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := host.New(host.Plan{Units: []host.Unit{u}}, host.Options{ShutdownTimeout: 2 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := app.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = app.Stop(context.Background()) }()
+
+		select {
+		case <-canceledCh:
+		case <-time.After(300 * time.Millisecond):
+			t.Fatal("expected immediate jobCtx cancellation on ExtendLease ErrNotFound")
+		}
+	})
+
+	t.Run("single transient ExtendLease error early in lease recovers cleanly", func(t *testing.T) {
+		recoveredCh := make(chan struct{}, 1)
+		completedCh := make(chan struct{}, 1)
+		fs := &fakeStore{
+			claims: []queue.ClaimedJob{{
+				JobID:       "j-transient",
+				Queue:       jobs.QueueGeneral,
+				Kind:        "transient.work",
+				Attempt:     1,
+				MaxAttempts: 3,
+				LeaseEpoch:  1,
+				LeaseToken:  "tok-transient",
+				LeaseUntil:  time.Now().UTC().Add(180 * time.Millisecond),
+			}},
+			extendFn: func(_ context.Context, call int) (bool, error) {
+				if call == 1 {
+					return false, errors.New("transient blip")
+				}
+				select {
+				case recoveredCh <- struct{}{}:
+				default:
+				}
+				return true, nil
+			},
+			onComplete: func() { completedCh <- struct{}{} },
+		}
+		h := worker.NewHandlers()
+		if err := h.AddHandler(jobs.HandlerSpec{
+			ID: "h-transient", Queue: jobs.QueueGeneral, Kind: "transient.work", Lease: 180 * time.Millisecond,
+			Handle: func(jobCtx context.Context, _ jobs.JobContext) error {
+				select {
+				case <-recoveredCh:
+					return nil
+				case <-jobCtx.Done():
+					return jobCtx.Err()
+				}
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		u, err := worker.Unit(worker.Options{
+			UnitID:       "system.jobs.general-worker",
+			Queue:        jobs.QueueGeneral,
+			Enabled:      true,
+			Concurrency:  1,
+			PollInterval: 5 * time.Millisecond,
+		}, fs, h, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := host.New(host.Plan{Units: []host.Unit{u}}, host.Options{ShutdownTimeout: 2 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := app.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = app.Stop(context.Background()) }()
+
+		select {
+		case <-completedCh:
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected job to recover after single transient heartbeat failure and complete")
+		}
+	})
 }

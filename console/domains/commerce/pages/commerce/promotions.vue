@@ -21,6 +21,7 @@ import {
   DkStack,
   DkStageTransition,
   DkStatCard,
+  DkSwitch,
   DkTabs,
   DkText,
   DkTonalRow,
@@ -31,12 +32,14 @@ import {
   type DkTableColumn,
 } from '~/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { HighSecCancelledError, useCommerceApi } from '../../composables/useCommerceApi.ts'
 import {
   PROMOTION_CAMPAIGN_STATUSES,
   formatMoneyCents,
+  parseMajorAmountToCents,
   type BrandDealResolveAction,
+  type PromotionBrandDeal,
   type PromotionCampaign,
   type PromotionCampaignRefundResult,
   type PromotionCampaignStatus,
@@ -80,6 +83,13 @@ const parsedAdvertiserUid = computed<number | undefined>(() => {
   return Number.isSafeInteger(num) && num > 0 ? num : undefined
 })
 
+watch(
+  () => [tableState.filters.status, tableState.filters.advertiserUid],
+  () => {
+    tableState.page = 1
+  },
+)
+
 const campaignsQ = useQuery({
   queryKey: [
     'commerce',
@@ -104,14 +114,40 @@ const campaignsQ = useQuery({
     ),
 })
 
+const pendingCampaignsTotalQ = useQuery({
+  queryKey: ['commerce', 'promotions', 'campaigns-kpi', 'pending_review', () => parsedAdvertiserUid.value ?? ''],
+  enabled: () => canManagePromotions.value,
+  queryFn: ({ signal }) =>
+    api.listAdminCampaigns(
+      {
+        status: 'pending_review',
+        advertiserUid: parsedAdvertiserUid.value,
+        page: 1,
+        pageSize: 1,
+      },
+      signal,
+    ),
+})
+
+const activeCampaignsTotalQ = useQuery({
+  queryKey: ['commerce', 'promotions', 'campaigns-kpi', 'active', () => parsedAdvertiserUid.value ?? ''],
+  enabled: () => canManagePromotions.value,
+  queryFn: ({ signal }) =>
+    api.listAdminCampaigns(
+      {
+        status: 'active',
+        advertiserUid: parsedAdvertiserUid.value,
+        page: 1,
+        pageSize: 1,
+      },
+      signal,
+    ),
+})
+
 const campaigns = computed<readonly PromotionCampaign[]>(() => campaignsQ.data.value?.items ?? [])
 const totalCampaigns = computed(() => campaignsQ.data.value?.total ?? campaigns.value.length)
-const pendingReviewCount = computed(
-  () => campaigns.value.filter(c => c.status === 'pending_review').length,
-)
-const activeDeliveryCount = computed(
-  () => campaigns.value.filter(c => c.status === 'active').length,
-)
+const pendingReviewCount = computed(() => pendingCampaignsTotalQ.data.value?.total ?? 0)
+const activeDeliveryCount = computed(() => activeCampaignsTotalQ.data.value?.total ?? 0)
 const remainingBudgets = computed(() => {
   const totals = new Map<string, number>()
   for (const campaign of campaigns.value) {
@@ -195,7 +231,11 @@ async function confirmApproveCampaign() {
     if (selectedCampaign.value?.campaignId === updated.campaignId) {
       selectedCampaign.value = updated
     }
-    await campaignsQ.refetch()
+    await Promise.all([
+      campaignsQ.refetch(),
+      pendingCampaignsTotalQ.refetch(),
+      activeCampaignsTotalQ.refetch(),
+    ])
   } catch (err) {
     reportApiErrorToast(err, t('commerce.promotions.campaigns.approveFailed'))
   } finally {
@@ -234,7 +274,11 @@ async function confirmRejectCampaign(payload: { reason: string }) {
     if (selectedCampaign.value?.campaignId === res.campaign.campaignId) {
       selectedCampaign.value = res.campaign
     }
-    await campaignsQ.refetch()
+    await Promise.all([
+      campaignsQ.refetch(),
+      pendingCampaignsTotalQ.refetch(),
+      activeCampaignsTotalQ.refetch(),
+    ])
   } catch (err) {
     reportApiErrorToast(err, t('commerce.promotions.campaigns.rejectFailed'))
   } finally {
@@ -243,17 +287,149 @@ async function confirmRejectCampaign(payload: { reason: string }) {
 }
 
 // ============================================================================
-// 2. Disputed Brand Deal Escrow Arbitration (1 Admin Endpoint)
+// 2. Disputed Brand Deal Escrow Arbitration (3 Admin Endpoints)
 // ============================================================================
+
+const brandDealsPage = ref(1)
+const brandDealsPageSize = ref(10)
+
+const disputedDealsQ = useQuery({
+  queryKey: [
+    'commerce',
+    'promotions',
+    'brand-deals',
+    'disputed',
+    () => brandDealsPage.value,
+    () => brandDealsPageSize.value,
+  ],
+  enabled: () => canManagePromotions.value,
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listAdminBrandDeals(
+      {
+        status: 'disputed',
+        page: brandDealsPage.value,
+        pageSize: brandDealsPageSize.value,
+      },
+      signal,
+    ),
+})
+
+const disputedDeals = computed<readonly PromotionBrandDeal[]>(
+  () => disputedDealsQ.data.value?.items ?? [],
+)
+const disputedDealsTotal = computed(
+  () => disputedDealsQ.data.value?.total ?? disputedDeals.value.length,
+)
+const disputedDealsPageMeta = computed(() => {
+  const data = disputedDealsQ.data.value
+  if (!data) return null
+  return {
+    page: data.page,
+    pageSize: data.pageSize,
+    total: data.total,
+    hasMore: data.hasMore,
+    nextCursor: data.nextCursor,
+  }
+})
+
+const disputedDealColumns = computed<DkTableColumn<PromotionBrandDeal>[]>(() => [
+  { key: 'dealId', label: t('commerce.promotions.brandDeals.fieldDealId'), minWidth: '180px' },
+  { key: 'parties', label: t('commerce.promotions.brandDeals.brandAndCreator'), minWidth: '200px' },
+  { key: 'quoted', label: t('commerce.promotions.brandDeals.quotedAmount'), width: '150px', align: 'right' },
+  { key: 'status', label: t('commerce.common.status'), width: '120px' },
+  { key: 'actions', label: t('commerce.common.actions'), width: '140px', align: 'right' },
+])
 
 const dealForm = reactive({
   dealId: '',
   action: 'release' as BrandDealResolveAction,
+  expectedAmountMajor: '',
+  currency: 'CNY',
+  contextVerified: false,
 })
+const inspectedDeal = ref<PromotionBrandDeal | null>(null)
+const inspectingDeal = ref(false)
+const dealLookupAttempted = ref(false)
+const dealLookupFallbackRequired = ref(false)
 const dealResolveDialogOpen = ref(false)
 const resolvingDeal = ref(false)
 const lastDealResolution = ref<PromotionDealSettlementResult | null>(null)
 const sessionResolvedDeals = ref<PromotionDealSettlementResult[]>([])
+
+function selectDisputedDeal(row: PromotionBrandDeal) {
+  dealForm.dealId = row.dealId
+  inspectedDeal.value = row
+  dealLookupAttempted.value = true
+  dealLookupFallbackRequired.value = false
+}
+
+watch(
+  () => dealForm.dealId,
+  (next) => {
+    const trimmed = next.trim()
+    if (inspectedDeal.value && inspectedDeal.value.dealId !== trimmed) {
+      inspectedDeal.value = null
+    }
+    dealLookupAttempted.value = false
+    dealLookupFallbackRequired.value = false
+    dealForm.contextVerified = false
+  },
+)
+
+const expectedDealCents = computed(() => parseMajorAmountToCents(dealForm.expectedAmountMajor))
+const expectedDealAmountError = computed(() => {
+  if (!dealForm.expectedAmountMajor.trim()) return undefined
+  return expectedDealCents.value === null
+    ? t('commerce.common.invalidMajorAmount')
+    : undefined
+})
+
+const hasActiveInspectedDeal = computed(
+  () =>
+    Boolean(inspectedDeal.value) &&
+    inspectedDeal.value?.dealId === dealForm.dealId.trim(),
+)
+
+const canPromptDealResolution = computed(() => {
+  if (!dealForm.dealId.trim()) return false
+  if (hasActiveInspectedDeal.value) {
+    return inspectedDeal.value?.status === 'disputed'
+  }
+  return (
+    dealLookupAttempted.value &&
+    dealForm.contextVerified &&
+    expectedDealCents.value !== null &&
+    dealForm.currency.trim().length === 3
+  )
+})
+
+const dealPreviewFormattedAmount = computed(() => {
+  if (hasActiveInspectedDeal.value && inspectedDeal.value) {
+    return formatMoneyCents(inspectedDeal.value.quotedCents, inspectedDeal.value.currency)
+  }
+  if (expectedDealCents.value !== null) {
+    return formatMoneyCents(expectedDealCents.value, dealForm.currency || 'CNY')
+  }
+  return '—'
+})
+
+async function lookupBrandDeal() {
+  const dealId = dealForm.dealId.trim()
+  if (!dealId) return
+  inspectingDeal.value = true
+  dealLookupAttempted.value = true
+  try {
+    const found = await api.inspectBrandDeal(dealId)
+    inspectedDeal.value = found
+    dealLookupFallbackRequired.value = false
+  } catch {
+    inspectedDeal.value = null
+    dealLookupFallbackRequired.value = true
+  } finally {
+    inspectingDeal.value = false
+  }
+}
 
 const dealActionOptions = computed<DkSelectOption[]>(() => [
   { value: 'release', label: t('commerce.promotions.brandDeals.actionRelease') },
@@ -265,7 +441,7 @@ const dealConfirmKeyword = computed(() =>
 )
 
 function promptResolveBrandDeal() {
-  if (!dealForm.dealId.trim()) return
+  if (!canPromptDealResolution.value) return
   dealResolveDialogOpen.value = true
 }
 
@@ -288,6 +464,12 @@ async function confirmResolveBrandDeal(payload: { reason: string }) {
     )
     dealResolveDialogOpen.value = false
     dealForm.dealId = ''
+    dealForm.expectedAmountMajor = ''
+    dealForm.contextVerified = false
+    inspectedDeal.value = null
+    dealLookupAttempted.value = false
+    dealLookupFallbackRequired.value = false
+    await disputedDealsQ.refetch()
   } catch (err) {
     if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('commerce.promotions.brandDeals.resolveFailed'))
@@ -307,7 +489,7 @@ const tabs = computed<DkTabItem[]>(() => [
     id: 'brand-deals',
     label: t('commerce.promotions.tabBrandDeals'),
     icon: 'scale',
-    badge: sessionResolvedDeals.value.length || undefined,
+    badge: disputedDealsTotal.value || sessionResolvedDeals.value.length || undefined,
   },
 ])
 
@@ -340,21 +522,19 @@ function jumpToUser(uid: number) {
           />
           <DkStatCard
             :label="t('commerce.promotions.kpiPending')"
-            :value="campaignsQ.isSuccess.value ? formatNumber(pendingReviewCount) : '—'"
-            :hint="t('commerce.storefront.kpiPageScopeHint')"
+            :value="pendingCampaignsTotalQ.isSuccess.value ? formatNumber(pendingReviewCount) : '—'"
             icon="clock"
             :tone="pendingReviewCount > 0 ? 'warning' : 'default'"
-            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.isFetched.value"
-            :refreshing="canManagePromotions && campaignsQ.isFetching.value && campaignsQ.isFetched.value"
+            :loading="canManagePromotions && pendingCampaignsTotalQ.isPending.value && !pendingCampaignsTotalQ.isFetched.value"
+            :refreshing="canManagePromotions && pendingCampaignsTotalQ.isFetching.value && pendingCampaignsTotalQ.isFetched.value"
           />
           <DkStatCard
             :label="t('commerce.promotions.kpiActive')"
-            :value="campaignsQ.isSuccess.value ? formatNumber(activeDeliveryCount) : '—'"
-            :hint="t('commerce.storefront.kpiPageScopeHint')"
+            :value="activeCampaignsTotalQ.isSuccess.value ? formatNumber(activeDeliveryCount) : '—'"
             icon="check-circle"
             tone="success"
-            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.isFetched.value"
-            :refreshing="canManagePromotions && campaignsQ.isFetching.value && campaignsQ.isFetched.value"
+            :loading="canManagePromotions && activeCampaignsTotalQ.isPending.value && !activeCampaignsTotalQ.isFetched.value"
+            :refreshing="canManagePromotions && activeCampaignsTotalQ.isFetching.value && activeCampaignsTotalQ.isFetched.value"
           />
           <DkStatCard
             :label="t('commerce.promotions.kpiRemainingBudget')"
@@ -542,6 +722,84 @@ function jumpToUser(uid: number) {
           {{ t('commerce.promotions.brandDeals.scopeNotice') }}
         </DkBanner>
 
+        <DkDataTable
+          :rows="disputedDeals"
+          :columns="disputedDealColumns"
+          row-key="dealId"
+          :loading="disputedDealsQ.isPending.value && !disputedDealsQ.isFetched.value"
+          :stale="disputedDealsQ.isPlaceholderData.value"
+          :failed="disputedDealsQ.isError.value"
+          :active-key="dealForm.dealId.trim() || null"
+          :page-meta="disputedDealsPageMeta"
+          :page="brandDealsPage"
+          :page-size="brandDealsPageSize"
+          :empty-title="t('commerce.promotions.brandDeals.queueEmptyTitle')"
+          :empty-description="t('commerce.promotions.brandDeals.queueEmptyDesc')"
+          :row-action-label="t('commerce.promotions.brandDeals.lookupAction')"
+          @retry="disputedDealsQ.refetch()"
+          @row-click="selectDisputedDeal"
+          @update:page="p => { brandDealsPage = p }"
+          @update:page-size="ps => { brandDealsPageSize = ps; brandDealsPage = 1 }"
+        >
+          <template #toolbar>
+            <DkStack direction="row" justify="between" align="center" gap="sm" wrap>
+              <DkText as="h2" variant="section-title">
+                {{ t('commerce.promotions.brandDeals.queueTitle') }}
+              </DkText>
+              <DkButton
+                variant="tonal"
+                size="sm"
+                icon="refresh-cw"
+                :loading="disputedDealsQ.isFetching.value"
+                @click="disputedDealsQ.refetch()"
+              >
+                {{ t('commerce.common.refresh') }}
+              </DkButton>
+            </DkStack>
+          </template>
+
+          <template #cell-dealId="{ row }">
+            <DkCellMeta :primary="row.disputeReason || row.proposalNote || row.dealId" :secondary="row.dealId" />
+          </template>
+
+          <template #cell-parties="{ row }">
+            <DkStack direction="row" align="center" gap="xs" wrap>
+              <DkText>
+                {{ row.brandProfile?.uid ? `${row.brandName} (uid:${row.brandProfile.uid})` : row.brandName }}
+              </DkText>
+              <DkButton
+                variant="text"
+                size="sm"
+                class="dk-tabular"
+                @click.stop="jumpToUser(row.creatorUid)"
+              >
+                uid:{{ row.creatorUid }}
+              </DkButton>
+            </DkStack>
+          </template>
+
+          <template #cell-quoted="{ row }">
+            <DkText as="strong" variant="body-strong" tabular>
+              {{ formatMoneyCents(row.quotedCents, row.currency) }}
+            </DkText>
+          </template>
+
+          <template #cell-status="{ row }">
+            <DkBadge tone="warning" size="sm">{{ te(null, row.status) }}</DkBadge>
+          </template>
+
+          <template #cell-actions="{ row }">
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="search"
+              @click.stop="selectDisputedDeal(row)"
+            >
+              {{ t('commerce.promotions.brandDeals.lookupAction') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
+
         <DkGrid :cols="2" gap="lg">
           <DkSection padding="lg" :busy="resolvingDeal">
             <template #header>
@@ -554,23 +812,130 @@ function jumpToUser(uid: number) {
               </DkStack>
             </template>
 
-            <DkField
-              v-model="dealForm.dealId"
-              :label="t('commerce.promotions.brandDeals.fieldDealId')"
-              :placeholder="t('commerce.promotions.brandDeals.dealIdPlaceholder')"
-              :required="true"
-            />
-            <DkSelect
-              v-model="dealForm.action"
-              :label="t('commerce.promotions.brandDeals.fieldAction')"
-              :options="dealActionOptions"
-            />
+            <DkStack gap="md">
+              <div class="dk-deal-lookup-row">
+                <DkField
+                  v-model="dealForm.dealId"
+                  :label="t('commerce.promotions.brandDeals.fieldDealId')"
+                  :placeholder="t('commerce.promotions.brandDeals.dealIdPlaceholder')"
+                  :required="true"
+                  @enter="lookupBrandDeal"
+                />
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="search"
+                  :disabled="!dealForm.dealId.trim()"
+                  :loading="inspectingDeal"
+                  @click="lookupBrandDeal"
+                >
+                  {{ t('commerce.promotions.brandDeals.lookupAction') }}
+                </DkButton>
+              </div>
+
+              <!-- Live Deal Summary Card (when participant read succeeds) -->
+              <DkSection
+                v-if="hasActiveInspectedDeal && inspectedDeal"
+                surface="low"
+                padding="md"
+                :title="t('commerce.promotions.brandDeals.previewTitle')"
+              >
+                <DkStack gap="xs">
+                  <DkTonalRow>
+                    <DkText variant="caption" tone="muted">{{ t('commerce.common.status') }}</DkText>
+                    <DkBadge :tone="inspectedDeal.status === 'disputed' ? 'warning' : 'neutral'" size="sm">
+                      {{ te(null, inspectedDeal.status) }}
+                    </DkBadge>
+                  </DkTonalRow>
+                  <DkTonalRow>
+                    <DkText variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.brandAndCreator') }}</DkText>
+                    <DkStack direction="row" align="center" gap="xs" wrap>
+                      <DkText>
+                        {{
+                          inspectedDeal.brandProfile?.uid
+                            ? `${inspectedDeal.brandName} (uid:${inspectedDeal.brandProfile.uid})`
+                            : inspectedDeal.brandName
+                        }}
+                      </DkText>
+                      <DkButton
+                        variant="text"
+                        size="sm"
+                        class="dk-tabular"
+                        @click="jumpToUser(inspectedDeal.creatorUid)"
+                      >
+                        uid:{{ inspectedDeal.creatorUid }}
+                      </DkButton>
+                    </DkStack>
+                  </DkTonalRow>
+                  <DkTonalRow>
+                    <DkText variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.quotedAmount') }}</DkText>
+                    <DkText as="strong" variant="body-strong" tabular>
+                      {{ formatMoneyCents(inspectedDeal.quotedCents, inspectedDeal.currency) }}
+                    </DkText>
+                  </DkTonalRow>
+                  <DkTonalRow v-if="inspectedDeal.disputeReason || inspectedDeal.proposalNote">
+                    <DkText variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.dealTitle') }}</DkText>
+                    <DkText class="dk-break">{{ inspectedDeal.disputeReason || inspectedDeal.proposalNote }}</DkText>
+                  </DkTonalRow>
+                  <DkBanner v-if="inspectedDeal.status !== 'disputed'" tone="warning">
+                    {{ t('commerce.promotions.brandDeals.notDisputedHint', { status: inspectedDeal.status }) }}
+                  </DkBanner>
+                </DkStack>
+              </DkSection>
+
+              <!-- Ticket Verification Context (when admin session is non-participant on deal GET) -->
+              <DkSection
+                v-else-if="dealLookupFallbackRequired"
+                surface="low"
+                padding="md"
+                :title="t('commerce.promotions.brandDeals.verifyContextTitle')"
+                :description="t('commerce.promotions.brandDeals.verifyContextDesc')"
+              >
+                <DkStack gap="sm">
+                  <DkGrid :cols="2" gap="sm">
+                    <DkField
+                      v-model="dealForm.expectedAmountMajor"
+                      :label="t('commerce.promotions.brandDeals.expectedAmountLabel')"
+                      placeholder="199.00"
+                      :error="expectedDealAmountError"
+                      :supporting-text="
+                        expectedDealCents !== null
+                          ? t('commerce.common.formattedPreview', { value: dealPreviewFormattedAmount })
+                          : undefined
+                      "
+                      :required="true"
+                    />
+                    <DkField
+                      v-model="dealForm.currency"
+                      :label="t('commerce.common.currency')"
+                      placeholder="CNY"
+                      :maxlength="3"
+                      :required="true"
+                    />
+                  </DkGrid>
+                  <DkSwitch
+                    v-model="dealForm.contextVerified"
+                    :label="t('commerce.promotions.brandDeals.verifyContextAck')"
+                  />
+                </DkStack>
+              </DkSection>
+
+              <DkText v-else variant="caption" tone="muted">
+                {{ t('commerce.promotions.brandDeals.lookupBeforeResolveHint') }}
+              </DkText>
+
+              <DkSelect
+                v-model="dealForm.action"
+                :label="t('commerce.promotions.brandDeals.fieldAction')"
+                :options="dealActionOptions"
+              />
+            </DkStack>
 
             <template v-if="canManagePromotions" #footer>
               <DkButton
                 :variant="dealForm.action === 'refund' ? 'danger' : 'filled'"
                 icon="scale"
-                :disabled="!dealForm.dealId.trim()"
+                :disabled="!canPromptDealResolution"
                 @click="promptResolveBrandDeal"
               >
                 {{ t('commerce.promotions.brandDeals.resolveAction') }}
@@ -871,8 +1236,9 @@ function jumpToUser(uid: number) {
       v-model:open="dealResolveDialogOpen"
       :title="t('commerce.promotions.brandDeals.confirmTitle')"
       :impact-summary="
-        t('commerce.promotions.brandDeals.confirmImpact', {
+        t('commerce.promotions.brandDeals.confirmImpactWithAmount', {
           dealId: dealForm.dealId.trim(),
+          amount: dealPreviewFormattedAmount,
           action:
             dealForm.action === 'release'
               ? t('commerce.promotions.brandDeals.actionRelease')
@@ -896,5 +1262,16 @@ function jumpToUser(uid: number) {
 <style scoped>
 .dk-break {
   overflow-wrap: anywhere;
+}
+
+.dk-deal-lookup-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--dk-space-2);
+}
+
+.dk-deal-lookup-row > :first-child {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
 </style>

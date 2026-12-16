@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	// MaxPasswordBytes rejects absurd payloads cleanly instead of silently truncating at 72 bytes (Decision D3).
+	// MaxPasswordBytes rejects oversize password payloads rather than silently truncating them.
 	MaxPasswordBytes = 1024
 	accountAlphabet  = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 )

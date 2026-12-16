@@ -55,18 +55,20 @@ func Register(in Inputs) error {
 	if in.Routes == nil || in.Store == nil || in.Feed == nil || in.Host == nil || in.Guard == nil || in.Responder == nil || in.Audit == nil {
 		return errors.New("domains.systemupdate.http requires routes, store, feed client, host agent, guard, responder, and audit recorder")
 	}
+	operatorHTTP, closeOperatorHTTP := resolveOperatorHTTPClient(in.SafeHTTP)
 	svc := &control.Service{
-		Store:        in.Store,
-		Feed:         in.Feed,
-		Host:         in.Host,
-		Secrets:      in.Secrets,
-		RuntimeCfg:   in.RuntimeCfg,
-		StorageGov:   in.StorageGov,
-		OutboundPost: adaptSafeHTTPPoster(in.SafeHTTP),
-		OutboundGet:  adaptSafeHTTPGetter(in.SafeHTTP),
-		Audit:        in.Audit,
-		Clock:        in.Clock,
-		Random:       in.Random,
+		Store:             in.Store,
+		Feed:              in.Feed,
+		Host:              in.Host,
+		Secrets:           in.Secrets,
+		RuntimeCfg:        in.RuntimeCfg,
+		StorageGov:        in.StorageGov,
+		OutboundPost:      adaptSafeHTTPPoster(operatorHTTP),
+		OutboundGet:       adaptSafeHTTPGetter(operatorHTTP),
+		CloseOutboundHTTP: closeOperatorHTTP,
+		Audit:             in.Audit,
+		Clock:             in.Clock,
+		Random:            in.Random,
 	}
 	if in.Units != nil {
 		if err := in.Units.Add(svc.HostUnit()); err != nil {

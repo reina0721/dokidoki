@@ -219,3 +219,63 @@ func TestOEmbedPassiveSlotFallbacksClampingAndSecurity(t *testing.T) {
 		t.Fatalf("expected 422 invalid_dimensions, got %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestWellKnownAppLinksAndAppleSiteAssociation(t *testing.T) {
+	// Unconfigured returns empty valid JSON arrays/sections without nulls.
+	unconfiguredRoutes := fakeRoutes{}
+	if err := (Handlers{Responder: stubResponder{}}).Register(unconfiguredRoutes); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	unconfiguredRoutes["GET /.well-known/assetlinks.json"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/assetlinks.json", nil))
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("expected empty [] for unconfigured assetlinks, got %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	unconfiguredRoutes["GET /.well-known/apple-app-site-association"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/apple-app-site-association", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"details":[]`) || !strings.Contains(rec.Body.String(), `"apps":[]`) {
+		t.Fatalf("expected empty arrays in unconfigured AASA, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Configured returns normalized SHA-256 fingerprint, handle_all_urls + get_login_creds, and AASA applinks + webcredentials.
+	fp := "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99"
+	configuredRoutes := fakeRoutes{}
+	h := Handlers{
+		Responder: stubResponder{},
+		RuntimeCfg: stubRuntimeCfg{raw: []byte(`{
+			"androidPackageName": "com.dokidoki.client",
+			"androidSha256CertFingerprints": ["` + fp + `", "invalid-fp"],
+			"appleAppIds": ["ABCDE12345.com.dokidoki.client", "bad"],
+			"appleUniversalLinkPaths": ["/videos/*", "/@*"]
+		}`)},
+	}
+	if err := h.Register(configuredRoutes); err != nil {
+		t.Fatal(err)
+	}
+
+	rec = httptest.NewRecorder()
+	configuredRoutes["GET /.well-known/assetlinks.json"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/assetlinks.json", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured assetlinks status: %d", rec.Code)
+	}
+	var statements []AndroidAssetLinkStatement
+	if err := json.Unmarshal(rec.Body.Bytes(), &statements); err != nil || len(statements) != 1 {
+		t.Fatalf("decode assetlinks: err=%v statements=%+v", err, statements)
+	}
+	if statements[0].Target.PackageName != "com.dokidoki.client" || len(statements[0].Target.Sha256CertFingerprints) != 1 || statements[0].Target.Sha256CertFingerprints[0] != strings.ToUpper(fp) {
+		t.Fatalf("unexpected assetlink target: %+v", statements[0].Target)
+	}
+
+	rec = httptest.NewRecorder()
+	configuredRoutes["GET /.well-known/apple-app-site-association"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/apple-app-site-association", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured AASA status: %d", rec.Code)
+	}
+	var aasa AppleAppSiteAssociation
+	if err := json.Unmarshal(rec.Body.Bytes(), &aasa); err != nil {
+		t.Fatalf("decode AASA: %v", err)
+	}
+	if len(aasa.WebCredentials.Apps) != 1 || aasa.WebCredentials.Apps[0] != "ABCDE12345.com.dokidoki.client" || len(aasa.AppLinks.Details) != 1 {
+		t.Fatalf("unexpected AASA document: %+v", aasa)
+	}
+}

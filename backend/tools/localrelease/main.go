@@ -146,7 +146,17 @@ func goTool(env []string, args ...string) *exec.Cmd {
 }
 func run(cmd *exec.Cmd) error { cmd.Stdout = os.Stdout; return cmd.Run() }
 
-func build(t target, version, channel string) error {
+func componentForCommand(primaryComponent, cmdName string) string {
+	if cmdName == "server" {
+		if primaryComponent != "" {
+			return primaryComponent
+		}
+		return "dokidoki-server"
+	}
+	return "dokidoki-" + cmdName
+}
+
+func build(t target, version, channel, primaryComponent string) error {
 	env := t.env()
 	if err := run(goTool([]string{"GOOS=" + runtime.GOOS, "GOARCH=" + runtime.GOARCH, "GOWORK=off", "GOFLAGS=", "GOEXPERIMENT=", "GOAMD64=v1", "GOARM64=v8.0"}, "run", "./tools/devgo", "--workspace", "check", "-goos", t.OS, "-goarch", t.Arch)); err != nil {
 		return err
@@ -170,11 +180,23 @@ func build(t target, version, channel string) error {
 	if err != nil {
 		return err
 	}
-	activeFlags := buildFlagsWithStamp(version, channel, origin.Revision, "dokidoki-server")
-	args := append([]string{"build"}, activeFlags...)
-	args = append(args, "-o", stage+string(os.PathSeparator), "./cmd/...")
-	if err = run(goTool(env, args...)); err != nil {
-		return err
+	activeFlags := buildFlagsWithStamp(version, channel, origin.Revision, componentForCommand(primaryComponent, "server"))
+	if version == "" {
+		args := append([]string{"build"}, activeFlags...)
+		args = append(args, "-o", stage+string(os.PathSeparator), "./cmd/...")
+		if err = run(goTool(env, args...)); err != nil {
+			return err
+		}
+	} else {
+		for _, in := range inputs {
+			cmdFlags := buildFlagsWithStamp(version, channel, origin.Revision, componentForCommand(primaryComponent, in.Command))
+			outBin := filepath.Join(stage, in.Command+t.suffix())
+			args := append([]string{"build"}, cmdFlags...)
+			args = append(args, "-o", outBin, "./cmd/"+in.Command)
+			if err = run(goTool(env, args...)); err != nil {
+				return err
+			}
+		}
 	}
 	after, err := inventory(env)
 	if err != nil {
@@ -309,7 +331,7 @@ func execute() error {
 		}, keys)
 	}
 	for _, t := range ts {
-		if err := build(t, *version, *channel); err != nil {
+		if err := build(t, *version, *channel, *component); err != nil {
 			return err
 		}
 	}

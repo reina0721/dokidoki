@@ -36,7 +36,7 @@
    ```
 4. **OpenAPI 3.1 契约导出与文档检查**：
    ```sh
-   ./tools/go run ./tools/extcatalog openapi -profile serverfull -out dist/openapi-serverfull.json
+   ./tools/go --fast run ./tools/extcatalog openapi -profile serverfull -out .cache/final-openapi.yaml
    make doccheck
    ```
 5. **外置适配器验证（按需或由 CI 独立作业执行）**：`make verify-postgres`（PostgreSQL）与 `make verify-mongo`（MongoDB）。

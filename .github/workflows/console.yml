@@ -3,14 +3,25 @@ on:
   pull_request:
     paths:
       - 'console/**'
+      - 'dev-scaffold/**'
       - 'backend/contracts/transport/openapi-base.yaml'
       - 'backend/extensions/**/openapi.yaml'
+      - 'backend/extensions/catalog/serverfull/profile.json'
+      - 'backend/tools/extcatalog/**'
       - '.github/workflows/console.yml'
   push:
     branches: [main]
     paths:
       - 'console/**'
+      - 'dev-scaffold/**'
+      - 'backend/contracts/transport/openapi-base.yaml'
+      - 'backend/extensions/**/openapi.yaml'
+      - 'backend/extensions/catalog/serverfull/profile.json'
+      - 'backend/tools/extcatalog/**'
       - '.github/workflows/console.yml'
+concurrency:
+  group: console-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 
@@ -43,23 +54,17 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm run prepare
-      - name: Check OpenAPI type drift
+      - name: Verify console (OpenAPI drift, arch guards, typecheck, unit tests, build, post-build chunk isolation)
         working-directory: console
-        run: pnpm run sync:openapi:check
-      - name: Run console architecture guards and static lint
+        run: pnpm run verify
+      - name: Run Playwright browser E2E suite
         working-directory: console
-        run: pnpm run arch:check
-      - name: Run console TypeScript typecheck
-        working-directory: console
-        run: pnpm run typecheck
-      - name: Run console unit tests
-        working-directory: console
-        run: pnpm run test:unit
-      - name: Build console production bundle
-        working-directory: console
-        run: pnpm run build
-      - name: Verify built domain chunk isolation
-        working-directory: console
-        run: pnpm run test:arch
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run test:e2e
+      - name: Validate dev-scaffold Compose topology and Console Dockerfile build
+        run: |
+          docker compose -f dev-scaffold/compose.yaml --profile full config --quiet
+          docker build -q ./console
       - name: Check cross-repo documentation governance
         run: node backend/tools/doccheck/check.mjs

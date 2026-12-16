@@ -43,12 +43,12 @@ flowchart TB
     subgraph Workers["异步与运维进程"]
         Media["media-worker<br/>音视频转码 · 雪碧图 · 语音字幕"]
         Async["async-worker<br/>榜单计算 · 反刷清洗 · 留存与资产回收"]
-        Ops["system-updater / data-maintenance / *-ops<br/>代际回退守护 · 索引与投递巡检"]
+        Ops["system-updater / dokidoki-ops<br/>代际回退守护 · 索引/投递与账号应急运维"]
     end
 
     subgraph Core["微内核与自治扩展底座"]
         Kernel["kernel（纯标准库拓扑与生命周期） + contracts（共享窄契约）"]
-        Leaves["四象限 111 个独立扩展模块（system · platform · domains · integrations）"]
+        Leaves["四象限 108 个独立扩展模块（system · platform · domains · integrations）"]
     end
 
     Clients --> Server
@@ -63,14 +63,14 @@ flowchart TB
 
 - **模块物理隔离**：各业务扩展独立持有路由、词条、引擎无关数据仓储与 `openapi.yaml` 片段，互不直接导入；移除任意业务目录并重新生成选集后，其余系统可直接编译运行。
 - **在线与重算力分离**：媒体转码、搜索索引对账与离线聚合计算均拆分为独立进程，不占用在线 API 请求延迟与内存预算。
-- **零配置单机起步与动态多引擎扩展**：空环境变量启动默认在 `./data/` 下自动建立四份物理隔离的嵌入式 SQLite 数据库（配置、业务、队列、审计）、本地文件存储与内存通道，跑通全部 64 个业务域与控制台；生产与多副本环境可在控制台动态探测、热切换并在线迁移至 PostgreSQL、MongoDB、Redis、NATS、S3 与外部检索引擎。
-- **纯静态构建与自愈发布**：全量 10 个服务与运维进程（含零 MongoDB 依赖的 `server-lite`）均以 `CGO_ENABLED=0` 静态编译，支持 Ed25519 签名更新源与就绪探针失败自动回退。
+- **零配置单机起步与动态多引擎扩展**：空环境变量启动默认在 `./data/` 下自动建立四份物理隔离的嵌入式 SQLite 数据库（配置、业务、队列、审计）、本地文件存储与内存通道，跑通全部 63 个业务扩展叶与控制台；生产与多副本环境可在控制台动态探测、热切换并在线迁移至 PostgreSQL、MongoDB、Redis、NATS、S3 与外部检索引擎。
+- **纯静态构建与自愈发布**：全量 6 个服务与运维进程均以 `CGO_ENABLED=0` 静态编译，支持 Ed25519 签名更新源与就绪探针失败自动回退。
 
 ---
 
 ## 快速开始
 
-环境要求：Linux（或 macOS / WSL2）、Go 1.27.4+（单机直接运行无需预先安装 Docker 或外部数据库）。
+环境要求：Linux（原生 Linux、WSL2 或 Linux 容器）、Go 1.27.4+（单机直接运行无需预先安装 Docker 或外部数据库）。
 
 ```sh
 cd backend

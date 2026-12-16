@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"hash/fnv"
 	"log/slog"
 	"strconv"
@@ -39,11 +38,6 @@ type roomShard struct {
 type brokerSub struct {
 	subscribing bool
 	unsub       func()
-}
-
-type brokerMessage struct {
-	OriginNode string            `json:"originNode"`
-	Envelope   realtime.Envelope `json:"envelope"`
 }
 
 type session struct {
@@ -168,14 +162,6 @@ func shardIndex(roomKey string) uint32 {
 	return h.Sum32() % shardCount
 }
 
-func roomBrokerChannel(roomKey string) string {
-	return "rt:room:" + roomKey
-}
-
-func userBrokerChannel(accountID string) string {
-	return "rt:user:" + accountID
-}
-
 func (h *Hub) now() time.Time {
 	return clock.Now(h.clock)
 }
@@ -230,7 +216,7 @@ func (h *Hub) Register(accountID string) (api.SessionHandle, error) {
 
 	if accountID != "" && h.broker != nil {
 		if err := h.syncBrokerSub(
-			userBrokerChannel(accountID),
+			realtime.UserBrokerTopic(accountID),
 			func() bool { return h.hasAccountSubscribers(accountID) },
 			func(_ context.Context, raw []byte) { h.onBrokerUserMessage(accountID, raw) },
 		); err != nil && h.logger != nil {
@@ -303,7 +289,7 @@ func (h *Hub) Unregister(connID string) {
 		for _, roomKey := range emptiedRooms {
 			rk := roomKey
 			_ = h.syncBrokerSub(
-				roomBrokerChannel(rk),
+				realtime.RoomBrokerTopic(rk),
 				func() bool { return h.hasRoomSubscribers(rk) },
 				nil,
 			)
@@ -311,7 +297,7 @@ func (h *Hub) Unregister(connID string) {
 		if accountBecameEmpty {
 			acctID := s.accountID
 			_ = h.syncBrokerSub(
-				userBrokerChannel(acctID),
+				realtime.UserBrokerTopic(acctID),
 				func() bool { return h.hasAccountSubscribers(acctID) },
 				nil,
 			)
@@ -354,7 +340,7 @@ func (h *Hub) JoinRoom(ctx context.Context, connID, roomKey string) error {
 	if becameActive && h.broker != nil {
 		rk := roomKey
 		if err := h.syncBrokerSub(
-			roomBrokerChannel(rk),
+			realtime.RoomBrokerTopic(rk),
 			func() bool { return h.hasRoomSubscribers(rk) },
 			func(_ context.Context, raw []byte) { h.onBrokerRoomMessage(rk, raw) },
 		); err != nil && h.logger != nil {
@@ -386,7 +372,7 @@ func (h *Hub) LeaveRoom(_ context.Context, connID, roomKey string) {
 	if becameEmpty && h.broker != nil {
 		rk := roomKey
 		_ = h.syncBrokerSub(
-			roomBrokerChannel(rk),
+			realtime.RoomBrokerTopic(rk),
 			func() bool { return h.hasRoomSubscribers(rk) },
 			nil,
 		)
@@ -437,11 +423,11 @@ func (h *Hub) PublishRoom(ctx context.Context, roomKey, event string, payload []
 	if h.broker == nil {
 		return nil
 	}
-	raw, err := json.Marshal(brokerMessage{OriginNode: h.nodeID, Envelope: env})
+	raw, err := realtime.EncodeBrokerFrame(h.nodeID, env)
 	if err != nil {
 		return err
 	}
-	return h.broker.Publish(ctx, roomBrokerChannel(roomKey), raw)
+	return h.broker.Publish(ctx, realtime.RoomBrokerTopic(roomKey), raw)
 }
 
 // PublishUser delivers an event frame to all local sessions belonging to accountID
@@ -463,11 +449,11 @@ func (h *Hub) PublishUser(ctx context.Context, accountID, event string, payload 
 	if h.broker == nil {
 		return nil
 	}
-	raw, err := json.Marshal(brokerMessage{OriginNode: h.nodeID, Envelope: env})
+	raw, err := realtime.EncodeBrokerFrame(h.nodeID, env)
 	if err != nil {
 		return err
 	}
-	return h.broker.Publish(ctx, userBrokerChannel(accountID), raw)
+	return h.broker.Publish(ctx, realtime.UserBrokerTopic(accountID), raw)
 }
 
 // RoomOnlineCount returns the number of active local sessions currently joined to roomKey.
@@ -673,7 +659,7 @@ func (h *Hub) detachSlowSession(s *session) {
 		for _, roomKey := range emptiedRooms {
 			rk := roomKey
 			_ = h.syncBrokerSub(
-				roomBrokerChannel(rk),
+				realtime.RoomBrokerTopic(rk),
 				func() bool { return h.hasRoomSubscribers(rk) },
 				nil,
 			)
@@ -682,25 +668,37 @@ func (h *Hub) detachSlowSession(s *session) {
 }
 
 func (h *Hub) onBrokerRoomMessage(roomKey string, raw []byte) {
-	var msg brokerMessage
-	if err := json.Unmarshal(raw, &msg); err != nil {
+	originNode, env, ok := realtime.DecodeBrokerFrame(raw)
+	if !ok {
 		return
 	}
-	if msg.OriginNode == h.nodeID {
+	if originNode != "" && originNode == h.nodeID {
 		return
 	}
-	h.broadcastRoomLocal(h.subCtx, roomKey, msg.Envelope)
+	if env.Channel == "" {
+		env.Channel = roomKey
+	}
+	if env.Timestamp == 0 {
+		env.Timestamp = h.now().UnixMilli()
+	}
+	h.broadcastRoomLocal(h.subCtx, roomKey, env)
 }
 
 func (h *Hub) onBrokerUserMessage(accountID string, raw []byte) {
-	var msg brokerMessage
-	if err := json.Unmarshal(raw, &msg); err != nil {
+	originNode, env, ok := realtime.DecodeBrokerFrame(raw)
+	if !ok {
 		return
 	}
-	if msg.OriginNode == h.nodeID {
+	if originNode != "" && originNode == h.nodeID {
 		return
 	}
-	h.broadcastUserLocal(h.subCtx, accountID, msg.Envelope)
+	if env.Channel == "" {
+		env.Channel = "user:" + accountID
+	}
+	if env.Timestamp == 0 {
+		env.Timestamp = h.now().UnixMilli()
+	}
+	h.broadcastUserLocal(h.subCtx, accountID, env)
 }
 
 func (h *Hub) syncBrokerSub(channel string, wantFn func() bool, handler func(context.Context, []byte)) error {

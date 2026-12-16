@@ -31,15 +31,15 @@ const api = useCommunityApi()
 
 const canSend = computed(() => can({ allOf: ['admin.notifications.send'] }))
 
-const eventTypeOptions: readonly DkSelectOption[] = [
-  { value: 'system_notice', label: 'system_notice' },
-  { value: 'security_alert', label: 'security_alert' },
-  { value: 'review_result', label: 'review_result' },
-  { value: 'badge_grant', label: 'badge_grant' },
-  { value: 'report_receipt', label: 'report_receipt' },
-  { value: 'penalty', label: 'penalty' },
-  { value: 'appeal_result', label: 'appeal_result' },
-]
+const eventTypeOptions = computed<DkSelectOption[]>(() => [
+  { value: 'system_notice', label: t('community.broadcasts.event_system_notice') },
+  { value: 'security_alert', label: t('community.broadcasts.event_security_alert') },
+  { value: 'review_result', label: t('community.broadcasts.event_review_result') },
+  { value: 'badge_grant', label: t('community.broadcasts.event_badge_grant') },
+  { value: 'report_receipt', label: t('community.broadcasts.event_report_receipt') },
+  { value: 'penalty', label: t('community.broadcasts.event_penalty') },
+  { value: 'appeal_result', label: t('community.broadcasts.event_appeal_result') },
+])
 
 const form = reactive({
   eventType: 'system_notice' as NotificationsSystemEventType,

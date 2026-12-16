@@ -1,6 +1,14 @@
-import type { PageMeta } from '~/ui/tokens/types.ts'
+export interface PageMeta {
+  readonly page?: number
+  readonly pageSize?: number
+  readonly total?: number
+  readonly hasMore: boolean
+  readonly nextCursor?: string
+  /** Legacy compatibility fallback when reading older responses */
+  readonly hasNext?: boolean
+}
 
-export { DEFAULT_MAX_OFFSET_WINDOW, type PageMeta } from '~/ui/tokens/types.ts'
+export const DEFAULT_MAX_OFFSET_WINDOW = 10_000
 
 export interface Notice {
   readonly code: string
@@ -62,6 +70,7 @@ export class ApiError extends Error {
   readonly details?: readonly FieldError[]
   readonly requestId?: string
   readonly retryAfterSeconds?: number
+  highSecRequired?: boolean
 
   constructor(init: {
     status: number
@@ -71,6 +80,7 @@ export class ApiError extends Error {
     details?: readonly FieldError[]
     requestId?: string
     retryAfterSeconds?: number
+    highSecRequired?: boolean
   }) {
     super(init.message)
     this.name = 'ApiError'
@@ -80,6 +90,7 @@ export class ApiError extends Error {
     this.details = init.details
     this.requestId = init.requestId
     this.retryAfterSeconds = init.retryAfterSeconds
+    this.highSecRequired = init.highSecRequired ?? (init.status === 401 && init.code === 'auth.bearer_required')
   }
 }
 

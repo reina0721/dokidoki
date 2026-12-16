@@ -213,16 +213,43 @@ func (p PurposeUploads) ConfirmDirectUpload(ctx context.Context, owner, assetKey
 		return objectstore.ObjectInfo{}, err
 	}
 	var tierLimit int64
+	var expectedCategory string
+	var allowTIFF bool
+	if isImagePurpose(purpose) {
+		expectedCategory = "image"
+		allowTIFF = isRichImagePurpose(purpose)
+	} else if purpose == "video-stream" || purpose == "moment-live-video" {
+		expectedCategory = "video"
+	}
 	if purpose != "" {
 		tier := p.Tier.ResolveOwnerTier(ctx, owner)
-		if eff, ok := p.policy().ResolveForTier(purpose, tier); ok && eff.MaxFileBytes > 0 {
-			tierLimit = eff.MaxFileBytes
+		if eff, ok := p.policy().ResolveForTier(purpose, tier); ok {
+			if eff.MaxFileBytes > 0 {
+				tierLimit = eff.MaxFileBytes
+			}
+			if expectedCategory == "" {
+				expectedCategory = inferSingleMIMECategory(eff.AllowedMIMEs)
+			}
 		}
+	}
+	if cat := mimeCategory(info.ContentType); cat != "" && expectedCategory == "" {
+		expectedCategory = cat
 	}
 	if (declaredLimit > 0 && info.Size > declaredLimit) || (tierLimit > 0 && info.Size > tierLimit) {
 		purgeOversizedObject(ctx, p.Objects, assetKey)
 		abortReservation(ctx, p.Journal, assetKey)
 		return objectstore.ObjectInfo{}, api.NewFileQuotaError(ctx)
+	}
+	if expectedCategory != "" {
+		header, hErr := readObjectMagicHeader(ctx, p.Objects, assetKey)
+		if hErr != nil {
+			return objectstore.ObjectInfo{}, hErr
+		}
+		if !matchesMagicBytesCategory(header, expectedCategory, info.ContentType, allowTIFF) {
+			purgeOversizedObject(ctx, p.Objects, assetKey)
+			abortReservation(ctx, p.Journal, assetKey)
+			return objectstore.ObjectInfo{}, api.ErrUnsupportedMediaType
+		}
 	}
 	return info, nil
 }
@@ -385,6 +412,63 @@ func (m MultipartService) partTTL() time.Duration {
 	return time.Duration(mins) * time.Minute
 }
 
+func (m MultipartService) GetMultipartStatus(ctx context.Context, owner, uploadID string) (api.MultipartUploadStatus, error) {
+	if m.Objects == nil {
+		return api.MultipartUploadStatus{}, objectstore.ErrUnavailable
+	}
+	sess, found, err := m.Store.FindMultipartSession(ctx, uploadID)
+	if err != nil {
+		return api.MultipartUploadStatus{}, err
+	}
+	if !found || sess.Status != "open" {
+		return api.MultipartUploadStatus{}, objectstore.ErrNotFound
+	}
+	if sess.Owner != owner {
+		return api.MultipartUploadStatus{}, objectstore.ErrOwnershipMismatch
+	}
+	now := clock.Now(m.Clock).UTC()
+	if !sess.ExpiresAt.IsZero() && !now.Before(sess.ExpiresAt) {
+		return api.MultipartUploadStatus{}, objectstore.ErrNotFound
+	}
+	parts := []api.UploadedPartInfo{}
+	if lister, ok := m.Objects.(objectstore.MultipartPartLister); ok {
+		listed, err := lister.ListMultipartParts(ctx, sess.ObjectKey, sess.ProviderUploadID)
+		if err != nil {
+			if errors.Is(err, objectstore.ErrNotFound) {
+				return api.MultipartUploadStatus{}, objectstore.ErrNotFound
+			}
+			return api.MultipartUploadStatus{}, err
+		}
+		parts = make([]api.UploadedPartInfo, 0, len(listed))
+		for _, item := range listed {
+			parts = append(parts, api.UploadedPartInfo{
+				PartNumber: item.PartNumber,
+				ETag:       item.ETag,
+				Size:       item.Size,
+			})
+		}
+		slices.SortFunc(parts, func(a, b api.UploadedPartInfo) int {
+			if a.PartNumber < b.PartNumber {
+				return -1
+			}
+			if a.PartNumber > b.PartNumber {
+				return 1
+			}
+			return 0
+		})
+	}
+	return api.MultipartUploadStatus{
+		UploadID:      sess.UploadID,
+		AssetKey:      sess.ObjectKey,
+		Purpose:       sess.Purpose,
+		ContentType:   sess.ContentType,
+		DeclaredBytes: sess.DeclaredBytes,
+		Status:        sess.Status,
+		Parts:         parts,
+		ExpiresAt:     sess.ExpiresAt.UnixMilli(),
+	}, nil
+}
+
 func (m MultipartService) PresignPart(ctx context.Context, owner, uploadID string, partNumber int32) (api.PartGrant, error) {
 	if partNumber < 1 || partNumber > 10000 {
 		return api.PartGrant{}, errors.New("partNumber must be between 1 and 10000")
@@ -516,7 +600,8 @@ func (m MultipartService) CompleteMultipart(ctx context.Context, owner, uploadID
 		return api.CompletedUpload{}, err
 	}
 	actualSize := info.Size
-	if hInfo, hErr := m.Objects.HeadObject(ctx, sess.ObjectKey); hErr == nil {
+	hInfo, hErr := m.Objects.HeadObject(ctx, sess.ObjectKey)
+	if hErr == nil {
 		if hInfo.Size > actualSize {
 			actualSize = hInfo.Size
 		}
@@ -527,15 +612,42 @@ func (m MultipartService) CompleteMultipart(ctx context.Context, owner, uploadID
 	info.Size = actualSize
 
 	var maxFileBytes int64
+	var expectedCategory string
+	if isImagePurpose(sess.Purpose) {
+		expectedCategory = "image"
+	} else if sess.Purpose == "video-stream" || sess.Purpose == "moment-live-video" {
+		expectedCategory = "video"
+	}
+	if cat := mimeCategory(sess.ContentType); cat != "" && expectedCategory == "" {
+		expectedCategory = cat
+	}
 	tier := m.Tier.ResolveOwnerTier(ctx, sess.Owner)
-	if eff, ok := m.policy().ResolveForTier(sess.Purpose, tier); ok && eff.MaxFileBytes > 0 {
-		maxFileBytes = eff.MaxFileBytes
+	if eff, ok := m.policy().ResolveForTier(sess.Purpose, tier); ok {
+		if eff.MaxFileBytes > 0 {
+			maxFileBytes = eff.MaxFileBytes
+		}
+		if expectedCategory == "" {
+			expectedCategory = inferSingleMIMECategory(eff.AllowedMIMEs)
+		}
 	}
 	if (sess.DeclaredBytes > 0 && actualSize > sess.DeclaredBytes) || (maxFileBytes > 0 && actualSize > maxFileBytes) {
 		purgeOversizedObject(ctx, m.Objects, sess.ObjectKey)
 		_, _ = m.Store.MarkMultipartStatus(ctx, uploadID, "open", "aborted") // Best-effort session abort after oversized object purge.
 		abortReservation(ctx, m.Store, sess.ObjectKey)
 		return api.CompletedUpload{}, api.NewFileQuotaError(ctx)
+	}
+	if expectedCategory != "" {
+		header, getErr := readObjectMagicHeader(ctx, m.Objects, sess.ObjectKey)
+		if getErr != nil {
+			if !(errors.Is(hErr, objectstore.ErrNotFound) && errors.Is(getErr, objectstore.ErrNotFound)) {
+				return api.CompletedUpload{}, getErr
+			}
+		} else if !matchesMagicBytesCategory(header, expectedCategory, sess.ContentType, isRichImagePurpose(sess.Purpose)) {
+			purgeOversizedObject(ctx, m.Objects, sess.ObjectKey)
+			_, _ = m.Store.MarkMultipartStatus(ctx, uploadID, "open", "aborted")
+			abortReservation(ctx, m.Store, sess.ObjectKey)
+			return api.CompletedUpload{}, api.ErrUnsupportedMediaType
+		}
 	}
 
 	if _, err := m.Store.MarkMultipartStatus(ctx, uploadID, "open", "completed"); err != nil {

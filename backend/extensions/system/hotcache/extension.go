@@ -5,12 +5,15 @@ package hotcache
 
 import (
 	"context"
+	"errors"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	cacheport "github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/system/hotcache/internal/store"
@@ -24,11 +27,43 @@ func LoadSettings(ctx context.Context, section configport.Section) (Settings, er
 	return store.LoadSettings(ctx, section)
 }
 
+// WakeupBrokerEntry carries an optional cross-process cache invalidation broker contribution.
+type WakeupBrokerEntry = struct {
+	ID     string
+	Broker realtime.Broker
+}
+
+// WakeupBrokers collects an optional cross-process invalidation broker.
+type WakeupBrokers struct {
+	broker realtime.Broker
+}
+
+// NewWakeupBrokers constructs a passive 0..1 broker receiver.
+func NewWakeupBrokers() *WakeupBrokers {
+	return &WakeupBrokers{}
+}
+
+// WakeupBrokerID returns the submission identity of item.
+func (w *WakeupBrokers) WakeupBrokerID(item WakeupBrokerEntry) string {
+	return item.ID
+}
+
+// AddWakeupBroker registers the cross-process invalidation broker.
+func (w *WakeupBrokers) AddWakeupBroker(item WakeupBrokerEntry) error {
+	if item.Broker == nil {
+		return errors.New("hotcache wakeup broker is required")
+	}
+	w.broker = item.Broker
+	return nil
+}
+
 type FactoryInputs struct {
-	Units    spi.UnitSink
-	Settings Settings
-	Clock    clock.Source
-	Observer telemetry.Observer
+	Units         spi.UnitSink
+	Settings      Settings
+	Clock         clock.Source
+	Observer      telemetry.Observer
+	WakeupBrokers *WakeupBrokers
+	Topology      storage.Router
 }
 
 type FactoryOutputs struct {
@@ -38,10 +73,22 @@ type FactoryOutputs struct {
 
 func BindFactory(in FactoryInputs) (result FactoryOutputs, err error) {
 	f := store.NewFactory(in.Settings, in.Clock, in.Observer)
+	var broker realtime.Broker
+	if in.WakeupBrokers != nil {
+		broker = in.WakeupBrokers.broker
+	}
 	if in.Units != nil {
 		if err := in.Units.Add(host.Unit{
 			ID: "system.hotcache.factory",
-			Init: func(_ context.Context, resources host.ResourceScope, _ host.TaskScope) error {
+			Init: func(ctx context.Context, resources host.ResourceScope, _ host.TaskScope) error {
+				if broker != nil {
+					if err := f.SetBroker(ctx, broker); err != nil {
+						return err
+					}
+				}
+				if in.Topology != nil {
+					f.WatchTopology(in.Topology)
+				}
 				return resources.Defer("hotcache", f.Close)
 			},
 			Quiesce: f.Close,

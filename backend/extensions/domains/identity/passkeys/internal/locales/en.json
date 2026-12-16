@@ -17,6 +17,7 @@
   "passkeys.duplicate_credential": "This passkey credential is already registered.",
   "passkeys.invalid_input": "Invalid passkey request payload.",
   "passkeys.invalid_label": "Passkey label must be between 1 and 64 characters.",
+  "passkeys.invalid_token_delivery": "Unsupported token delivery mode.",
   "passkeys.limit_reached": "Maximum number of registered passkeys for this account has been reached.",
   "passkeys.no_credentials": "No passkeys are available for this account.",
   "passkeys.not_found": "Passkey not found.",

@@ -56,13 +56,13 @@ const keyringQ = useQuery({
 const pools = computed<StoragePoolSpec[]>(() => props.topology.pools ?? [])
 const nodeHealth = computed<StorageNodeHealthView[]>(() => props.topology.nodeHealth ?? [])
 
-const kindOptions: readonly DkSelectOption[] = [
-  { label: 'relational', value: 'relational' },
-  { label: 'document', value: 'document' },
-  { label: 'blob', value: 'blob' },
-  { label: 'ephemeral', value: 'ephemeral' },
-  { label: 'search', value: 'search' },
-]
+const kindOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.topology.catRelational'), value: 'relational' },
+  { label: t('site.topology.catDocument'), value: 'document' },
+  { label: t('site.topology.catBlob'), value: 'blob' },
+  { label: t('site.topology.catEphemeral'), value: 'ephemeral' },
+  { label: t('site.topology.catSearch'), value: 'search' },
+])
 
 const controlDrivers: readonly DkSelectOption[] = [
   { label: 'PostgreSQL (postgres)', value: 'postgres' },

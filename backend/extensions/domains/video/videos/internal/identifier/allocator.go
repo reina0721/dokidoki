@@ -10,7 +10,7 @@ import (
 // MaxVideoID is the maximum safe positive int64 videoId (fits JS safe integer and 48-bit shortcode).
 const MaxVideoID int64 = (1 << 48) - 1
 
-// NewVideoUUID allocates an immutable lowercase RFC 9562 UUIDv7 internal primary key (Decision D4).
+// NewVideoUUID allocates an immutable lowercase RFC 9562 UUIDv7 internal primary key.
 func NewVideoUUID() (string, error) {
 	return entropy.UUIDv7(nil)
 }

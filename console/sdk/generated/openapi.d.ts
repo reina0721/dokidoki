@@ -6,6 +6,40 @@
  */
 
 export interface paths {
+    "/.well-known/apple-app-site-association": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Apple App Site Association document for Universal Links and native Passkey webcredentials */
+        get: operations["oembedGetAppleAppSiteAssociation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/assetlinks.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Android Digital Asset Links statement list for App Links and native Passkeys */
+        get: operations["oembedGetAndroidAssetLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/.well-known/atproto-did": {
         parameters: {
             query?: never;
@@ -569,6 +603,40 @@ export interface paths {
         head?: never;
         /** Update an official bot definition */
         patch: operations["openPlatformAdminPatchBot"];
+        trace?: never;
+    };
+    "/api/v1/admin/brand-deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List brand sponsorship deals for moderation and dispute arbitration */
+        get: operations["promotionsAdminListDeals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brand-deals/{dealId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get brand deal escrow, deliverable, and dispute detail prior to High-Sec arbitration */
+        get: operations["promotionsAdminGetDeal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/brand-deals/{dealId}/resolve": {
@@ -4085,7 +4153,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke current session and clear session cookie */
+        /** Revoke current session and bound refresh token family, and clear browser session cookie */
         post: operations["accountsLogout"];
         delete?: never;
         options?: never;
@@ -4136,7 +4204,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Consume a single-use email magic login token and issue an authenticated session */
+        /** Consume either a single-use email magic login URL token or a 6-digit email OTP login code and issue an authenticated session */
         post: operations["accountsVerifyMagicLink"];
         delete?: never;
         options?: never;
@@ -4204,7 +4272,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify a WebAuthn assertion response, check authenticator clone state, and issue a verified login session */
+        /** Verify a WebAuthn assertion response, check authenticator clone state, and issue a verified cookie or bearer login session */
         post: operations["passkeysLoginFinish"];
         delete?: never;
         options?: never;
@@ -4229,6 +4297,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Atomically rotate an active 90-day refresh token into a fresh 30-minute Bearer access token and 90-day refresh token, revoking the entire token family upon replay */
+        post: operations["accountsRefreshSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -4238,7 +4323,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Register a new user account under the active admission policy and issue a session */
+        /** Register a new user account under the active admission policy and issue a cookie or bearer session */
         post: operations["accountsRegister"];
         delete?: never;
         options?: never;
@@ -8411,10 +8496,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List registered iOS (APNs) and Android (FCM) push tokens owned by the authenticated user */
+        /** List registered iOS (APNs), Android (FCM), and Desktop push tokens owned by the authenticated user */
         get: operations["notificationsListDevicePushTokens"];
         put?: never;
-        /** Register or update a mobile iOS (APNs) or Android (FCM) device push token */
+        /** Register or update a native iOS (APNs), Android (FCM), or Desktop device push token */
         post: operations["notificationsRegisterDevicePushToken"];
         /** Unregister a mobile push device token by deviceId or raw token */
         delete: operations["notificationsDeleteDevicePushToken"];
@@ -9475,7 +9560,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Inspect persisted uploaded parts and expiry of an open multipart upload session for breakpoint resume */
+        get: operations["mediaEdgeGetMultipartUploadStatus"];
         put?: never;
         post?: never;
         /** Abort an open multipart upload session and release staged parts */
@@ -12214,6 +12300,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/stream/{token}/{subpath...}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream adaptive HLS/DASH manifests, CMAF fMP4 segments, or WebVTT sprite sheets under a prefix-scoped HMAC token */
+        get: operations["transcodeStreamMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/upload-sessions": {
         parameters: {
             query?: never;
@@ -12483,7 +12586,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Retrieve presigned WebVTT sprite manifest and tiled thumbnail sprite sheets for timeline scrubbing */
+        /** Retrieve prefix-signed WebVTT sprite manifest and tiled thumbnail sprite sheets for timeline scrubbing */
         get: operations["transcodeGetSprites"];
         put?: never;
         post?: never;
@@ -13165,8 +13268,17 @@ export interface components {
             sessionId: string;
             /** @enum {string} */
             factor?: "none" | "totp" | "email" | "magic_link";
+            /** @description Short-lived 30-minute non-elevated Bearer access token (present only in Bearer delivery mode and on POST /api/v1/auth/refresh). */
+            accessToken?: string;
+            /** @description Rotating 90-day single-use refresh token bound to a revocable token family (present only in Bearer delivery mode and on POST /api/v1/auth/refresh). */
+            refreshToken?: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: date-time
+             * @description RFC3339 expiration timestamp of the 90-day refreshToken (present only when refreshToken is issued).
+             */
+            refreshExpiresAt?: string;
         };
         AccountsAuthSessionEnvelope: {
             data: components["schemas"]["AccountsAuthSessionData"];
@@ -13183,6 +13295,8 @@ export interface components {
             identifier?: string;
             password: string;
             deviceFingerprint?: string;
+            /** @enum {string} */
+            tokenDelivery?: "cookie" | "bearer";
         };
         AccountsChangeEmailRequest: {
             /** Format: email */
@@ -13290,12 +13404,32 @@ export interface components {
              */
             cancelDeactivation: boolean;
             deviceFingerprint?: string;
+            /**
+             * @description Session credential delivery mode (cookie default or bearer).
+             * @enum {string}
+             */
+            tokenDelivery?: "cookie" | "bearer";
         };
+        AccountsLogoutRequest: {
+            /** @description Optional refresh token whose family is revoked alongside the caller's active session. */
+            refreshToken?: string;
+        };
+        /** @description Supply either token (single-use magic-link URL token) OR email + code (6-digit email OTP code issued with purpose=login); the two forms are mutually exclusive. */
         AccountsMagicLinkVerifyRequest: {
-            token: string;
+            /** @description Single-use magic-link URL token (mutually exclusive with email and code). */
+            token?: string;
+            /**
+             * Format: email
+             * @description Target account email address when verifying an in-app 6-digit login OTP code.
+             */
+            email?: string;
+            /** @description Six-digit email verification code issued via POST /api/v1/verification/email-codes with purpose=login. */
+            code?: string;
             /** @default false */
             cancelDeactivation: boolean;
             deviceFingerprint?: string;
+            /** @enum {string} */
+            tokenDelivery?: "cookie" | "bearer";
         };
         AccountsMemorialData: {
             /** Format: uuid */
@@ -13342,6 +13476,12 @@ export interface components {
             prompt: string;
             options: string[];
         };
+        AccountsRefreshTokenRequest: {
+            /** @description Unconsumed 90-day rotating refresh token issued in Bearer delivery mode. */
+            refreshToken: string;
+            /** @description Optional client device fingerprint recorded on the refreshed session. */
+            deviceFingerprint?: string;
+        };
         AccountsRegisterRequest: {
             /** Format: email */
             email: string;
@@ -13355,6 +13495,11 @@ export interface components {
             username: string;
             nickname?: string;
             deviceFingerprint?: string;
+            /**
+             * @description Session credential delivery mode. Omit or set cookie for default 30-day HttpOnly cookie; set bearer for 30-minute accessToken + 90-day rotating refreshToken without Set-Cookie.
+             * @enum {string}
+             */
+            tokenDelivery?: "cookie" | "bearer";
         };
         AccountsRegistrationPolicyData: {
             /** @enum {string} */
@@ -15091,6 +15236,11 @@ export interface components {
              * @enum {string}
              */
             mode: "subtitle_safe" | "center_portrait" | "combined";
+            /**
+             * @description Explicitly opt into writing a static geometric baseline template mask when no real video segmentation source is configured.
+             * @default false
+             */
+            useBaseline: boolean;
         };
         DanmakuGenerateMaskResult: {
             jobId: string;
@@ -17000,6 +17150,23 @@ export interface components {
              */
             fileSizeBytes: number;
         };
+        MediaEdgeMultipartStatusData: {
+            /** Format: uuid */
+            uploadId: string;
+            assetKey: string;
+            purpose: string;
+            contentType?: string;
+            /** Format: int64 */
+            fileSizeBytes: number;
+            /** Format: int64 */
+            partSizeBytes: number;
+            maxBatchSignParts: number;
+            /** @enum {string} */
+            status: "open";
+            parts: components["schemas"]["MediaEdgeUploadedPartInfo"][];
+            /** Format: date-time */
+            expiresAt: string;
+        };
         MediaEdgePartGrantData: {
             /** Format: int32 */
             partNumber: number;
@@ -17038,6 +17205,13 @@ export interface components {
             purposes: {
                 [key: string]: components["schemas"]["MediaEdgeEffectivePurposeQuota"];
             };
+        };
+        MediaEdgeUploadedPartInfo: {
+            /** Format: int32 */
+            partNumber: number;
+            etag: string;
+            /** Format: int64 */
+            sizeBytes: number;
         };
         ModerationAction: {
             actionId: string;
@@ -18421,7 +18595,7 @@ export interface components {
         NotificationsDevicePushToken: {
             deviceId: string;
             /** @enum {string} */
-            platform: "ios" | "android";
+            platform: "ios" | "android" | "desktop";
             token: string;
             deviceName?: string;
             /** Format: int64 */
@@ -18489,7 +18663,7 @@ export interface components {
         };
         NotificationsRegisterDevicePushRequest: {
             /** @enum {string} */
-            platform: "ios" | "android";
+            platform: "ios" | "android" | "desktop";
             token: string;
             deviceName?: string;
         };
@@ -18550,6 +18724,28 @@ export interface components {
             createdAt: number;
             /** Format: int64 */
             updatedAt: number;
+        };
+        OEmbedAndroidAssetLinkStatement: {
+            relation: string[];
+            target: components["schemas"]["OEmbedAndroidAssetLinkTarget"];
+        };
+        OEmbedAndroidAssetLinkTarget: {
+            /** @enum {string} */
+            namespace: "android_app";
+            package_name: string;
+            sha256_cert_fingerprints: string[];
+        };
+        OEmbedAppleAppLinkDetail: {
+            appIDs: string[];
+            paths: string[];
+        };
+        OEmbedAppleAppSiteAssociation: {
+            applinks: {
+                details: components["schemas"]["OEmbedAppleAppLinkDetail"][];
+            };
+            webcredentials: {
+                apps: string[];
+            };
         };
         OEmbedDiscoveryDocument: {
             /** @enum {string} */
@@ -18747,8 +18943,17 @@ export interface components {
             sessionId: string;
             /** @enum {string} */
             factor: "passkey";
+            /** @description Short-lived 30-minute non-elevated Bearer access token (present only in Bearer delivery mode). */
+            accessToken?: string;
+            /** @description Rotating 90-day single-use refresh token (present only in Bearer delivery mode). */
+            refreshToken?: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: date-time
+             * @description RFC3339 expiration timestamp of refreshToken (present only in Bearer delivery mode).
+             */
+            refreshExpiresAt?: string;
             /** @description Base64url identifier of the passkey credential used to authenticate. */
             credentialId: string;
         };
@@ -18839,6 +19044,11 @@ export interface components {
             cancelDeactivation?: boolean;
             /** @description Optional client device fingerprint forwarded to session anomaly detection. */
             deviceFingerprint?: string;
+            /**
+             * @description Session credential delivery mode (cookie default, or bearer for 30-minute accessToken + 90-day rotating refreshToken without Set-Cookie).
+             * @enum {string}
+             */
+            tokenDelivery?: "cookie" | "bearer";
         };
         PasskeyRegisterFinishRequest: {
             /** @description Challenge identifier returned by POST /api/v1/me/passkeys/register/begin. */
@@ -24619,13 +24829,19 @@ export interface components {
             requestId?: string;
         };
         VerificationSendBoundEmailCodeRequest: {
-            /** @enum {string} */
+            /**
+             * @description Account-bound verification code purpose delivered to the authenticated user's current email address.
+             * @enum {string}
+             */
             purpose: "update-email" | "change-email" | "update-password" | "change-password" | "delete-email-2fa" | "disable-email-2fa" | "general";
         };
         VerificationSendEmailCodeRequest: {
             /** Format: email */
             email: string;
-            /** @enum {string} */
+            /**
+             * @description Verification code purpose. Purpose login is used for both email 2FA challenges and in-app 6-digit passwordless OTP sign-in via POST /api/v1/auth/magic-link/verify.
+             * @enum {string}
+             */
             purpose: "registration" | "login" | "update-email" | "change-email" | "forgot-password" | "reset-password" | "general";
         };
         VerificationTOTPConfirmedData: {
@@ -25718,6 +25934,8 @@ export interface components {
     parameters: {
         /** @description Immutable UUIDv7 answer identifier */
         AnswerId: string;
+        /** @description Optional client platform hint. Values android, desktop, ios, or native (case-insensitive) automatically select Bearer token delivery (30-minute accessToken + 90-day rotating refreshToken without Set-Cookie). */
+        ClientPlatformHeader: string;
         /** @description Immutable UUIDv7 question identifier */
         QuestionId: string;
         TagsParentTagId: number;
@@ -25729,6 +25947,52 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    oembedGetAppleAppSiteAssociation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unwrapped Apple App Site Association JSON document */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OEmbedAppleAppSiteAssociation"];
+                };
+            };
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    oembedGetAndroidAssetLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unwrapped Digital Asset Links statement array */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OEmbedAndroidAssetLinkStatement"][];
+                };
+            };
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     federationGetAtprotoWellKnownDID: {
         parameters: {
             query?: {
@@ -26876,6 +27140,66 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    promotionsAdminListDeals: {
+        parameters: {
+            query?: {
+                status?: "quoted" | "contracted" | "escrow_funded" | "submitted" | "accepted_settled" | "disputed" | "canceled" | "refunded";
+                briefId?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated brand deals for admin inspection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PromotionsBrandDealData"][];
+                        meta?: components["schemas"]["PromotionsResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    promotionsAdminGetDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dealId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Brand deal detail for admin arbitration verification */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PromotionsBrandDealData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -32557,6 +32881,8 @@ export interface operations {
                 sortOrder?: "asc" | "desc";
                 pendingOnly?: boolean;
                 uid?: number;
+                /** @description Optional keyword filter matching username, nickname, or numeric UID */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -32588,6 +32914,8 @@ export interface operations {
                 sortOrder?: "asc" | "desc";
                 pendingOnly?: boolean;
                 uid?: number;
+                /** @description Optional keyword filter matching username, nickname, email, or numeric UID */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -34776,7 +35104,10 @@ export interface operations {
     accountsCancelDeactivation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client platform hint. Values android, desktop, ios, or native (case-insensitive) automatically select Bearer token delivery (30-minute accessToken + 90-day rotating refreshToken without Set-Cookie). */
+                "X-Client-Platform"?: components["parameters"]["ClientPlatformHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -34894,7 +35225,10 @@ export interface operations {
     accountsLogin: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client platform hint. Values android, desktop, ios, or native (case-insensitive) automatically select Bearer token delivery (30-minute accessToken + 90-day rotating refreshToken without Set-Cookie). */
+                "X-Client-Platform"?: components["parameters"]["ClientPlatformHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -34928,7 +35262,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AccountsLogoutRequest"];
+            };
+        };
         responses: {
             /** @description Session revoked */
             204: {
@@ -34937,6 +35275,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             503: components["responses"]["Error"];
@@ -35001,7 +35340,10 @@ export interface operations {
     accountsVerifyMagicLink: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client platform hint. Values android, desktop, ios, or native (case-insensitive) automatically select Bearer token delivery (30-minute accessToken + 90-day rotating refreshToken without Set-Cookie). */
+                "X-Client-Platform"?: components["parameters"]["ClientPlatformHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -35011,7 +35353,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Authenticated session issued via magic link */
+            /** @description Authenticated session issued via magic link or email OTP */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -35125,7 +35467,10 @@ export interface operations {
     passkeysLoginFinish: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client platform hint (android, desktop, ios, or native selects Bearer delivery without Set-Cookie). */
+                "X-Client-Platform"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -35135,7 +35480,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Authenticated session metadata and Set-Cookie session header */
+            /** @description Authenticated session metadata (Set-Cookie in default cookie mode, or accessToken + refreshToken in bearer mode) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -35149,6 +35494,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -35185,10 +35531,45 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
-    accountsRegister: {
+    accountsRefreshSession: {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountsRefreshTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Rotated Bearer access token and refresh token pair */
+            200: {
+                headers: {
+                    /** @description Always set to no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsAuthSessionEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsRegister: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client platform hint. Values android, desktop, ios, or native (case-insensitive) automatically select Bearer token delivery (30-minute accessToken + 90-day rotating refreshToken without Set-Cookie). */
+                "X-Client-Platform"?: components["parameters"]["ClientPlatformHeader"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -35198,7 +35579,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Account registered and session cookie issued */
+            /** @description Account registered and session issued */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -46905,6 +47286,37 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    mediaEdgeGetMultipartUploadStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Multipart upload session UUIDv7 returned by session initialization. */
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open multipart upload session status and persisted uploaded parts */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MediaEdgeMultipartStatusData"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     mediaEdgeAbortMultipartUpload: {
         parameters: {
             query?: never;
@@ -53078,6 +53490,64 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    transcodeStreamMedia: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional single byte range such as bytes=0-1048575 for partial segment or media streaming. */
+                Range?: string;
+            };
+            path: {
+                /** @description URL-safe HMAC-SHA256 signed token binding object prefix, VIP high-quality entitlement state, and Unix expiry. */
+                token: string;
+                /** @description Relative manifest, child playlist, CMAF segment, or sprite path within the signed prefix (e.g. master.m3u8 or video_1080p/seg_000.m4s). */
+                subpath: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full manifest, child playlist, CMAF segment, or sprite stream */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": string;
+                    "application/dash+xml": string;
+                    "video/iso.segment": string;
+                    "video/mp4": string;
+                    "text/vtt": string;
+                    "image/webp": string;
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Partial byte-range CMAF segment or media stream */
+            206: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Range"?: string;
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/iso.segment": string;
+                    "video/mp4": string;
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     videosCreateUploadSession: {
         parameters: {
             query?: never;
@@ -53804,7 +54274,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Presigned WebVTT sprite manifest and tile sheet metadata */
+            /** @description Prefix-signed WebVTT sprite manifest and tile sheet metadata */
             200: {
                 headers: {
                     [name: string]: unknown;

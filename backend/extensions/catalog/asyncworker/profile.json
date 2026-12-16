@@ -79,6 +79,8 @@
     "integrations.objectstorage.store",
     "integrations.pubsub.broker",
     "integrations.pubsub.controlconfig-wakeup",
+    "integrations.pubsub.eventbus-wakeup",
+    "integrations.pubsub.hotcache-wakeup",
     "integrations.videosearch.index",
     "integrations.webpush.sender",
     "system.auditstore.schema",

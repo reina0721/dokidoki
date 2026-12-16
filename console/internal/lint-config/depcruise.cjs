@@ -26,9 +26,16 @@ module.exports = {
       to: { path: '^(?:sdk/|platform/|domains/|app/|server/)' },
     },
     {
+      name: 'sdk-transport-zero-ui',
+      severity: 'error',
+      comment: 'Pure SDK HTTP/transport and error modules must have zero imports from ui/.',
+      from: { path: '^sdk/(?:http|client|errors)\\.ts$' },
+      to: { path: '^ui/' },
+    },
+    {
       name: 'sdk-pure-contract',
       severity: 'error',
-      comment: 'sdk/ may depend downward only on pure TS ui/tokens/types.ts and must never depend on Vue components, platform/, domains/, app/, server/, Vue, Nuxt, Pinia, or TanStack.',
+      comment: 'sdk/ may depend downward only on pure TS ui/tokens/types.ts for theme/locale token types and must never depend on Vue components, platform/, domains/, app/, server/, Vue, Nuxt, Pinia, or TanStack.',
       from: { path: '^sdk/' },
       to: {
         path: `^(?:ui/(?!tokens/types\\.ts$)|platform/|domains/|app/|server/|(?:^|(?:^|/)node_modules/)(?:vue|vue-router|nuxt|@nuxt|pinia|@tanstack|${uiEncapsulatedDeps})(?:/|$))`,

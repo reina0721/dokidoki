@@ -5,6 +5,7 @@ package policy
 import (
 	"context"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -13,23 +14,43 @@ import (
 
 const Namespace = "oembed"
 
-// Config holds hot-reloadable provider branding, default embed dimensions, and origin allowlists.
+var (
+	androidPkgRe     = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+$`)
+	sha256ColonHexRe = regexp.MustCompile(`^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$`)
+	appleAppIDRe     = regexp.MustCompile(`^[A-Za-z0-9]{10}\.[A-Za-z0-9._-]+$`)
+)
+
+// DefaultAppleUniversalLinkPaths returns the default shareable paths matched by Apple Universal Links.
+func DefaultAppleUniversalLinkPaths() []string {
+	return []string{"/videos/*", "/v/*", "/moments/*", "/articles/*", "/users/*", "/@*", "/circles/*"}
+}
+
+// Config holds hot-reloadable provider branding, default embed dimensions, origin allowlists,
+// and native App Links / Universal Links / Passkey domain association metadata.
 type Config struct {
-	ProviderName   string
-	ProviderURL    string
-	DefaultWidth   int
-	DefaultHeight  int
-	AllowedOrigins []string
+	ProviderName                  string
+	ProviderURL                   string
+	DefaultWidth                  int
+	DefaultHeight                 int
+	AllowedOrigins                []string
+	AndroidPackageName            string
+	AndroidSha256CertFingerprints []string
+	AppleAppIDs                   []string
+	AppleUniversalLinkPaths       []string
 }
 
 // DefaultConfig returns safe built-in defaults for OpenGraph / Twitter Card / oEmbed responses.
 func DefaultConfig() Config {
 	return Config{
-		ProviderName:   "DokiDoki",
-		ProviderURL:    "https://dokidoki.example",
-		DefaultWidth:   640,
-		DefaultHeight:  360,
-		AllowedOrigins: []string{},
+		ProviderName:                  "DokiDoki",
+		ProviderURL:                   "https://dokidoki.example",
+		DefaultWidth:                  640,
+		DefaultHeight:                 360,
+		AllowedOrigins:                []string{},
+		AndroidPackageName:            "",
+		AndroidSha256CertFingerprints: []string{},
+		AppleAppIDs:                   []string{},
+		AppleUniversalLinkPaths:       DefaultAppleUniversalLinkPaths(),
 	}
 }
 
@@ -68,6 +89,43 @@ func normalize(cfg, def Config) Config {
 		}
 	}
 	cfg.AllowedOrigins = cleaned
+
+	pkg := strings.TrimSpace(cfg.AndroidPackageName)
+	if androidPkgRe.MatchString(pkg) {
+		cfg.AndroidPackageName = pkg
+	} else {
+		cfg.AndroidPackageName = ""
+	}
+
+	fps := make([]string, 0, len(cfg.AndroidSha256CertFingerprints))
+	for _, raw := range cfg.AndroidSha256CertFingerprints {
+		cand := strings.ToUpper(strings.TrimSpace(raw))
+		if sha256ColonHexRe.MatchString(cand) && !slices.Contains(fps, cand) {
+			fps = append(fps, cand)
+		}
+	}
+	cfg.AndroidSha256CertFingerprints = fps
+
+	appIDs := make([]string, 0, len(cfg.AppleAppIDs))
+	for _, raw := range cfg.AppleAppIDs {
+		cand := strings.TrimSpace(raw)
+		if appleAppIDRe.MatchString(cand) && !slices.Contains(appIDs, cand) {
+			appIDs = append(appIDs, cand)
+		}
+	}
+	cfg.AppleAppIDs = appIDs
+
+	paths := make([]string, 0, len(cfg.AppleUniversalLinkPaths))
+	for _, raw := range cfg.AppleUniversalLinkPaths {
+		cand := strings.TrimSpace(raw)
+		if strings.HasPrefix(cand, "/") && !strings.ContainsAny(cand, "\r\n ") && !slices.Contains(paths, cand) {
+			paths = append(paths, cand)
+		}
+	}
+	if len(paths) == 0 {
+		paths = DefaultAppleUniversalLinkPaths()
+	}
+	cfg.AppleUniversalLinkPaths = paths
 	return cfg
 }
 
@@ -151,6 +209,34 @@ func SchemaSpec() runtimecfg.SchemaSpec {
 				Default:        []string{},
 				HotReload:      true,
 				DescriptionKey: "oembed.config.allowed_origins",
+			},
+			{
+				Key:            "androidPackageName",
+				Type:           runtimecfg.TypeString,
+				Default:        "",
+				HotReload:      true,
+				DescriptionKey: "oembed.config.android_package_name",
+			},
+			{
+				Key:            "androidSha256CertFingerprints",
+				Type:           runtimecfg.TypeStringList,
+				Default:        []string{},
+				HotReload:      true,
+				DescriptionKey: "oembed.config.android_sha256_cert_fingerprints",
+			},
+			{
+				Key:            "appleAppIds",
+				Type:           runtimecfg.TypeStringList,
+				Default:        []string{},
+				HotReload:      true,
+				DescriptionKey: "oembed.config.apple_app_ids",
+			},
+			{
+				Key:            "appleUniversalLinkPaths",
+				Type:           runtimecfg.TypeStringList,
+				Default:        DefaultAppleUniversalLinkPaths(),
+				HotReload:      true,
+				DescriptionKey: "oembed.config.apple_universal_link_paths",
 			},
 		},
 	}

@@ -2,7 +2,7 @@
 import { useAuth, usePermission } from '~/platform/auth'
 import { reportApiErrorToast } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
-import { DkExtensionSlot } from '~/platform/shell'
+import { DkExtensionSlot, useConsoleKernel } from '~/platform/shell'
 import {
   DkAvatar,
   DkBadge,
@@ -85,12 +85,7 @@ const canEditProfile = computed(() => can({ allOf: ['admin.users.write'] }))
 const canModerateAccount = computed(() => can({ allOf: ['admin.accounts.moderate'] }))
 const canReadUserRoles = computed(() => can({ allOf: ['admin.rbac.users.read'] }))
 const canWriteUserRoles = computed(() => can({ allOf: ['admin.rbac.users.write'] }))
-
-const drawerTabs = computed<DkTabItem[]>(() => [
-  { id: 'profile', label: t('identity.drawer.tabProfile'), icon: 'user' },
-  { id: 'account', label: t('identity.drawer.tabAccount'), icon: 'shield-alert' },
-  { id: 'roles', label: t('identity.drawer.tabRoles'), icon: 'shield' },
-].filter(tab => tab.id !== 'roles' || canReadUserRoles.value))
+const kernel = useConsoleKernel()
 
 // --- Profile Edit State ---
 const profileForm = reactive({
@@ -432,6 +427,34 @@ const targetRoles = computed<readonly string[]>(() => {
   }
   return selectedUser.value?.roles ?? []
 })
+
+const extensionSlotContext = computed(() => ({
+  accountId: selectedUser.value?.accountId ?? '',
+  uid: selectedUser.value?.uid ?? 0,
+  username: selectedUser.value?.username ?? '',
+  roles: targetRoles.value,
+}))
+
+const hasExtensionContributions = computed(() => {
+  if (!selectedUser.value) return false
+  if (!kernel.runtime.initialized) return true
+  return (
+    kernel.resolveSlotContributions('identity.user-detail.tabs@1', extensionSlotContext.value, (contrib) =>
+      can(kernel.slotPermissions.get(contrib.id)),
+    ).length > 0
+  )
+})
+
+const drawerTabs = computed<DkTabItem[]>(() => [
+  { id: 'profile', label: t('identity.drawer.tabProfile'), icon: 'user' },
+  { id: 'account', label: t('identity.drawer.tabAccount'), icon: 'shield-alert' },
+  ...(canReadUserRoles.value
+    ? [{ id: 'roles', label: t('identity.drawer.tabRoles'), icon: 'shield' }]
+    : []),
+  ...(hasExtensionContributions.value
+    ? [{ id: 'extensions', label: t('identity.drawer.tabExtensions'), icon: 'layers' }]
+    : []),
+])
 const targetIsSuperAdmin = computed(() => targetRoles.value.includes('super_admin'))
 const targetHasAdminRole = computed(() => targetRoles.value.some(role => role !== 'user'))
 
@@ -945,14 +968,16 @@ async function copyAccountId() {
                   </div>
                 </DkElevatedCard>
               </div>
-            </DkStageTransition>
 
-            <!-- Cross-domain user detail extension slot (video, moderation, etc.) -->
-            <DkExtensionSlot
-              point-id="identity.user-detail.tabs@1"
-              :context="{ accountId: selectedUser.accountId ?? '', uid: selectedUser.uid, username: selectedUser.username, roles: targetRoles }"
-              layout="stack"
-            />
+              <!-- TAB 4: Lazy Cross-Domain Extensions & Governance (video uploads, moderation, etc.) -->
+              <div v-if="activeTab === 'extensions'" class="dk-drawer-section">
+                <DkExtensionSlot
+                  point-id="identity.user-detail.tabs@1"
+                  :context="extensionSlotContext"
+                  layout="tabs"
+                />
+              </div>
+            </DkStageTransition>
           </div>
         </DkRefreshVeil>
       </div>

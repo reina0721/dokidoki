@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useRouteQueryState } from '~/platform/data'
+import { reportApiErrorToast, useRouteQueryState, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
@@ -32,7 +32,9 @@ import { useCommerceApi } from '../../composables/useCommerceApi.ts'
 import {
   MALL_BUNDLE_TYPES,
   formatBpsPercent,
+  formatCentsToMajorInput,
   formatMoneyCents,
+  parseMajorAmountToCents,
   type MallBundleType,
   type StorefrontMallSKU,
   type StorefrontVIPPlan,
@@ -50,12 +52,31 @@ const activeTab = useRouteQueryState('tab', 'vip', {
   allowed: ['vip', 'mall'] as const,
 })
 
+const { state: tableState } = useUrlTableState({
+  pageSize: 20,
+  filters: {
+    vipQ: '',
+    vipStatus: 'all',
+    bundleType: '',
+  },
+})
+
 // ============================================================================
 // VIP Plans (4 Admin Endpoints)
 // ============================================================================
 
-const vipSearch = ref('')
-const vipStatusFilter = ref<'all' | 'active' | 'inactive'>('all')
+const vipSearch = computed({
+  get: () => tableState.filters.vipQ,
+  set: (v: string) => {
+    tableState.filters.vipQ = v
+  },
+})
+const vipStatusFilter = computed({
+  get: () => (tableState.filters.vipStatus || 'all') as 'all' | 'active' | 'inactive',
+  set: (v: 'all' | 'active' | 'inactive') => {
+    tableState.filters.vipStatus = v
+  },
+})
 
 const vipPlansQ = useQuery({
   queryKey: ['commerce', 'storefront', 'vip-plans'],
@@ -105,16 +126,33 @@ const vipForm = reactive({
   planId: '',
   name: '',
   billingMonths: '1',
-  priceCents: '1900',
+  priceMajor: '19.00',
   currency: 'CNY',
   monthlyCoins: '0',
-  monthlyCouponCents: '0',
+  monthlyCouponMajor: '0.00',
   active: true,
 })
 
+const parsedVipPriceCents = computed(() => parseMajorAmountToCents(vipForm.priceMajor))
+const parsedVipCouponCents = computed(() =>
+  vipForm.monthlyCouponMajor.trim() === ''
+    ? 0
+    : parseMajorAmountToCents(vipForm.monthlyCouponMajor, { allowZero: true }),
+)
+
+const vipPriceError = computed(() => {
+  if (!vipForm.priceMajor.trim()) return undefined
+  return parsedVipPriceCents.value === null ? t('commerce.common.invalidMajorAmount') : undefined
+})
+
+const vipCouponError = computed(() => {
+  if (!vipForm.monthlyCouponMajor.trim()) return undefined
+  return parsedVipCouponCents.value === null ? t('commerce.common.invalidMajorAmount') : undefined
+})
+
 const vipPreviewPrice = computed(() => {
-  const cents = Number.parseInt(vipForm.priceCents, 10)
-  return Number.isFinite(cents) && cents > 0
+  const cents = parsedVipPriceCents.value
+  return cents !== null && cents > 0
     ? formatMoneyCents(cents, vipForm.currency || 'CNY')
     : '—'
 })
@@ -124,10 +162,10 @@ function openCreateVipDialog() {
   vipForm.planId = ''
   vipForm.name = ''
   vipForm.billingMonths = '1'
-  vipForm.priceCents = '1900'
+  vipForm.priceMajor = '19.00'
   vipForm.currency = 'CNY'
   vipForm.monthlyCoins = '0'
-  vipForm.monthlyCouponCents = '0'
+  vipForm.monthlyCouponMajor = '0.00'
   vipForm.active = true
   vipDialogOpen.value = true
 }
@@ -137,10 +175,10 @@ function openEditVipDialog(plan: StorefrontVIPPlan) {
   vipForm.planId = plan.planId
   vipForm.name = plan.name
   vipForm.billingMonths = String(plan.billingMonths)
-  vipForm.priceCents = String(plan.priceCents)
+  vipForm.priceMajor = formatCentsToMajorInput(plan.priceCents)
   vipForm.currency = plan.currency
   vipForm.monthlyCoins = String(plan.monthlyCoins)
-  vipForm.monthlyCouponCents = String(plan.monthlyCouponCents)
+  vipForm.monthlyCouponMajor = formatCentsToMajorInput(plan.monthlyCouponCents)
   vipForm.active = plan.active
   vipDialogOpen.value = true
 }
@@ -148,34 +186,35 @@ function openEditVipDialog(plan: StorefrontVIPPlan) {
 const vipFormValid = computed(() => {
   const name = vipForm.name.trim()
   const months = Number.parseInt(vipForm.billingMonths, 10)
-  const price = Number.parseInt(vipForm.priceCents, 10)
+  const price = parsedVipPriceCents.value
   const coins = Number.parseInt(vipForm.monthlyCoins || '0', 10)
-  const coupon = Number.parseInt(vipForm.monthlyCouponCents || '0', 10)
+  const coupon = parsedVipCouponCents.value
   const currency = vipForm.currency.trim()
   return (
     name.length > 0 &&
     Number.isInteger(months) &&
     months >= 1 &&
     months <= 60 &&
-    Number.isInteger(price) &&
+    price !== null &&
     price >= 1 &&
     currency.length === 3 &&
     Number.isInteger(coins) &&
     coins >= 0 &&
-    Number.isInteger(coupon) &&
+    coupon !== null &&
     coupon >= 0
   )
 })
 
 async function submitVipForm() {
   if (!vipFormValid.value) return
+  const priceCents = parsedVipPriceCents.value
+  const monthlyCouponCents = parsedVipCouponCents.value
+  if (priceCents === null || monthlyCouponCents === null) return
   vipSaving.value = true
   try {
     const billingMonths = Number.parseInt(vipForm.billingMonths, 10)
-    const priceCents = Number.parseInt(vipForm.priceCents, 10)
     const currency = vipForm.currency.trim().toUpperCase()
     const monthlyCoins = Number.parseInt(vipForm.monthlyCoins || '0', 10)
-    const monthlyCouponCents = Number.parseInt(vipForm.monthlyCouponCents || '0', 10)
 
     if (vipEditingId.value) {
       await api.updateAdminVIPPlan(vipEditingId.value, {
@@ -254,14 +293,45 @@ async function confirmDeleteVip() {
 // Mall Decorations SKUs (4 Admin Endpoints)
 // ============================================================================
 
-const mallPage = ref(1)
-const mallPageSize = ref(20)
-const mallBundleFilter = ref<MallBundleType | ''>('')
-const mallSearch = ref('')
+const MALL_SEARCH_SCAN_PAGE_SIZE = 100
+const MALL_SEARCH_MAX_SCAN_PAGES = 5
+
+const mallPage = computed({
+  get: () => tableState.page,
+  set: (p: number) => {
+    tableState.page = p
+  },
+})
+const mallPageSize = computed({
+  get: () => tableState.pageSize,
+  set: (s: number) => {
+    tableState.pageSize = s
+  },
+})
+const mallBundleFilter = computed({
+  get: () => (tableState.filters.bundleType || '') as MallBundleType | '',
+  set: (v: MallBundleType | '') => {
+    tableState.filters.bundleType = v
+  },
+})
+const mallSearch = computed({
+  get: () => tableState.q,
+  set: (v: string) => {
+    tableState.q = v
+  },
+})
+const isMallSearchActive = computed(() => mallSearch.value.trim().length > 0)
+
+watch(
+  () => tableState.filters.bundleType,
+  () => {
+    tableState.page = 1
+  },
+)
 
 const mallSkusQ = useQuery({
   queryKey: ['commerce', 'storefront', 'mall-skus', mallBundleFilter, mallPage, mallPageSize],
-  enabled: () => canManageMall.value,
+  enabled: () => canManageMall.value && !isMallSearchActive.value,
   placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listAdminMallSKUs(
@@ -274,11 +344,38 @@ const mallSkusQ = useQuery({
     ),
 })
 
+const mallSearchScanQ = useQuery({
+  queryKey: ['commerce', 'storefront', 'mall-skus-scan', mallBundleFilter],
+  enabled: () => canManageMall.value && isMallSearchActive.value,
+  placeholderData: keepPreviousData,
+  queryFn: async ({ signal }) => {
+    const items: StorefrontMallSKU[] = []
+    let serverTotal = 0
+    for (let page = 1; page <= MALL_SEARCH_MAX_SCAN_PAGES; page += 1) {
+      const res = await api.listAdminMallSKUs(
+        {
+          bundleType: mallBundleFilter.value,
+          page,
+          pageSize: MALL_SEARCH_SCAN_PAGE_SIZE,
+        },
+        signal,
+      )
+      items.push(...res.items)
+      serverTotal = res.total
+      if (!res.hasMore || items.length >= res.total) break
+    }
+    return { items, serverTotal }
+  },
+})
+
+const activeMallQuery = computed(() => (isMallSearchActive.value ? mallSearchScanQ : mallSkusQ))
+
 const mallItems = computed<readonly StorefrontMallSKU[]>(() => mallSkusQ.data.value?.items ?? [])
-const filteredMallItems = computed<readonly StorefrontMallSKU[]>(() => {
+const allMatchedMallItems = computed<readonly StorefrontMallSKU[]>(() => {
   const q = mallSearch.value.trim().toLowerCase()
-  if (!q) return mallItems.value
-  return mallItems.value.filter(
+  const pool = isMallSearchActive.value ? (mallSearchScanQ.data.value?.items ?? []) : mallItems.value
+  if (!q) return pool
+  return pool.filter(
     sku =>
       sku.skuId.toLowerCase().includes(q) ||
       sku.title.toLowerCase().includes(q) ||
@@ -287,9 +384,40 @@ const filteredMallItems = computed<readonly StorefrontMallSKU[]>(() => {
   )
 })
 
-const mallTotalCount = computed(() => mallSkusQ.data.value?.total ?? mallItems.value.length)
+const filteredMallItems = computed<readonly StorefrontMallSKU[]>(() => {
+  if (!isMallSearchActive.value) return mallItems.value
+  const start = (mallPage.value - 1) * mallPageSize.value
+  return allMatchedMallItems.value.slice(start, start + mallPageSize.value)
+})
+
+const mallTablePageMeta = computed(() => {
+  if (isMallSearchActive.value) {
+    if (!mallSearchScanQ.data.value) return null
+    const total = allMatchedMallItems.value.length
+    return {
+      page: mallPage.value,
+      pageSize: mallPageSize.value,
+      total,
+      hasMore: mallPage.value * mallPageSize.value < total,
+    }
+  }
+  return mallSkusQ.data.value
+    ? {
+      page: mallSkusQ.data.value.page,
+      pageSize: mallSkusQ.data.value.pageSize,
+      total: mallSkusQ.data.value.total,
+      hasMore: mallSkusQ.data.value.hasMore,
+    }
+    : null
+})
+
+const mallTotalCount = computed(() =>
+  isMallSearchActive.value
+    ? (mallSearchScanQ.data.value?.serverTotal ?? mallSkusQ.data.value?.total ?? 0)
+    : (mallSkusQ.data.value?.total ?? mallItems.value.length),
+)
 const coBrandedSkuCount = computed(
-  () => mallItems.value.filter(s => s.coBrandSplitBps > 0 && Boolean(s.coBrandCreatorAccountId)).length,
+  () => filteredMallItems.value.filter(s => s.coBrandSplitBps > 0 && Boolean(s.coBrandCreatorAccountId)).length,
 )
 
 const bundleTypeOptions = computed<DkSelectOption[]>(() =>
@@ -328,8 +456,8 @@ const mallForm = reactive({
   bundleType: 'single' as MallBundleType,
   decorationItemIdsText: '',
   grantDurationDays: '0',
-  priceCents: '600',
-  vipPriceCents: '0',
+  priceMajor: '6.00',
+  vipPriceMajor: '0.00',
   currency: 'CNY',
   stockLimit: '0',
   coBrandCreatorAccountId: '',
@@ -344,16 +472,33 @@ const parsedDecorationIds = computed<string[]>(() =>
     .filter(Boolean),
 )
 
+const parsedMallPriceCents = computed(() => parseMajorAmountToCents(mallForm.priceMajor))
+const parsedMallVipPriceCents = computed(() =>
+  mallForm.vipPriceMajor.trim() === ''
+    ? 0
+    : parseMajorAmountToCents(mallForm.vipPriceMajor, { allowZero: true }),
+)
+
+const mallPriceError = computed(() => {
+  if (!mallForm.priceMajor.trim()) return undefined
+  return parsedMallPriceCents.value === null ? t('commerce.common.invalidMajorAmount') : undefined
+})
+
+const mallVipPriceError = computed(() => {
+  if (!mallForm.vipPriceMajor.trim()) return undefined
+  return parsedMallVipPriceCents.value === null ? t('commerce.common.invalidMajorAmount') : undefined
+})
+
 const mallPricePreview = computed(() => {
-  const cents = Number.parseInt(mallForm.priceCents, 10)
-  return Number.isFinite(cents) && cents > 0
+  const cents = parsedMallPriceCents.value
+  return cents !== null && cents > 0
     ? formatMoneyCents(cents, mallForm.currency || 'CNY')
     : '—'
 })
 
 const mallVipPricePreview = computed(() => {
-  const cents = Number.parseInt(mallForm.vipPriceCents || '0', 10)
-  if (!Number.isFinite(cents) || cents <= 0) return t('commerce.storefront.mall.noVipOverride')
+  const cents = parsedMallVipPriceCents.value
+  if (cents === null || cents <= 0) return t('commerce.storefront.mall.noVipOverride')
   return formatMoneyCents(cents, mallForm.currency || 'CNY')
 })
 
@@ -371,8 +516,8 @@ function openCreateMallDialog() {
   mallForm.bundleType = 'single'
   mallForm.decorationItemIdsText = ''
   mallForm.grantDurationDays = '0'
-  mallForm.priceCents = '600'
-  mallForm.vipPriceCents = '0'
+  mallForm.priceMajor = '6.00'
+  mallForm.vipPriceMajor = '0.00'
   mallForm.currency = 'CNY'
   mallForm.stockLimit = '0'
   mallForm.coBrandCreatorAccountId = ''
@@ -390,8 +535,8 @@ function openEditMallDialog(sku: StorefrontMallSKU) {
   mallForm.bundleType = sku.bundleType
   mallForm.decorationItemIdsText = sku.decorationItemIds.join(', ')
   mallForm.grantDurationDays = String(sku.grantDurationDays)
-  mallForm.priceCents = String(sku.priceCents)
-  mallForm.vipPriceCents = String(sku.vipPriceCents)
+  mallForm.priceMajor = formatCentsToMajorInput(sku.priceCents)
+  mallForm.vipPriceMajor = formatCentsToMajorInput(sku.vipPriceCents)
   mallForm.currency = sku.currency
   mallForm.stockLimit = String(sku.stockLimit)
   mallForm.coBrandCreatorAccountId = sku.coBrandCreatorAccountId ?? ''
@@ -402,8 +547,8 @@ function openEditMallDialog(sku: StorefrontMallSKU) {
 
 const mallFormValid = computed(() => {
   const title = mallForm.title.trim()
-  const price = Number.parseInt(mallForm.priceCents, 10)
-  const vipPrice = Number.parseInt(mallForm.vipPriceCents || '0', 10)
+  const price = parsedMallPriceCents.value
+  const vipPrice = parsedMallVipPriceCents.value
   const days = Number.parseInt(mallForm.grantDurationDays || '0', 10)
   const stock = Number.parseInt(mallForm.stockLimit || '0', 10)
   const bps = Number.parseInt(mallForm.coBrandSplitBps || '0', 10)
@@ -411,9 +556,9 @@ const mallFormValid = computed(() => {
   return (
     title.length > 0 &&
     parsedDecorationIds.value.length > 0 &&
-    Number.isInteger(price) &&
+    price !== null &&
     price >= 1 &&
-    Number.isInteger(vipPrice) &&
+    vipPrice !== null &&
     vipPrice >= 0 &&
     Number.isInteger(days) &&
     days >= 0 &&
@@ -428,6 +573,9 @@ const mallFormValid = computed(() => {
 
 async function submitMallForm() {
   if (!mallFormValid.value) return
+  const priceCents = parsedMallPriceCents.value
+  const vipPriceCents = parsedMallVipPriceCents.value
+  if (priceCents === null || vipPriceCents === null) return
   mallSaving.value = true
   try {
     const common = {
@@ -437,8 +585,8 @@ async function submitMallForm() {
       bundleType: mallForm.bundleType,
       decorationItemIds: parsedDecorationIds.value,
       grantDurationDays: Number.parseInt(mallForm.grantDurationDays || '0', 10),
-      priceCents: Number.parseInt(mallForm.priceCents, 10),
-      vipPriceCents: Number.parseInt(mallForm.vipPriceCents || '0', 10),
+      priceCents,
+      vipPriceCents,
       currency: mallForm.currency.trim().toUpperCase(),
       stockLimit: Number.parseInt(mallForm.stockLimit || '0', 10),
       coBrandCreatorAccountId: mallForm.coBrandCreatorAccountId.trim(),
@@ -456,7 +604,7 @@ async function submitMallForm() {
       toast.success(t('commerce.storefront.mall.createdToast', { skuId: created.skuId }))
     }
     mallDialogOpen.value = false
-    await mallSkusQ.refetch()
+    await Promise.all([mallSkusQ.refetch(), mallSearchScanQ.refetch()])
   } catch (err) {
     reportApiErrorToast(err, t('commerce.storefront.mall.saveFailed'))
   } finally {
@@ -470,7 +618,7 @@ async function toggleMallSkuActive(sku: StorefrontMallSKU) {
   try {
     await api.updateAdminMallSKU(sku.skuId, { active: !sku.active })
     toast.success(t('commerce.storefront.mall.updatedToast', { skuId: sku.skuId }))
-    await mallSkusQ.refetch()
+    await Promise.all([mallSkusQ.refetch(), mallSearchScanQ.refetch()])
   } catch (err) {
     reportApiErrorToast(err, t('commerce.storefront.mall.saveFailed'))
   } finally {
@@ -496,7 +644,7 @@ async function confirmDeleteMall() {
     toast.success(t('commerce.storefront.mall.deletedToast', { skuId: target.skuId }))
     deleteMallOpen.value = false
     deleteMallTarget.value = null
-    await mallSkusQ.refetch()
+    await Promise.all([mallSkusQ.refetch(), mallSearchScanQ.refetch()])
   } catch (err) {
     reportApiErrorToast(err, t('commerce.storefront.mall.deleteFailed'))
   } finally {
@@ -568,20 +716,20 @@ watch(tabs, list => {
       <DkStatCard
         :label="t('commerce.storefront.kpiMallSkus')"
         v-if="canManageMall"
-        :value="mallSkusQ.isSuccess.value ? formatNumber(mallTotalCount) : '—'"
+        :value="activeMallQuery.isSuccess.value ? formatNumber(mallTotalCount) : '—'"
         icon="shopping-bag"
         tone="success"
-        :loading="mallSkusQ.isPending.value && !mallSkusQ.isFetched.value"
-        :refreshing="mallSkusQ.isFetching.value && mallSkusQ.isFetched.value"
+        :loading="activeMallQuery.isPending.value && !activeMallQuery.isFetched.value"
+        :refreshing="activeMallQuery.isFetching.value && activeMallQuery.isFetched.value"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiCoBrandSkus')"
         v-if="canManageMall"
-        :value="mallSkusQ.isSuccess.value ? formatNumber(coBrandedSkuCount) : '—'"
+        :value="activeMallQuery.isSuccess.value ? formatNumber(coBrandedSkuCount) : '—'"
         :hint="t('commerce.storefront.kpiPageScopeHint')"
         icon="sparkles"
-        :loading="mallSkusQ.isPending.value && !mallSkusQ.isFetched.value"
-        :refreshing="mallSkusQ.isFetching.value && mallSkusQ.isFetched.value"
+        :loading="activeMallQuery.isPending.value && !activeMallQuery.isFetched.value"
+        :refreshing="activeMallQuery.isFetching.value && activeMallQuery.isFetched.value"
       />
     </DkGrid>
 
@@ -641,12 +789,9 @@ watch(tabs, list => {
           </template>
 
           <template #cell-priceCents="{ row }">
-            <DkStack align="end" gap="xs">
-              <DkText as="strong" variant="body-strong" tabular>
-                {{ formatMoneyCents(row.priceCents, row.currency) }}
-              </DkText>
-              <DkText variant="caption" tone="muted" tabular>{{ row.priceCents }}¢</DkText>
-            </DkStack>
+            <DkText as="strong" variant="body-strong" tabular>
+              {{ formatMoneyCents(row.priceCents, row.currency) }}
+            </DkText>
           </template>
 
           <template #cell-perks="{ row }">
@@ -695,22 +840,13 @@ watch(tabs, list => {
           :rows="filteredMallItems"
           :columns="mallColumns"
           row-key="skuId"
-          :loading="mallSkusQ.isFetching.value"
-          :stale="mallSkusQ.isPlaceholderData.value"
-          :failed="mallSkusQ.isError.value"
-          @retry="mallSkusQ.refetch()"
+          :loading="activeMallQuery.isFetching.value"
+          :stale="activeMallQuery.isPlaceholderData.value"
+          :failed="activeMallQuery.isError.value"
+          @retry="activeMallQuery.refetch()"
           :page="mallPage"
           :page-size="mallPageSize"
-          :page-meta="
-            mallSkusQ.data.value
-              ? {
-                page: mallSkusQ.data.value.page,
-                pageSize: mallSkusQ.data.value.pageSize,
-                total: mallSkusQ.data.value.total,
-                hasMore: mallSkusQ.data.value.hasMore,
-              }
-              : null
-          "
+          :page-meta="mallTablePageMeta"
           :empty-title="t('commerce.storefront.mall.emptyTitle')"
           :empty-description="t('commerce.storefront.mall.emptyDesc')"
           @update:page="p => { mallPage = p }"
@@ -723,11 +859,11 @@ watch(tabs, list => {
               v-model:search="mallSearch"
               :search-placeholder="t('commerce.storefront.mall.searchPlaceholder')"
               :show-reset="Boolean(mallSearch || mallBundleFilter)"
-              :loading="mallSkusQ.isFetching.value"
+              :loading="activeMallQuery.isFetching.value"
               :reset-label="t('commerce.common.reset')"
               :refresh-label="t('commerce.common.refresh')"
               @reset="() => { mallSearch = ''; mallBundleFilter = ''; mallPage = 1 }"
-              @refresh="mallSkusQ.refetch()"
+              @refresh="activeMallQuery.refetch()"
             >
               <DkSelect
                 :model-value="mallBundleFilter"
@@ -862,9 +998,10 @@ watch(tabs, list => {
           />
         </DkGrid>
         <DkField
-          v-model="vipForm.priceCents"
-          type="number"
+          v-model="vipForm.priceMajor"
           :label="t('commerce.storefront.vip.fieldPriceCents')"
+          placeholder="19.00"
+          :error="vipPriceError"
           :supporting-text="t('commerce.common.formattedPreview', { value: vipPreviewPrice })"
           :required="true"
         />
@@ -875,9 +1012,10 @@ watch(tabs, list => {
             :label="t('commerce.storefront.vip.fieldMonthlyCoins')"
           />
           <DkField
-            v-model="vipForm.monthlyCouponCents"
-            type="number"
+            v-model="vipForm.monthlyCouponMajor"
             :label="t('commerce.storefront.vip.fieldMonthlyCouponCents')"
+            placeholder="0.00"
+            :error="vipCouponError"
           />
         </DkGrid>
         <DkSwitch v-model="vipForm.active" :label="t('commerce.common.active')" />
@@ -974,16 +1112,18 @@ watch(tabs, list => {
 
         <DkGrid :cols="3" gap="md">
           <DkField
-            v-model="mallForm.priceCents"
-            type="number"
+            v-model="mallForm.priceMajor"
             :label="t('commerce.storefront.mall.fieldPriceCents')"
+            placeholder="6.00"
+            :error="mallPriceError"
             :supporting-text="mallPricePreview"
             :required="true"
           />
           <DkField
-            v-model="mallForm.vipPriceCents"
-            type="number"
+            v-model="mallForm.vipPriceMajor"
             :label="t('commerce.storefront.mall.fieldVipPriceCents')"
+            placeholder="0.00"
+            :error="mallVipPriceError"
             :supporting-text="mallVipPricePreview"
           />
           <DkField

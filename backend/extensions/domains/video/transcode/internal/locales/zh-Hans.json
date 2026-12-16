@@ -10,6 +10,12 @@
   "transcode.forbidden": "您没有权限管理该视频的转码任务。",
   "transcode.renditions_not_found": "该视频分P的播放清单尚未就绪。",
   "transcode.sprites_not_found": "该视频分P的进度条预览雪碧图尚未就绪。",
+  "transcode.stream_token_invalid": "播放流签名令牌无效。",
+  "transcode.stream_token_expired": "播放流签名令牌已过期，请刷新播放清单。",
+  "transcode.invalid_stream_path": "播放流媒体相对路径不合法。",
+  "transcode.high_quality_locked": "需开通大会员后方可播放该高码率、4K 或 HDR 清晰度档位。",
+  "transcode.stream_not_found": "请求的播放清单或媒体分片不存在。",
+  "transcode.range_not_satisfiable": "请求的字节范围超出媒体文件长度。",
   "transcode.rate_limited": "转码请求过于频繁，请稍后再试。",
   "transcode.service_unavailable": "视频转码服务暂不可用。"
 }

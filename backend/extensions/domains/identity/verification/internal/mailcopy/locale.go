@@ -6,7 +6,7 @@ import (
 )
 
 // ResolveLocale negotiates the best supported verification mail locale from a
-// prioritized BCP-47 preference list, always falling back to "en" (Decision D2).
+// prioritized BCP-47 preference list, always falling back to "en".
 func ResolveLocale(accepted []string) string {
 	for _, raw := range accepted {
 		tag := normalizeTag(raw)

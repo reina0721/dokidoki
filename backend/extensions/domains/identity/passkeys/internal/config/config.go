@@ -4,6 +4,7 @@ package config
 
 import (
 	"context"
+	"encoding/base64"
 	"net/url"
 	"slices"
 	"strings"
@@ -206,12 +207,18 @@ func LoadStatic(ctx context.Context, section configport.Section) (StaticSettings
 	}
 
 	var origins []string
-	appendOrigin := func(origin string) {
+	appendHTTPOrigin := func(origin string) {
 		normalized := strings.ToLower(strings.TrimRight(strings.TrimSpace(origin), "/"))
 		if normalized == "" || slices.Contains(origins, normalized) {
 			return
 		}
 		origins = append(origins, normalized)
+	}
+	appendExactOrigin := func(origin string) {
+		if origin == "" || slices.Contains(origins, origin) {
+			return
+		}
+		origins = append(origins, origin)
 	}
 
 	explicitOrigins := lookup("WEBAUTHN_RP_ORIGINS")
@@ -221,11 +228,15 @@ func LoadStatic(ctx context.Context, section configport.Section) (StaticSettings
 			if item == "" {
 				continue
 			}
+			if androidOrigin, ok := parseAndroidAPKKeyHashOrigin(item); ok {
+				appendExactOrigin(androidOrigin)
+				continue
+			}
 			u, ok := parseHTTPOrigin(item)
 			if !ok || strings.Contains(u.Host, "*") {
 				return StaticSettings{}, &configport.FieldError{Field: "WEBAUTHN_RP_ORIGINS"}
 			}
-			appendOrigin(u.Scheme + "://" + u.Host)
+			appendHTTPOrigin(u.Scheme + "://" + u.Host)
 		}
 		if len(origins) == 0 {
 			return StaticSettings{}, &configport.FieldError{Field: "WEBAUTHN_RP_ORIGINS"}
@@ -238,10 +249,16 @@ func LoadStatic(ctx context.Context, section configport.Section) (StaticSettings
 					continue
 				}
 				u, ok := parseHTTPOrigin(item)
-				if !ok || strings.Contains(u.Host, "*") {
+				if ok {
+					if strings.Contains(u.Host, "*") {
+						return StaticSettings{}, &configport.FieldError{Field: "CORS_ALLOWED_ORIGINS"}
+					}
+					appendHTTPOrigin(u.Scheme + "://" + u.Host)
+					continue
+				}
+				if !isValidCustomSchemeOrigin(item) {
 					return StaticSettings{}, &configport.FieldError{Field: "CORS_ALLOWED_ORIGINS"}
 				}
-				appendOrigin(u.Scheme + "://" + u.Host)
 			}
 		}
 		if rawRoot := lookup("SERVER_ROOT_URL"); rawRoot != "" {
@@ -249,7 +266,7 @@ func LoadStatic(ctx context.Context, section configport.Section) (StaticSettings
 			if !ok {
 				return StaticSettings{}, &configport.FieldError{Field: "SERVER_ROOT_URL"}
 			}
-			appendOrigin(rootOrigin)
+			appendHTTPOrigin(rootOrigin)
 		}
 	}
 
@@ -268,10 +285,16 @@ func LoadStatic(ctx context.Context, section configport.Section) (StaticSettings
 	}
 
 	if rpID == "" && len(origins) > 0 {
-		if u, err := url.Parse(origins[0]); err == nil {
-			host := strings.ToLower(u.Hostname())
-			if isValidRPID(host) {
-				rpID = host
+		for _, orig := range origins {
+			if strings.HasPrefix(orig, androidOriginPrefix) {
+				continue
+			}
+			if u, err := url.Parse(orig); err == nil {
+				host := strings.ToLower(u.Hostname())
+				if isValidRPID(host) {
+					rpID = host
+					break
+				}
 			}
 		}
 	}
@@ -288,7 +311,7 @@ func LoadStatic(ctx context.Context, section configport.Section) (StaticSettings
 				"http://localhost",
 				"https://localhost",
 			} {
-				appendOrigin(devOrigin)
+				appendHTTPOrigin(devOrigin)
 			}
 		}
 	}
@@ -299,6 +322,49 @@ func LoadStatic(ctx context.Context, section configport.Section) (StaticSettings
 		RPOrigins:   origins,
 		RPName:      rpName,
 	}, nil
+}
+
+const androidOriginPrefix = "android:apk-key-hash:"
+
+func parseAndroidAPKKeyHashOrigin(raw string) (string, bool) {
+	if !strings.HasPrefix(raw, androidOriginPrefix) {
+		return "", false
+	}
+	hashPart := strings.TrimPrefix(raw, androidOriginPrefix)
+	if hashPart == "" || strings.ContainsAny(hashPart, "=*") || strings.IndexFunc(hashPart, unicode.IsSpace) >= 0 {
+		return "", false
+	}
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(hashPart)
+	if err != nil || len(decoded) != 32 {
+		return "", false
+	}
+	return androidOriginPrefix + hashPart, true
+}
+
+func isValidCustomSchemeOrigin(raw string) bool {
+	if raw == "" || strings.ContainsAny(raw, "?#*@,\\ \t\r\n") {
+		return false
+	}
+	rawScheme, rest, hasSep := strings.Cut(raw, "://")
+	if !hasSep || rest == "" {
+		return false
+	}
+	scheme := strings.ToLower(rawScheme)
+	if len(scheme) == 0 || scheme[0] < 'a' || scheme[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(scheme); i++ {
+		b := scheme[i]
+		if (b < 'a' || b > 'z') && (b < '0' || b > '9') && b != '+' && b != '.' && b != '-' {
+			return false
+		}
+	}
+	switch scheme {
+	case "http", "https", "javascript", "data", "blob", "file", "vbscript", "about":
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Opaque == "" && u.Host != "" && u.Hostname() != "" && u.User == nil && u.Path == "" && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && !strings.Contains(u.Host, "*")
 }
 
 func parseHTTPOrigin(raw string) (*url.URL, bool) {

@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
@@ -78,6 +79,9 @@ func (s *Accounts) ChangeEmail(ctx context.Context, accountID string, in securit
 	if err := s.Passwords.Compare(ctx, record.Password, in.Password); err != nil {
 		if fault.Is(err, ErrPasswordMismatch) {
 			return security.Change{Code: security.EmailPasswordMismatch, Disposition: fault.Rejected}
+		}
+		if errors.Is(err, ErrPasswordBusy) {
+			return security.Change{Code: security.PasswordHashBusy, Cause: err, RetryAfterSeconds: 1}
 		}
 		return security.Change{Code: security.EmailPasswordCheckFailed, Cause: err}
 	}

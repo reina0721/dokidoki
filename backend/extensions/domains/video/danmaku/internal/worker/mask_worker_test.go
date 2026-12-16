@@ -25,7 +25,7 @@ func (s *stubStore) UpsertMaskSegments(_ context.Context, in api.UpsertMasksInpu
 	}, nil
 }
 
-func TestMaskWorkerGeneratesAndPersistsBaselineSegments(t *testing.T) {
+func TestMaskWorkerSkipsFakeStaticMasksOnAutoJobWithoutExplicitBaselineFlag(t *testing.T) {
 	st := &stubStore{}
 	spec := MaskHandler(st, nil)
 	if spec.Kind != api.JobKindGenerateMask || spec.Queue != jobs.QueueGeneral {
@@ -34,9 +34,34 @@ func TestMaskWorkerGeneratesAndPersistsBaselineSegments(t *testing.T) {
 
 	var stages []string
 	err := spec.Handle(t.Context(), jobs.JobContext{
+		JobID:   "job-auto-1",
+		Kind:    api.JobKindGenerateMask,
+		Payload: []byte(`{"videoUuid":"vid-42","partId":2,"durationMs":30000,"mode":"combined"}`),
+		Heartbeat: func(_ context.Context, _ int, stage string) error {
+			stages = append(stages, stage)
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("auto mask job should complete cleanly without writing fake masks, got %v", err)
+	}
+	if st.called != 0 {
+		t.Fatalf("expected 0 UpsertMaskSegments calls when no real segmentation source or explicit baseline flag is set, got %d", st.called)
+	}
+	if len(stages) != 1 || stages[0] != "skipped_no_segmentation_source" {
+		t.Fatalf("expected skipped_no_segmentation_source heartbeat, got %v", stages)
+	}
+}
+
+func TestMaskWorkerGeneratesAndPersistsBaselineSegmentsWhenExplicitlyRequested(t *testing.T) {
+	st := &stubStore{}
+	spec := MaskHandler(st, nil)
+
+	var stages []string
+	err := spec.Handle(t.Context(), jobs.JobContext{
 		JobID:   "job-1",
 		Kind:    api.JobKindGenerateMask,
-		Payload: []byte(`{"videoUuid":"vid-42","partId":2,"durationMs":30000,"mode":"subtitle_safe","requestedByAccount":"acct-1"}`),
+		Payload: []byte(`{"videoUuid":"vid-42","partId":2,"durationMs":30000,"mode":"subtitle_safe","useBaseline":true,"requestedByAccount":"acct-1"}`),
 		Heartbeat: func(_ context.Context, _ int, stage string) error {
 			stages = append(stages, stage)
 			return nil

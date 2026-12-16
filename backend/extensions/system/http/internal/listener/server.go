@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -90,7 +92,8 @@ func (s *Server) Start(ctx context.Context) error {
 			s.log.InfoContext(listenerOperation(ctx, owner), "using a temporary localhost TLS certificate")
 		}
 		if err := transporttls.Validate(cert); err != nil {
-			return err
+			s.log.ErrorContext(listenerOperation(ctx, owner), "HTTP TLS certificate validation failed", "address", s.config.Address, "error", SanitizeError(err))
+			return fmt.Errorf("validate HTTP TLS certificate (%s): %w", s.config.Address, err)
 		}
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*cert}}
 		if s.controlAuthorities != nil {
@@ -102,7 +105,8 @@ func (s *Server) Start(ctx context.Context) error {
 	var lc net.ListenConfig
 	socket, err := lc.Listen(ctx, "tcp", s.config.Address)
 	if err != nil {
-		return err
+		s.log.ErrorContext(listenerOperation(ctx, owner), "HTTP listener bind failed", "address", s.config.Address, "error", SanitizeError(err))
+		return fmt.Errorf("listen HTTP %s: %w", s.config.Address, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return errors.Join(err, socket.Close())
@@ -132,6 +136,7 @@ func (s *Server) Start(ctx context.Context) error {
 		_ = socket.Close()
 		close(running.done)
 		if !errors.Is(err, http.ErrServerClosed) {
+			s.log.ErrorContext(listenerOperation(runtime, owner), "HTTP listener stopped unexpectedly", "error", SanitizeError(err))
 			return fmt.Errorf("serve HTTP: %w", err)
 		}
 		return nil
@@ -166,7 +171,40 @@ func (d serverDiagnostic) Write(raw []byte) (int, error) {
 	// Recovery and timeout preserve a committed status. net/http already ignored the
 	// redundant header write; the access record captures the effective status.
 	if !bytes.HasPrefix(raw, []byte("http: superfluous response.WriteHeader call from ")) {
-		d.log.ErrorContext(d.ctx, "HTTP server error")
+		d.log.ErrorContext(d.ctx, "HTTP server error", "category", classifyNetHTTPDiagnostic(raw))
 	}
 	return len(raw), nil
+}
+
+func classifyNetHTTPDiagnostic(raw []byte) string {
+	switch {
+	case bytes.Contains(raw, []byte("http: panic serving")):
+		return "handler_panic"
+	case bytes.Contains(raw, []byte("TLS handshake error")):
+		return "tls_handshake"
+	case bytes.Contains(raw, []byte("Accept error")):
+		return "accept_failure"
+	default:
+		return "protocol_error"
+	}
+}
+
+var uriUserinfoPattern = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s@"']+)@`)
+
+// SanitizeError formats err while redacting embedded URI user:pass@ credentials.
+func SanitizeError(err error) (safe string) {
+	if err == nil {
+		return ""
+	}
+	defer func() {
+		if recover() != nil {
+			safe = "unprintable listener error"
+		}
+	}()
+	msg := strings.TrimSpace(err.Error())
+	msg = uriUserinfoPattern.ReplaceAllString(msg, "${1}[REDACTED]@")
+	if len(msg) > 512 {
+		msg = msg[:512]
+	}
+	return msg
 }

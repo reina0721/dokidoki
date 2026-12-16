@@ -207,17 +207,45 @@ func (m *memRuntimeCfg) GetRaw(_ context.Context, ns string) ([]byte, int64, boo
 }
 
 type memAccounts struct {
-	byID  map[string]AccountSummary
-	byUID map[int64]AccountSummary
+	byID        map[string]AccountSummary
+	byUID       map[int64]AccountSummary
+	originalUID map[string]int64
 }
 
 func newMemAccounts(rows ...AccountSummary) *memAccounts {
-	m := &memAccounts{byID: map[string]AccountSummary{}, byUID: map[int64]AccountSummary{}}
+	m := &memAccounts{
+		byID:        map[string]AccountSummary{},
+		byUID:       map[int64]AccountSummary{},
+		originalUID: map[string]int64{},
+	}
 	for _, r := range rows {
 		m.byID[r.AccountID] = r
 		m.byUID[r.UID] = r
 	}
 	return m
+}
+func (m *memAccounts) SwapUID(accountID string, newUID int64) {
+	cur, ok := m.byID[accountID]
+	if !ok {
+		return
+	}
+	if _, recorded := m.originalUID[accountID]; !recorded {
+		m.originalUID[accountID] = cur.UID
+	}
+	delete(m.byUID, cur.UID)
+	cur.UID = newUID
+	m.byID[accountID] = cur
+	m.byUID[newUID] = cur
+}
+func (m *memAccounts) FoundingUID(_ context.Context, accountID string) (int64, bool, bool, error) {
+	cur, ok := m.byID[accountID]
+	if !ok {
+		return 0, false, false, nil
+	}
+	if orig, swapped := m.originalUID[accountID]; swapped {
+		return orig, true, true, nil
+	}
+	return cur.UID, false, true, nil
 }
 func (m *memAccounts) ByAccountID(_ context.Context, id string) (AccountSummary, bool, error) {
 	v, ok := m.byID[id]
@@ -1117,4 +1145,165 @@ func TestPlaygroundsAchievementsRafflesFestivalAirdropsAndTimeCapsules(t *testin
 	if left, _ := st.ListMyTimeCapsules(context.Background(), "acc-alice"); len(left) != 0 {
 		t.Fatalf("expected 0 capsules after cleanup, got %d", len(left))
 	}
+}
+
+type plainDirectoryOnly struct {
+	*memAccounts
+}
+
+func TestFoundingUIDBadgeRejectsVanitySwappedAccountAndAllowsGenuineFounder(t *testing.T) {
+	baseTime := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	clk := &testClock{now: baseTime}
+	now := baseTime.UnixMilli()
+	founderTime := now - 90*millisPerDay
+	boundary101Time := now - 60*millisPerDay
+	lateJoinerTime := now - 2*millisPerDay
+
+	st := newMemPlaygroundsStore()
+	accts := newMemAccounts(
+		AccountSummary{AccountID: "acc-founder", UID: 42, Roles: []string{"admin"}, CreatedAt: founderTime},
+		AccountSummary{AccountID: "acc-101", UID: 101, Roles: []string{"user"}, CreatedAt: boundary101Time},
+		AccountSummary{AccountID: "acc-vanity-late", UID: 50420, Roles: []string{"user"}, CreatedAt: lateJoinerTime},
+	)
+	guard := &headerPrincipalGuard{defaultP: access.Principal{AccountID: "acc-founder", UID: 42}}
+	mux := http.NewServeMux()
+	if err := (Handlers{
+		Store:     st,
+		Accounts:  accts,
+		Guard:     guard,
+		Responder: testResponder{},
+		Clock:     clk,
+	}).Register(&testMux{mux: mux}); err != nil {
+		t.Fatal(err)
+	}
+
+	rr := doReqWithHeaders(t, mux, http.MethodPost, "/api/v1/admin/achievements", map[string]any{
+		"achievementId": "founder-100",
+		"title":         "Founding Top 100",
+		"certPrefix":    "FOUNDER",
+		"criteriaType":  "uid_range",
+		"maxUid":        100,
+	}, nil)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create founder achievement: %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Positive control: genuine early user (birth UID=42 <= 100) unlocks FOUNDER-#0001.
+	rr = doReqWithHeaders(t, mux, http.MethodPost, "/api/v1/me/achievements/founder-100/claim", nil,
+		map[string]string{"X-Test-Account": "acc-founder", "X-Test-UID": "42"},
+	)
+	if rr.Code != http.StatusCreated || !strings.Contains(rr.Body.String(), "FOUNDER-#0001") {
+		t.Fatalf("genuine founder claim failed: %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Negative control 1 (FoundingUID metadata): late joiner (birth UID=50420) swaps to pretty UID=88 -> REJECTED 403!
+	accts.SwapUID("acc-vanity-late", 88)
+	rr = doReqWithHeaders(t, mux, http.MethodPost, "/api/v1/me/achievements/founder-100/claim", nil,
+		map[string]string{"X-Test-Account": "acc-vanity-late", "X-Test-UID": "88"},
+	)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when vanity-swapped late account claims founder badge, got %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Negative control 2 (4-method AccountDirectory fallback without FoundingUID): monotonic boundary 101 rejects late-created UID=88!
+	plainMux := http.NewServeMux()
+	if err := (Handlers{
+		Store:     st,
+		Accounts:  plainDirectoryOnly{accts},
+		Guard:     guard,
+		Responder: testResponder{},
+		Clock:     clk,
+	}).Register(&testMux{mux: plainMux}); err != nil {
+		t.Fatal(err)
+	}
+	rr = doReqWithHeaders(t, plainMux, http.MethodPost, "/api/v1/me/achievements/founder-100/claim", nil,
+		map[string]string{"X-Test-Account": "acc-vanity-late", "X-Test-UID": "88"},
+	)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 via monotonic creation boundary fallback, got %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestFestivalThemePreviewNeverPoisonsAnonymousOrAllowlistedCDNCache(t *testing.T) {
+	baseTime := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	clk := &testClock{now: baseTime}
+	now := baseTime.UnixMilli()
+
+	st := newMemPlaygroundsStore()
+	cacheNS := &memCacheNS{items: map[string]hotcache.Entry{}}
+	guard := &headerPrincipalGuard{defaultP: access.Principal{AccountID: "acc-admin", UID: 1}}
+	mux := http.NewServeMux()
+	if err := (Handlers{
+		Store:     st,
+		HotCache:  memCacheFactory{ns: cacheNS},
+		Guard:     guard,
+		Responder: testResponder{},
+		Clock:     clk,
+	}).Register(&testMux{mux: mux}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stage a previewOnly festival theme allowlisting UID 101.
+	rr := doReqWithHeaders(t, mux, http.MethodPost, "/api/v1/admin/site/festival-themes", map[string]any{
+		"themeId":          "preview-hanabi",
+		"name":             "Preview Fireworks",
+		"skinKey":          "hanabi",
+		"priority":         50,
+		"startAt":          now - 3600_000,
+		"endAt":            now + 3600_000,
+		"previewOnly":      true,
+		"previewAllowUids": []int64{101},
+	}, nil)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create preview theme: %d %s", rr.Code, rr.Body.String())
+	}
+
+	assertVaryAuth := func(t *testing.T, h http.Header) {
+		t.Helper()
+		vary := strings.ToLower(strings.Join(h.Values("Vary"), ", "))
+		if !strings.Contains(vary, "cookie") || !strings.Contains(vary, "authorization") {
+			t.Fatalf("expected Vary to include Cookie and Authorization, got %q", vary)
+		}
+	}
+
+	// 1. Anonymous visitor while a PreviewOnly theme exists: {active:false} MUST emit private, no-store + Vary!
+	guard.Set(access.Principal{})
+	rrAnon := doReqWithHeaders(t, mux, http.MethodGet, "/api/v1/site/festival-theme", nil, nil)
+	if rrAnon.Code != http.StatusOK || strings.Contains(rrAnon.Body.String(), `"active":true`) {
+		t.Fatalf("expected inactive theme for anonymous user, got %d %s", rrAnon.Code, rrAnon.Body.String())
+	}
+	if got := rrAnon.Header().Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("anonymous response while preview theme exists must NOT be public-cached; Cache-Control=%q", got)
+	}
+	assertVaryAuth(t, rrAnon.Header())
+
+	// 2. Allowlisted preview UID=101: receives {active:true} with private, no-store + Vary.
+	rrAllow := doReqWithHeaders(t, mux, http.MethodGet, "/api/v1/site/festival-theme", nil,
+		map[string]string{"X-Test-Account": "acc-alice", "X-Test-UID": "101"},
+	)
+	if rrAllow.Code != http.StatusOK || !strings.Contains(rrAllow.Body.String(), "preview-hanabi") {
+		t.Fatalf("expected preview theme for allowlisted UID 101, got %d %s", rrAllow.Code, rrAllow.Body.String())
+	}
+	if got := rrAllow.Header().Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("allowlisted preview Cache-Control=%q, want private, no-store", got)
+	}
+	assertVaryAuth(t, rrAllow.Header())
+
+	// 3. Promote theme to public (previewOnly=false): pure anonymous request now emits public, max-age=60 + Vary.
+	guard.Set(access.Principal{AccountID: "acc-admin", UID: 1})
+	rrPatch := doReqWithHeaders(t, mux, http.MethodPatch, "/api/v1/admin/site/festival-themes/preview-hanabi",
+		map[string]any{"previewOnly": false}, nil,
+	)
+	if rrPatch.Code != http.StatusOK {
+		t.Fatalf("patch previewOnly=false: %d %s", rrPatch.Code, rrPatch.Body.String())
+	}
+	guard.Set(access.Principal{})
+	rrPub := doReqWithHeaders(t, mux, http.MethodGet, "/api/v1/site/festival-theme", nil, nil)
+	if rrPub.Code != http.StatusOK || !strings.Contains(rrPub.Body.String(), "preview-hanabi") {
+		t.Fatalf("expected public theme, got %d %s", rrPub.Code, rrPub.Body.String())
+	}
+	if got := rrPub.Header().Get("Cache-Control"); got != "public, max-age=30" {
+		t.Fatalf("public anonymous Cache-Control=%q, want public, max-age=30", got)
+	}
+	assertVaryAuth(t, rrPub.Header())
 }

@@ -160,6 +160,25 @@ type KeyringController interface {
 	MigrateBackend(ctx context.Context, target any, actorAccountID, note string) (migratedNamespaces int, migratedFlags int, err error)
 }
 
+// SealedNamespaceSnapshot carries the raw persisted (ciphertext-sealed) JSON document
+// for one control-plane namespace so disaster-recovery backups preserve encrypted secrets
+// without exposing plaintext credentials over public redacted AdminStore GET endpoints.
+type SealedNamespaceSnapshot struct {
+	Namespace      string          `json:"namespace"`
+	Version        int64           `json:"version"`
+	RawSealedJSON  json.RawMessage `json:"rawSealedJson"`
+	UpdatedBy      string          `json:"updatedBy,omitempty"`
+	ChangeNote     string          `json:"changeNote,omitempty"`
+	UpdatedAtMilli int64           `json:"updatedAtMilli,omitempty"`
+}
+
+// SealedBackupStore is an optional capability on AdminStore allowing panoramic backup/restore
+// to export and restore raw sealed namespace documents losslessly across clean-node restores.
+type SealedBackupStore interface {
+	ExportSealedNamespaces(ctx context.Context) (activeKeyID string, snapshots []SealedNamespaceSnapshot, err error)
+	RestoreSealedNamespaces(ctx context.Context, snapshots []SealedNamespaceSnapshot, actorAccountID string) error
+}
+
 // CloneValues returns a JSON-safe deep copy of src.
 func CloneValues(src map[string]any) map[string]any {
 	if len(src) == 0 {

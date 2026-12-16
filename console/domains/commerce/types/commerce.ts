@@ -88,7 +88,7 @@ export const COMMERCE_ADMIN_ROUTES = [
     page: '/commerce/storefront',
   },
 
-  // 3. Promotions & Brand Deals (4 — brand-deals resolve is RequireBearerOnly High-Sec)
+  // 3. Promotions & Brand Deals (6 — brand-deals resolve is RequireBearerOnly High-Sec)
   {
     id: 'promotions.campaigns.list',
     method: 'GET',
@@ -109,6 +109,22 @@ export const COMMERCE_ADMIN_ROUTES = [
     id: 'promotions.campaigns.reject',
     method: 'POST',
     path: '/api/v1/admin/promotions/campaigns/{campaignId}/reject',
+    permission: 'admin.commerce.promotions.write',
+    highSec: false,
+    page: '/commerce/promotions',
+  },
+  {
+    id: 'promotions.brandDeals.list',
+    method: 'GET',
+    path: '/api/v1/admin/brand-deals',
+    permission: 'admin.commerce.promotions.write',
+    highSec: false,
+    page: '/commerce/promotions',
+  },
+  {
+    id: 'promotions.brandDeals.get',
+    method: 'GET',
+    path: '/api/v1/admin/brand-deals/{dealId}',
     permission: 'admin.commerce.promotions.write',
     highSec: false,
     page: '/commerce/promotions',
@@ -249,6 +265,34 @@ export type TriggerIncentiveRunRequest = ApiSchemas['MonetizationTriggerIncentiv
 export type IncentiveRun = ApiSchemas['MonetizationIncentiveRunData']
 
 // Pure Formatting & Validation Helpers
+export function parseMajorAmountToCents(
+  raw: string | number | null | undefined,
+  options?: { allowZero?: boolean },
+): number | null {
+  if (raw === null || raw === undefined) return null
+  const str = String(raw).trim().replace(/,/g, '')
+  if (!str) return null
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(str)
+  if (!match) return null
+  const whole = Number.parseInt(match[1]!, 10)
+  const fracStr = (match[2] ?? '').padEnd(2, '0')
+  const frac = Number.parseInt(fracStr, 10)
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) return null
+  const cents = whole * 100 + frac
+  if (!Number.isSafeInteger(cents)) return null
+  if (options?.allowZero ? cents < 0 : cents <= 0) return null
+  return cents
+}
+
+export function formatCentsToMajorInput(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined || !Number.isSafeInteger(cents) || cents < 0) {
+    return ''
+  }
+  const whole = Math.floor(cents / 100)
+  const frac = String(cents % 100).padStart(2, '0')
+  return `${whole}.${frac}`
+}
+
 export function formatMoneyCents(cents: number | null | undefined, currency = 'CNY'): string {
   if (cents === null || cents === undefined || !Number.isFinite(cents)) return '—'
   const code = (currency || 'CNY').trim().toUpperCase()

@@ -43,6 +43,10 @@ func (s *Accounts) IssueVerifiedSession(ctx context.Context, in api.SessionIssue
 	if s.Store == nil {
 		return api.SessionIssueResult{Decision: api.SessionDecisionSessionCreateFailed}, errors.New("credential store unavailable")
 	}
+	bearer, validDelivery := api.ResolveTokenDelivery(in.TokenDelivery, in.ClientPlatform)
+	if !validDelivery {
+		return api.SessionIssueResult{Decision: api.SessionDecisionInvalidInput}, nil
+	}
 	accountID := strings.TrimSpace(in.AccountID)
 	if accountID == "" {
 		return api.SessionIssueResult{Decision: api.SessionDecisionAccountMissing}, nil
@@ -100,7 +104,7 @@ func (s *Accounts) IssueVerifiedSession(ctx context.Context, in api.SessionIssue
 	}
 
 	meta := toSessionMeta(in.Meta, "")
-	sessionID, rawToken, expiresAt, err := s.issueSessionAndAlerts(ctx, record, meta, in.Locale, now)
+	sessionID, rawToken, expiresAt, refreshToken, refreshExpiresAt, err := s.issueDualModeSessionAndAlerts(ctx, record, meta, in.Locale, now, bearer)
 	if err != nil {
 		return api.SessionIssueResult{
 			Decision:  api.SessionDecisionSessionCreateFailed,
@@ -109,12 +113,14 @@ func (s *Accounts) IssueVerifiedSession(ctx context.Context, in api.SessionIssue
 		}, err
 	}
 	return api.SessionIssueResult{
-		Decision:  api.SessionDecisionAuthenticated,
-		AccountID: record.UUID,
-		UID:       *record.UID,
-		SessionID: sessionID,
-		RawToken:  rawToken,
-		ExpiresAt: expiresAt,
+		Decision:         api.SessionDecisionAuthenticated,
+		AccountID:        record.UUID,
+		UID:              *record.UID,
+		SessionID:        sessionID,
+		RawToken:         rawToken,
+		ExpiresAt:        expiresAt,
+		RefreshToken:     refreshToken,
+		RefreshExpiresAt: refreshExpiresAt,
 	}, nil
 }
 

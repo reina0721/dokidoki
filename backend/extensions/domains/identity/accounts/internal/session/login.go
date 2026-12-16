@@ -2,13 +2,14 @@ package session
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
@@ -158,6 +159,11 @@ func isAnomalousLogin(prior []api.SessionSignal, current api.SessionMeta) bool {
 }
 
 func (s *Accounts) issueSessionAndAlerts(ctx context.Context, record api.Credentials, meta api.SessionMeta, locale string, now int64) (string, string, int64, error) {
+	sessionID, rawToken, expiresAt, _, _, err := s.issueDualModeSessionAndAlerts(ctx, record, meta, locale, now, false)
+	return sessionID, rawToken, expiresAt, err
+}
+
+func (s *Accounts) issueDualModeSessionAndAlerts(ctx context.Context, record api.Credentials, meta api.SessionMeta, locale string, now int64, bearer bool) (string, string, int64, string, int64, error) {
 	var prior []api.SessionSignal
 	secStore, hasSec := s.Store.(api.SessionSecurityStore)
 	if hasSec {
@@ -168,17 +174,37 @@ func (s *Accounts) issueSessionAndAlerts(ctx context.Context, record api.Credent
 	}
 	rawToken, err := credentials.NewOpaqueToken()
 	if err != nil {
-		return "", "", 0, err
+		return "", "", 0, "", 0, err
 	}
-	expiresAt := now + DefaultSessionTTL.Milliseconds()
-	var sessionID string
-	if hasSec {
-		sessionID, err = secStore.CreateSessionWithMeta(ctx, record.UUID, *record.UID, rawToken, meta, now, expiresAt)
+	var (
+		sessionID        string
+		expiresAt        int64
+		rawRefreshToken  string
+		refreshExpiresAt int64
+	)
+	if bearer {
+		rtStore, hasRT := s.Store.(api.RefreshTokenStore)
+		if !hasRT {
+			return "", "", 0, "", 0, errors.New("refresh token store unavailable")
+		}
+		rawRefreshToken, err = credentials.NewOpaqueToken()
+		if err != nil {
+			return "", "", 0, "", 0, err
+		}
+		expiresAt = now + api.BearerAccessTokenTTL.Milliseconds()
+		refreshExpiresAt = now + api.RefreshTokenTTL.Milliseconds()
+		meta.SessionKind = ""
+		sessionID, _, err = rtStore.CreateBearerSessionWithMeta(ctx, record.UUID, *record.UID, rawToken, rawRefreshToken, meta, now, expiresAt, refreshExpiresAt)
 	} else {
-		sessionID, err = s.Store.CreateSession(ctx, record.UUID, *record.UID, rawToken, meta.UserAgent, now, expiresAt)
+		expiresAt = now + DefaultSessionTTL.Milliseconds()
+		if hasSec {
+			sessionID, err = secStore.CreateSessionWithMeta(ctx, record.UUID, *record.UID, rawToken, meta, now, expiresAt)
+		} else {
+			sessionID, err = s.Store.CreateSession(ctx, record.UUID, *record.UID, rawToken, meta.UserAgent, now, expiresAt)
+		}
 	}
 	if err != nil {
-		return "", "", 0, err
+		return "", "", 0, "", 0, err
 	}
 	if isAnomalousLogin(prior, meta) {
 		audit.Emit(ctx, s.Audit, audit.Event{
@@ -201,7 +227,7 @@ func (s *Accounts) issueSessionAndAlerts(ctx context.Context, record api.Credent
 	if s.ActiveRegion != nil && (meta.GeoCountry != "" || meta.GeoRegion != "") {
 		_ = s.ActiveRegion.TouchActiveRegion(ctx, record.UUID, meta.GeoCountry, displayRegion(meta), now) // best-effort profile active IP region refresh does not affect authentication
 	}
-	return sessionID, rawToken, expiresAt, nil
+	return sessionID, rawToken, expiresAt, rawRefreshToken, refreshExpiresAt, nil
 }
 
 func (s *Accounts) cancelDeactivationOnLogin(ctx context.Context, accountID string, now int64) (bool, error) {
@@ -226,6 +252,10 @@ func (s *Accounts) cancelDeactivationOnLogin(ctx context.Context, accountID stri
 }
 
 func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
+	bearer, validDelivery := api.ResolveTokenDelivery(in.TokenDelivery, in.ClientPlatform)
+	if !validDelivery {
+		return signin.Result{Decision: signin.InvalidInput}
+	}
 	target := strings.TrimSpace(in.Identifier)
 	if target == "" {
 		target = strings.TrimSpace(in.Email)
@@ -253,7 +283,9 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 		return signin.Result{Decision: signin.AccountReadFailed, Cause: err}
 	}
 	if !found || record.IsAnonymized() || record.Password == "" {
-		s.Passwords.DummyCompare(ctx, in.Password)
+		if err := s.Passwords.DummyCompare(ctx, in.Password); errors.Is(err, credentials.ErrPasswordBusy) {
+			return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: 1, Cause: err}
+		}
 		return signin.Result{Decision: signin.AccountMissing, Email: target}
 	}
 	if record.UUID == "" || record.UID == nil {
@@ -263,6 +295,9 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 		reply := signin.Result{Decision: signin.PasswordMismatch, Email: record.Email, PasswordHint: record.PasswordHint}
 		if fault.Is(err, credentials.ErrPasswordMismatch) {
 			return reply
+		}
+		if errors.Is(err, credentials.ErrPasswordBusy) {
+			return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: 1, Cause: err}
 		}
 		reply.Decision, reply.Cause = signin.PasswordCheckFailed, err
 		return reply
@@ -322,26 +357,41 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 	}
 
 	meta := normalizeSessionMeta(in.SessionMeta, in.UserAgent, in.DeviceFingerprint)
-	sessionID, rawToken, expiresAt, err := s.issueSessionAndAlerts(ctx, record, meta, in.Locale, now)
+	sessionID, rawToken, expiresAt, refreshToken, refreshExpiresAt, err := s.issueDualModeSessionAndAlerts(ctx, record, meta, in.Locale, now, bearer)
 	if err != nil {
 		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
 	}
 	return signin.Result{
-		Decision:  signin.Authenticated,
-		Email:     record.Email,
-		UID:       record.UID,
-		AccountID: record.UUID,
-		SessionID: sessionID,
-		Token:     rawToken,
-		ExpiresAt: expiresAt,
-		Factor:    factor,
+		Decision:         signin.Authenticated,
+		Email:            record.Email,
+		UID:              record.UID,
+		AccountID:        record.UUID,
+		SessionID:        sessionID,
+		Bearer:           bearer,
+		Token:            rawToken,
+		ExpiresAt:        expiresAt,
+		RefreshToken:     refreshToken,
+		RefreshExpiresAt: refreshExpiresAt,
+		Factor:           factor,
 	}
 }
 
-// LoginWithMagicLink verifies a single-use email magic link token and issues a session.
+// LoginWithMagicLink verifies either a single-use email magic-link URL token OR a 6-digit
+// passwordless email OTP code (purpose="login") and issues a cookie or bearer session.
 func (s *Accounts) LoginWithMagicLink(ctx context.Context, in signin.MagicLinkInput) signin.Result {
+	bearer, validDelivery := api.ResolveTokenDelivery(in.TokenDelivery, in.ClientPlatform)
+	if !validDelivery {
+		return signin.Result{Decision: signin.InvalidInput}
+	}
 	token := strings.TrimSpace(in.Token)
-	if token == "" {
+	email := strings.TrimSpace(in.Email)
+	code := strings.TrimSpace(in.Code)
+	useToken := token != "" && email == "" && code == ""
+	useEmailOTP := token == "" && email != "" && code != ""
+	if !useToken && !useEmailOTP {
+		return signin.Result{Decision: signin.InvalidInput}
+	}
+	if useEmailOTP && (!identifier.Email.MatchString(email) || len(code) != 6) {
 		return signin.Result{Decision: signin.InvalidInput}
 	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Login) {
@@ -352,30 +402,54 @@ func (s *Accounts) LoginWithMagicLink(ctx context.Context, in signin.MagicLinkIn
 		return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: retryAfter}
 	}
 	defer release()
-	if s.MagicLink == nil {
-		return signin.Result{Decision: signin.MagicLinkUnavailable}
-	}
-	verified, ok, err := s.MagicLink.ConsumeMagicLink(ctx, token)
-	if err != nil {
-		return signin.Result{Decision: signin.AccountReadFailed, Cause: err}
-	}
-	if !ok {
-		return signin.Result{Decision: signin.MagicLinkInvalid}
-	}
-	var record api.Credentials
-	if strings.TrimSpace(verified.AccountID) != "" {
-		record, err = s.Store.ByAccountID(ctx, verified.AccountID)
+
+	var (
+		record      api.Credentials
+		err         error
+		factor      string
+		auditAction audit.Action
+		invalidDec  signin.Decision
+	)
+	if useToken {
+		invalidDec = signin.MagicLinkInvalid
+		factor = "magic_link"
+		auditAction = audit.Define("accounts.login.magic_link")
+		if s.MagicLink == nil {
+			return signin.Result{Decision: signin.MagicLinkUnavailable}
+		}
+		verified, ok, consumeErr := s.MagicLink.ConsumeMagicLink(ctx, token)
+		if consumeErr != nil {
+			return signin.Result{Decision: signin.AccountReadFailed, Cause: consumeErr}
+		}
+		if !ok {
+			return signin.Result{Decision: signin.MagicLinkInvalid}
+		}
+		if strings.TrimSpace(verified.AccountID) != "" {
+			record, err = s.Store.ByAccountID(ctx, verified.AccountID)
+		} else {
+			record, err = s.Store.ByEmail(ctx, verified.EmailLowerCase)
+		}
 	} else {
-		record, err = s.Store.ByEmail(ctx, verified.EmailLowerCase)
+		invalidDec = signin.EmailProofFailed
+		factor = "email"
+		auditAction = audit.Define("accounts.login.email_otp")
+		if s.Proofs == nil {
+			return signin.Result{Decision: signin.MagicLinkUnavailable}
+		}
+		if proofErr := s.Proofs.VerifyEmail(ctx, strings.ToLower(email), code, "login"); proofErr != nil {
+			return signin.Result{Decision: signin.EmailProofFailed, Factor: "email", Cause: proofErr}
+		}
+		record, err = s.Store.ByEmail(ctx, strings.ToLower(email))
 	}
+
 	if api.IsMissing(err) {
-		return signin.Result{Decision: signin.MagicLinkInvalid}
+		return signin.Result{Decision: invalidDec}
 	}
 	if err != nil {
 		return signin.Result{Decision: signin.AccountReadFailed, Cause: err}
 	}
 	if record.UUID == "" || record.UID == nil || record.IsAnonymized() {
-		return signin.Result{Decision: signin.MagicLinkInvalid}
+		return signin.Result{Decision: invalidDec}
 	}
 	now := clock.Now(s.Clock).UnixMilli()
 	if record.IsMemorialized() {
@@ -386,7 +460,7 @@ func (s *Accounts) LoginWithMagicLink(ctx context.Context, in signin.MagicLinkIn
 	}
 	if record.IsDeactivating() {
 		if record.ScheduledDeletionAt == nil || *record.ScheduledDeletionAt <= now {
-			return signin.Result{Decision: signin.MagicLinkInvalid}
+			return signin.Result{Decision: invalidDec}
 		}
 		if !in.CancelDeactivation {
 			return signin.Result{
@@ -400,35 +474,42 @@ func (s *Accounts) LoginWithMagicLink(ctx context.Context, in signin.MagicLinkIn
 			return signin.Result{Decision: signin.SessionCreateFailed, Cause: cancelErr}
 		}
 		if !canceled {
-			return signin.Result{Decision: signin.MagicLinkInvalid}
+			return signin.Result{Decision: invalidDec}
 		}
 	}
 	meta := normalizeSessionMeta(in.SessionMeta, in.UserAgent, in.DeviceFingerprint)
-	sessionID, rawToken, expiresAt, err := s.issueSessionAndAlerts(ctx, record, meta, in.Locale, now)
+	sessionID, rawToken, expiresAt, refreshToken, refreshExpiresAt, err := s.issueDualModeSessionAndAlerts(ctx, record, meta, in.Locale, now, bearer)
 	if err != nil {
 		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
 	}
 	audit.Emit(ctx, s.Audit, audit.Event{
-		Action:  audit.Define("accounts.login.magic_link"),
+		Action:  auditAction,
 		Actor:   audit.UUID(record.UUID),
 		Object:  audit.Ref("session", sessionID),
 		Outcome: audit.Succeeded,
 	})
 	return signin.Result{
-		Decision:  signin.Authenticated,
-		Email:     record.Email,
-		UID:       record.UID,
-		AccountID: record.UUID,
-		SessionID: sessionID,
-		Token:     rawToken,
-		ExpiresAt: expiresAt,
-		Factor:    "magic_link",
+		Decision:         signin.Authenticated,
+		Email:            record.Email,
+		UID:              record.UID,
+		AccountID:        record.UUID,
+		SessionID:        sessionID,
+		Bearer:           bearer,
+		Token:            rawToken,
+		ExpiresAt:        expiresAt,
+		RefreshToken:     refreshToken,
+		RefreshExpiresAt: refreshExpiresAt,
+		Factor:           factor,
 	}
 }
 
 // CancelDeactivation restores a deactivating account within its cooling-off period using credentials
 // and issues a fresh session.
 func (s *Accounts) CancelDeactivation(ctx context.Context, in signin.CancelDeactivationInput) signin.Result {
+	bearer, validDelivery := api.ResolveTokenDelivery(in.TokenDelivery, in.ClientPlatform)
+	if !validDelivery {
+		return signin.Result{Decision: signin.InvalidInput}
+	}
 	target := strings.TrimSpace(in.Identifier)
 	if target == "" {
 		target = strings.TrimSpace(in.Email)
@@ -456,7 +537,9 @@ func (s *Accounts) CancelDeactivation(ctx context.Context, in signin.CancelDeact
 		return signin.Result{Decision: signin.AccountReadFailed, Cause: err}
 	}
 	if !found || record.IsAnonymized() || record.Password == "" {
-		s.Passwords.DummyCompare(ctx, in.Password)
+		if err := s.Passwords.DummyCompare(ctx, in.Password); errors.Is(err, credentials.ErrPasswordBusy) {
+			return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: 1, Cause: err}
+		}
 		return signin.Result{Decision: signin.AccountMissing, Email: target}
 	}
 	if record.UUID == "" || record.UID == nil {
@@ -465,6 +548,9 @@ func (s *Accounts) CancelDeactivation(ctx context.Context, in signin.CancelDeact
 	if err := s.Passwords.Compare(ctx, record.Password, in.Password); err != nil {
 		if fault.Is(err, credentials.ErrPasswordMismatch) {
 			return signin.Result{Decision: signin.PasswordMismatch, Email: record.Email}
+		}
+		if errors.Is(err, credentials.ErrPasswordBusy) {
+			return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: 1, Cause: err}
 		}
 		return signin.Result{Decision: signin.PasswordCheckFailed, Cause: err}
 	}
@@ -486,19 +572,100 @@ func (s *Accounts) CancelDeactivation(ctx context.Context, in signin.CancelDeact
 		return signin.Result{Decision: signin.NotDeactivating, Email: record.Email}
 	}
 	meta := normalizeSessionMeta(in.SessionMeta, in.UserAgent, in.DeviceFingerprint)
-	sessionID, rawToken, expiresAt, err := s.issueSessionAndAlerts(ctx, record, meta, in.Locale, now)
+	sessionID, rawToken, expiresAt, refreshToken, refreshExpiresAt, err := s.issueDualModeSessionAndAlerts(ctx, record, meta, in.Locale, now, bearer)
 	if err != nil {
 		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
 	}
 	return signin.Result{
-		Decision:  signin.Authenticated,
-		Email:     record.Email,
-		UID:       record.UID,
-		AccountID: record.UUID,
-		SessionID: sessionID,
-		Token:     rawToken,
-		ExpiresAt: expiresAt,
-		Factor:    "none",
+		Decision:         signin.Authenticated,
+		Email:            record.Email,
+		UID:              record.UID,
+		AccountID:        record.UUID,
+		SessionID:        sessionID,
+		Bearer:           bearer,
+		Token:            rawToken,
+		ExpiresAt:        expiresAt,
+		RefreshToken:     refreshToken,
+		RefreshExpiresAt: refreshExpiresAt,
+		Factor:           "none",
+	}
+}
+
+// RefreshSession atomically rotates an active unconsumed 90-day refresh token into a fresh
+// 30-minute non-elevated Bearer accessToken and 90-day refreshToken, revoking the entire
+// token family immediately if a consumed refresh token is replayed.
+func (s *Accounts) RefreshSession(ctx context.Context, in signin.RefreshInput) signin.Result {
+	rawRefresh := strings.TrimSpace(in.RefreshToken)
+	if rawRefresh == "" {
+		return signin.Result{Decision: signin.InvalidInput}
+	}
+	if !admission.AllowOrigin(ctx, s.Admission, admission.Login) {
+		return signin.Result{Decision: signin.OriginDenied}
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Login, admission.Subject{})
+	if !allowed {
+		return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: retryAfter}
+	}
+	defer release()
+
+	rtStore, ok := s.Store.(api.RefreshTokenStore)
+	if !ok {
+		return signin.Result{Decision: signin.SessionCreateFailed, Cause: errors.New("refresh token store unavailable")}
+	}
+	newAccess, err := credentials.NewOpaqueToken()
+	if err != nil {
+		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
+	}
+	newRefresh, err := credentials.NewOpaqueToken()
+	if err != nil {
+		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
+	}
+	now := clock.Now(s.Clock).UnixMilli()
+	accessExp := now + api.BearerAccessTokenTTL.Milliseconds()
+	refreshExp := now + api.RefreshTokenTTL.Milliseconds()
+	meta := normalizeSessionMeta(in.SessionMeta, in.UserAgent, in.DeviceFingerprint)
+	meta.SessionKind = ""
+
+	rot, err := rtStore.RotateRefreshToken(ctx, rawRefresh, newAccess, newRefresh, meta, now, accessExp, refreshExp)
+	if err != nil {
+		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
+	}
+	switch rot.Status {
+	case api.RefreshRotated:
+		audit.Emit(ctx, s.Audit, audit.Event{
+			Action:  audit.Define("accounts.session.refresh"),
+			Actor:   audit.UUID(rot.AccountID),
+			Object:  audit.Ref("session", rot.SessionID),
+			Outcome: audit.Succeeded,
+		})
+		uid := rot.UID
+		return signin.Result{
+			Decision:         signin.Authenticated,
+			UID:              &uid,
+			AccountID:        rot.AccountID,
+			SessionID:        rot.SessionID,
+			Bearer:           true,
+			Token:            rot.AccessToken,
+			ExpiresAt:        rot.ExpiresAt,
+			RefreshToken:     rot.RefreshToken,
+			RefreshExpiresAt: rot.RefreshExpiresAt,
+		}
+	case api.RefreshReplayRevoked:
+		audit.Emit(ctx, s.Audit, audit.Event{
+			Action:  audit.Define("accounts.refresh_token.replay_revoked"),
+			Actor:   audit.UUID(rot.AccountID),
+			Object:  audit.Ref("session", rot.SessionID),
+			Outcome: audit.Denied,
+		})
+		return signin.Result{Decision: signin.InvalidRefreshToken}
+	case api.RefreshAccountBanned:
+		return signin.Result{Decision: signin.AccountBanned, BannedUntil: rot.BannedUntil}
+	case api.RefreshAccountMemorialized:
+		return signin.Result{Decision: signin.AccountMemorialized}
+	case api.RefreshAccountDeactivating:
+		return signin.Result{Decision: signin.AccountDeactivating, ScheduledDeletionAt: rot.ScheduledDeletionAt}
+	default:
+		return signin.Result{Decision: signin.InvalidRefreshToken}
 	}
 }
 
@@ -522,7 +689,9 @@ func (s *Accounts) ElevateSession(ctx context.Context, in signin.ElevateInput) s
 	record, err := s.Store.ByAccountID(ctx, accountID)
 	if api.IsMissing(err) || record.IsAnonymized() {
 		if in.Password != "" && s.Passwords != nil {
-			s.Passwords.DummyCompare(ctx, in.Password)
+			if busyErr := s.Passwords.DummyCompare(ctx, in.Password); errors.Is(busyErr, credentials.ErrPasswordBusy) {
+				return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: 1, Cause: busyErr}
+			}
 		}
 		return signin.Result{Decision: signin.AccountMissing}
 	}
@@ -564,6 +733,9 @@ func (s *Accounts) ElevateSession(ctx context.Context, in signin.ElevateInput) s
 					Outcome: audit.Denied,
 				})
 				return signin.Result{Decision: signin.PasswordMismatch, Email: record.Email}
+			}
+			if errors.Is(err, credentials.ErrPasswordBusy) {
+				return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: 1, Cause: err}
 			}
 			return signin.Result{Decision: signin.PasswordCheckFailed, Cause: err}
 		}

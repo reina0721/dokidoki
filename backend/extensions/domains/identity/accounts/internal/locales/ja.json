@@ -21,6 +21,7 @@
   "accounts.old_password_invalid": "現在のパスワードが正しくありません。",
   "accounts.quiz_pass_unavailable": "入会テスト合格パスが無効、期限切れ、または使用済みです。",
   "accounts.magic_link_invalid": "ログインリンクが無効か、有効期限が切れています。",
+  "accounts.invalid_refresh_token": "リフレッシュトークンが無効、期限切れ、または失効しています。",
   "accounts.account_memorialized": "このアカウントは追悼保護状態のため、ログインや変更はできません。",
   "accounts.account_deactivating": "このアカウントは退会手続きのため現在凍結されています。",
   "accounts.already_deactivating": "このアカウントには既に進行中の退会申請があります。",

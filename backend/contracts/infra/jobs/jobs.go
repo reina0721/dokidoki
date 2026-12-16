@@ -64,12 +64,14 @@ type Enqueuer interface {
 }
 
 type JobContext struct {
-	JobID     string
-	Queue     string
-	Kind      string
-	Attempt   int
-	Payload   []byte
-	Heartbeat func(ctx context.Context, progressPct int, stage string) error
+	JobID      string
+	Queue      string
+	Kind       string
+	Attempt    int
+	LeaseEpoch int64
+	LeaseUntil time.Time
+	Payload    []byte
+	Heartbeat  func(ctx context.Context, progressPct int, stage string) error
 }
 
 type HandlerSpec struct {

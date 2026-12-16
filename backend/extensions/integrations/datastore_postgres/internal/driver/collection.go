@@ -143,12 +143,12 @@ func (c *collection) InsertOne(ctx context.Context, doc any) error {
 	if err != nil {
 		return err
 	}
-	r, _, err := c.backend.runner(ctx, c.owner)
+	r, inTx, err := c.backend.runner(ctx, c.owner)
 	if err != nil {
 		return err
 	}
 	if meta.hasTTL() {
-		if err := c.backend.purgeExpired(ctx, r, meta.tableName); err != nil {
+		if err := c.backend.maybePurgeExpired(ctx, r, meta.tableName); err != nil {
 			return err
 		}
 	}
@@ -162,8 +162,7 @@ func (c *collection) InsertOne(ctx context.Context, doc any) error {
 
 	insertSQL := buildPGInsertStmt(meta.tableName, meta.columns)
 	args := buildPGRowArgs(meta.columns, id, string(raw), exp, encoded)
-	_, err = r.Exec(ctx, insertSQL, args...)
-	return MapPgError(err)
+	return c.execInsertWithTTLRetry(ctx, r, inTx, meta, insertSQL, args)
 }
 
 func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) error {
@@ -201,7 +200,7 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 		return err
 	}
 	if meta.hasTTL() {
-		if err := c.backend.purgeExpired(ctx, r, meta.tableName); err != nil {
+		if err := c.backend.maybePurgeExpired(ctx, r, meta.tableName); err != nil {
 			return err
 		}
 	}
@@ -210,8 +209,8 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 
 	if ordered {
 		for _, item := range items {
-			if _, err := r.Exec(ctx, insertSQL, item.args...); err != nil {
-				return MapPgError(err)
+			if err := c.execInsertWithTTLRetry(ctx, r, inTx, meta, insertSQL, item.args); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -223,25 +222,16 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 	if inTx {
 		tx := r.(pgx.Tx)
 		for _, item := range items {
-			sp, err := tx.Begin(ctx)
-			if err != nil {
-				return MapPgError(err)
-			}
-			if _, execErr := sp.Exec(ctx, insertSQL, item.args...); execErr != nil {
-				_ = sp.Rollback(ctx)
-				errs = append(errs, MapPgError(execErr))
-				continue
-			}
-			if commitErr := sp.Commit(ctx); commitErr != nil {
-				errs = append(errs, MapPgError(commitErr))
+			if execErr := c.execInsertWithTTLRetry(ctx, tx, true, meta, insertSQL, item.args); execErr != nil {
+				errs = append(errs, execErr)
 			}
 		}
 		return errors.Join(errs...)
 	}
 
 	for _, item := range items {
-		if _, execErr := r.Exec(ctx, insertSQL, item.args...); execErr != nil {
-			errs = append(errs, MapPgError(execErr))
+		if execErr := c.execInsertWithTTLRetry(ctx, r, false, meta, insertSQL, item.args); execErr != nil {
+			errs = append(errs, execErr)
 		}
 	}
 	return errors.Join(errs...)
@@ -505,6 +495,55 @@ func (c *collection) upsertRowWithTTLPurgeRetry(ctx context.Context, tx pgx.Tx, 
 	return c.upsertRow(ctx, tx, tableName, id, doc, meta)
 }
 
+func (c *collection) execInsertWithTTLRetry(ctx context.Context, r queryRunner, inTx bool, meta *collectionMeta, insertSQL string, args []any) error {
+	if !meta.hasTTL() {
+		_, err := r.Exec(ctx, insertSQL, args...)
+		return MapPgError(err)
+	}
+	if !inTx {
+		_, err := r.Exec(ctx, insertSQL, args...)
+		if err == nil {
+			return nil
+		}
+		mapped := MapPgError(err)
+		if !errors.Is(mapped, datastore.ErrDuplicateKey) {
+			return mapped
+		}
+		if pErr := c.backend.purgeExpired(ctx, r, meta.tableName); pErr != nil {
+			return pErr
+		}
+		_, retryErr := r.Exec(ctx, insertSQL, args...)
+		return MapPgError(retryErr)
+	}
+	tx := r.(pgx.Tx)
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return MapPgError(err)
+	}
+	if _, execErr := sp.Exec(ctx, insertSQL, args...); execErr != nil {
+		mapped := MapPgError(execErr)
+		if rbErr := sp.Rollback(ctx); rbErr != nil && !errors.Is(mapped, datastore.ErrDuplicateKey) {
+			return mapped
+		}
+		if !errors.Is(mapped, datastore.ErrDuplicateKey) {
+			return mapped
+		}
+		if pErr := c.backend.purgeExpired(ctx, tx, meta.tableName); pErr != nil {
+			return pErr
+		}
+		sp2, spErr := tx.Begin(ctx)
+		if spErr != nil {
+			return MapPgError(spErr)
+		}
+		if _, retryErr := sp2.Exec(ctx, insertSQL, args...); retryErr != nil {
+			_ = sp2.Rollback(ctx) // Savepoint rollback restores outer tx health after duplicate retry failure.
+			return MapPgError(retryErr)
+		}
+		return MapPgError(sp2.Commit(ctx))
+	}
+	return MapPgError(sp.Commit(ctx))
+}
+
 func (c *collection) insertRow(ctx context.Context, tx pgx.Tx, tableName, id string, doc datastore.Document, meta *collectionMeta) error {
 	raw, err := datastore.MarshalCanonicalJSON(doc)
 	if err != nil {
@@ -517,8 +556,7 @@ func (c *collection) insertRow(ctx context.Context, tx pgx.Tx, tableName, id str
 	exp := meta.computeExpiresAt(doc)
 	q := buildPGInsertStmt(tableName, cols)
 	args := buildPGRowArgs(cols, id, string(raw), exp, doc)
-	_, err = tx.Exec(ctx, q, args...)
-	return MapPgError(err)
+	return c.execInsertWithTTLRetry(ctx, tx, true, meta, q, args)
 }
 
 func (c *collection) UpdateOne(ctx context.Context, filter datastore.Filter, mutation datastore.Mutation, upsert bool) (datastore.UpdateResult, error) {
@@ -546,7 +584,7 @@ func (c *collection) UpdateOne(ctx context.Context, filter datastore.Filter, mut
 		upsertedAttempt := false
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
 			if upsert && meta.hasTTL() {
-				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
+				if err := c.backend.maybePurgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
 			}
@@ -668,7 +706,7 @@ func (c *collection) ReplaceOne(ctx context.Context, filter datastore.Filter, do
 		upsertedAttempt := false
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
 			if upsert && meta.hasTTL() {
-				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
+				if err := c.backend.maybePurgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
 			}
@@ -767,7 +805,7 @@ func (c *collection) FindOneAndUpdate(ctx context.Context, filter datastore.Filt
 
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
 			if opts.Upsert && meta.hasTTL() && claim == nil {
-				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
+				if err := c.backend.maybePurgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
 			}
@@ -885,7 +923,7 @@ func (c *collection) FindOneAndReplace(ctx context.Context, filter datastore.Fil
 
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
 			if opts.Upsert && meta.hasTTL() {
-				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
+				if err := c.backend.maybePurgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
 			}
@@ -1242,17 +1280,23 @@ func (c *collection) AggregateGroup(ctx context.Context, req datastore.GroupQuer
 	if err := validateGroupQuery(req); err != nil {
 		return err
 	}
-	compiled, err := CompileFilterWithTTL(req.Match)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(req.Match, meta)
 	if err != nil {
 		return err
 	}
 	r, _, err := c.backend.runner(ctx, c.owner)
 	if err != nil {
 		return err
+	}
+
+	if rows, ok, err := c.executePGGroupPushdown(ctx, r, meta, compiled, req); err != nil {
+		return err
+	} else if ok {
+		return datastore.DecodeSlice(rows, outSlicePtr)
 	}
 
 	docs, err := c.queryDocs(ctx, r, meta.tableName, compiled, req.Match, false)

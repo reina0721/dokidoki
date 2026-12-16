@@ -17,6 +17,7 @@
   "passkeys.duplicate_credential": "このパスキー資格情報は既に登録されています。",
   "passkeys.invalid_input": "パスキーのリクエスト内容が不正です。",
   "passkeys.invalid_label": "パスキーの名前は 1 文字以上 64 文字以内で入力してください。",
+  "passkeys.invalid_token_delivery": "指定されたトークン配信モードはサポートされていません。",
   "passkeys.limit_reached": "このアカウントに登録できるパスキーの上限に達しました。",
   "passkeys.no_credentials": "このアカウントで利用可能なパスキーがありません。",
   "passkeys.not_found": "指定されたパスキーが見つかりません。",

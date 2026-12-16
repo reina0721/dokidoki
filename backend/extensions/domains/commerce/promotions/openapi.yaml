@@ -521,6 +521,99 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/brand-deals:
+    get:
+      operationId: promotionsAdminListDeals
+      tags: [commerce, promotions, admin]
+      summary: List brand sponsorship deals for moderation and dispute arbitration
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [quoted, contracted, escrow_funded, submitted, accepted_settled, disputed, canceled, refunded]
+        - name: briefId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated brand deals for admin inspection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromotionsBrandDealData'
+                  meta:
+                    $ref: '#/components/schemas/PromotionsResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/brand-deals/{dealId}:
+    get:
+      operationId: promotionsAdminGetDeal
+      tags: [commerce, promotions, admin]
+      summary: Get brand deal escrow, deliverable, and dispute detail prior to High-Sec arbitration
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Brand deal detail for admin arbitration verification
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsBrandDealData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/brand-deals/{dealId}/resolve:
     post:
       operationId: promotionsAdminResolveDeal

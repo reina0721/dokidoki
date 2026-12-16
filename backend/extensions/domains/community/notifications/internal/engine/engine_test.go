@@ -152,8 +152,10 @@ func (s *spyRealtime) PublishUser(_ context.Context, accountID, event string, pa
 }
 
 type spyPush struct {
-	mu      sync.Mutex
-	webSent []struct {
+	mu          sync.Mutex
+	goneWebURLs map[string]bool
+	goneTokens  map[string]bool
+	webSent     []struct {
 		sub push.WebSubscription
 		msg push.WebMessage
 	}
@@ -167,6 +169,9 @@ func (s *spyPush) Channels() push.ChannelStatus {
 func (s *spyPush) SendWeb(_ context.Context, sub push.WebSubscription, msg push.WebMessage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.goneWebURLs[sub.Endpoint] {
+		return push.ErrSubscriptionGone
+	}
 	s.webSent = append(s.webSent, struct {
 		sub push.WebSubscription
 		msg push.WebMessage
@@ -176,6 +181,9 @@ func (s *spyPush) SendWeb(_ context.Context, sub push.WebSubscription, msg push.
 func (s *spyPush) SendDevice(_ context.Context, msg push.DeviceMessage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.goneTokens[msg.Token] {
+		return push.ErrSubscriptionGone
+	}
 	s.devSent = append(s.devSent, msg)
 	return nil
 }
@@ -540,8 +548,21 @@ func (m *engineMemStore) ListWebPushSubscriptions(_ context.Context, accountID s
 	return slices.Clone(m.webSubs[accountID]), nil
 }
 
-func (m *engineMemStore) DeleteWebPushSubscription(_ context.Context, _, _, _ string) (bool, error) {
-	return false, nil
+func (m *engineMemStore) DeleteWebPushSubscription(_ context.Context, accountID, subID, endpoint string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cur := m.webSubs[accountID]
+	next := make([]api.WebPushSubscription, 0, len(cur))
+	deleted := false
+	for _, s := range cur {
+		if (subID != "" && s.SubscriptionID == subID) || (endpoint != "" && s.Endpoint == endpoint) {
+			deleted = true
+			continue
+		}
+		next = append(next, s)
+	}
+	m.webSubs[accountID] = next
+	return deleted, nil
 }
 
 func (m *engineMemStore) UpsertDevicePushToken(_ context.Context, dev api.DevicePushToken, now int64) (api.DevicePushToken, error) {
@@ -563,8 +584,21 @@ func (m *engineMemStore) ListDevicePushTokens(_ context.Context, accountID strin
 	return slices.Clone(m.deviceTokens[accountID]), nil
 }
 
-func (m *engineMemStore) DeleteDevicePushToken(_ context.Context, _, _, _ string) (bool, error) {
-	return false, nil
+func (m *engineMemStore) DeleteDevicePushToken(_ context.Context, accountID, devID, token string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cur := m.deviceTokens[accountID]
+	next := make([]api.DevicePushToken, 0, len(cur))
+	deleted := false
+	for _, d := range cur {
+		if (devID != "" && d.DeviceID == devID) || (token != "" && d.Token == token) {
+			deleted = true
+			continue
+		}
+		next = append(next, d)
+	}
+	m.deviceTokens[accountID] = next
+	return deleted, nil
 }
 
 func (m *engineMemStore) GetDigestState(_ context.Context, accountID string) (api.DigestState, bool, error) {
@@ -1078,5 +1112,47 @@ func TestHourlyTimezoneEmailDigestAndPreview(t *testing.T) {
 	stats2, err := eng.RunHourlyDigest(t.Context())
 	if err != nil || stats2.Sent != 0 {
 		t.Fatalf("expected idempotent second run Sent=0, got %+v err=%v", stats2, err)
+	}
+}
+
+func TestPushSubscriptionGoneAutoCleanupAndDesktopPlatform(t *testing.T) {
+	st := newEngineMemStore()
+	ps := &spyPush{
+		goneWebURLs: map[string]bool{"https://push.example/dead": true},
+		goneTokens:  map[string]bool{"dead-desktop-tok": true},
+	}
+	_, _ = st.UpsertWebPushSubscription(t.Context(), api.WebPushSubscription{
+		AccountID: "u-clean", Endpoint: "https://push.example/dead", P256dh: "k", Auth: "a",
+	}, 1000)
+	_, _ = st.UpsertWebPushSubscription(t.Context(), api.WebPushSubscription{
+		AccountID: "u-clean", Endpoint: "https://push.example/alive", P256dh: "k", Auth: "a",
+	}, 1001)
+	_, _ = st.UpsertDevicePushToken(t.Context(), api.DevicePushToken{
+		AccountID: "u-clean", Platform: api.PlatformDesktop, Token: "dead-desktop-tok",
+	}, 1000)
+	_, _ = st.UpsertDevicePushToken(t.Context(), api.DevicePushToken{
+		AccountID: "u-clean", Platform: api.PlatformDesktop, Token: "alive-desktop-tok",
+	}, 1001)
+
+	eng := engine.New(engine.Options{
+		Store: st,
+		Push:  ps,
+	})
+	if _, delivered, err := eng.DeliverImmediate(t.Context(), api.NoticeEvent{
+		RecipientAccountID: "u-clean",
+		ActorAccountID:     "alice",
+		EventType:          api.EventCommentReply,
+		Title:              "New reply",
+	}); err != nil || !delivered {
+		t.Fatalf("DeliverImmediate: delivered=%v err=%v", delivered, err)
+	}
+
+	webRemaining, _ := st.ListWebPushSubscriptions(t.Context(), "u-clean")
+	if len(webRemaining) != 1 || webRemaining[0].Endpoint != "https://push.example/alive" {
+		t.Fatalf("expected dead web subscription pruned, remaining=%+v", webRemaining)
+	}
+	devRemaining, _ := st.ListDevicePushTokens(t.Context(), "u-clean")
+	if len(devRemaining) != 1 || devRemaining[0].Token != "alive-desktop-tok" || devRemaining[0].Platform != api.PlatformDesktop {
+		t.Fatalf("expected dead desktop token pruned and alive desktop token preserved, remaining=%+v", devRemaining)
 	}
 }

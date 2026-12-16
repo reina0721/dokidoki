@@ -1062,6 +1062,10 @@ components:
           type: string
           enum: [subtitle_safe, center_portrait, combined]
           default: combined
+        useBaseline:
+          type: boolean
+          default: false
+          description: Explicitly opt into writing a static geometric baseline template mask when no real video segmentation source is configured.
     DanmakuGenerateMaskResult:
       type: object
       required: [jobId, status, videoUuid, partId, mode]

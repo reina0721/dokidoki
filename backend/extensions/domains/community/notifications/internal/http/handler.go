@@ -599,7 +599,7 @@ func (h Handlers) registerDevicePushToken(w http.ResponseWriter, r *http.Request
 		return
 	}
 	platform := strings.ToLower(strings.TrimSpace(req.Platform))
-	if platform != api.PlatformIOS && platform != api.PlatformAndroid {
+	if !api.ValidDevicePlatform(platform) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "notifications.invalid_platform")
 		return
 	}

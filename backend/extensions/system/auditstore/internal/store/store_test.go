@@ -3,17 +3,26 @@ package store
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func fact(n int) audit.Fact {
@@ -289,4 +298,171 @@ func TestOpenJournalSurvivesAuditRoleMigrationAcrossPhysicalStoreIDs(t *testing.
 		t.Fatalf("Open on audit_cluster_pg failed: %v", err)
 	}
 	t.Cleanup(func() { _ = s2.Close() })
+}
+
+type testArchiveObjects struct {
+	mu      sync.Mutex
+	failPut error
+	blobs   map[string][]byte
+}
+
+func newTestArchiveObjects() *testArchiveObjects {
+	return &testArchiveObjects{blobs: map[string][]byte{}}
+}
+
+func (o *testArchiveObjects) DriverName() string { return "test-archive" }
+
+func (o *testArchiveObjects) PutObject(_ context.Context, in objectstore.PutInput) (objectstore.ObjectInfo, error) {
+	o.mu.Lock()
+	fail := o.failPut
+	o.mu.Unlock()
+	if fail != nil {
+		return objectstore.ObjectInfo{}, fail
+	}
+	raw, err := io.ReadAll(in.Body)
+	if err != nil {
+		return objectstore.ObjectInfo{}, err
+	}
+	o.mu.Lock()
+	o.blobs[in.Key] = raw
+	o.mu.Unlock()
+	return objectstore.ObjectInfo{Key: in.Key, Size: int64(len(raw)), ContentType: in.ContentType}, nil
+}
+
+func (o *testArchiveObjects) GetObject(_ context.Context, in objectstore.GetInput) (objectstore.GetOutput, error) {
+	o.mu.Lock()
+	raw, ok := o.blobs[in.Key]
+	o.mu.Unlock()
+	if !ok {
+		return objectstore.GetOutput{}, objectstore.ErrNotFound
+	}
+	cp := slices.Clone(raw)
+	return objectstore.GetOutput{Body: io.NopCloser(bytes.NewReader(cp)), Info: objectstore.ObjectInfo{Key: in.Key, Size: int64(len(cp))}}, nil
+}
+
+func (o *testArchiveObjects) HeadObject(_ context.Context, key string) (objectstore.ObjectInfo, error) {
+	o.mu.Lock()
+	raw, ok := o.blobs[key]
+	o.mu.Unlock()
+	if !ok {
+		return objectstore.ObjectInfo{}, objectstore.ErrNotFound
+	}
+	return objectstore.ObjectInfo{Key: key, Size: int64(len(raw))}, nil
+}
+
+func (o *testArchiveObjects) DeleteObject(_ context.Context, key string) error {
+	o.mu.Lock()
+	delete(o.blobs, key)
+	o.mu.Unlock()
+	return nil
+}
+
+func (o *testArchiveObjects) ListPrefix(context.Context, string, int, string) (objectstore.ListOutput, error) {
+	return objectstore.ListOutput{}, nil
+}
+func (o *testArchiveObjects) PresignPut(context.Context, objectstore.PresignInput) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{}, objectstore.ErrUnavailable
+}
+func (o *testArchiveObjects) PresignGet(context.Context, objectstore.PresignInput) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{}, objectstore.ErrUnavailable
+}
+func (o *testArchiveObjects) InitMultipart(context.Context, string, string) (objectstore.MultipartInit, error) {
+	return objectstore.MultipartInit{}, objectstore.ErrUnavailable
+}
+func (o *testArchiveObjects) PresignUploadPart(context.Context, string, string, int32, time.Duration) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{}, objectstore.ErrUnavailable
+}
+func (o *testArchiveObjects) CompleteMultipart(context.Context, string, string, []objectstore.CompletedPart) (objectstore.ObjectInfo, error) {
+	return objectstore.ObjectInfo{}, objectstore.ErrUnavailable
+}
+func (o *testArchiveObjects) AbortMultipart(context.Context, string, string) error {
+	return objectstore.ErrUnavailable
+}
+
+func TestColdArchiverOnRealSQLiteArchivesExpiredEventsBeforeDeleting(t *testing.T) {
+	ctx := t.Context()
+	sqliteDS := datastoretest.NewStore(t, "system.auditstore", Schema())
+	archiverObjs := newTestArchiveObjects()
+
+	wallNow := time.Now().UTC().Truncate(time.Millisecond)
+	clk := &fixedClock{now: wallNow.Add(-72 * time.Hour)}
+
+	s := NewWithClock(Settings{Days: 1}, nil, nil, clk).WithArchiver(archiverObjs, func() quota.AsyncPolicy {
+		return quota.AsyncPolicy{
+			AuditHotRetentionDays:   1,
+			AuditColdArchiveEnabled: true,
+		}
+	})
+	if err := s.Open(ctx, sqliteDS); err != nil {
+		t.Fatalf("Open on SQLite datastore: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	// 1. Insert an audit fact whose ExpiresAt is 48 hours in the past relative to real wall-clock NOW().
+	expiredFact := fact(101)
+	expiredFact.Action = "rbac.revoke"
+	expiredFact.OccurredAt = clk.now
+	if err := s.Store(ctx, expiredFact); err != nil {
+		t.Fatalf("Store expiredFact: %v", err)
+	}
+
+	// 2. Advance clock to real wallNow and insert a fresh active audit fact;
+	// SQLite driver must NOT silently hard-delete expiredFact before cold archiving!
+	clk.now = wallNow
+	freshFact := fact(102)
+	freshFact.Action = "accounts.login"
+	freshFact.OccurredAt = wallNow
+	if err := s.Store(ctx, freshFact); err != nil {
+		t.Fatalf("Store freshFact: %v", err)
+	}
+
+	// 3. Negative control: if object storage upload fails, hot SQLite row must NOT be deleted.
+	archiverObjs.failPut = errors.New("object storage temporarily unreachable")
+	if _, err := s.replay(ctx, ""); err != nil {
+		t.Fatalf("replay during simulated object store outage: %v", err)
+	}
+	if count, err := sqliteDS.Collection(EventsCollection).Count(ctx, datastore.All()); err != nil || count != 2 {
+		t.Fatalf("expected both events retained in SQLite while object store upload fails, got count=%d err=%v", count, err)
+	}
+
+	// 4. Restore object storage availability and run replay -> must archive expiredFact to .jsonl.zst and THEN delete it!
+	archiverObjs.failPut = nil
+	if _, err := s.replay(ctx, ""); err != nil {
+		t.Fatalf("replay archive sweep: %v", err)
+	}
+
+	archiverObjs.mu.Lock()
+	keys := slices.Sorted(maps.Keys(archiverObjs.blobs))
+	archiverObjs.mu.Unlock()
+	if len(keys) != 1 || !strings.HasPrefix(keys[0], "audit-archives/") || !strings.HasSuffix(keys[0], ".jsonl.zst") {
+		t.Fatalf("expected 1 .jsonl.zst cold archive uploaded to object storage, got keys=%v", keys)
+	}
+
+	// Decompress and verify the archived JSONL payload matches expiredFact.
+	zr, err := zstd.NewReader(bytes.NewReader(archiverObjs.blobs[keys[0]]))
+	if err != nil {
+		t.Fatalf("zstd.NewReader: %v", err)
+	}
+	decompressed, err := io.ReadAll(zr)
+	zr.Close()
+	if err != nil {
+		t.Fatalf("decompress .jsonl.zst archive: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(decompressed)), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("expected 1 archived JSONL event, got %d (%s)", len(lines), string(decompressed))
+	}
+	var archivedDoc eventDocument
+	if err := json.Unmarshal([]byte(lines[0]), &archivedDoc); err != nil {
+		t.Fatalf("unmarshal archived JSONL line: %v", err)
+	}
+	if archivedDoc.EventID != expiredFact.ID || archivedDoc.Action != "rbac.revoke" {
+		t.Fatalf("unexpected archived event document: %+v", archivedDoc)
+	}
+
+	// Verify expiredFact was deleted from hot SQLite table AFTER durable upload while freshFact remains queryable!
+	page, err := s.Query(ctx, audit.QueryFilter{})
+	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != freshFact.ID {
+		t.Fatalf("expected only freshFact remaining in hot SQLite table after cold archive purge, got page=%+v err=%v", page, err)
+	}
 }

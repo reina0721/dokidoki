@@ -57,47 +57,40 @@ const ticketsQ = useQuery({
     ),
 })
 
-const statusFilterOptions = computed<DkSelectOption[]>(() => [
-  { label: t('site.common.all'), value: '' },
-  { label: 'open', value: 'open' },
-  { label: 'in_progress', value: 'in_progress' },
-  { label: 'waiting_user', value: 'waiting_user' },
-  { label: 'resolved', value: 'resolved' },
-  { label: 'closed', value: 'closed' },
+const statusOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.ops.tickets.status_open'), value: 'open' },
+  { label: t('site.ops.tickets.status_in_progress'), value: 'in_progress' },
+  { label: t('site.ops.tickets.status_waiting_user'), value: 'waiting_user' },
+  { label: t('site.ops.tickets.status_resolved'), value: 'resolved' },
+  { label: t('site.ops.tickets.status_closed'), value: 'closed' },
 ])
 
-const statusOptions: readonly DkSelectOption[] = [
-  { label: 'open', value: 'open' },
-  { label: 'in_progress', value: 'in_progress' },
-  { label: 'waiting_user', value: 'waiting_user' },
-  { label: 'resolved', value: 'resolved' },
-  { label: 'closed', value: 'closed' },
-]
+const statusFilterOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.common.all'), value: '' },
+  ...statusOptions.value,
+])
 
 const categoryFilterOptions = computed<DkSelectOption[]>(() => [
   { label: t('site.common.all'), value: '' },
-  { label: 'bug', value: 'bug' },
-  { label: 'account', value: 'account' },
-  { label: 'content', value: 'content' },
-  { label: 'billing', value: 'billing' },
-  { label: 'suggestion', value: 'suggestion' },
-  { label: 'other', value: 'other' },
+  { label: t('site.ops.tickets.category_bug'), value: 'bug' },
+  { label: t('site.ops.tickets.category_account'), value: 'account' },
+  { label: t('site.ops.tickets.category_content'), value: 'content' },
+  { label: t('site.ops.tickets.category_billing'), value: 'billing' },
+  { label: t('site.ops.tickets.category_suggestion'), value: 'suggestion' },
+  { label: t('site.ops.tickets.category_other'), value: 'other' },
+])
+
+const priorityOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.ops.tickets.priority_low'), value: 'low' },
+  { label: t('site.ops.tickets.priority_normal'), value: 'normal' },
+  { label: t('site.ops.tickets.priority_high'), value: 'high' },
+  { label: t('site.ops.tickets.priority_urgent'), value: 'urgent' },
 ])
 
 const priorityFilterOptions = computed<DkSelectOption[]>(() => [
   { label: t('site.common.all'), value: '' },
-  { label: 'low', value: 'low' },
-  { label: 'normal', value: 'normal' },
-  { label: 'high', value: 'high' },
-  { label: 'urgent', value: 'urgent' },
+  ...priorityOptions.value,
 ])
-
-const priorityOptions: readonly DkSelectOption[] = [
-  { label: 'low', value: 'low' },
-  { label: 'normal', value: 'normal' },
-  { label: 'high', value: 'high' },
-  { label: 'urgent', value: 'urgent' },
-]
 
 const columns = computed<DkTableColumn<SiteOperationsSupportTicket>[]>(() => [
   { key: 'subject', label: t('site.ops.tickets.colSubject'), minWidth: '200px' },

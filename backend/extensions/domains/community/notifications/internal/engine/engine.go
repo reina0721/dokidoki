@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -544,8 +545,13 @@ func (e *DeliveryEngine) dispatchPushNow(ctx context.Context, task pushTask) {
 					Endpoint: sub.Endpoint,
 					P256dh:   sub.P256dh,
 					Auth:     sub.Auth,
-				}, webMsg); err != nil && e.logger != nil {
-					e.logger.Warn("notifications web push failed", "subscriptionId", sub.SubscriptionID, "error", err)
+				}, webMsg); err != nil {
+					if errors.Is(err, push.ErrSubscriptionGone) {
+						_, _ = e.store.DeleteWebPushSubscription(ctx, task.accountID, sub.SubscriptionID, sub.Endpoint)
+					}
+					if e.logger != nil {
+						e.logger.Warn("notifications web push failed", "subscriptionId", sub.SubscriptionID, "error", err)
+					}
 				}
 			}
 		}
@@ -562,8 +568,13 @@ func (e *DeliveryEngine) dispatchPushNow(ctx context.Context, task pushTask) {
 					Body:     n.Summary,
 					Badge:    &badge,
 					Data:     data,
-				}); err != nil && e.logger != nil {
-					e.logger.Warn("notifications device push failed", "deviceId", dev.DeviceID, "platform", dev.Platform, "error", err)
+				}); err != nil {
+					if errors.Is(err, push.ErrSubscriptionGone) {
+						_, _ = e.store.DeleteDevicePushToken(ctx, task.accountID, dev.DeviceID, dev.Token)
+					}
+					if e.logger != nil {
+						e.logger.Warn("notifications device push failed", "deviceId", dev.DeviceID, "platform", dev.Platform, "error", err)
+					}
 				}
 			}
 		}

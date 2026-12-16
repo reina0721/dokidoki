@@ -52,7 +52,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
       void navigateTo('/login')
     },
     onHighSecRequired: () => {
-      void promptHighSecElevation()
+      void promptHighSecElevation({ force: true })
     },
   })
 
@@ -60,7 +60,26 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     void navigateTo('/login')
   }))
 
-  await bootDomainRegistry(CONSOLE_DOMAIN_MANIFESTS)
+  const rawExcluded = Array.isArray(runtimeConfig.public?.excludedDomains)
+    ? runtimeConfig.public.excludedDomains
+    : String(runtimeConfig.public?.excludedDomains ?? '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+  const excludedIds = new Set(
+    rawExcluded.flatMap((entry) => {
+      const name = String(entry ?? '').trim()
+      if (!name) return []
+      return name.startsWith('domain.')
+        ? [name, name.slice('domain.'.length)]
+        : [name, `domain.${name}`]
+    }),
+  )
+  const enabledManifests = CONSOLE_DOMAIN_MANIFESTS.filter(
+    manifest => !excludedIds.has(manifest.id),
+  )
+
+  await bootDomainRegistry(enabledManifests)
 
   if (typeof window !== 'undefined') {
     requestAnimationFrame(() => {

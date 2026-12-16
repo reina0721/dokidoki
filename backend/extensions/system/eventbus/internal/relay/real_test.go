@@ -81,16 +81,16 @@ func TestScopedRelayPersistence(t *testing.T) {
 	if err := src.WithinTx(ctx, func(tx context.Context) error { return pub.Publish(tx, ev) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.SweepOnce(ctx); err != nil {
-		t.Fatal(err)
+	if n, err := r.SweepOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("SweepOnce with no matching local topic = (%d, %v), want (0, nil)", n, err)
 	}
 	stats, err := r.Stats(ctx)
-	if err != nil || stats.UnroutedCount < 1 || stats.DeliveredCount != 0 {
-		t.Errorf("unrouted stats: %+v %v", stats, err)
+	if err != nil || stats.PendingCount < 1 || stats.UnroutedCount != 0 || stats.DeliveredCount != 0 {
+		t.Errorf("unmatched topic must remain pending for sibling worker binaries: %+v %v", stats, err)
 	}
 	var row outboxRecord
-	if err := src.Collection(OutboxCollection).FindOne(ctx, ds.Eq("_id", id), ds.FindOneOptions{}, &row); err != nil || row.Status != "unrouted" || row.DeliveredAt != 0 {
-		t.Errorf("no subscribers: %+v %v", row, err)
+	if err := src.Collection(OutboxCollection).FindOne(ctx, ds.Eq("_id", id), ds.FindOneOptions{}, &row); err != nil || row.Status != StatusPending || row.DeliveredAt != 0 {
+		t.Errorf("unmatched topic must stay pending: %+v %v", row, err)
 	}
 	scoped := ScopedSubscription{Scope: consumer, Sub: sub}
 	ev.Topic = "sent"

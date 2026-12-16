@@ -26,18 +26,19 @@ type replicaBackend struct {
 }
 
 type nodeMetrics struct {
-	mu              sync.Mutex
-	storeID         string
-	driver          string
-	kind            storageport.EngineKind
-	ewmaLatencyMs   float64
-	ewmaErrorRate   float64
-	totalCalls      int64
-	consecFailures  int
-	manualCordon    bool
-	autoCordonUntil int64
-	lastError       string
-	lastCheckedAt   int64
+	mu               sync.Mutex
+	storeID          string
+	driver           string
+	kind             storageport.EngineKind
+	ewmaLatencyMs    float64
+	ewmaErrorRate    float64
+	totalCalls       int64
+	consecFailures   int
+	manualCordon     bool
+	topologyCordoned bool
+	autoCordonUntil  int64
+	lastError        string
+	lastCheckedAt    int64
 }
 
 type healthTracker struct {
@@ -172,6 +173,7 @@ func (h *healthTracker) setManualCordon(storeID string, ep storageport.Endpoint,
 	m.mu.Lock()
 	m.manualCordon = cordoned
 	if !cordoned {
+		m.topologyCordoned = false
 		m.autoCordonUntil = 0
 		m.consecFailures = 0
 	}
@@ -179,6 +181,46 @@ func (h *healthTracker) setManualCordon(storeID string, ep storageport.Endpoint,
 	view := m.viewLocked(nowMs)
 	m.mu.Unlock()
 	return view
+}
+
+func (h *healthTracker) syncTopology(top storageport.Topology, nowMs int64) {
+	if h == nil {
+		return
+	}
+	for _, id := range slices.Sorted(maps.Keys(top.Stores)) {
+		ep := top.Stores[id]
+		if !storageport.IsDataStoreKind(ep.Kind) {
+			continue
+		}
+		cordoned := top.IsCordoned(id)
+		if !cordoned {
+			h.mu.RLock()
+			m := h.nodes[id]
+			h.mu.RUnlock()
+			if m == nil {
+				continue
+			}
+			m.mu.Lock()
+			if m.topologyCordoned {
+				m.topologyCordoned = false
+				m.manualCordon = false
+				m.autoCordonUntil = 0
+				m.consecFailures = 0
+				m.lastCheckedAt = nowMs
+			}
+			m.mu.Unlock()
+			continue
+		}
+		m := h.ensure(ep)
+		if m == nil {
+			continue
+		}
+		m.mu.Lock()
+		m.topologyCordoned = true
+		m.manualCordon = true
+		m.lastCheckedAt = nowMs
+		m.mu.Unlock()
+	}
 }
 
 func (m *nodeMetrics) viewLocked(nowMs int64) storageport.NodeHealthView {

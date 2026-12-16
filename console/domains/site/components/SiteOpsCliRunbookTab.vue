@@ -6,24 +6,24 @@ const { t } = useConsoleI18n()
 
 const CLI_TOOLS = [
   {
-    id: 'account-ops',
+    id: 'dokidoki-ops-account',
     titleKey: 'site.ops.cli.accountOpsTitle',
     descKey: 'site.ops.cli.accountOpsDesc',
-    command: 'ACCOUNTS_OPS_ACTION=recover ACCOUNTS_OPS_UID=1 ACCOUNTS_OPS_GRANT_SUPER_ADMIN=true ACCOUNTS_OPS_NOTE="emergency break-glass recovery" ./tools/go --fast run ./cmd/account-ops',
+    command: './tools/go --fast run ./cmd/dokidoki-ops account --action recover --uid 1 --grant-super-admin --note "emergency break-glass recovery"',
     workdir: 'backend/',
   },
   {
-    id: 'video-index-ops',
+    id: 'dokidoki-ops-search-index',
     titleKey: 'site.ops.cli.videoIndexTitle',
     descKey: 'site.ops.cli.videoIndexDesc',
-    command: 'go run ./cmd/video-index-ops',
+    command: './tools/go --fast run ./cmd/dokidoki-ops search-index --action status',
     workdir: 'backend/',
   },
   {
-    id: 'mail-delivery-ops',
+    id: 'dokidoki-ops-mail-delivery',
     titleKey: 'site.ops.cli.mailDeliveryTitle',
     descKey: 'site.ops.cli.mailDeliveryDesc',
-    command: 'go run ./cmd/mail-delivery-ops',
+    command: './tools/go --fast run ./cmd/dokidoki-ops mail-delivery --action list',
     workdir: 'backend/',
   },
 ] as const

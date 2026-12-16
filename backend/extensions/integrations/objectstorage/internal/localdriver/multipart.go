@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -348,6 +349,77 @@ func (s *Store) AbortMultipart(ctx context.Context, key, uploadID string) error 
 		return err
 	}
 	return s.root.RemoveAll(multipartUploadDir(uploadID))
+}
+
+func (s *Store) ListMultipartParts(ctx context.Context, key, uploadID string) ([]objectstore.UploadedPart, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !objectstore.ValidObjectKey(key) {
+		return nil, objectstore.ErrInvalidKey
+	}
+	if !validUploadID(uploadID) {
+		return nil, ErrInvalidUploadID
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.root == nil {
+		return nil, objectstore.ErrUnavailable
+	}
+	if _, err := s.readMultipartMetaLocked(key, uploadID); err != nil {
+		return nil, err
+	}
+
+	entries, err := fs.ReadDir(s.root.FS(), multipartPartsDir(uploadID))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, objectstore.ErrNotFound
+		}
+		return nil, err
+	}
+
+	parts := make([]objectstore.UploadedPart, 0, len(entries)/2)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".part") {
+			continue
+		}
+		stem := strings.TrimSuffix(entry.Name(), ".part")
+		pn64, pErr := strconv.ParseInt(stem, 10, 32)
+		if pErr != nil || pn64 < 1 || pn64 > int64(maxPartNumber) {
+			continue
+		}
+		pn := int32(pn64)
+		st, sErr := s.root.Stat(multipartPartPath(uploadID, pn))
+		if sErr != nil {
+			if errors.Is(sErr, fs.ErrNotExist) {
+				continue
+			}
+			return nil, sErr
+		}
+		rawETag, eErr := s.root.ReadFile(multipartETagPath(uploadID, pn))
+		if eErr != nil {
+			if errors.Is(eErr, fs.ErrNotExist) {
+				continue
+			}
+			return nil, eErr
+		}
+		parts = append(parts, objectstore.UploadedPart{
+			PartNumber: pn,
+			ETag:       strings.TrimSpace(string(rawETag)),
+			Size:       st.Size(),
+		})
+	}
+	slices.SortFunc(parts, func(a, b objectstore.UploadedPart) int {
+		if a.PartNumber < b.PartNumber {
+			return -1
+		}
+		if a.PartNumber > b.PartNumber {
+			return 1
+		}
+		return 0
+	})
+	return parts, nil
 }
 
 func (s *Store) readMultipartMetaLocked(key, uploadID string) (multipartMeta, error) {

@@ -39,7 +39,7 @@ func (c *sqliteCollection) InsertOne(ctx context.Context, doc any) error {
 			return err
 		}
 		if meta.hasTTL() {
-			if err := purgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); err != nil {
+			if err := c.backend.maybePurgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); err != nil {
 				return err
 			}
 		}
@@ -69,7 +69,7 @@ func (c *sqliteCollection) InsertMany(ctx context.Context, docs []any, ordered b
 			return false, err
 		}
 		if meta.hasTTL() {
-			if err := purgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); err != nil {
+			if err := c.backend.maybePurgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); err != nil {
 				return false, err
 			}
 		}
@@ -102,7 +102,10 @@ func (c *sqliteCollection) FindOne(ctx context.Context, filter datastore.Filter,
 	var chosen datastore.Document
 	found := false
 	err := c.backend.withReadConn(ctx, c.owner, func(q sqlExecQuerier, stx *sqliteTx) error {
-		meta := c.backend.lookupMeta(c.name, stx)
+		meta, err := c.backend.resolveMeta(ctx, q, c.name, stx)
+		if err != nil {
+			return err
+		}
 		if meta == nil {
 			return nil
 		}
@@ -141,7 +144,10 @@ func (c *sqliteCollection) Find(ctx context.Context, filter datastore.Filter, op
 	}
 	var docs []datastore.Document
 	err := c.backend.withReadConn(ctx, c.owner, func(q sqlExecQuerier, stx *sqliteTx) error {
-		meta := c.backend.lookupMeta(c.name, stx)
+		meta, err := c.backend.resolveMeta(ctx, q, c.name, stx)
+		if err != nil {
+			return err
+		}
 		if meta == nil {
 			return nil
 		}
@@ -175,7 +181,10 @@ func (c *sqliteCollection) Count(ctx context.Context, filter datastore.Filter) (
 	}
 	var count int64
 	err := c.backend.withReadConn(ctx, c.owner, func(q sqlExecQuerier, stx *sqliteTx) error {
-		meta := c.backend.lookupMeta(c.name, stx)
+		meta, err := c.backend.resolveMeta(ctx, q, c.name, stx)
+		if err != nil {
+			return err
+		}
 		if meta == nil {
 			return nil
 		}
@@ -215,7 +224,10 @@ func (c *sqliteCollection) updateOneTx(ctx context.Context, tx *sql.Tx, stx *sql
 			return datastore.UpdateResult{}, err
 		}
 	} else {
-		meta = c.backend.lookupMeta(c.name, stx)
+		meta, err = c.backend.resolveMeta(ctx, tx, c.name, stx)
+		if err != nil {
+			return datastore.UpdateResult{}, err
+		}
 		if meta == nil {
 			return datastore.UpdateResult{}, nil
 		}
@@ -223,7 +235,7 @@ func (c *sqliteCollection) updateOneTx(ctx context.Context, tx *sql.Tx, stx *sql
 
 	nowMs := time.Now().UTC().UnixMilli()
 	if upsert && meta.hasTTL() {
-		if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
+		if err := c.backend.maybePurgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 			return datastore.UpdateResult{}, err
 		}
 	}
@@ -278,7 +290,10 @@ func (c *sqliteCollection) UpdateMany(ctx context.Context, filter datastore.Filt
 }
 
 func (c *sqliteCollection) updateManyTx(ctx context.Context, tx *sql.Tx, stx *sqliteTx, filter datastore.Filter, mutation datastore.Mutation) (datastore.UpdateResult, error) {
-	meta := c.backend.lookupMeta(c.name, stx)
+	meta, err := c.backend.resolveMeta(ctx, tx, c.name, stx)
+	if err != nil {
+		return datastore.UpdateResult{}, err
+	}
 	if meta == nil {
 		return datastore.UpdateResult{}, nil
 	}
@@ -334,7 +349,10 @@ func (c *sqliteCollection) replaceOneTx(ctx context.Context, tx *sql.Tx, stx *sq
 			return datastore.UpdateResult{}, err
 		}
 	} else {
-		meta = c.backend.lookupMeta(c.name, stx)
+		meta, err = c.backend.resolveMeta(ctx, tx, c.name, stx)
+		if err != nil {
+			return datastore.UpdateResult{}, err
+		}
 		if meta == nil {
 			return datastore.UpdateResult{}, nil
 		}
@@ -342,7 +360,7 @@ func (c *sqliteCollection) replaceOneTx(ctx context.Context, tx *sql.Tx, stx *sq
 
 	nowMs := time.Now().UTC().UnixMilli()
 	if upsert && meta.hasTTL() {
-		if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
+		if err := c.backend.maybePurgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 			return datastore.UpdateResult{}, err
 		}
 	}
@@ -392,7 +410,10 @@ func (c *sqliteCollection) FindOneAndUpdate(ctx context.Context, filter datastor
 		if _, inTx, txErr := c.backend.txFromContext(ctx, c.owner); txErr == nil && !inTx {
 			hasCandidate := true
 			preErr := c.backend.withReadConn(ctx, c.owner, func(q sqlExecQuerier, stx *sqliteTx) error {
-				meta := c.backend.lookupMeta(c.name, stx)
+				meta, mErr := c.backend.resolveMeta(ctx, q, c.name, stx)
+				if mErr != nil {
+					return mErr
+				}
 				if meta == nil {
 					hasCandidate = false
 					return nil
@@ -425,7 +446,10 @@ func (c *sqliteCollection) FindOneAndUpdate(ctx context.Context, filter datastor
 				return err
 			}
 		} else {
-			meta = c.backend.lookupMeta(c.name, stx)
+			meta, err = c.backend.resolveMeta(ctx, tx, c.name, stx)
+			if err != nil {
+				return err
+			}
 			if meta == nil {
 				return datastore.ErrNotFound
 			}
@@ -433,7 +457,7 @@ func (c *sqliteCollection) FindOneAndUpdate(ctx context.Context, filter datastor
 
 		nowMs := time.Now().UTC().UnixMilli()
 		if opts.Upsert && meta.hasTTL() {
-			if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
+			if err := c.backend.maybePurgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 				return err
 			}
 		}
@@ -518,7 +542,10 @@ func (c *sqliteCollection) FindOneAndReplace(ctx context.Context, filter datasto
 				return err
 			}
 		} else {
-			meta = c.backend.lookupMeta(c.name, stx)
+			meta, err = c.backend.resolveMeta(ctx, tx, c.name, stx)
+			if err != nil {
+				return err
+			}
 			if meta == nil {
 				return datastore.ErrNotFound
 			}
@@ -526,7 +553,7 @@ func (c *sqliteCollection) FindOneAndReplace(ctx context.Context, filter datasto
 
 		nowMs := time.Now().UTC().UnixMilli()
 		if opts.Upsert && meta.hasTTL() {
-			if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
+			if err := c.backend.maybePurgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 				return err
 			}
 		}
@@ -586,7 +613,10 @@ func (c *sqliteCollection) FindOneAndDelete(ctx context.Context, filter datastor
 
 	var deletedDoc datastore.Document
 	err := c.backend.withWriteTx(ctx, c.owner, func(tx *sql.Tx, stx *sqliteTx) error {
-		meta := c.backend.lookupMeta(c.name, stx)
+		meta, err := c.backend.resolveMeta(ctx, tx, c.name, stx)
+		if err != nil {
+			return err
+		}
 		if meta == nil {
 			return datastore.ErrNotFound
 		}
@@ -635,7 +665,10 @@ func (c *sqliteCollection) DeleteOne(ctx context.Context, filter datastore.Filte
 }
 
 func (c *sqliteCollection) deleteOneTx(ctx context.Context, tx *sql.Tx, stx *sqliteTx, filter datastore.Filter) (int64, error) {
-	meta := c.backend.lookupMeta(c.name, stx)
+	meta, err := c.backend.resolveMeta(ctx, tx, c.name, stx)
+	if err != nil {
+		return 0, err
+	}
 	if meta == nil {
 		return 0, nil
 	}
@@ -671,24 +704,40 @@ func (c *sqliteCollection) DeleteMany(ctx context.Context, filter datastore.Filt
 }
 
 func (c *sqliteCollection) deleteManyTx(ctx context.Context, tx *sql.Tx, stx *sqliteTx, filter datastore.Filter) (int64, error) {
-	meta := c.backend.lookupMeta(c.name, stx)
+	meta, err := c.backend.resolveMeta(ctx, tx, c.name, stx)
+	if err != nil {
+		return 0, err
+	}
 	if meta == nil {
 		return 0, nil
 	}
 	nowMs := time.Now().UTC().UnixMilli()
 	if meta.hasTTL() {
-		if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
+		if err := c.backend.maybePurgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 			return 0, err
 		}
 	}
-	if filter.IsEmpty() {
-		stmt := fmt.Sprintf(`DELETE FROM %s`, quoteIdent(meta.TableName))
-		res, err := tx.ExecContext(ctx, stmt)
+	s := selectCandidates(meta, filter, nowMs)
+	if s.recheck == "" {
+		res, err := tx.ExecContext(ctx, "DELETE"+s.source, s.args...)
 		if err != nil {
 			return 0, mapSQLiteErr(err)
 		}
-		n, err := res.RowsAffected()
-		return n, err
+		return res.RowsAffected()
+	}
+	if s.recheck != "1" {
+		var needsFallback int
+		probeSQL := "SELECT COALESCE(MAX(CASE WHEN " + s.recheck + " THEN 1 ELSE 0 END), 0)" + s.source
+		if err := tx.QueryRowContext(ctx, probeSQL, s.args...).Scan(&needsFallback); err != nil {
+			return 0, mapSQLiteErr(err)
+		}
+		if needsFallback == 0 {
+			res, err := tx.ExecContext(ctx, "DELETE"+s.source, s.args...)
+			if err != nil {
+				return 0, mapSQLiteErr(err)
+			}
+			return res.RowsAffected()
+		}
 	}
 	rows, err := queryMatchingRows(ctx, tx, meta, filter, nowMs)
 	if err != nil {
@@ -697,9 +746,17 @@ func (c *sqliteCollection) deleteManyTx(ctx context.Context, tx *sql.Tx, stx *sq
 	if len(rows) == 0 {
 		return 0, nil
 	}
-	stmt := fmt.Sprintf(`DELETE FROM %s WHERE _id = ?`, quoteIdent(meta.TableName))
-	for _, row := range rows {
-		if _, err := tx.ExecContext(ctx, stmt, row.id); err != nil {
+	qTable := quoteIdent(meta.TableName)
+	const batchCap = 500
+	for start := 0; start < len(rows); start += batchCap {
+		end := min(start+batchCap, len(rows))
+		chunk := rows[start:end]
+		args := make([]any, len(chunk))
+		for i, r := range chunk {
+			args[i] = r.id
+		}
+		stmt := fmt.Sprintf(`DELETE FROM %s WHERE _id IN (%s)`, qTable, strings.Repeat("?,", len(args)-1)+"?")
+		if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
 			return 0, mapSQLiteErr(err)
 		}
 	}
@@ -733,7 +790,7 @@ func (c *sqliteCollection) BulkWrite(ctx context.Context, ops []datastore.BulkOp
 					meta, opErr = c.backend.ensureTableExistsTx(ctx, tx, stx, c.name)
 					if opErr == nil {
 						if meta.hasTTL() {
-							opErr = purgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli())
+							opErr = c.backend.maybePurgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli())
 						}
 						if opErr == nil {
 							opErr = insertDocTx(ctx, tx, meta, doc)
@@ -808,55 +865,53 @@ func (c *sqliteCollection) AggregateGroup(ctx context.Context, req datastore.Gro
 	if err := validateCollectionName(c.name); err != nil {
 		return err
 	}
-	if err := validateFilter(req.Match); err != nil {
+	if err := validateSQLiteGroupQuery(req); err != nil {
 		return err
-	}
-	if err := validateFilter(req.PostMatch); err != nil {
-		return err
-	}
-	if err := validateFilter(req.Having); err != nil {
-		return err
-	}
-	if req.UnwindPath != "" {
-		if err := datastore.ValidateFieldPath(req.UnwindPath); err != nil {
-			return err
-		}
-	}
-	for _, gf := range req.GroupBy {
-		if err := datastore.ValidateFieldPath(gf); err != nil {
-			return err
-		}
-	}
-	for _, m := range req.Metrics {
-		if m.Func != datastore.AggCount && m.Field != "" {
-			if err := datastore.ValidateFieldPath(m.Field); err != nil {
-				return err
-			}
-		}
 	}
 
-	var docs []datastore.Document
+	var (
+		grouped      []datastore.Document
+		pushedOK     bool
+		fallbackDocs []datastore.Document
+	)
 	err := c.backend.withReadConn(ctx, c.owner, func(q sqlExecQuerier, stx *sqliteTx) error {
-		meta := c.backend.lookupMeta(c.name, stx)
-		if meta == nil {
-			return nil
-		}
-		rows, err := queryMatchingRows(ctx, q, meta, req.Match, time.Now().UTC().UnixMilli())
+		meta, err := c.backend.resolveMeta(ctx, q, c.name, stx)
 		if err != nil {
 			return err
 		}
-		docs = make([]datastore.Document, len(rows))
-		for i, r := range rows {
-			docs[i] = r.doc
+		if meta == nil {
+			pushedOK = true
+			return nil
+		}
+		nowMs := time.Now().UTC().UnixMilli()
+		rows, ok, err := executeSQLiteGroupPushdown(ctx, q, meta, req, nowMs)
+		if err != nil {
+			return err
+		}
+		if ok {
+			grouped = rows
+			pushedOK = true
+			return nil
+		}
+		rawRows, err := queryMatchingRows(ctx, q, meta, req.Match, nowMs)
+		if err != nil {
+			return err
+		}
+		fallbackDocs = make([]datastore.Document, len(rawRows))
+		for i, r := range rawRows {
+			fallbackDocs[i] = r.doc
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	grouped, err := datastore.EvaluateGroupQuery(docs, req)
-	if err != nil {
-		return err
+	if !pushedOK {
+		var evalErr error
+		grouped, evalErr = datastore.EvaluateGroupQuery(fallbackDocs, req)
+		if evalErr != nil {
+			return evalErr
+		}
 	}
 	return datastore.DecodeSlice(grouped, outSlicePtr)
 }
@@ -870,7 +925,17 @@ func insertDocTx(ctx context.Context, tx *sql.Tx, meta *collectionMeta, doc data
 	exp := computeExpiresAt(doc, meta)
 	stmt, args := buildSQLiteInsertSQL(meta, id, string(raw), exp, doc)
 	if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
-		return mapSQLiteErr(err)
+		mapped := mapSQLiteErr(err)
+		if errors.Is(mapped, datastore.ErrDuplicateKey) && meta.hasTTL() {
+			if pErr := purgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); pErr != nil {
+				return pErr
+			}
+			if _, retryErr := tx.ExecContext(ctx, stmt, args...); retryErr != nil {
+				return mapSQLiteErr(retryErr)
+			}
+			return nil
+		}
+		return mapped
 	}
 	return nil
 }

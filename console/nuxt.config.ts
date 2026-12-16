@@ -151,7 +151,9 @@ export default defineNuxtConfig({
 
         const domainGroups = enabledDomainNames.map(domainName => ({
           name: `domain-${domainName}`,
-          test: new RegExp(`[\\\\/]domains[\\\\/]${domainName}[\\\\/]`),
+          test: new RegExp(
+            `[\\\\/]domains[\\\\/]${domainName}[\\\\/](?!extension\\.manifest\\.[jt]s(?:\\?|$)|access\\.[jt]s(?:\\?|$)|contributions[\\\\/]|locales[\\\\/])`,
+          ),
           priority: 20,
         }))
 
@@ -162,23 +164,13 @@ export default defineNuxtConfig({
             ...prevGroups,
             {
               name: 'vendor-framework',
-              test: /[\\/]node_modules[\\/](?:vue|@vue|vue-router|pinia|nuxt|@nuxt|ofetch|zod|lucide-vue-next|dompurify|vue-directive-ripple|@material[\\/]material-color-utilities)[\\/]/,
+              test: /[\\/]node_modules[\\/](?:vue|@vue|vue-router|pinia|nuxt|@nuxt|ofetch|zod|lucide-vue-next|vue-directive-ripple|@material[\\/]material-color-utilities)[\\/]/,
               priority: 45,
             },
             {
-              name: 'vendor-reka-ui',
-              test: /[\\/]node_modules[\\/]reka-ui[\\/]/,
+              name: 'vendor-query',
+              test: /[\\/]node_modules[\\/]@tanstack[\\/](?:vue-query|query-core)[\\/]/,
               priority: 40,
-            },
-            {
-              name: 'vendor-tanstack',
-              test: /[\\/]node_modules[\\/]@tanstack[\\/]/,
-              priority: 40,
-            },
-            {
-              name: 'dk-ui',
-              test: /[\\/]ui[\\/]/,
-              priority: 35,
             },
             ...domainGroups,
           ],
@@ -225,12 +217,23 @@ export default defineNuxtConfig({
       communitySiteUrl: process.env.DOKIDOKI_COMMUNITY_URL || 'http://127.0.0.1:3000',
       defaultLocale: process.env.DOKIDOKI_DEFAULT_LOCALE || 'zh-Hans',
       environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+      excludedDomains: [...excludedDomains],
     },
   },
   routeRules: {
     '/**': {
       headers: {
         'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'referrer-policy': 'strict-origin-when-cross-origin',
+        'x-robots-tag': 'noindex, nofollow',
+      },
+    },
+    '/_nuxt/**': {
+      headers: {
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
       },
     },
   },

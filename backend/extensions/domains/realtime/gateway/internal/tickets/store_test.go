@@ -158,3 +158,220 @@ func TestCrossInstanceStatelessRedemptionAndNoopHotCache(t *testing.T) {
 		t.Fatal("expected replay redemption on same gateway to fail")
 	}
 }
+
+type sharedHotCacheFactory struct {
+	mu         sync.Mutex
+	namespaces map[string]*sharedNamespace
+}
+
+func newSharedHotCacheFactory() *sharedHotCacheFactory {
+	return &sharedHotCacheFactory{
+		namespaces: make(map[string]*sharedNamespace),
+	}
+}
+
+func (f *sharedHotCacheFactory) Namespace(spec hotcache.Spec) (hotcache.Namespace, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ns := f.namespaces[spec.Name]
+	if ns == nil {
+		ns = &sharedNamespace{
+			entries:  make(map[string]any),
+			inflight: make(map[string]*inflightCall),
+		}
+		f.namespaces[spec.Name] = ns
+	}
+	return ns, nil
+}
+
+type inflightCall struct {
+	done chan struct{}
+	val  any
+	err  error
+}
+
+type sharedNamespace struct {
+	mu       sync.Mutex
+	entries  map[string]any
+	inflight map[string]*inflightCall
+}
+
+func (n *sharedNamespace) Get(_ context.Context, key string) (any, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	v, ok := n.entries[key]
+	return v, ok
+}
+
+func (n *sharedNamespace) Set(_ context.Context, key string, entry hotcache.Entry) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.entries[key] = entry.Value
+}
+
+func (n *sharedNamespace) Delete(key string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	delete(n.entries, key)
+}
+
+func (n *sharedNamespace) Purge() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	clear(n.entries)
+}
+
+func (n *sharedNamespace) GetOrLoad(ctx context.Context, key string, load func(context.Context) (hotcache.Entry, error)) (any, error) {
+	n.mu.Lock()
+	if v, ok := n.entries[key]; ok {
+		n.mu.Unlock()
+		return v, nil
+	}
+	if call, ok := n.inflight[key]; ok {
+		n.mu.Unlock()
+		<-call.done
+		return call.val, call.err
+	}
+	call := &inflightCall{done: make(chan struct{})}
+	n.inflight[key] = call
+	n.mu.Unlock()
+
+	entry, err := load(ctx)
+
+	n.mu.Lock()
+	if err == nil && entry.TTL >= 0 {
+		n.entries[key] = entry.Value
+	}
+	call.val = entry.Value
+	call.err = err
+	delete(n.inflight, key)
+	close(call.done)
+	n.mu.Unlock()
+	return call.val, call.err
+}
+
+type barrierNamespace struct {
+	inner     hotcache.Namespace
+	getBarrier sync.WaitGroup
+	useBarrier atomic.Bool
+}
+
+func (b *barrierNamespace) Get(ctx context.Context, key string) (any, bool) {
+	v, ok := b.inner.Get(ctx, key)
+	if !ok && b.useBarrier.Load() {
+		b.getBarrier.Done()
+		b.getBarrier.Wait()
+	}
+	return v, ok
+}
+func (b *barrierNamespace) Set(ctx context.Context, key string, entry hotcache.Entry) {
+	b.inner.Set(ctx, key, entry)
+}
+func (b *barrierNamespace) Delete(key string) { b.inner.Delete(key) }
+func (b *barrierNamespace) Purge()            { b.inner.Purge() }
+func (b *barrierNamespace) GetOrLoad(ctx context.Context, key string, load func(context.Context) (hotcache.Entry, error)) (any, error) {
+	return b.inner.GetOrLoad(ctx, key, load)
+}
+
+type barrierFactory struct {
+	ns *barrierNamespace
+}
+
+func (f barrierFactory) Namespace(hotcache.Spec) (hotcache.Namespace, error) {
+	return f.ns, nil
+}
+
+func TestTicketSharedCacheEliminatesNonAtomicGetSetRace(t *testing.T) {
+	clk := &fixedClock{now: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)}
+	sharedKey := []byte("0123456789abcdef0123456789abcdef")
+	rawFactory := newSharedHotCacheFactory()
+	rawNS, err := rawFactory.Namespace(hotcache.Spec{Name: CacheNamespaceName, MaxEntries: 1024, DefaultTTL: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bNS := &barrierNamespace{inner: rawNS}
+	bf := barrierFactory{ns: bNS}
+
+	storeA, err := NewStore(Options{Clock: clk, HotCache: bf, SigningKey: sharedKey, TTL: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	storeB, err := NewStore(Options{Clock: clk, HotCache: bf, SigningKey: sharedKey, TTL: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	grant, err := storeA.Issue(t.Context(), "acc-race-1", 7, []string{"user:acc-race-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// If code used non-atomic Get + Set across storeA and storeB, both would observe Get miss simultaneously!
+	bNS.getBarrier.Add(2)
+	bNS.useBarrier.Store(true)
+
+	var wins atomic.Int32
+	var wg sync.WaitGroup
+	for _, st := range []*Store{storeA, storeB} {
+		wg.Go(func() {
+			if _, ok := st.Redeem(t.Context(), grant.Ticket); ok {
+				wins.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if got := wins.Load(); got != 1 {
+		t.Fatalf("non-atomic Get+Set race allowed %d redemptions of single-use ticket, want strictly 1", got)
+	}
+
+	// Deterministic replay rejection on both store instances after consumption.
+	if _, ok := storeA.Consume(t.Context(), grant.Ticket); ok {
+		t.Fatal("replayed Consume on storeA must be rejected")
+	}
+	if _, ok := storeB.Consume(t.Context(), grant.Ticket); ok {
+		t.Fatal("replayed Consume on storeB must be rejected")
+	}
+}
+
+func TestConcurrentTicketConsume64GoroutinesSingleWinner(t *testing.T) {
+	clk := &fixedClock{now: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)}
+	factory := newSharedHotCacheFactory()
+	st, err := NewStore(Options{
+		Clock:    clk,
+		HotCache: factory,
+		TTL:      30 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	grant, err := st.Issue(t.Context(), "acc-64", 6400, []string{"user:acc-64", "video:v64"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const workers = 64
+	var wins atomic.Int32
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range workers {
+		wg.Go(func() {
+			<-start
+			if id, ok := st.Consume(t.Context(), grant.Ticket); ok {
+				if id.AccountID != "acc-64" || id.UID != 6400 {
+					t.Errorf("unexpected identity: %+v", id)
+				}
+				wins.Add(1)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	if got := wins.Load(); got != 1 {
+		t.Fatalf("Consume winners = %d across %d racing goroutines, want strictly 1", got, workers)
+	}
+	if _, ok := st.Consume(t.Context(), grant.Ticket); ok {
+		t.Fatal("subsequent replay of consumed ticket must fail")
+	}
+}

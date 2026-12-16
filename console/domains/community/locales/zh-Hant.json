@@ -274,6 +274,7 @@
       "editNote": "編輯推薦語",
       "pickBadge": "徽標",
       "noteTooLong": "最多可輸入 {max} 個字元。",
+      "statusArchived": "已封存",
       "kindLabels": {
         "video": "影片",
         "article": "文章",
@@ -376,7 +377,25 @@
       "deleteDocBtn": "刪除索引文件",
       "docDeleteImpact": "從搜尋索引刪除文件 {kind}/{id}。",
       "docDeleteSuccess": "已從搜尋索引移除文件",
-      "docDeleteFailed": "刪除索引文件失敗"
+      "docDeleteFailed": "刪除索引文件失敗",
+      "docKind_video": "影片",
+      "docKind_moment": "動態",
+      "docKind_article": "專欄文章",
+      "docKind_qa": "問答",
+      "docKind_post": "圈子貼文",
+      "docKind_user": "使用者",
+      "docKind_favorite": "收藏夾",
+      "docKind_live": "直播間",
+      "docKind_entry": "百科詞條",
+      "docKind_topic": "話題",
+      "docKind_subtitle": "字幕",
+      "docKind_illustration": "插畫",
+      "docKind_manga": "漫畫",
+      "docKind_photo": "攝影",
+      "docKind_poll": "投票",
+      "docKind_debate": "辯論",
+      "docKind_form": "表單",
+      "docKind_tag": "標籤"
     },
     "translation": {
       "totalEntries": "快取總條目",
@@ -411,7 +430,14 @@
       "sendFailed": "傳送系統通知失敗",
       "lastReceipt": "最近一次投遞回執",
       "modeBroadcast": "全站廣播",
-      "modeTargeted": "定向投遞"
+      "modeTargeted": "定向投遞",
+      "event_system_notice": "系統通知",
+      "event_security_alert": "安全警報",
+      "event_review_result": "審核結果通知",
+      "event_badge_grant": "徽章授予通知",
+      "event_report_receipt": "檢舉處理回執",
+      "event_penalty": "處罰通知",
+      "event_appeal_result": "申訴結果通知"
     },
     "culture": {
       "title": "社群文化、成長與遊樂場",
@@ -528,7 +554,22 @@
       "expiresDays": "有效天數",
       "issueVoucherBtn": "簽發兌換券",
       "voucherIssued": "靚號兌換券已簽發",
-      "voucherFailed": "簽發兌換券失敗"
+      "voucherFailed": "簽發兌換券失敗",
+      "kind_uid": "使用者 UID",
+      "kind_video_id": "影片號 ID",
+      "tier_legendary": "傳說級",
+      "tier_epic": "史詩級",
+      "tier_rare": "稀有級",
+      "tier_memorial": "紀念號",
+      "tier_standard": "標準級",
+      "pattern_range": "號段區間",
+      "pattern_repeating": "連號重複",
+      "pattern_sequential": "順子遞增/遞減",
+      "pattern_palindrome": "回文對稱號",
+      "pattern_suffix": "指定尾號後綴",
+      "pattern_memorial": "特定紀念號碼",
+      "status_reserved": "已預留",
+      "status_available": "可認領"
     },
     "achievements": {
       "searchPlaceholder": "依成就名稱或 ID 篩選...",
@@ -553,7 +594,12 @@
       "deleteTitle": "刪除成就",
       "deleteImpact": "刪除成就定義「{title}」。",
       "deleteSuccess": "成就已刪除",
-      "deleteFailed": "刪除成就失敗"
+      "deleteFailed": "刪除成就失敗",
+      "criteria_open": "公開自由領取",
+      "criteria_manual": "管理員手動頒發",
+      "criteria_account_age_days": "註冊帳齡達標（天）",
+      "criteria_uid_range": "UID 號段區間",
+      "criteria_claim_code": "專屬領取口令"
     },
     "campaigns": {
       "airdropsTitle": "限時口令空投",
@@ -638,7 +684,11 @@
       "videoRefOptional": "關聯影片識別碼（選填）",
       "feedSeedBtn": "寫入訂閱源條目",
       "feedSeedSuccess": "訂閱源條目已儲存（{id}）",
-      "feedSeedFailed": "儲存訂閱源條目失敗"
+      "feedSeedFailed": "儲存訂閱源條目失敗",
+      "scope_user": "使用者動態源",
+      "scope_anthology": "文集連載源",
+      "scope_circle": "興趣圈子源",
+      "scope_tag": "話題標籤源"
     },
     "federation": {
       "searchPlaceholder": "依遠端網域或原因篩選...",

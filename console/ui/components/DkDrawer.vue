@@ -35,6 +35,7 @@ import {
   restoreOverlayFocus,
 } from '../overlays-adapter/index.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
+import { notifyOverlayPortalChanged } from '../overlays-adapter/portal-target.ts'
 import DkIconButton from './DkIconButton.vue'
 
 const props = withDefaults(
@@ -98,6 +99,7 @@ function onCloseAutoFocus(event: Event) {
 watch(
   () => props.open,
   (isOpen, wasOpen) => {
+    notifyOverlayPortalChanged()
     if (typeof document === 'undefined') return
     if (isOpen && !wasOpen) {
       opener = captureActiveElement(document)
@@ -111,6 +113,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  notifyOverlayPortalChanged()
   setBodyLock(false)
   if (opener) {
     const target = opener

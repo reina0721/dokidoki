@@ -71,6 +71,35 @@ type OEmbedResponse struct {
 	HTML         string `json:"html"`
 }
 
+type AndroidAssetLinkTarget struct {
+	Namespace              string   `json:"namespace"`
+	PackageName            string   `json:"package_name"`
+	Sha256CertFingerprints []string `json:"sha256_cert_fingerprints"`
+}
+
+type AndroidAssetLinkStatement struct {
+	Relation []string               `json:"relation"`
+	Target   AndroidAssetLinkTarget `json:"target"`
+}
+
+type AppleAppLinkDetail struct {
+	AppIDs []string `json:"appIDs"`
+	Paths  []string `json:"paths"`
+}
+
+type AppleAppLinksSection struct {
+	Details []AppleAppLinkDetail `json:"details"`
+}
+
+type AppleWebCredentialsSection struct {
+	Apps []string `json:"apps"`
+}
+
+type AppleAppSiteAssociation struct {
+	AppLinks       AppleAppLinksSection       `json:"applinks"`
+	WebCredentials AppleWebCredentialsSection `json:"webcredentials"`
+}
+
 type Handlers struct {
 	Providers  *registry.Registry
 	Responder  transport.Responder
@@ -83,6 +112,8 @@ type Handlers struct {
 
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
+		{Method: http.MethodGet, Path: "/.well-known/apple-app-site-association", Handle: http.HandlerFunc(h.getAppleAppSiteAssociation)},
+		{Method: http.MethodGet, Path: "/.well-known/assetlinks.json", Handle: http.HandlerFunc(h.getAndroidAssetLinks)},
 		{Method: http.MethodGet, Path: "/api/v1/embed/metadata", Handle: http.HandlerFunc(h.getMetadataQuery)},
 		{Method: http.MethodGet, Path: "/api/v1/embed/{kind}/{ref}", Handle: http.HandlerFunc(h.getMetadataPath)},
 		{Method: http.MethodGet, Path: "/api/v1/oembed", Handle: http.HandlerFunc(h.getOEmbed)},
@@ -110,6 +141,70 @@ func (h Handlers) admitLookup(w http.ResponseWriter, r *http.Request) (func(), b
 		return nil, false
 	}
 	return release, true
+}
+
+func (h Handlers) getAndroidAssetLinks(w http.ResponseWriter, r *http.Request) {
+	release, ok := h.admitLookup(w, r)
+	if !ok {
+		return
+	}
+	defer release()
+
+	cfg := policy.Load(r.Context(), h.RuntimeCfg)
+	statements := make([]AndroidAssetLinkStatement, 0, 1)
+	if cfg.AndroidPackageName != "" && len(cfg.AndroidSha256CertFingerprints) > 0 {
+		statements = append(statements, AndroidAssetLinkStatement{
+			Relation: []string{
+				"delegate_permission/common.handle_all_urls",
+				"delegate_permission/common.get_login_creds",
+			},
+			Target: AndroidAssetLinkTarget{
+				Namespace:              "android_app",
+				PackageName:            cfg.AndroidPackageName,
+				Sha256CertFingerprints: cfg.AndroidSha256CertFingerprints,
+			},
+		})
+	}
+	h.writeRawPublicJSON(w, r, statements)
+}
+
+func (h Handlers) getAppleAppSiteAssociation(w http.ResponseWriter, r *http.Request) {
+	release, ok := h.admitLookup(w, r)
+	if !ok {
+		return
+	}
+	defer release()
+
+	cfg := policy.Load(r.Context(), h.RuntimeCfg)
+	details := make([]AppleAppLinkDetail, 0, 1)
+	apps := make([]string, 0, len(cfg.AppleAppIDs))
+	if len(cfg.AppleAppIDs) > 0 {
+		apps = append(apps, cfg.AppleAppIDs...)
+		details = append(details, AppleAppLinkDetail{
+			AppIDs: apps,
+			Paths:  cfg.AppleUniversalLinkPaths,
+		})
+	}
+	doc := AppleAppSiteAssociation{
+		AppLinks:       AppleAppLinksSection{Details: details},
+		WebCredentials: AppleWebCredentialsSection{Apps: apps},
+	}
+	h.writeRawPublicJSON(w, r, doc)
+}
+
+func (h Handlers) writeRawPublicJSON(w http.ResponseWriter, r *http.Request, doc any) {
+	payload, err := json.Marshal(doc)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "oembed.service_unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", cacheAgeSeconds))
+	if h.Clock != nil {
+		w.Header().Set("Date", clock.Now(h.Clock).UTC().Format(http.TimeFormat))
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(payload)
 }
 
 func (h Handlers) getMetadataQuery(w http.ResponseWriter, r *http.Request) {

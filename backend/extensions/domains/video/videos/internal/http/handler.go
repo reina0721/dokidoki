@@ -147,6 +147,7 @@ type TagResolver interface {
 
 type Handlers struct {
 	Store         api.Store
+	Accounts      AccountDirectory
 	Profiles      ProfileCards
 	Preferences   PreferencesReader
 	Privacy       InteractionPrivacyReader
@@ -377,15 +378,12 @@ func (h Handlers) listVideos(w http.ResponseWriter, r *http.Request, viewer *acc
 			return
 		}
 		q.AuthorUID = &uid
-		if h.Privacy != nil && h.Profiles != nil {
-			if cards, pErr := h.Profiles.BatchByUIDs(r.Context(), []int64{uid}); pErr == nil {
-				if card, ok := cards[uid]; ok && card.AccountID != "" {
-					if priv, prErr := h.Privacy.InteractionPrivacy(r.Context(), card.AccountID); prErr == nil {
-						transport.ApplyIndexingHeaders(w.Header(), priv.DisallowSearchIndexing, priv.DisallowAICrawling)
-						if viewer == nil || viewer.AccountID != card.AccountID {
-							q.MinUploadedAt = computeMinUploadedAt(priv.TimelineRange, nowTime)
-						}
-					}
+		q.AuthorAccountID = h.resolveAccountIDByUID(r.Context(), uid)
+		if h.Privacy != nil && q.AuthorAccountID != "" {
+			if priv, prErr := h.Privacy.InteractionPrivacy(r.Context(), q.AuthorAccountID); prErr == nil {
+				transport.ApplyIndexingHeaders(w.Header(), priv.DisallowSearchIndexing, priv.DisallowAICrawling)
+				if viewer == nil || viewer.AccountID != q.AuthorAccountID {
+					q.MinUploadedAt = computeMinUploadedAt(priv.TimelineRange, nowTime)
 				}
 			}
 		}
@@ -717,10 +715,41 @@ func (h Handlers) getVideo(w http.ResponseWriter, r *http.Request, viewer *acces
 	h.Responder.OK(w, r, dto)
 }
 
-func anonymousViewerKey(r *http.Request) string {
-	host := strings.TrimSpace(r.RemoteAddr)
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
+func (h Handlers) resolveAccountIDByUID(ctx context.Context, uid int64) string {
+	if h.Accounts != nil {
+		if acc, ok, err := h.Accounts.ByUID(ctx, uid); err == nil && ok && acc.AccountID != "" {
+			return acc.AccountID
+		}
+	}
+	if resolver, ok := h.Store.(interface {
+		ResolveAccountIDByUID(context.Context, int64) string
+	}); ok {
+		if id := resolver.ResolveAccountIDByUID(ctx, uid); id != "" {
+			return id
+		}
+	}
+	if h.Profiles != nil {
+		if cards, err := h.Profiles.BatchByUIDs(ctx, []int64{uid}); err == nil {
+			if card, ok := cards[uid]; ok && card.AccountID != "" {
+				return card.AccountID
+			}
+		}
+	}
+	return ""
+}
+
+func (h Handlers) anonymousViewerKey(r *http.Request) string {
+	var host string
+	if h.PeerExtractor != nil {
+		if addr, ok := h.PeerExtractor.ClientIP(r); ok && addr.IsValid() {
+			host = addr.Unmap().String()
+		}
+	}
+	if host == "" {
+		host = strings.TrimSpace(r.RemoteAddr)
+		if splitHost, _, err := net.SplitHostPort(host); err == nil {
+			host = splitHost
+		}
 	}
 	ua := strings.TrimSpace(r.UserAgent())
 	if len(ua) > 96 {
@@ -776,7 +805,7 @@ func (h Handlers) recordView(w http.ResponseWriter, r *http.Request, viewer *acc
 		}
 	}
 	if !skipCount && h.Views != nil {
-		viewerKey := anonymousViewerKey(r)
+		viewerKey := h.anonymousViewerKey(r)
 		if viewer != nil {
 			viewerKey = "acct:" + viewer.AccountID
 		}

@@ -41,6 +41,7 @@ type outboxRecord struct {
 	LeaseToken    string            `json:"leaseToken,omitempty" store:"leaseToken,omitempty"`
 	CreatedAt     int64             `json:"createdAt" store:"createdAt"`
 	DeliveredAt   int64             `json:"deliveredAt,omitempty" store:"deliveredAt,omitempty"`
+	DeliveredSubs []string          `json:"deliveredSubs,omitempty" store:"deliveredSubs,omitempty"`
 	LastError     string            `json:"lastError,omitempty" store:"lastError,omitempty"`
 }
 

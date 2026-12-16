@@ -43,6 +43,7 @@ const (
 	DeactivationAlreadyActive
 	DeactivationMemorialized
 	DeactivationLastSuperAdmin
+	DeactivationBusy
 )
 
 type DeactivationOutcome struct {
@@ -95,6 +96,10 @@ func (s *Accounts) RequestDeactivation(ctx context.Context, principal access.Pri
 	if err := s.Passwords.Compare(ctx, record.Password, password); err != nil {
 		if fault.Is(err, credentials.ErrPasswordMismatch) {
 			return DeactivationOutcome{Status: DeactivationPasswordInvalid}
+		}
+		if errors.Is(err, credentials.ErrPasswordBusy) {
+			event.Outcome = audit.Failed
+			return DeactivationOutcome{Status: DeactivationBusy, Cause: err}
 		}
 		event.Outcome = audit.Failed
 		return DeactivationOutcome{Status: DeactivationFailed, Cause: err}

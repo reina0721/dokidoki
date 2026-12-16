@@ -32,6 +32,8 @@ export function useAdminUsersPagedQuery(options: {
   sortOrder: MaybeRefOrGetter<'asc' | 'desc'>
   pendingOnly: MaybeRefOrGetter<boolean>
   uid: MaybeRefOrGetter<number | undefined>
+  q?: MaybeRefOrGetter<string | undefined>
+  enabled?: MaybeRefOrGetter<boolean>
 }) {
   return usePagedQuery<AdminUserProfile>({
     queryKey: computed(() => [
@@ -44,6 +46,7 @@ export function useAdminUsersPagedQuery(options: {
       toValue(options.sortOrder),
       toValue(options.pendingOnly),
       toValue(options.uid) ?? '',
+      toValue(options.q)?.trim() ?? '',
     ]),
     path: () => (toValue(options.blocked) ? '/api/v1/admin/users/blocked' : '/api/v1/admin/users'),
     query: () => ({
@@ -53,7 +56,9 @@ export function useAdminUsersPagedQuery(options: {
       sortOrder: toValue(options.sortOrder),
       pendingOnly: toValue(options.pendingOnly) ? 'true' : undefined,
       uid: toValue(options.uid),
+      q: toValue(options.q)?.trim() || undefined,
     }),
+    enabled: options.enabled,
   })
 }
 

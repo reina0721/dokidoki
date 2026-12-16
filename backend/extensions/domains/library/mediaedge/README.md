@@ -10,6 +10,7 @@
 |---|---|---|---|
 | `GET /api/v1/media/upload-policy` | `Optional`（按当前登录角色解析 `member`/`creator`/`vip`/`admin` 等级） | 只读 · `Cache-Control: no-store` | 获取当前用户等级生效的全用途上传体积上限、MIME 白名单、推荐分片大小、单批最大预签名分片数与生效传输模式（`auto`/`proxy`/`direct`） |
 | `POST /api/v1/media/multipart-uploads` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `BeginSigningWithRetry` 账号级签名限流 · `Cache-Control: no-store` | 校验等级上传配额与 MIME 白名单后初始化分片上传会话，预留 `assetKey` 并分配会话 `uploadId`（`UUIDv7`） |
+| `GET /api/v1/media/multipart-uploads/{uploadId}` | `RequireActiveSession`（严格校验会话归属） | 只读 · `Cache-Control: no-store` | 查询本人仍处于 `open` 状态的分片会话已持久化确认的分片列表（`partNumber`、`etag`、`sizeBytes`）与过期时间，供 Web / 桌面端 / 移动端断网或杀后台后断点续传 |
 | `POST /api/v1/media/multipart-uploads/{uploadId}/parts` | `RequireActiveSession`（校验会话归属与 `Origin`） | 幂等签发 · `Cache-Control: no-store` | 为指定 `partNumber`（`1–10000`）签发单分片预签名上传地址与附加请求头 |
 | `POST /api/v1/media/multipart-uploads/{uploadId}/parts/batch` | `RequireActiveSession`（校验会话归属与 `Origin`） | 幂等签发 · `Cache-Control: no-store` | 单次往返批量签发最多 `maxBatchSignParts`（默认 `50`）个分片预签名上传授权，消除逐片串行网络往返 |
 | `POST /api/v1/media/multipart-uploads/{uploadId}/complete` | `RequireActiveSession`（校验会话归属与 `Origin`） | 非幂等（完结后会话转为 `completed`） | 提交各分片 `partNumber` 与 `etag` 合并对象；图片类用途自动入队异步衍生处理 |

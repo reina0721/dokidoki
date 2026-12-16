@@ -47,6 +47,8 @@ func isGlobalHotspot(repoRel string) bool {
 		return true
 	case repoRel == "backend/tests/compat/route_inventory_test.go" || repoRel == "backend/tests/compat/setup_order_test.go":
 		return true
+	case repoRel == "console/package.json" || repoRel == "console/pnpm-lock.yaml" || repoRel == "console/sdk/generated/openapi.d.ts":
+		return true
 	default:
 		return false
 	}

@@ -19,6 +19,7 @@ const (
 	maxBatchActionIDs          = 100
 	maxStudioAuthorVideos      = 500
 	maxEvictPerEmit            = 50
+	maxLegacyHistoryDateScan   = 5000
 )
 
 type ResolvedVideo = domain.ResolvedVideo
@@ -334,53 +335,55 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 	}
 	col := st.Collection(DanmakuCollection)
 
-	// Enforce independent per-video and per-user quotas for privileged pools,
-	// or bounded standard-pool eviction that NEVER touches protected/script pools.
+	// Enforce independent per-video and per-user quotas for privileged pools via bounded Skip+Limit probes,
+	// or bounded standard-pool eviction that NEVER touches protected/script pools or scans unbounded rows.
 	switch pool {
 	case api.PoolAdvancedScript:
 		videoFilter := datastore.And(datastore.Eq("videoUuid", v.VideoUUID), partFilterClause(partID), poolFilterClause(api.PoolAdvancedScript))
 		if in.QuotasConfigured || in.AdvancedQuotaPerVideo > 0 {
-			cnt, cErr := col.Count(ctx, videoFilter)
+			exceeded, cErr := hasAtLeastCount(ctx, col, videoFilter, in.AdvancedQuotaPerVideo)
 			if cErr != nil {
 				return api.Item{}, cErr
 			}
-			if cnt >= int64(in.AdvancedQuotaPerVideo) {
+			if exceeded {
 				return api.Item{}, api.ErrQuotaExceeded
 			}
 		}
 		if in.QuotasConfigured || in.AdvancedQuotaPerUser > 0 {
 			userFilter := datastore.And(videoFilter, datastore.Eq("accountId", in.AccountID))
-			cnt, cErr := col.Count(ctx, userFilter)
+			exceeded, cErr := hasAtLeastCount(ctx, col, userFilter, in.AdvancedQuotaPerUser)
 			if cErr != nil {
 				return api.Item{}, cErr
 			}
-			if cnt >= int64(in.AdvancedQuotaPerUser) {
+			if exceeded {
 				return api.Item{}, api.ErrQuotaExceeded
 			}
 		}
 	case api.PoolSubtitleProtected:
 		if in.QuotasConfigured || in.ProtectedQuotaPerVideo > 0 {
 			protFilter := datastore.And(datastore.Eq("videoUuid", v.VideoUUID), partFilterClause(partID), poolFilterClause(api.PoolSubtitleProtected))
-			cnt, cErr := col.Count(ctx, protFilter)
+			exceeded, cErr := hasAtLeastCount(ctx, col, protFilter, in.ProtectedQuotaPerVideo)
 			if cErr != nil {
 				return api.Item{}, cErr
 			}
-			if cnt >= int64(in.ProtectedQuotaPerVideo) {
+			if exceeded {
 				return api.Item{}, api.ErrQuotaExceeded
 			}
 		}
 	case api.PoolStandard:
 		if in.StandardPoolLimit > 0 {
 			stdFilter := datastore.And(datastore.Eq("videoUuid", v.VideoUUID), partFilterClause(partID), poolFilterClause(api.PoolStandard))
-			cnt, cErr := col.Count(ctx, stdFilter)
-			if cErr != nil {
-				return api.Item{}, cErr
+			var overflowProbe []struct {
+				DanmakuID string `store:"danmakuId"`
 			}
-			if cnt >= int64(in.StandardPoolLimit) {
-				evictCount := cnt - int64(in.StandardPoolLimit) + 1
-				if evictCount > maxEvictPerEmit {
-					evictCount = maxEvictPerEmit
-				}
+			if pErr := col.Find(ctx, stdFilter, datastore.FindOptions{
+				Skip:       int64(in.StandardPoolLimit - 1),
+				Limit:      maxEvictPerEmit,
+				Projection: []string{"danmakuId"},
+			}, &overflowProbe); pErr != nil {
+				return api.Item{}, pErr
+			}
+			if evictCount := int64(len(overflowProbe)); evictCount > 0 {
 				var victims []struct {
 					DanmakuID string `store:"danmakuId"`
 				}
@@ -1022,7 +1025,7 @@ func (s *DanmakuStore) ListHistoryDates(ctx context.Context, videoRef string, pa
 		}
 	}
 
-	// Fold legacy documents written without dayKey using UTC day derived from createdAt.
+	// Fold bounded legacy documents written without dayKey using UTC day derived from createdAt.
 	var legacy []struct {
 		CreatedAt int64 `store:"createdAt"`
 	}
@@ -1034,7 +1037,11 @@ func (s *DanmakuStore) ListHistoryDates(ctx context.Context, videoRef string, pa
 			datastore.Eq("dayKey", nil),
 		),
 		datastore.Gt("createdAt", int64(0)),
-	), datastore.FindOptions{Projection: []string{"createdAt"}}, &legacy); err != nil {
+	), datastore.FindOptions{
+		Sort:       []datastore.SortField{datastore.Desc("createdAt")},
+		Limit:      maxLegacyHistoryDateScan,
+		Projection: []string{"createdAt"},
+	}, &legacy); err != nil {
 		return nil, err
 	}
 	for _, row := range legacy {
@@ -1305,4 +1312,22 @@ func dedupeNonEmptyIDs(raw []string) []string {
 		out = append(out, trimmed)
 	}
 	return out
+}
+
+// hasAtLeastCount checks whether at least quota matching documents exist without scanning beyond row quota.
+func hasAtLeastCount(ctx context.Context, col datastore.Collection, filter datastore.Filter, quota int) (bool, error) {
+	if quota <= 0 {
+		return true, nil
+	}
+	var probe []struct {
+		DanmakuID string `store:"danmakuId"`
+	}
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Skip:       int64(quota - 1),
+		Limit:      1,
+		Projection: []string{"danmakuId"},
+	}, &probe); err != nil {
+		return false, err
+	}
+	return len(probe) > 0, nil
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NavContribution, NavGroup } from '~/sdk'
+import { parseEntityQuickJump, type NavContribution, type NavGroup } from '~/sdk'
 import {
   HighSecElevateModal,
   ReauthModal,
@@ -500,6 +500,7 @@ function onBatchRetryFailed(taskId: string) {
       :syntax-label="t('shell.paletteSyntax')"
       :syntax-examples="searchExamples"
       :jump-label="paletteJumpLabel"
+      :can-quick-jump="q => Boolean(parseEntityQuickJump(q))"
       :high-sec-label="t('shell.paletteHighSec')"
       :empty-text="t('shell.paletteEmpty')"
       @select="onSelectPaletteCommand"

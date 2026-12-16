@@ -671,7 +671,7 @@ func TestPhase1MuteBanAdmissionRetryAfterAndFeedCursor(t *testing.T) {
 	}
 }
 
-// TestPhase1DataMaintainCounterAndFloorReconciliation runs the real datamaintain
+// TestPhase1DataMaintainCounterAndFloorReconciliation runs the real ops
 // profile in-process against isolated SQLite DATA_DIR to verify plan -> apply -> verify
 // across all 4 Phase 1 repairs: relationships.counters, votes.counters, comments.uuidfloor,
 // and comments.votecounters.

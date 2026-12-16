@@ -10,6 +10,12 @@
   "transcode.forbidden": "You do not have permission to manage transcoding for this video.",
   "transcode.renditions_not_found": "Playback manifest is not available yet for this video part.",
   "transcode.sprites_not_found": "Preview sprites are not available yet for this video part.",
+  "transcode.stream_token_invalid": "Playback stream token is invalid.",
+  "transcode.stream_token_expired": "Playback stream token has expired.",
+  "transcode.invalid_stream_path": "Playback stream media path is invalid.",
+  "transcode.high_quality_locked": "VIP membership is required to stream this high-quality or HDR rendition.",
+  "transcode.stream_not_found": "Requested playback media segment or manifest was not found.",
+  "transcode.range_not_satisfiable": "Requested byte range is not satisfiable.",
   "transcode.rate_limited": "Too many transcode requests. Please try again later.",
   "transcode.service_unavailable": "Video transcode service is temporarily unavailable."
 }

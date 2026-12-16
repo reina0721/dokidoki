@@ -7,12 +7,15 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -42,6 +45,8 @@ type signedClaims struct {
 
 // Store issues stateless HMAC-SHA256 signed tickets and enforces atomic single-use replay protection.
 type Store struct {
+	storeID     string
+	claimSeq    atomic.Uint64
 	ttl         time.Duration
 	maxEntries  int
 	clock       clock.Source
@@ -77,6 +82,10 @@ func NewStore(opts Options) (*Store, error) {
 	if maxEntries <= 0 {
 		maxEntries = DefaultMaxEntries
 	}
+	var idBytes [8]byte
+	if _, err := io.ReadFull(entropy.Reader(opts.Random), idBytes[:]); err != nil {
+		return nil, err
+	}
 	key := slices.Clone(opts.SigningKey)
 	if len(key) > 0 && len(key) < 32 {
 		derived := sha256.Sum256(key)
@@ -89,6 +98,7 @@ func NewStore(opts Options) (*Store, error) {
 		key = generated[:]
 	}
 	s := &Store{
+		storeID:     hex.EncodeToString(idBytes[:]),
 		ttl:         ttl,
 		maxEntries:  maxEntries,
 		clock:       opts.Clock,
@@ -113,7 +123,7 @@ func NewStore(opts Options) (*Store, error) {
 
 // Issue signs a short-lived one-time ticket bound to accountID, uid, and allowed channels.
 func (s *Store) Issue(_ context.Context, accountID string, uid int64, channels []string) (api.TicketGrant, error) {
-	if accountID == "" {
+	if strings.TrimSpace(accountID) == "" {
 		return api.TicketGrant{}, errors.New("accountID is required to issue a realtime ticket")
 	}
 	var jtiBuf [16]byte
@@ -149,8 +159,13 @@ func (s *Store) Issue(_ context.Context, accountID string, uid int64, channels [
 	}, nil
 }
 
-// Redeem verifies the ticket signature and expiration, and atomically records its JTI so it can only be redeemed once.
-func (s *Store) Redeem(ctx context.Context, token string) (api.TicketIdentity, bool) {
+// Consume verifies the ticket signature and expiration, and atomically marks its JTI
+// consumed under both the in-process mutex and singleflight cache claim so replayed
+// or racing redemptions never succeed more than once.
+func (s *Store) Consume(ctx context.Context, token string) (api.TicketIdentity, bool) {
+	if err := ctx.Err(); err != nil {
+		return api.TicketIdentity{}, false
+	}
 	if !strings.HasPrefix(token, tokenPrefix) {
 		return api.TicketIdentity{}, false
 	}
@@ -178,22 +193,17 @@ func (s *Store) Redeem(ctx context.Context, token string) (api.TicketIdentity, b
 	if claims.JTI == "" || claims.AccountID == "" {
 		return api.TicketIdentity{}, false
 	}
-	now := clock.Now(s.clock).UTC()
 	expiresAt := time.UnixMilli(claims.ExpiresAt).UTC()
-	if !now.Before(expiresAt) {
-		return api.TicketIdentity{}, false
-	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if exp, seen := s.consumed[claims.JTI]; seen && now.Before(exp) {
+	now := clock.Now(s.clock).UTC()
+	if !now.Before(expiresAt) {
 		return api.TicketIdentity{}, false
 	}
-	if s.cache != nil {
-		if _, found := s.cache.Get(ctx, consumedPrefix+claims.JTI); found {
-			return api.TicketIdentity{}, false
-		}
+	if exp, seen := s.consumed[claims.JTI]; seen && now.Before(exp) {
+		return api.TicketIdentity{}, false
 	}
 	if len(s.consumed) >= s.maxEntries {
 		s.sweepLocked(now)
@@ -201,21 +211,37 @@ func (s *Store) Redeem(ctx context.Context, token string) (api.TicketIdentity, b
 			return api.TicketIdentity{}, false
 		}
 	}
+
 	remaining := expiresAt.Sub(now)
-	s.consumed[claims.JTI] = expiresAt
 	if s.cache != nil {
-		s.cache.Set(ctx, consumedPrefix+claims.JTI, hotcache.Entry{
-			Value: true,
-			TTL:   remaining,
+		claimToken := s.storeID + ":" + strconv.FormatUint(s.claimSeq.Add(1), 36)
+		val, loadErr := s.cache.GetOrLoad(ctx, consumedPrefix+claims.JTI, func(context.Context) (hotcache.Entry, error) {
+			return hotcache.Entry{
+				Value: claimToken,
+				TTL:   remaining,
+			}, nil
 		})
+		if loadErr != nil {
+			return api.TicketIdentity{}, false
+		}
+		if gotToken, ok := val.(string); !ok || gotToken != claimToken {
+			s.consumed[claims.JTI] = expiresAt
+			return api.TicketIdentity{}, false
+		}
 	}
 
+	s.consumed[claims.JTI] = expiresAt
 	return api.TicketIdentity{
 		AccountID: claims.AccountID,
 		UID:       claims.UID,
 		Channels:  slices.Clone(claims.Channels),
 		ExpiresAt: expiresAt,
 	}, true
+}
+
+// Redeem is an alias for Consume satisfying the gateway ticket redemption contract.
+func (s *Store) Redeem(ctx context.Context, token string) (api.TicketIdentity, bool) {
+	return s.Consume(ctx, token)
 }
 
 func (s *Store) resolveSigningKey() ([]byte, error) {

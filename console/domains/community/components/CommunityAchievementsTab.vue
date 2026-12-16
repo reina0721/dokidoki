@@ -49,13 +49,13 @@ const filteredRows = computed<readonly PlaygroundsAchievementCatalog[]>(() => {
   return items.filter(a => a.title.toLowerCase().includes(q) || a.achievementId.toLowerCase().includes(q))
 })
 
-const criteriaOptions: readonly DkSelectOption[] = [
-  { value: 'open', label: 'open' },
-  { value: 'manual', label: 'manual' },
-  { value: 'account_age_days', label: 'account_age_days' },
-  { value: 'uid_range', label: 'uid_range' },
-  { value: 'claim_code', label: 'claim_code' },
-]
+const criteriaOptions = computed<DkSelectOption[]>(() => [
+  { value: 'open', label: t('community.achievements.criteria_open') },
+  { value: 'manual', label: t('community.achievements.criteria_manual') },
+  { value: 'account_age_days', label: t('community.achievements.criteria_account_age_days') },
+  { value: 'uid_range', label: t('community.achievements.criteria_uid_range') },
+  { value: 'claim_code', label: t('community.achievements.criteria_claim_code') },
+])
 
 const columns = computed<DkTableColumn<PlaygroundsAchievementCatalog>[]>(() => [
   { key: 'title', label: t('community.common.title'), minWidth: '210px' },

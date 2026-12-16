@@ -250,6 +250,87 @@ func ValidateAndSeal(
 	return normalized, reloadMode, nil, nil
 }
 
+// ValidateAndRestoreSealed validates a raw persisted (ciphertext-sealed) namespace snapshot
+// against spec, verifies that all encrypted sensitive values can be opened by box, preserves
+// locally locked fields from existing, and returns normalized sealed values ready for storage.
+func ValidateAndRestoreSealed(
+	spec runtimecfg.SchemaSpec,
+	incoming map[string]any,
+	existing map[string]any,
+	policy configport.LocalKeyPolicy,
+	box *ctrlcrypto.Box,
+) (map[string]any, runtimecfg.ReloadMode, error) {
+	if incoming == nil {
+		return nil, runtimecfg.ReloadHot, runtimecfg.ErrInvalidInput
+	}
+	normalized := make(map[string]any, len(spec.Fields))
+	reloadMode := runtimecfg.ReloadHot
+	var issues []runtimecfg.ValidationIssue
+
+	for _, f := range spec.Fields {
+		if f.LockedLocal || policy.IsLocked(spec.Namespace, f.Key) {
+			if prev, hasPrev := existing[f.Key]; hasPrev {
+				normalized[f.Key] = prev
+			}
+			continue
+		}
+		rawVal, present := incoming[f.Key]
+		if !present {
+			continue
+		}
+		if f.EffectiveReloadMode() == runtimecfg.ReloadRestartRequired {
+			reloadMode = runtimecfg.ReloadRestartRequired
+		}
+		if f.Sensitive {
+			if rawVal == nil {
+				normalized[f.Key] = ""
+				continue
+			}
+			s, ok := rawVal.(string)
+			if !ok {
+				issues = append(issues, runtimecfg.ValidationIssue{
+					Field: "values." + f.Key,
+					Code:  "validation.invalid_type",
+				})
+				continue
+			}
+			if s == RedactedSentinel {
+				return nil, reloadMode, fmt.Errorf("%w: cannot restore redacted sentinel for %s.%s", runtimecfg.ErrInvalidInput, spec.Namespace, f.Key)
+			}
+			if s == "" {
+				normalized[f.Key] = ""
+				continue
+			}
+			if box == nil || !box.Enabled() {
+				return nil, reloadMode, ctrlcrypto.ErrMissingMasterKey
+			}
+			if ctrlcrypto.IsEncrypted(s) {
+				if _, err := box.Decrypt(spec.Namespace, f.Key, s); err != nil {
+					return nil, reloadMode, fmt.Errorf("decrypt sealed backup field %s.%s: %w", spec.Namespace, f.Key, err)
+				}
+				normalized[f.Key] = s
+			} else {
+				sealed, err := box.Encrypt(spec.Namespace, f.Key, s)
+				if err != nil {
+					return nil, reloadMode, err
+				}
+				normalized[f.Key] = sealed
+			}
+			continue
+		}
+		val, issue := validateFieldValue(f, rawVal)
+		if issue != nil {
+			issues = append(issues, *issue)
+			continue
+		}
+		normalized[f.Key] = val
+	}
+	if len(issues) > 0 {
+		return nil, reloadMode, &runtimecfg.ValidationError{Issues: issues}
+	}
+	return normalized, reloadMode, nil
+}
+
 // DecryptValues opens any envelope-encrypted sensitive strings for trusted in-process consumers.
 func DecryptValues(spec runtimecfg.SchemaSpec, values map[string]any, box *ctrlcrypto.Box) (map[string]any, error) {
 	out := runtimecfg.CloneValues(values)

@@ -1149,8 +1149,15 @@ func TestWildcardMatchingAndSharedStoreDeduplication(t *testing.T) {
 	}
 
 	processed, err := r.SweepOnce(t.Context())
-	if err != nil || processed != 4 {
-		t.Fatalf("SweepOnce = (%d, %v), want (4, nil)", processed, err)
+	if err != nil || processed != 3 {
+		t.Fatalf("SweepOnce = (%d, %v), want (3, nil)", processed, err)
+	}
+	var unmatched outboxRecord
+	if err := ordersStore.Collection(OutboxCollection).FindOne(t.Context(), datastoreport.Eq("_id", "e3"), datastoreport.FindOneOptions{}, &unmatched); err != nil {
+		t.Fatal(err)
+	}
+	if unmatched.Status != StatusPending || unmatched.Attempts != 0 {
+		t.Fatalf("unmatched topic e3 (orders.paid) must remain untouched pending for sibling binaries, got %+v", unmatched)
 	}
 
 	slices.Sort(exactHits)
@@ -1498,5 +1505,134 @@ func TestValidationAndDuplicateSubscribers(t *testing.T) {
 	}
 	if err := subs.AddSubscription(eventbusport.Subscription{ID: "s1", Topic: "a.c", Handle: noop}); !errors.Is(err, eventbusport.ErrDuplicateSubscriber) {
 		t.Fatalf("expected ErrDuplicateSubscriber, got %v", err)
+	}
+}
+
+func TestMultiBinaryNoStealPerSubscriberTrackingAndHandlerTimeout(t *testing.T) {
+	clk := newFakeClock(time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC))
+	phys := newMemPhysicalStore("shared-sqlite")
+	producerStore := &memScopedStore{owner: "domains.videos", backend: phys}
+	reg := newMemRegistry()
+	reg.register("domains.videos", producerStore)
+
+	// 1. serverRelay has 0 local subscribers registered (publisher-only binary).
+	serverRelay := New(Options{
+		Registry:     reg,
+		Subscribers:  NewSubscriberCollection(),
+		Clock:        clk,
+		PollInterval: 10 * time.Millisecond,
+	})
+	pub, err := serverRelay.BindPublisher(spi.ConsumerScope{ManifestID: "domains.videos"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := pub.Publish(t.Context(), eventbusport.Event{ID: "ev-video-1", Topic: "video.published"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pub.Publish(t.Context(), eventbusport.Event{ID: "ev-commerce-1", Topic: "commerce.settled"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Sweeping on publisher-only server binary must NEVER claim or mark events StatusUnrouted.
+	if n, err := serverRelay.SweepOnce(t.Context()); err != nil || n != 0 {
+		t.Fatalf("0-subscriber serverRelay.SweepOnce = (%d, %v), want (0, nil)", n, err)
+	}
+
+	// 2. mediaWorker subscribes ONLY to "video.*" with two handlers (one fast non-dedup, one flaky)
+	// plus a slow-timeout topic "video.hung". It must NEVER claim "commerce.settled".
+	var fastRuns, flakyRuns atomic.Int32
+	mediaSubs := NewSubscriberCollection()
+	if err := mediaSubs.AddSubscription(eventbusport.Subscription{
+		ID:       "media.fast",
+		Topic:    "video.published",
+		Consumer: "domains.search",
+		Handle: func(_ context.Context, _ eventbusport.Event) error {
+			fastRuns.Add(1)
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mediaSubs.AddSubscription(eventbusport.Subscription{
+		ID:       "media.flaky",
+		Topic:    "video.*",
+		Consumer: "domains.feed",
+		Handle: func(_ context.Context, ev eventbusport.Event) error {
+			if ev.Topic == "video.hung" {
+				return nil
+			}
+			if flakyRuns.Add(1) == 1 {
+				return errors.New("transient downstream error")
+			}
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mediaSubs.AddSubscription(eventbusport.Subscription{
+		ID:         "media.hung",
+		Topic:      "video.hung",
+		Consumer:   "domains.transcode",
+		MaxRetries: 1,
+		Handle: func(hCtx context.Context, _ eventbusport.Event) error {
+			<-hCtx.Done()
+			return hCtx.Err()
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	mediaRelay := New(Options{
+		Registry:       reg,
+		Subscribers:    mediaSubs,
+		Clock:          clk,
+		BaseBackoff:    time.Second,
+		HandlerTimeout: 40 * time.Millisecond,
+	})
+
+	// Sweep #1 on mediaRelay: claims ev-video-1 (NOT ev-commerce-1); media.fast succeeds, media.flaky fails once.
+	if n, err := mediaRelay.SweepOnce(t.Context()); err != nil || n != 1 {
+		t.Fatalf("mediaRelay SweepOnce #1 = (%d, %v), want (1, nil)", n, err)
+	}
+	if fastRuns.Load() != 1 || flakyRuns.Load() != 1 {
+		t.Fatalf("after attempt 1: fast=%d flaky=%d, want 1,1", fastRuns.Load(), flakyRuns.Load())
+	}
+
+	// Sweep #2 after backoff: media.fast (even with Deduplicate=false!) is skipped via deliveredSubs, media.flaky succeeds!
+	clk.Advance(3 * time.Second)
+	if n, err := mediaRelay.SweepOnce(t.Context()); err != nil || n != 1 {
+		t.Fatalf("mediaRelay SweepOnce #2 = (%d, %v), want (1, nil)", n, err)
+	}
+	if fastRuns.Load() != 1 || flakyRuns.Load() != 2 {
+		t.Fatalf("per-subscriber tracking failed: fast=%d flaky=%d, want 1,2", fastRuns.Load(), flakyRuns.Load())
+	}
+
+	// Verify ev-commerce-1 is STILL pending untouched for commerceWorker!
+	var commerceRec outboxRecord
+	if err := producerStore.Collection(OutboxCollection).FindOne(t.Context(), datastoreport.Eq("_id", "ev-commerce-1"), datastoreport.FindOneOptions{}, &commerceRec); err != nil {
+		t.Fatal(err)
+	}
+	if commerceRec.Status != StatusPending || commerceRec.Attempts != 0 {
+		t.Fatalf("ev-commerce-1 was stolen by mediaRelay: %+v", commerceRec)
+	}
+
+	// 3. Verify bounded per-handler timeout cancels a hung handler promptly without stalling SweepOnce.
+	if err := pub.Publish(t.Context(), eventbusport.Event{ID: "ev-hung-1", Topic: "video.hung"}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if n, err := mediaRelay.SweepOnce(t.Context()); err != nil || n != 1 {
+		t.Fatalf("hung handler SweepOnce = (%d, %v), want (1, nil)", n, err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("expected 40ms HandlerTimeout to abort hung handler promptly, took %v", elapsed)
+	}
+	var hungRec outboxRecord
+	if err := producerStore.Collection(OutboxCollection).FindOne(t.Context(), datastoreport.Eq("_id", "ev-hung-1"), datastoreport.FindOneOptions{}, &hungRec); err != nil {
+		t.Fatal(err)
+	}
+	if hungRec.Status != StatusDeadLetter {
+		t.Fatalf("expected timed-out MaxRetries=1 event to settle in dead_letter, got %+v", hungRec)
 	}
 }

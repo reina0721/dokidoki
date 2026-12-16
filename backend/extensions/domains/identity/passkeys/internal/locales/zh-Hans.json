@@ -17,6 +17,7 @@
   "passkeys.duplicate_credential": "该通行密钥凭据已被注册。",
   "passkeys.invalid_input": "提交的通行密钥请求参数不合法。",
   "passkeys.invalid_label": "通行密钥备注名称长度须为 1 至 64 个字符。",
+  "passkeys.invalid_token_delivery": "不支持的令牌下发模式。",
   "passkeys.limit_reached": "当前账号绑定的通行密钥数量已达上限。",
   "passkeys.no_credentials": "该账号未绑定可用的通行密钥。",
   "passkeys.not_found": "未找到指定的通行密钥。",

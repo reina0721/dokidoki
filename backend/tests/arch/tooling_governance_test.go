@@ -41,20 +41,22 @@ var (
 		".cjs": true,
 	}
 	allowedRepoScripts = map[string]bool{
-		"backend/tools/go":                                   true,
-		"backend/tools/doccheck/archive.mjs":                 true,
-		"backend/tools/doccheck/check.mjs":                   true,
-		"backend/tools/doccheck/check.test.mjs":              true,
-		"backend/tools/doccheck/dependencies.mjs":            true,
-		"backend/tools/doccheck/governance.mjs":              true,
-		"backend/tools/doccheck/governance.test.mjs":         true,
+		"backend/tools/go":                               true,
+		"backend/tools/doccheck/archive.mjs":             true,
+		"backend/tools/doccheck/check.mjs":               true,
+		"backend/tools/doccheck/check.test.mjs":          true,
+		"backend/tools/doccheck/dependencies.mjs":        true,
+		"backend/tools/doccheck/governance.mjs":          true,
+		"backend/tools/doccheck/governance.test.mjs":     true,
 		"console/internal/lint-config/depcruise.cjs":     true,
 		"console/internal/lint-config/eslint.config.mjs": true,
 		"console/internal/scripts/sync-openapi.mjs":      true,
 	}
 	legacyScriptDocTokenRe = regexp.MustCompile(`\b(?:go\.ps1|run\.ps1|go\.cmd|Taskfile\.ya?ml|powershell(?:\.exe)?)\b`)
 	makeInvokeRe           = regexp.MustCompile(`(?:^|[` + "`" + `\s;&|()])make\s+([a-z0-9][a-z0-9_-]*)`)
+	codeMakeInvokeRe       = regexp.MustCompile(`(?:[` + "`" + `"']|(?:&&|;)\s*)make\s+([a-z0-9][a-z0-9_-]*)`)
 	toolsGoInvokeRe        = regexp.MustCompile(`(?:\./tools/go|\./backend/tools/go)\s+([^\n` + "`" + `|;&)"']+)`)
+	bareGoCmdInvokeRe      = regexp.MustCompile(`(?:^|[` + "`" + `\s;&|()"'>])go\s+(?:run|build)\s+(?:-[^\s"'` + "`" + `]+\s+)*(\./cmd/[a-zA-Z0-9_-]+)`)
 )
 
 func TestToolingAndCommandLiveness(t *testing.T) {
@@ -170,6 +172,7 @@ func TestCommandLivenessDetectsStaleToolSubcommandAndFlag(t *testing.T) {
 		"./tools/go run ./tools/surfacecheck deadsubcmd",
 		"./tools/go run ./tools/extcatalog check -profile serverfull -obsolete-flag x",
 		"./tools/go build ./cmd/nonexistent-binary",
+		"go run ./cmd/account-admin reset-password",
 		".\\tools\\go.ps1 --task vet",
 		"```",
 	}, "\n")
@@ -182,6 +185,7 @@ func TestCommandLivenessDetectsStaleToolSubcommandAndFlag(t *testing.T) {
 		"unknown subcommand \"deadsubcmd\" for ./tools/surfacecheck",
 		"unknown flag \"-obsolete-flag\" for ./tools/extcatalog",
 		"non-existent command package \"./cmd/nonexistent-binary\"",
+		"non-existent command package \"./cmd/account-admin\"",
 		"legacy script/runner reference",
 	}
 	joined := strings.Join(issues, "\n")
@@ -189,6 +193,12 @@ func TestCommandLivenessDetectsStaleToolSubcommandAndFlag(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("expected negative-control issue containing %q, got:\n%s", want, joined)
 		}
+	}
+
+	vueSample := `<template><code>go run ./cmd/data-maintenance --mode inspect</code></template>`
+	vueIssues := strings.Join(validateDocCommands("console/domains/site/Sample.vue", vueSample, schema), "\n")
+	if !strings.Contains(vueIssues, "non-existent command package \"./cmd/data-maintenance\"") {
+		t.Errorf("expected .vue negative-control issue for retired ./cmd/data-maintenance, got:\n%s", vueIssues)
 	}
 }
 
@@ -306,13 +316,13 @@ func collectGovernedCommandDocs(t *testing.T, repoRoot, backendRoot string, hasR
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", ".cache", "dist", "node_modules", ".zed", ".vscode":
+			case ".git", ".cache", ".nuxt", ".output", ".nitro", "coverage", "dist", "node_modules", ".zed", ".vscode":
 				return filepath.SkipDir
 			}
 			rel, relErr := filepath.Rel(repoRoot, p)
 			if relErr == nil {
 				slash := filepath.ToSlash(rel)
-				if slash == ".agents/worktrees" || slash == ".agents/scratch" || strings.HasPrefix(slash, "backend/docs/changelog") {
+				if slash == ".agents/worktrees" || slash == ".agents/scratch" || strings.HasPrefix(slash, "backend/docs/changelog") || slash == "console/sdk/generated" || slash == "console/tests" {
 					return filepath.SkipDir
 				}
 				if slash == "frontend" {
@@ -328,6 +338,15 @@ func collectGovernedCommandDocs(t *testing.T, repoRoot, backendRoot string, hasR
 		}
 		if strings.HasSuffix(d.Name(), ".md") {
 			files = append(files, p)
+			return nil
+		}
+		if hasRepoRoot && (strings.HasSuffix(d.Name(), ".vue") || strings.HasSuffix(d.Name(), ".ts")) {
+			if rel, relErr := filepath.Rel(repoRoot, p); relErr == nil {
+				slash := filepath.ToSlash(rel)
+				if strings.HasPrefix(slash, "console/") && !strings.HasSuffix(slash, ".test.ts") && !strings.HasSuffix(slash, ".spec.ts") && !strings.HasSuffix(slash, ".d.ts") {
+					files = append(files, p)
+				}
+			}
 		}
 		return nil
 	})
@@ -340,6 +359,11 @@ func collectGovernedCommandDocs(t *testing.T, repoRoot, backendRoot string, hasR
 
 func validateDocCommands(relDoc, raw string, schema toolingSchema) []string {
 	var issues []string
+	isMarkdown := strings.HasSuffix(relDoc, ".md")
+	activeMakeRe := codeMakeInvokeRe
+	if isMarkdown {
+		activeMakeRe = makeInvokeRe
+	}
 	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
 
 	for idx, line := range lines {
@@ -348,7 +372,7 @@ func validateDocCommands(relDoc, raw string, schema toolingSchema) []string {
 			issues = append(issues, fmt.Sprintf("%s:%d: legacy script/runner reference %q is forbidden; use './tools/go' or 'make'", relDoc, lineNo, m))
 		}
 
-		for _, m := range makeInvokeRe.FindAllStringSubmatch(line, -1) {
+		for _, m := range activeMakeRe.FindAllStringSubmatch(line, -1) {
 			target := m[1]
 			if isPlaceholderToken(target) {
 				continue
@@ -362,7 +386,7 @@ func validateDocCommands(relDoc, raw string, schema toolingSchema) []string {
 			}
 		}
 
-		// Handle backslash line continuations for multi-line ./tools/go invocations.
+		// Handle backslash line continuations for multi-line ./tools/go or go run/build ./cmd/* invocations.
 		fullLine := line
 		for end := idx; strings.HasSuffix(strings.TrimSpace(fullLine), `\`) && end+1 < len(lines); end++ {
 			fullLine = strings.TrimSuffix(strings.TrimSpace(fullLine), `\`) + " " + strings.TrimSpace(lines[end+1])
@@ -370,6 +394,14 @@ func validateDocCommands(relDoc, raw string, schema toolingSchema) []string {
 		for _, m := range toolsGoInvokeRe.FindAllStringSubmatch(fullLine, -1) {
 			if errMsg := validateToolsGoArgs(m[1], schema); errMsg != "" {
 				issues = append(issues, fmt.Sprintf("%s:%d: %s", relDoc, lineNo, errMsg))
+			}
+		}
+		for _, m := range bareGoCmdInvokeRe.FindAllStringSubmatch(fullLine, -1) {
+			pkg := m[1]
+			if cmdName, ok := strings.CutPrefix(pkg, "./cmd/"); ok && !isPlaceholderToken(cmdName) {
+				if _, err := os.Stat(filepath.Join(schema.backendRoot, "cmd", cmdName, "main.go")); err != nil {
+					issues = append(issues, fmt.Sprintf("%s:%d: non-existent command package %q", relDoc, lineNo, pkg))
+				}
 			}
 		}
 	}

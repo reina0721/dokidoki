@@ -10,6 +10,7 @@
     "integrations.datastore-sqlite.driver",
     "integrations.pubsub.broker",
     "integrations.pubsub.controlconfig-wakeup",
+    "integrations.pubsub.hotcache-wakeup",
     "platform.realtimehub.hub",
     "platform.webpolicy.admission",
     "platform.webpolicy.json",

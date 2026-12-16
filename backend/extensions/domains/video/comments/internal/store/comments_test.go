@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
@@ -777,5 +779,119 @@ func TestWave5_51_ArticleParagraphAnnotationsAndExtras(t *testing.T) {
 	if len(exported.Comments) != 1 || exported.Comments[0].CommentID != cIntro.CommentID || exported.Comments[0].ParagraphHash != "p-intro" ||
 		len(exported.Votes) != 1 || exported.Votes[0].CommentID != rIntro.CommentID || exported.Votes[0].Direction != api.VoteUp {
 		t.Fatalf("unexpected export payload: %s", raw)
+	}
+}
+
+func TestBatchedPreviewRepliesAndConcurrentAtomicReplyVoteCounters(t *testing.T) {
+	ctx, ds := setupStoreDB(t)
+	st := &CommentStore{
+		Store: ds,
+		Resolver: stubVideoResolver{videos: map[string]ResolvedVideo{
+			"v-batch": {VideoUUID: "0194a1b0-0000-7000-8000-000000000777", VideoID: 777, AuthorAccountID: "owner-1", AuthorUID: 1, Published: true},
+		}},
+	}
+	now := int64(1780000000000)
+
+	// Create 6 root comments, then fire concurrent replies and concurrent votes across goroutines.
+	roots := make([]api.Comment, 6)
+	for i := range roots {
+		root, err := st.Create(ctx, api.CreateInput{
+			TargetType:      "video",
+			TargetRef:       "v-batch",
+			AuthorAccountID: fmt.Sprintf("root-author-%d", i),
+			AuthorUID:       int64(100 + i),
+			Text:            fmt.Sprintf("Root comment #%d", i),
+			Now:             now + int64(i*10),
+		})
+		if err != nil {
+			t.Fatalf("Create root %d: %v", i, err)
+		}
+		roots[i] = root
+	}
+
+	// Fire 12 concurrent replies + 12 concurrent upvotes + 5 concurrent downvotes against roots[0]!
+	const (
+		replyWorkers = 12
+		upWorkers    = 12
+		downWorkers  = 5
+	)
+	var wg sync.WaitGroup
+	for i := 0; i < replyWorkers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			if _, rErr := st.Create(ctx, api.CreateInput{
+				TargetType:      "video",
+				TargetRef:       "v-batch",
+				ParentCommentID: roots[0].CommentID,
+				AuthorAccountID: fmt.Sprintf("replier-%d", idx),
+				AuthorUID:       int64(500 + idx),
+				Text:            fmt.Sprintf("Concurrent reply %d", idx),
+				Now:             now + 1000 + int64(idx),
+			}); rErr != nil {
+				t.Errorf("concurrent reply %d: %v", idx, rErr)
+			}
+		}(i)
+	}
+	for i := 0; i < upWorkers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			if _, vErr := st.Vote(ctx, roots[0].CommentID, fmt.Sprintf("upvoter-%d", idx), api.VoteUp, now+2000+int64(idx)); vErr != nil {
+				t.Errorf("concurrent upvote %d: %v", idx, vErr)
+			}
+		}(i)
+	}
+	for i := 0; i < downWorkers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			if _, vErr := st.Vote(ctx, roots[0].CommentID, fmt.Sprintf("downvoter-%d", idx), api.VoteDown, now+3000+int64(idx)); vErr != nil {
+				t.Errorf("concurrent downvote %d: %v", idx, vErr)
+			}
+		}(i)
+	}
+	wg.Wait()
+
+	// Also add 2 replies each to roots[1..5] so batched preview replies across multiple roots on a page are verified.
+	for i := 1; i < len(roots); i++ {
+		for r := 0; r < 2; r++ {
+			if _, err := st.Create(ctx, api.CreateInput{
+				TargetType:      "video",
+				TargetRef:       "v-batch",
+				ParentCommentID: roots[i].CommentID,
+				AuthorAccountID: fmt.Sprintf("sub-u-%d-%d", i, r),
+				AuthorUID:       int64(800 + i*10 + r),
+				Text:            fmt.Sprintf("Root %d preview reply %d", i, r),
+				Now:             now + 5000 + int64(i*100+r),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	listed, total, err := st.List(ctx, api.ListQuery{
+		TargetType:     "video",
+		TargetRef:      "v-batch",
+		Page:           1,
+		PageSize:       20,
+		SortBy:         "floor",
+		SortOrder:      "asc",
+		PreviewReplies: 3,
+	})
+	if err != nil || total != 6 || len(listed) != 6 {
+		t.Fatalf("List failed: total=%d len=%d err=%v", total, len(listed), err)
+	}
+	if listed[0].ReplyCount != replyWorkers || listed[0].Upvotes != upWorkers || listed[0].Downvotes != downWorkers {
+		t.Fatalf("lost atomic counter updates on roots[0]: got replies=%d up=%d down=%d, want %d/%d/%d",
+			listed[0].ReplyCount, listed[0].Upvotes, listed[0].Downvotes, replyWorkers, upWorkers, downWorkers)
+	}
+	if len(listed[0].PreviewReplies) != 3 {
+		t.Fatalf("expected 3 preview replies on roots[0], got %d", len(listed[0].PreviewReplies))
+	}
+	for i := 1; i < len(listed); i++ {
+		if listed[i].ReplyCount != 2 || len(listed[i].PreviewReplies) != 2 {
+			t.Fatalf("root[%d] batched preview replies mismatch: count=%d previews=%+v", i, listed[i].ReplyCount, listed[i].PreviewReplies)
+		}
 	}
 }

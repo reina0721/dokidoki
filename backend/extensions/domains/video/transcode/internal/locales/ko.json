@@ -10,6 +10,12 @@
   "transcode.forbidden": "이 동영상의 트랜스코딩을 관리할 권한이 없습니다.",
   "transcode.renditions_not_found": "이 동영상 파트의 재생 매니페스트가 아직 준비되지 않았습니다.",
   "transcode.sprites_not_found": "이 동영상 파트의 미리보기 스프라이트가 아직 준비되지 않았습니다.",
+  "transcode.stream_token_invalid": "재생 스트림 서명 토큰이 올바르지 않습니다.",
+  "transcode.stream_token_expired": "재생 스트림 서명 토큰이 만료되었습니다.",
+  "transcode.invalid_stream_path": "재생 스트림 미디어 경로가 올바르지 않습니다.",
+  "transcode.high_quality_locked": "이 고화질·4K·HDR 스트림을 재생하려면 VIP 멤버십이 필요합니다.",
+  "transcode.stream_not_found": "요청한 재생 매니페스트 또는 미디어 세그먼트를 찾을 수 없습니다.",
+  "transcode.range_not_satisfiable": "요청한 바이트 범위를 처리할 수 없습니다.",
   "transcode.rate_limited": "트랜스코딩 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
   "transcode.service_unavailable": "동영상 트랜스코딩 서비스를 일시적으로 사용할 수 없습니다."
 }

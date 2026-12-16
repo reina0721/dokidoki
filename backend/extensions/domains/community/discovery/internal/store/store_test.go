@@ -17,10 +17,19 @@ func TestDiscoveryStoreLifecycleAndBulkWrites(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second).UnixMilli()
 	future := now + int64(24*time.Hour/time.Millisecond)
 
-	// 1. Seeded partitions via BulkWrite UpdateOne upsert.
+	// 1. Seeded partitions via BulkWrite UpdateOne upsert: L1 visible by default, L2 hidden for cold-start density.
+	visibleParts, err := st.ListPartitions(ctx, false)
+	if err != nil || len(visibleParts) != 6 {
+		t.Fatalf("ListPartitions(visible-only) seeded: len=%d (want 6 L1) err=%v", len(visibleParts), err)
+	}
+	for _, vp := range visibleParts {
+		if vp.Level != 1 || !vp.Visible {
+			t.Fatalf("expected visible L1 partition, got %+v", vp)
+		}
+	}
 	parts, err := st.ListPartitions(ctx, true)
-	if err != nil || len(parts) == 0 {
-		t.Fatalf("ListPartitions seeded: len=%d err=%v", len(parts), err)
+	if err != nil || len(parts) != 18 {
+		t.Fatalf("ListPartitions(includeHidden) seeded: len=%d (want 18) err=%v", len(parts), err)
 	}
 	ok, err := st.ValidatePartition(ctx, parts[0].Slug, "")
 	if err != nil || !ok {

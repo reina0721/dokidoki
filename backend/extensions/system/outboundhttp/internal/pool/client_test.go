@@ -107,3 +107,73 @@ func TestRegisteredClientRejectsUntrustedCertificate(t *testing.T) {
 		t.Fatal("expected TLS verification failure against untrusted self-signed server")
 	}
 }
+
+func TestFallbackTimeoutAbortsTricklingBodyWhenContextHasNoDeadline(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			t.Error("expected http.Flusher")
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("head"))
+		flusher.Flush()
+		// Trickle hang after sending headers until client cancels.
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+
+	cfg := defaults()
+	cfg.FallbackTimeout = 80 * time.Millisecond
+	var capUnit capture
+	client, err := RegisterWithSettings(&capUnit, http.DefaultTransport, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+
+	// 1. Request with NO context deadline must abort trickling body via fallback timeout!
+	reqNoDeadline, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(reqNoDeadline)
+	if err != nil {
+		t.Fatalf("expected initial 200 headers before body trickle timeout, got %v", err)
+	}
+	_, readErr := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if readErr == nil {
+		t.Fatal("expected trickling response body read to fail after fallback timeout")
+	}
+
+	// 2. Explicit longer caller deadline is respected and NOT truncated by a shorter fallback timeout.
+	fastDelayed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		select {
+		case <-time.After(130 * time.Millisecond):
+			_, _ = w.Write([]byte("complete"))
+		case <-r.Context().Done():
+		}
+	}))
+	defer fastDelayed.Close()
+
+	longCtx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	reqExplicit, err := http.NewRequestWithContext(longCtx, http.MethodGet, fastDelayed.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respExplicit, err := client.Do(reqExplicit)
+	if err != nil {
+		t.Fatalf("explicit deadline request failed: %v", err)
+	}
+	data, err := io.ReadAll(respExplicit.Body)
+	_ = respExplicit.Body.Close()
+	if err != nil || string(data) != "complete" {
+		t.Fatalf("explicit caller deadline was truncated: data=%q err=%v", string(data), err)
+	}
+}

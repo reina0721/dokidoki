@@ -1,5 +1,6 @@
-import { biRead } from '../access.ts'
 import type { DashboardWidgetContribution } from '~/sdk'
+
+const biRead = { allOf: ['admin.bi.read'] } as const
 
 export const overviewWidgetContributions: readonly DashboardWidgetContribution[] = [
   {

@@ -408,27 +408,27 @@ const targetForm = reactive({
   hookRollback: '',
 })
 
-const driverOptions: readonly DkSelectOption[] = [
-  { label: 'managed_daemon', value: 'managed_daemon' },
-  { label: 'hosted_directory', value: 'hosted_directory' },
-  { label: 'custom_script', value: 'custom_script' },
-  { label: 'remote_webhook', value: 'remote_webhook' },
-  { label: 'observe_only', value: 'observe_only' },
-  { label: 'disabled', value: 'disabled' },
-]
+const driverOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.systemUpdate.driver_managed_daemon'), value: 'managed_daemon' },
+  { label: t('site.systemUpdate.driver_hosted_directory'), value: 'hosted_directory' },
+  { label: t('site.systemUpdate.driver_custom_script'), value: 'custom_script' },
+  { label: t('site.systemUpdate.driver_remote_webhook'), value: 'remote_webhook' },
+  { label: t('site.systemUpdate.driver_observe_only'), value: 'observe_only' },
+  { label: t('site.systemUpdate.driver_disabled'), value: 'disabled' },
+])
 
-const reloadHintOptions: readonly DkSelectOption[] = [
-  { label: 'none', value: 'none' },
-  { label: 'soft_navigation', value: 'soft_navigation' },
-  { label: 'hard_reload', value: 'hard_reload' },
-  { label: 'maintenance_curtain', value: 'maintenance_curtain' },
-]
+const reloadHintOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.systemUpdate.reload_none'), value: 'none' },
+  { label: t('site.systemUpdate.reload_soft_navigation'), value: 'soft_navigation' },
+  { label: t('site.systemUpdate.reload_hard_reload'), value: 'hard_reload' },
+  { label: t('site.systemUpdate.reload_maintenance_curtain'), value: 'maintenance_curtain' },
+])
 
-const remoteAuthOptions: readonly DkSelectOption[] = [
-  { label: 'hmac_secret', value: 'hmac_secret' },
-  { label: 'secret_ref', value: 'secret_ref' },
-  { label: 'none', value: 'none' },
-]
+const remoteAuthOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.systemUpdate.auth_hmac_secret'), value: 'hmac_secret' },
+  { label: t('site.systemUpdate.auth_secret_ref'), value: 'secret_ref' },
+  { label: t('site.systemUpdate.auth_none'), value: 'none' },
+])
 
 const scriptSelectOptions = computed<DkSelectOption[]>(() => {
   const opts: DkSelectOption[] = [{ label: t('site.systemUpdate.hookNoneOption'), value: '' }]
@@ -643,17 +643,17 @@ watch(
   { immediate: true },
 )
 
-const sourceModeOptions: readonly DkSelectOption[] = [
-  { label: 'default', value: 'default' },
-  { label: 'custom', value: 'custom' },
-  { label: 'disabled', value: 'disabled' },
-]
+const sourceModeOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.systemUpdate.sourceMode_default'), value: 'default' },
+  { label: t('site.systemUpdate.sourceMode_custom'), value: 'custom' },
+  { label: t('site.systemUpdate.sourceMode_disabled'), value: 'disabled' },
+])
 
-const authModeOptions: readonly DkSelectOption[] = [
-  { label: 'none', value: 'none' },
-  { label: 'bearer', value: 'bearer' },
-  { label: 'secret_ref', value: 'secret_ref' },
-]
+const authModeOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.systemUpdate.auth_none'), value: 'none' },
+  { label: t('site.systemUpdate.auth_bearer'), value: 'bearer' },
+  { label: t('site.systemUpdate.auth_secret_ref'), value: 'secret_ref' },
+])
 
 function buildSourcePayload() {
   return {

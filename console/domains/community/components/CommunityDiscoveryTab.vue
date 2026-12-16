@@ -348,11 +348,11 @@ const kindOptions = computed<DkSelectOption[]>(() => [
   { value: 'activity', label: t('community.discovery.kindLabels.activity') },
 ])
 
-const itemStatusOptions: readonly DkSelectOption[] = [
-  { value: 'active', label: 'active' },
-  { value: 'hidden', label: 'hidden' },
-  { value: 'archived', label: 'archived' },
-]
+const itemStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'active', label: t('community.status.active') },
+  { value: 'hidden', label: t('community.common.hidden') },
+  { value: 'archived', label: t('community.discovery.statusArchived') },
+])
 
 const upsertForm = reactive({
   kind: 'video' as DiscoveryKind,

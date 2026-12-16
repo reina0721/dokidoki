@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,10 +21,11 @@ import (
 )
 
 const (
-	DrainHookID      = "realtime-gateway"
-	DefaultHeartbeat = 25 * time.Second
-	maxWSReadBytes   = 16 * 1024
-	wsWriteTimeout   = 10 * time.Second
+	DrainHookID            = "realtime-gateway"
+	DefaultHeartbeat       = 25 * time.Second
+	DefaultSSEWriteTimeout = 10 * time.Second
+	maxWSReadBytes         = 16 * 1024
+	wsWriteTimeout         = 10 * time.Second
 )
 
 // StreamHandlers binds WebSocket, SSE, and graceful drain hooks for domains.gateway.
@@ -34,6 +34,7 @@ type StreamHandlers struct {
 	Responder         transport.Responder
 	Admission         admission.Policy
 	HeartbeatInterval time.Duration
+	SSEWriteTimeout   time.Duration
 }
 
 type clientControlFrame struct {
@@ -57,6 +58,34 @@ type connectedPayload struct {
 type reconnectPayload struct {
 	Reason       string `json:"reason"`
 	RetryAfterMs int    `json:"retryAfterMs"`
+}
+
+// grantSessionOpener is the optional consumer-side capability for preserving signed ticket grants.
+type grantSessionOpener interface {
+	OpenSessionWithGrants(ctx context.Context, accountID string, uid int64, grantedChannels, requestedChannels []string) (api.Session, error)
+}
+
+// prioritySession is the consumer-side capability for S-tier priority frames and slow-consumer eviction signals.
+type prioritySession interface {
+	PrioritySend() <-chan api.Frame
+	EvictSignal() <-chan struct{}
+}
+
+func (h StreamHandlers) openStreamSession(ctx context.Context, accountID string, uid int64, ticketChannels, requestedChannels []string) (api.Session, error) {
+	if opener, ok := h.Engine.(grantSessionOpener); ok {
+		return opener.OpenSessionWithGrants(ctx, accountID, uid, ticketChannels, requestedChannels)
+	}
+	merged := make([]string, 0, len(ticketChannels)+len(requestedChannels))
+	merged = append(merged, ticketChannels...)
+	merged = append(merged, requestedChannels...)
+	return h.Engine.OpenSession(ctx, accountID, uid, merged)
+}
+
+func sessionPriorityChannels(sess api.Session) (prioCh <-chan api.Frame, evictCh <-chan struct{}) {
+	if ps, ok := sess.(prioritySession); ok {
+		return ps.PrioritySend(), ps.EvictSignal()
+	}
+	return nil, nil
 }
 
 // Register contributes GET /api/v1/realtime/ws and GET /api/v1/realtime/sse to transport.stream.routes@1.
@@ -102,6 +131,13 @@ func (h StreamHandlers) heartbeat() time.Duration {
 	return DefaultHeartbeat
 }
 
+func (h StreamHandlers) sseWriteTimeout() time.Duration {
+	if h.SSEWriteTimeout > 0 {
+		return h.SSEWriteTimeout
+	}
+	return DefaultSSEWriteTimeout
+}
+
 func (h StreamHandlers) writeErr(w http.ResponseWriter, r *http.Request, status int, retryAfter int, code string) {
 	if h.Responder != nil {
 		if retryAfter > 0 {
@@ -122,6 +158,25 @@ func (h StreamHandlers) writeErr(w http.ResponseWriter, r *http.Request, status 
 	_ = json.NewEncoder(w).Encode(transport.ErrorEnvelope{
 		Error: transport.ErrorBody{Code: code, Message: msg},
 	})
+}
+
+func (h StreamHandlers) writeOpenSessionErr(w http.ResponseWriter, r *http.Request, accountID string, err error) {
+	switch {
+	case errors.Is(err, hub.ErrDraining):
+		h.writeErr(w, r, http.StatusServiceUnavailable, 5, "gateway.draining")
+	case errors.Is(err, hub.ErrTooManyChannels):
+		h.writeErr(w, r, http.StatusUnprocessableEntity, 0, "gateway.too_many_channels")
+	case errors.Is(err, hub.ErrUnauthorizedChannel):
+		status := http.StatusForbidden
+		if accountID == "" {
+			status = http.StatusUnauthorized
+		}
+		h.writeErr(w, r, status, 0, "gateway.invalid_channel")
+	case errors.Is(err, hub.ErrInvalidChannel):
+		h.writeErr(w, r, http.StatusUnprocessableEntity, 0, "gateway.invalid_channel")
+	default:
+		h.writeErr(w, r, http.StatusServiceUnavailable, 0, "gateway.service_unavailable")
+	}
 }
 
 func (h StreamHandlers) validateOrigin(r *http.Request) bool {
@@ -149,26 +204,25 @@ func (h StreamHandlers) validateOrigin(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	return strings.EqualFold(originURL.Host, r.Host)
+	return (originURL.Scheme == "http" || originURL.Scheme == "https") && strings.EqualFold(originURL.Host, r.Host)
 }
 
-func (h StreamHandlers) authenticateAndCollectChannels(w http.ResponseWriter, r *http.Request) (accountID string, uid int64, channels []string, ok bool) {
+func (h StreamHandlers) authenticateHandshake(w http.ResponseWriter, r *http.Request) (accountID string, uid int64, ticketChannels []string, requestedChannels []string, ok bool) {
 	if h.Engine.IsDraining() {
 		h.writeErr(w, r, http.StatusServiceUnavailable, 5, "gateway.draining")
-		return "", 0, nil, false
+		return "", 0, nil, nil, false
 	}
 	if !h.validateOrigin(r) {
 		h.writeErr(w, r, http.StatusForbidden, 0, "gateway.origin_denied")
-		return "", 0, nil, false
+		return "", 0, nil, nil, false
 	}
 
 	ticketToken := strings.TrimSpace(r.URL.Query().Get("ticket"))
-	var ticketChannels []string
 	if ticketToken != "" {
 		id, valid := h.Engine.RedeemTicket(r.Context(), ticketToken)
 		if !valid {
 			h.writeErr(w, r, http.StatusUnauthorized, 0, "gateway.invalid_ticket")
-			return "", 0, nil, false
+			return "", 0, nil, nil, false
 		}
 		accountID = id.AccountID
 		uid = id.UID
@@ -182,28 +236,11 @@ func (h StreamHandlers) authenticateAndCollectChannels(w http.ResponseWriter, r 
 	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, subj)
 	if !allowed {
 		h.writeErr(w, r, http.StatusTooManyRequests, retryAfter, "gateway.rate_limited")
-		return "", 0, nil, false
+		return "", 0, nil, nil, false
 	}
 	release()
 
-	requested := parseQueryChannels(r)
-	merged := make([]string, 0, len(ticketChannels)+len(requested))
-	for _, ch := range append(ticketChannels, requested...) {
-		ch = strings.TrimSpace(ch)
-		if ch == "" || slices.Contains(merged, ch) {
-			continue
-		}
-		if err := h.Engine.ValidateChannel(ch, accountID); err != nil {
-			h.writeErr(w, r, http.StatusUnprocessableEntity, 0, "gateway.invalid_channel")
-			return "", 0, nil, false
-		}
-		merged = append(merged, ch)
-		if len(merged) > hub.MaxChannelsPerSession {
-			h.writeErr(w, r, http.StatusUnprocessableEntity, 0, "gateway.too_many_channels")
-			return "", 0, nil, false
-		}
-	}
-	return accountID, uid, merged, true
+	return accountID, uid, ticketChannels, parseQueryChannels(r), true
 }
 
 func parseQueryChannels(r *http.Request) []string {
@@ -222,26 +259,18 @@ func parseQueryChannels(r *http.Request) []string {
 }
 
 func (h StreamHandlers) handleWS(w http.ResponseWriter, r *http.Request) {
-	accountID, uid, channels, ok := h.authenticateAndCollectChannels(w, r)
+	accountID, uid, ticketChannels, requestedChannels, ok := h.authenticateHandshake(w, r)
 	if !ok {
 		return
 	}
 
-	sess, err := h.Engine.OpenSession(r.Context(), accountID, uid, channels)
+	sess, err := h.openStreamSession(r.Context(), accountID, uid, ticketChannels, requestedChannels)
 	if err != nil {
-		switch {
-		case errors.Is(err, hub.ErrDraining):
-			h.writeErr(w, r, http.StatusServiceUnavailable, 5, "gateway.draining")
-		case errors.Is(err, hub.ErrTooManyChannels):
-			h.writeErr(w, r, http.StatusUnprocessableEntity, 0, "gateway.too_many_channels")
-		case errors.Is(err, hub.ErrInvalidChannel):
-			h.writeErr(w, r, http.StatusUnprocessableEntity, 0, "gateway.invalid_channel")
-		default:
-			h.writeErr(w, r, http.StatusServiceUnavailable, 0, "gateway.service_unavailable")
-		}
+		h.writeOpenSessionErr(w, r, accountID, err)
 		return
 	}
 	defer sess.Close()
+	prioCh, evictCh := sessionPriorityChannels(sess)
 
 	// Strict CSWSH Origin verification already succeeded above; allow configured cross-origin hosts here.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
@@ -262,6 +291,21 @@ func (h StreamHandlers) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	evictDone := make(chan struct{})
+	go func() {
+		defer close(evictDone)
+		select {
+		case <-evictCh:
+			cancelConn()
+			_ = conn.CloseNow()
+		case <-connCtx.Done():
+		}
+	}()
+	defer func() {
+		cancelConn()
+		<-evictDone
+	}()
+
 	readErrCh := make(chan error, 1)
 	ctrlOutCh := make(chan wireFrameDTO, 4)
 	go func() {
@@ -272,7 +316,44 @@ func (h StreamHandlers) handleWS(w http.ResponseWriter, r *http.Request) {
 	defer pingTicker.Stop()
 
 	for {
+		// Priority pass: enforce slow-consumer eviction, server drain, control pongs, and S-tier critical frames ahead of B-tier traffic.
 		select {
+		case <-evictCh:
+			cancelConn()
+			_ = conn.CloseNow()
+			<-readErrCh
+			return
+		case <-sess.DrainSignal():
+			// Notify WebSocket peer with RFC 6455 Going Away (1001) so clients reconnect with jitter.
+			_ = conn.Close(websocket.StatusGoingAway, "server_draining")
+			cancelConn()
+			<-readErrCh
+			return
+		case frame := <-ctrlOutCh:
+			if err := writeWSFrame(connCtx, conn, frame); err != nil {
+				cancelConn()
+				_ = conn.CloseNow()
+				<-readErrCh
+				return
+			}
+			continue
+		case frame := <-prioCh:
+			if err := writeWSFrame(connCtx, conn, projectFrame(frame)); err != nil {
+				cancelConn()
+				_ = conn.CloseNow()
+				<-readErrCh
+				return
+			}
+			continue
+		default:
+		}
+
+		select {
+		case <-evictCh:
+			cancelConn()
+			_ = conn.CloseNow()
+			<-readErrCh
+			return
 		case <-sess.DrainSignal():
 			// Notify WebSocket peer with RFC 6455 Going Away (1001) so clients reconnect with jitter.
 			_ = conn.Close(websocket.StatusGoingAway, "server_draining")
@@ -289,7 +370,13 @@ func (h StreamHandlers) handleWS(w http.ResponseWriter, r *http.Request) {
 		case frame := <-ctrlOutCh:
 			if err := writeWSFrame(connCtx, conn, frame); err != nil {
 				cancelConn()
-				// Write failure tears down the connection; reader exits on canceled context.
+				_ = conn.CloseNow()
+				<-readErrCh
+				return
+			}
+		case frame := <-prioCh:
+			if err := writeWSFrame(connCtx, conn, projectFrame(frame)); err != nil {
+				cancelConn()
 				_ = conn.CloseNow()
 				<-readErrCh
 				return
@@ -297,7 +384,6 @@ func (h StreamHandlers) handleWS(w http.ResponseWriter, r *http.Request) {
 		case frame := <-sess.Send():
 			if err := writeWSFrame(connCtx, conn, projectFrame(frame)); err != nil {
 				cancelConn()
-				// Write failure tears down the connection; reader exits on canceled context.
 				_ = conn.CloseNow()
 				<-readErrCh
 				return
@@ -308,13 +394,12 @@ func (h StreamHandlers) handleWS(w http.ResponseWriter, r *http.Request) {
 			cancelPing()
 			if err != nil {
 				cancelConn()
-				// Ping timeout indicates dead peer; close underlying socket immediately.
 				_ = conn.CloseNow()
 				<-readErrCh
 				return
 			}
 		case <-connCtx.Done():
-			// Request context canceled; close socket and await reader goroutine exit.
+			// Best-effort normal close handshake after connection context cancels.
 			_ = conn.Close(websocket.StatusNormalClosure, "client_closed")
 			<-readErrCh
 			return
@@ -371,7 +456,7 @@ func writeWSFrame(ctx context.Context, conn *websocket.Conn, frame wireFrameDTO)
 }
 
 func (h StreamHandlers) handleSSE(w http.ResponseWriter, r *http.Request) {
-	accountID, uid, channels, ok := h.authenticateAndCollectChannels(w, r)
+	accountID, uid, ticketChannels, requestedChannels, ok := h.authenticateHandshake(w, r)
 	if !ok {
 		return
 	}
@@ -381,21 +466,15 @@ func (h StreamHandlers) handleSSE(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, err := h.Engine.OpenSession(r.Context(), accountID, uid, channels)
+	sess, err := h.openStreamSession(r.Context(), accountID, uid, ticketChannels, requestedChannels)
 	if err != nil {
-		switch {
-		case errors.Is(err, hub.ErrDraining):
-			h.writeErr(w, r, http.StatusServiceUnavailable, 5, "gateway.draining")
-		case errors.Is(err, hub.ErrTooManyChannels):
-			h.writeErr(w, r, http.StatusUnprocessableEntity, 0, "gateway.too_many_channels")
-		case errors.Is(err, hub.ErrInvalidChannel):
-			h.writeErr(w, r, http.StatusUnprocessableEntity, 0, "gateway.invalid_channel")
-		default:
-			h.writeErr(w, r, http.StatusServiceUnavailable, 0, "gateway.service_unavailable")
-		}
+		h.writeOpenSessionErr(w, r, accountID, err)
 		return
 	}
 	defer sess.Close()
+	prioCh, evictCh := sessionPriorityChannels(sess)
+
+	writeTimeout := h.sseWriteTimeout()
 
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache, no-store")
@@ -403,7 +482,7 @@ func (h StreamHandlers) handleSSE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
-	if err := writeSSEEvent(w, flusher, "connected", makeConnectedFrame(sess)); err != nil {
+	if err := writeSSEEvent(w, flusher, writeTimeout, "connected", makeConnectedFrame(sess)); err != nil {
 		return
 	}
 
@@ -411,28 +490,57 @@ func (h StreamHandlers) handleSSE(w http.ResponseWriter, r *http.Request) {
 	defer hbTicker.Stop()
 
 	for {
+		// Priority pass: disconnect evicted stalled clients, emit drain advisories, and flush S-tier critical events before B-tier frames.
 		select {
+		case <-evictCh:
+			return
+		case <-sess.DrainSignal():
+			retryMs := 2000
+			if eng, ok := h.Engine.(*hub.Engine); ok {
+				retryMs = eng.JitterRetryMillis()
+			}
+			_ = writeSSEEvent(w, flusher, writeTimeout, "reconnect", reconnectPayload{
+				Reason:       "server_draining",
+				RetryAfterMs: retryMs,
+			})
+			return
+		case frame := <-prioCh:
+			eventName := sanitizeSSEEvent(frame.Event)
+			if err := writeSSEEvent(w, flusher, writeTimeout, eventName, projectFrame(frame)); err != nil {
+				return
+			}
+			continue
+		default:
+		}
+
+		select {
+		case <-evictCh:
+			return
 		case <-sess.DrainSignal():
 			retryMs := 2000
 			if eng, ok := h.Engine.(*hub.Engine); ok {
 				retryMs = eng.JitterRetryMillis()
 			}
 			// Emit reconnect advisory before closing SSE response stream cleanly.
-			_ = writeSSEEvent(w, flusher, "reconnect", reconnectPayload{
+			_ = writeSSEEvent(w, flusher, writeTimeout, "reconnect", reconnectPayload{
 				Reason:       "server_draining",
 				RetryAfterMs: retryMs,
 			})
 			return
+		case frame := <-prioCh:
+			eventName := sanitizeSSEEvent(frame.Event)
+			if err := writeSSEEvent(w, flusher, writeTimeout, eventName, projectFrame(frame)); err != nil {
+				return
+			}
 		case frame := <-sess.Send():
 			eventName := sanitizeSSEEvent(frame.Event)
-			if err := writeSSEEvent(w, flusher, eventName, projectFrame(frame)); err != nil {
+			if err := writeSSEEvent(w, flusher, writeTimeout, eventName, projectFrame(frame)); err != nil {
 				return
 			}
 		case <-hbTicker.C:
-			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+			if err := writeSSEKeepalive(w, flusher, writeTimeout); err != nil {
 				return
 			}
-			flusher.Flush()
 		case <-r.Context().Done():
 			return
 		}
@@ -466,15 +574,43 @@ func makeConnectedFrame(sess api.Session) wireFrameDTO {
 	}
 }
 
-func writeSSEEvent(w http.ResponseWriter, flusher http.Flusher, event string, payload any) error {
+func writeSSEEvent(w http.ResponseWriter, flusher http.Flusher, timeout time.Duration, event string, payload any) error {
 	raw, err := json.Marshal(payload)
 	if err != nil {
+		return err
+	}
+	rc := http.NewResponseController(w)
+	if err := rc.SetWriteDeadline(time.Now().Add(timeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return err
 	}
 	if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", sanitizeSSEEvent(event), raw); err != nil {
 		return err
 	}
-	flusher.Flush()
+	if err := rc.Flush(); err != nil {
+		if errors.Is(err, http.ErrNotSupported) {
+			flusher.Flush()
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+func writeSSEKeepalive(w http.ResponseWriter, flusher http.Flusher, timeout time.Duration) error {
+	rc := http.NewResponseController(w)
+	if err := rc.SetWriteDeadline(time.Now().Add(timeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+		return err
+	}
+	if err := rc.Flush(); err != nil {
+		if errors.Is(err, http.ErrNotSupported) {
+			flusher.Flush()
+			return nil
+		}
+		return err
+	}
 	return nil
 }
 

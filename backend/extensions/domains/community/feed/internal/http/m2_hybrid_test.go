@@ -303,6 +303,7 @@ func TestNWayMultiGenreMergeDeduplicationBlockingAndAliases(t *testing.T) {
 	_ = srcs.AddFeedSource(makeMemoryFeedSource(api.KindVideo, []content.FeedItem{
 		{Kind: api.KindVideo, ID: "v-uuid-100", Title: "V100", AuthorAccountID: "author-1", AuthorUID: 7, Partition: "tech", CreatedAt: 5000, Extra: map[string]any{"videoId": int64(100), "videoUuid": "v-uuid-100"}},
 		{Kind: api.KindVideo, ID: "v-uuid-90", Title: "V90 Tie", AuthorAccountID: "author-1", AuthorUID: 7, CreatedAt: 3000, Extra: map[string]any{"videoId": int64(90), "videoUuid": "v-uuid-90"}},
+		{Kind: api.KindVideo, ID: "v-uuid-10", Title: "V10 Old", AuthorAccountID: "author-1", AuthorUID: 7, CreatedAt: 1000, Extra: map[string]any{"videoId": int64(10), "videoUuid": "v-uuid-10"}},
 	}))
 	_ = srcs.AddFeedSource(makeMemoryFeedSource(api.KindLive, []content.FeedItem{
 		{Kind: api.KindLive, ID: "live-tie", Title: "Live Tie", AuthorAccountID: "author-1", AuthorUID: 7, CreatedAt: 3000},
@@ -519,5 +520,143 @@ func TestFeedWatermarkAndUnreadCountDeltaAndCap(t *testing.T) {
 	routes["PUT /api/v1/feed/watermark"].ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/feed/watermark", body))
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"feed.invalid_input"`) {
 		t.Fatalf("expected 422 feed.invalid_input, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+type spyInboxFeedStore struct {
+	*memFeedStore
+	lastInboxAuthors []string
+}
+
+func (s *spyInboxFeedStore) ListInbox(ctx context.Context, q api.InboxQuery) ([]content.FeedItem, bool, error) {
+	s.lastInboxAuthors = slices.Clone(q.AuthorAccountIDs)
+	return s.memFeedStore.ListInbox(ctx, q)
+}
+
+type fakeFollowerCounter struct {
+	counts map[string]int64
+}
+
+func (f fakeFollowerCounter) BatchFollowerCounts(_ context.Context, ids []string) (map[string]int64, error) {
+	out := make(map[string]int64, len(ids))
+	for _, id := range ids {
+		if c, ok := f.counts[id]; ok {
+			out[id] = c
+		}
+	}
+	return out, nil
+}
+
+type mapGroups struct {
+	byGroup map[string][]string
+}
+
+func (g mapGroups) GroupAuthors(_ context.Context, _, id string) ([]string, error) {
+	ids, ok := g.byGroup[id]
+	if !ok {
+		return nil, fakeNotFound{}
+	}
+	return ids, nil
+}
+
+type failIfCalledVideos struct{}
+
+func (failIfCalledVideos) PageByAuthors(context.Context, []string, int, int) ([]AuthorFeedItem, int64, error) {
+	panic("legacy Videos.PageByAuthors should not be called")
+}
+func (failIfCalledVideos) PageByAuthorsFiltered(context.Context, []string, []int64, int, int) ([]AuthorFeedItem, int64, error) {
+	panic("legacy Videos.PageByAuthorsFiltered should not be called")
+}
+func (failIfCalledVideos) CursorByAuthors(context.Context, []string, []int64, int64, int64, bool, int) ([]AuthorFeedItem, bool, error) {
+	panic("legacy Videos.CursorByAuthors must be skipped when feed.sources@1 already covers video")
+}
+
+type failIfCalledMoments struct{}
+
+func (failIfCalledMoments) CursorByAuthors(context.Context, string, []string, int64, string, int) ([]MomentFeedItem, bool, error) {
+	panic("legacy Moments.CursorByAuthors must be skipped when feed.sources@1 already covers moment")
+}
+
+func TestCollectMergedStreamsRecipientOnlyInboxCelebrityOnlyPullAndSkipDuplicateLegacyQueries(t *testing.T) {
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	spyStore := &spyInboxFeedStore{memFeedStore: &memFeedStore{}}
+
+	// Push-inbox contains an item from normal pushed author ("normal-1") AND a stale item from an unfollowed author ("unfollowed-9").
+	_, _ = spyStore.BatchInsertInbox(context.Background(), content.FeedItem{
+		Kind: api.KindPost, ID: "post-pushed", Title: "Pushed Post", AuthorAccountID: "normal-1", AuthorUID: 11, CreatedAt: 2000,
+	}, []string{"viewer-1"}, now.Add(24*time.Hour).UnixMilli())
+	_, _ = spyStore.BatchInsertInbox(context.Background(), content.FeedItem{
+		Kind: api.KindPost, ID: "post-stale", Title: "Unfollowed Post", AuthorAccountID: "unfollowed-9", AuthorUID: 99, CreatedAt: 3000,
+	}, []string{"viewer-1"}, now.Add(24*time.Hour).UnixMilli())
+
+	var pulledVideoAuthors []string
+	srcs := registry.NewSources()
+	_ = srcs.AddFeedSource(content.FeedSource{
+		Kind: api.KindVideo,
+		ListFeed: func(_ context.Context, q content.FeedQuery) ([]content.FeedItem, bool, error) {
+			pulledVideoAuthors = slices.Clone(q.AuthorAccountIDs)
+			return []content.FeedItem{
+				{Kind: api.KindVideo, ID: "v-celeb", Title: "Celeb Video", AuthorAccountID: "celeb-1", AuthorUID: 88, CreatedAt: 5000, Extra: map[string]any{"videoId": int64(501), "videoUuid": "v-celeb"}},
+			}, false, nil
+		},
+	})
+	_ = srcs.AddFeedSource(makeMemoryFeedSource(api.KindMoment, []content.FeedItem{
+		{Kind: api.KindMoment, ID: "m-celeb", Title: "Celeb Moment", AuthorAccountID: "celeb-1", AuthorUID: 88, CreatedAt: 4000},
+	}))
+
+	routes := fakeRoutes{}
+	h := Handlers{
+		Following: fakeFollowing{ids: []string{"normal-1", "celeb-1"}},
+		FollowerCounts: fakeFollowerCounter{counts: map[string]int64{
+			"normal-1": 120,  // < CelebrityFollowerThreshold(5000): already pushed to inbox, MUST NOT be pull-queried!
+			"celeb-1":  9000, // >= 5000: celebrity pull-mode!
+		}},
+		Groups:    mapGroups{byGroup: map[string][]string{"g-sub": {"normal-1"}}},
+		Videos:    failIfCalledVideos{},
+		Moments:   failIfCalledMoments{},
+		Sources:   srcs.Seal(),
+		Store:     spyStore,
+		Clock:     fixedClock{t: now},
+		Guard:     fakeGuard{p: access.Principal{AccountID: "viewer-1", UID: 10}},
+		Responder: stubResponder{},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Default unified feed (no groupId): ListInbox MUST have nil AuthorAccountIDs, pull-query ONLY ["celeb-1"],
+	// skip duplicate legacy h.Videos / h.Moments, and exclude stale unfollowed author items!
+	rec := httptest.NewRecorder()
+	routes["GET /api/v1/feed"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/feed?kind=all&limit=10", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/feed failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(spyStore.lastInboxAuthors) != 0 {
+		t.Fatalf("expected feed-inbox queried by recipientAccountId alone (nil AuthorAccountIDs), got %v", spyStore.lastInboxAuthors)
+	}
+	if !slices.Equal(pulledVideoAuthors, []string{"celeb-1"}) {
+		t.Fatalf("expected feed.sources@1 pull-queried ONLY for celebrity authors [celeb-1], got %v", pulledVideoAuthors)
+	}
+	bodyStr := rec.Body.String()
+	if !strings.Contains(bodyStr, "v-celeb") || !strings.Contains(bodyStr, "m-celeb") || !strings.Contains(bodyStr, "post-pushed") {
+		t.Fatalf("expected celebrity pulled + pushed inbox items merged, got %s", bodyStr)
+	}
+	if strings.Contains(bodyStr, "post-stale") {
+		t.Fatalf("stale unfollowed inbox item leaked into feed: %s", bodyStr)
+	}
+
+	// 2. Group subset (?groupId=g-sub with only non-celebrity "normal-1"):
+	// ListInbox receives AuthorAccountIDs=["normal-1"], and feed.sources@1 executes ZERO pull queries!
+	pulledVideoAuthors = nil
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/feed"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/feed?kind=all&groupId=g-sub&limit=10", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/feed?groupId=g-sub failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if !slices.Equal(spyStore.lastInboxAuthors, []string{"normal-1"}) {
+		t.Fatalf("expected group subset inbox query to filter AuthorAccountIDs=[normal-1], got %v", spyStore.lastInboxAuthors)
+	}
+	if pulledVideoAuthors != nil {
+		t.Fatalf("expected ZERO feed.sources@1 pull queries when group contains no celebrities, got %v", pulledVideoAuthors)
 	}
 }

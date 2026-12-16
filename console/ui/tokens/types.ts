@@ -24,17 +24,6 @@ export interface UserVisualSettings {
 
 export type VisualSettingKey = keyof UserVisualSettings
 
-export interface AccountSettingsPayload extends Partial<UserVisualSettings> {
-  readonly explicitFields?: readonly VisualSettingKey[]
-  readonly updatedAt?: string
-}
-
-export interface PendingPreferenceSync {
-  readonly accountId: string
-  readonly patch: Partial<UserVisualSettings>
-  readonly updatedAt: number
-}
-
 export type LoadingFeedbackStyle = 'veil' | 'skeleton' | 'minimal'
 export type SkeletonAnimationStyle = 'shimmer' | 'pulse' | 'static'
 export type InterfaceDensity = 'compact' | 'comfortable' | 'spacious'
@@ -93,38 +82,9 @@ export interface ConsolePreferenceStorageV2 {
   readonly guest: GuestPreferenceSlot
   readonly accounts: Readonly<Record<string, AccountPreferenceMirror>>
   readonly workbench: WorkbenchDevicePreferences
-  readonly pendingSync?: PendingPreferenceSync | null
-}
-
-export interface PageMeta {
-  readonly page?: number
-  readonly pageSize?: number
-  readonly total?: number
-  readonly hasMore: boolean
-  readonly nextCursor?: string
-  /** Legacy compatibility fallback when reading older responses */
-  readonly hasNext?: boolean
-}
-
-export const DEFAULT_MAX_OFFSET_WINDOW = 10_000
-
-export type EntityRef =
-  | { readonly kind: 'account'; readonly accountId?: string; readonly uid: number }
-  | { readonly kind: 'video'; readonly videoUuid: string; readonly videoId?: number; readonly shortCode?: string }
-  | { readonly kind: 'comment'; readonly commentId: string; readonly targetType?: string; readonly targetRef?: string }
-  | { readonly kind: 'moderation_case'; readonly caseId: string; readonly targetType?: string; readonly targetRef?: string }
-  | { readonly kind: 'audit_log'; readonly id: string; readonly correlationId?: string }
-  | { readonly kind: 'tag'; readonly tagId: number }
-  | { readonly kind: 'circle'; readonly circleId: string }
-
-export function parseEntityQuickJump(input: string): EntityRef | null {
-  const value = input.trim()
-  const account = /^uid:(\d+)$/i.exec(value)
-  if (account) {
-    const uid = Number(account[1])
-    return Number.isSafeInteger(uid) && uid > 0 ? { kind: 'account', uid } : null
-  }
-  if (/^DK\d+$/i.test(value)) return { kind: 'video', videoUuid: '', shortCode: value.toUpperCase() }
-  const moderationCase = /^case:([a-zA-Z0-9_-]+)$/i.exec(value)
-  return moderationCase?.[1] ? { kind: 'moderation_case', caseId: moderationCase[1] } : null
+  readonly pendingSync?: {
+    readonly accountId: string
+    readonly patch: Partial<UserVisualSettings>
+    readonly updatedAt: number
+  } | null
 }

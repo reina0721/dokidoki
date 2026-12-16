@@ -709,9 +709,10 @@ func (r *refReadCloser) Close() error {
 type storeView struct{ p *Proxy }
 
 var (
-	_ objectstore.BatchPartPresigner = storeView{}
-	_ objectstore.TransportInspector = storeView{}
-	_ storage.BlobQuotaReporter      = storeView{}
+	_ objectstore.BatchPartPresigner  = storeView{}
+	_ objectstore.MultipartPartLister = storeView{}
+	_ objectstore.TransportInspector  = storeView{}
+	_ storage.BlobQuotaReporter       = storeView{}
 )
 
 func (v storeView) BlobQuotaStatuses() []storage.BlobQuotaStatus {
@@ -957,6 +958,19 @@ func (v storeView) AbortMultipart(ctx context.Context, key, uploadID string) err
 	}
 	defer lease.Release()
 	return lease.Value().bundleForKey(key).Store.AbortMultipart(ctx, key, uploadID)
+}
+
+func (v storeView) ListMultipartParts(ctx context.Context, key, uploadID string) ([]objectstore.UploadedPart, error) {
+	lease, err := v.p.acquire()
+	if err != nil {
+		return nil, err
+	}
+	defer lease.Release()
+	target := lease.Value().bundleForKey(key).Store
+	if lister, ok := target.(objectstore.MultipartPartLister); ok {
+		return lister.ListMultipartParts(ctx, key, uploadID)
+	}
+	return []objectstore.UploadedPart{}, nil
 }
 
 type tokenView struct{ p *Proxy }

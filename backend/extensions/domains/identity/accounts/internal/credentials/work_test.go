@@ -73,11 +73,11 @@ func TestPasswordBudgetRetainsSlotUntilSynchronousWorkEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	samples := &passwordSamples{results: map[string]int{}}
-	p, err := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1, MaxInFlight: 1}, samples)
+	p, err := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1, MaxInFlight: 1, WaitTimeout: 10 * 1e6}, samples)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1, MaxInFlight: 1}, nil)
+	other, _ := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1, MaxInFlight: 1, WaitTimeout: 10 * 1e6}, nil)
 	entered, finish := make(chan struct{}), make(chan struct{})
 	worker := make(chan error, 1)
 	go func() { worker <- p.work(ctx, "compare", func() error { close(entered); <-finish; return nil }) }()

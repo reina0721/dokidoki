@@ -1,8 +1,16 @@
 // Package push defines vendor-neutral contracts for browser Web Push (VAPID)
-// and mobile push notification (APNs / FCM) delivery adapters.
+// and native device push notification (APNs / FCM) delivery adapters.
 package push
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrSubscriptionGone indicates that the target browser subscription or device token
+// has permanently expired or been unregistered upstream (HTTP 404 / 410 / Unregistered)
+// and should be pruned by the caller.
+var ErrSubscriptionGone = errors.New("push subscription expired or unregistered")
 
 // WebSubscription holds a browser PushSubscription endpoint and encryption keys.
 type WebSubscription struct {
@@ -21,9 +29,9 @@ type WebMessage struct {
 	Data  map[string]string `json:"data,omitempty"`
 }
 
-// DeviceMessage carries a mobile push payload for iOS or Android devices.
+// DeviceMessage carries a native push payload for iOS, Android, or Desktop devices.
 type DeviceMessage struct {
-	Platform string            `json:"platform"` // "ios" or "android"
+	Platform string            `json:"platform"` // "ios", "android", or "desktop"
 	Token    string            `json:"token"`
 	Title    string            `json:"title"`
 	Body     string            `json:"body"`

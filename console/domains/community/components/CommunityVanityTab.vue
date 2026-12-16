@@ -42,27 +42,27 @@ const api = useCommunityApi()
 
 const canManage = computed(() => can({ allOf: ['admin.vanity.manage'] }))
 
-const kindOptions: readonly DkSelectOption[] = [
-  { value: 'uid', label: 'uid' },
-  { value: 'video_id', label: 'video_id' },
-]
+const kindOptions = computed<DkSelectOption[]>(() => [
+  { value: 'uid', label: t('community.vanity.kind_uid') },
+  { value: 'video_id', label: t('community.vanity.kind_video_id') },
+])
 
-const tierOptions: readonly DkSelectOption[] = [
-  { value: 'legendary', label: 'legendary' },
-  { value: 'epic', label: 'epic' },
-  { value: 'rare', label: 'rare' },
-  { value: 'memorial', label: 'memorial' },
-  { value: 'standard', label: 'standard' },
-]
+const tierOptions = computed<DkSelectOption[]>(() => [
+  { value: 'legendary', label: t('community.vanity.tier_legendary') },
+  { value: 'epic', label: t('community.vanity.tier_epic') },
+  { value: 'rare', label: t('community.vanity.tier_rare') },
+  { value: 'memorial', label: t('community.vanity.tier_memorial') },
+  { value: 'standard', label: t('community.vanity.tier_standard') },
+])
 
-const patternOptions: readonly DkSelectOption[] = [
-  { value: 'range', label: 'range' },
-  { value: 'repeating', label: 'repeating' },
-  { value: 'sequential', label: 'sequential' },
-  { value: 'palindrome', label: 'palindrome' },
-  { value: 'suffix', label: 'suffix' },
-  { value: 'memorial', label: 'memorial' },
-]
+const patternOptions = computed<DkSelectOption[]>(() => [
+  { value: 'range', label: t('community.vanity.pattern_range') },
+  { value: 'repeating', label: t('community.vanity.pattern_repeating') },
+  { value: 'sequential', label: t('community.vanity.pattern_sequential') },
+  { value: 'palindrome', label: t('community.vanity.pattern_palindrome') },
+  { value: 'suffix', label: t('community.vanity.pattern_suffix') },
+  { value: 'memorial', label: t('community.vanity.pattern_memorial') },
+])
 
 // 1. Skip Rules (GET/PUT /api/v1/admin/vanity/skip-rules)
 const skipKind = ref<VanityKind>('uid')
@@ -200,10 +200,10 @@ const vaultForm = reactive({
   note: '',
 })
 
-const vaultStatusOptions: readonly DkSelectOption[] = [
-  { value: 'reserved', label: 'reserved' },
-  { value: 'available', label: 'available' },
-]
+const vaultStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'reserved', label: t('community.vanity.status_reserved') },
+  { value: 'available', label: t('community.vanity.status_available') },
+])
 
 async function saveVaultEntry() {
   const num = Number.parseInt(vaultForm.number.trim(), 10)

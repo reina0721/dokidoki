@@ -1318,3 +1318,121 @@ func TestNearbyCheckInGeoHash9CellProximityAndCityCode(t *testing.T) {
 		t.Fatalf("expected 422 without coords/cityCode, got %d", bad.Code)
 	}
 }
+
+func TestRankingsSurgingAndWeeklyPicksCDNCacheIsolationAndBlocklist(t *testing.T) {
+	env := newTestEnv(t)
+	nowMs := env.now.UnixMilli()
+	prevHourMs := ranking.TruncateHourUTC(nowMs) - int64(time.Hour/time.Millisecond)
+
+	_, _ = env.store.UpsertItem(context.Background(), api.DiscoveryItem{
+		ItemKey: "video:clean-1", Kind: api.KindVideo, TargetID: "clean-1", Title: "Safe Anime",
+		AuthorAccountID: "author-safe", AuthorUID: 10, Partition: "anime",
+		Views: 2000, Likes: 200, Status: api.ItemStatusActive,
+		AgeRating: access.RatingAll, YouthApproved: true, PublishedAt: nowMs - 3600_000,
+	})
+	_, _ = env.store.UpsertItem(context.Background(), api.DiscoveryItem{
+		ItemKey: "video:blocked-1", Kind: api.KindVideo, TargetID: "blocked-1", Title: "Blocked Creator Work",
+		AuthorAccountID: "author-blocked", AuthorUID: 11, Partition: "anime",
+		Views: 5000, Likes: 500, Status: api.ItemStatusActive,
+		AgeRating: access.RatingAdult, YouthApproved: false, PublishedAt: nowMs - 3600_000,
+	})
+	_ = env.store.UpsertHourlySnapshots(context.Background(), []api.HourlySnapshot{
+		{ItemKey: "video:clean-1", Kind: api.KindVideo, TargetID: "clean-1", Partition: "anime", HourBucket: prevHourMs, Views: 500},
+		{ItemKey: "video:blocked-1", Kind: api.KindVideo, TargetID: "blocked-1", Partition: "anime", HourBucket: prevHourMs, Views: 500},
+	})
+	w := worker.RankingsWorker{Store: env.store, Clock: fixedClock{t: env.now}}
+	if _, err := w.Run(context.Background(), nil); err != nil {
+		t.Fatalf("worker Run: %v", err)
+	}
+
+	env.guard.principal = &access.Principal{AccountID: "editor-1", UID: 1}
+	env.guard.perms["admin.discovery.curate"] = true
+	if res := env.do(http.MethodPost, "/api/v1/admin/discovery/weekly-picks", map[string]any{
+		"issueNumber": 7,
+		"title":       "Issue #7",
+		"status":      "published",
+		"items": []map[string]any{
+			{"kind": "video", "targetId": "clean-1", "editorialBlurb": "Safe pick"},
+			{"kind": "video", "targetId": "blocked-1", "editorialBlurb": "Adult/blocked pick"},
+		},
+	}, nil); res.Code != http.StatusCreated {
+		t.Fatalf("create weekly pick: %d", res.Code)
+	}
+
+	assertVaryAuth := func(t *testing.T, h http.Header) {
+		t.Helper()
+		vary := strings.ToLower(strings.Join(h.Values("Vary"), ", "))
+		if !strings.Contains(vary, "cookie") || !strings.Contains(vary, "authorization") {
+			t.Fatalf("expected Vary to include Cookie and Authorization, got %q", vary)
+		}
+	}
+
+	// 1. Pure anonymous public requests: Cache-Control: public + Vary: Cookie, Authorization.
+	env.guard.principal = nil
+	for _, tc := range []struct {
+		path   string
+		wantCC string
+	}{
+		{"/api/v1/rankings?board=daily", "public, max-age=60"},
+		{"/api/v1/rankings/surging?limit=10", "public, max-age=30"},
+		{"/api/v1/discovery/weekly-picks", "public, max-age=60"},
+		{"/api/v1/discovery/weekly-picks/7", "public, max-age=60"},
+	} {
+		res := env.do(http.MethodGet, tc.path, nil, nil)
+		if res.Code != http.StatusOK {
+			t.Fatalf("%s anonymous status=%d", tc.path, res.Code)
+		}
+		if got := res.Header().Get("Cache-Control"); got != tc.wantCC {
+			t.Fatalf("%s anonymous Cache-Control=%q, want %q", tc.path, got, tc.wantCC)
+		}
+		assertVaryAuth(t, res.Header())
+	}
+
+	// 2. Anonymous request carrying Cookie header: MUST downgrade to private, no-store.
+	cookieRes := env.do(http.MethodGet, "/api/v1/rankings?board=daily", nil, map[string]string{"Cookie": "dokidoki_youth=1"})
+	if got := cookieRes.Header().Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("cookie request Cache-Control=%q, want private, no-store", got)
+	}
+	assertVaryAuth(t, cookieRes.Header())
+
+	// 3. Authenticated viewer with personal author blocklist: private, no-store + blocked author filtered!
+	env.guard.principal = &access.Principal{AccountID: "viewer-block", UID: 50}
+	env.policy.blockedAuthors["viewer-block"] = []string{"author-blocked"}
+
+	for _, path := range []string{
+		"/api/v1/rankings?board=daily",
+		"/api/v1/rankings/surging?limit=10",
+		"/api/v1/discovery/weekly-picks/7",
+	} {
+		res := env.do(http.MethodGet, path, nil, nil)
+		if res.Code != http.StatusOK {
+			t.Fatalf("%s authenticated status=%d", path, res.Code)
+		}
+		if got := res.Header().Get("Cache-Control"); got != "private, no-store" {
+			t.Fatalf("%s authenticated Cache-Control=%q, want private, no-store", path, got)
+		}
+		assertVaryAuth(t, res.Header())
+		if strings.Contains(res.Body.String(), "blocked-1") {
+			t.Fatalf("%s leaked blocked author item into personalized response: %s", path, res.Body.String())
+		}
+	}
+
+	// 4. YouthMode viewer: private, no-store + adult item excluded from rankings, surging, and weekly pick!
+	env.guard.principal = &access.Principal{AccountID: "viewer-youth", UID: 51, YouthMode: true}
+	for _, path := range []string{
+		"/api/v1/rankings?board=daily",
+		"/api/v1/rankings/surging?limit=10",
+		"/api/v1/discovery/weekly-picks/7",
+	} {
+		res := env.do(http.MethodGet, path, nil, nil)
+		if res.Code != http.StatusOK {
+			t.Fatalf("%s youth status=%d", path, res.Code)
+		}
+		if got := res.Header().Get("Cache-Control"); got != "private, no-store" {
+			t.Fatalf("%s youth Cache-Control=%q, want private, no-store", path, got)
+		}
+		if strings.Contains(res.Body.String(), "blocked-1") {
+			t.Fatalf("%s leaked adult item under YouthMode: %s", path, res.Body.String())
+		}
+	}
+}

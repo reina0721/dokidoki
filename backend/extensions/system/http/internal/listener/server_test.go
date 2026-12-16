@@ -258,3 +258,43 @@ func TestNetHTTPReportsOnlyTheStaticServerDiagnostic(t *testing.T) {
 		t.Fatal("net/http did not use the instance diagnostic handler")
 	}
 }
+
+func TestPreStopGraceDelayServesArrivingTrafficBeforeClosingSocket(t *testing.T) {
+	s, _ := newServer(t, Config{
+		Address:      "127.0.0.1:0",
+		TLSMode:      "proxy",
+		PreStopDelay: 120 * time.Millisecond,
+		DrainTimeout: 2 * time.Second,
+	}, func() (http.Handler, error) {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, "accepted-during-prestop")
+		}), nil
+	}, t.Context())
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	addr := s.running.socket.Addr().String()
+
+	stopDone := make(chan error, 1)
+	go func() {
+		stopDone <- s.Stop(t.Context())
+	}()
+
+	// Within the 120ms pre-stop readiness-flip window, the listener socket must still accept requests!
+	time.Sleep(25 * time.Millisecond)
+	client := &http.Client{Transport: &http.Transport{}, Timeout: 2 * time.Second}
+	defer client.CloseIdleConnections()
+	resp, err := client.Get("http://" + addr)
+	if err != nil {
+		t.Fatalf("expected request during pre-stop grace window to succeed, got %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(body) != "accepted-during-prestop" {
+		t.Fatalf("unexpected pre-stop response %q", string(body))
+	}
+
+	if err := <-stopDone; err != nil {
+		t.Fatalf("Stop failed: %v", err)
+	}
+}

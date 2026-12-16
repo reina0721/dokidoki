@@ -233,10 +233,14 @@ func (e securityEndpoints) verifyMagicLink() stdhttp.HandlerFunc {
 		meta := extractSessionMeta(r, e.actions.PeerExtractor, e.actions.GeoIP, in.DeviceFingerprint)
 		res := e.ops.LoginWithMagicLink(r.Context(), signin.MagicLinkInput{
 			Token:              in.Token,
+			Email:              in.Email,
+			Code:               in.Code,
 			UserAgent:          r.UserAgent(),
 			DeviceFingerprint:  in.DeviceFingerprint,
 			CancelDeactivation: in.CancelDeactivation,
 			Locale:             preferredLocale(r),
+			TokenDelivery:      in.TokenDelivery,
+			ClientPlatform:     r.Header.Get("X-Client-Platform"),
 			SessionMeta:        meta,
 		})
 		e.writeSignInResult(w, r, res)
@@ -302,6 +306,8 @@ func (e securityEndpoints) requestDeactivation(w stdhttp.ResponseWriter, r *stdh
 		e.writeError(w, r, stdhttp.StatusForbidden, "accounts.account_memorialized", nil)
 	case session.DeactivationLastSuperAdmin:
 		e.writeError(w, r, stdhttp.StatusConflict, "accounts.last_super_admin_protected", nil)
+	case session.DeactivationBusy:
+		e.writeRateLimited(w, r, 1)
 	default:
 		e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 	}
@@ -321,6 +327,8 @@ func (e securityEndpoints) cancelDeactivation() stdhttp.HandlerFunc {
 			UserAgent:         r.UserAgent(),
 			DeviceFingerprint: in.DeviceFingerprint,
 			Locale:            preferredLocale(r),
+			TokenDelivery:     in.TokenDelivery,
+			ClientPlatform:    r.Header.Get("X-Client-Platform"),
 			SessionMeta:       meta,
 		})
 		e.writeSignInResult(w, r, res)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast } from '~/platform/data'
+import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkWorkPage,
@@ -21,7 +21,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '~/ui'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, toRef } from 'vue'
 import {
   DECORATION_SLOTS,
   type DecorationCatalogItem,
@@ -40,8 +40,19 @@ const api = useIdentityApi()
 
 const canWrite = computed(() => can({ allOf: ['admin.decorations.write'] }))
 
-const slotFilter = ref<DecorationSlot | ''>('')
-const searchText = ref('')
+const { state: tableState } = useUrlTableState({
+  pageSize: 50,
+  filters: {
+    slot: '',
+  },
+})
+const slotFilter = computed<DecorationSlot | ''>({
+  get: () => (tableState.filters.slot as DecorationSlot | '') || '',
+  set: (v) => {
+    tableState.filters.slot = v
+  },
+})
+const searchText = toRef(tableState, 'q')
 const catalogQ = useDecorationCatalogQuery(slotFilter)
 
 const slotOptions = computed<DkSelectOption[]>(() =>

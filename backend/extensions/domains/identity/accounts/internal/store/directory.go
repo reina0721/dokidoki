@@ -120,3 +120,35 @@ func (d directoryView) BatchByUIDs(ctx context.Context, uids []int64) (map[int64
 	}
 	return out, nil
 }
+
+// FoundingUID returns the account's pre-swap birth UID (originalUid when a vanity SwapUID
+// has occurred, otherwise current uid) and whether the public UID was swapped.
+func (d directoryView) FoundingUID(ctx context.Context, accountID string) (int64, bool, bool, error) {
+	if accountID == "" {
+		return 0, false, false, nil
+	}
+	var row struct {
+		UID          int64  `store:"uid"`
+		OriginalUID  *int64 `store:"originalUid"`
+		UIDSwappedAt *int64 `store:"uidSwappedAt"`
+	}
+	err := d.store.accounts().FindOne(
+		ctx,
+		datastore.Eq("UUID", accountID),
+		datastore.FindOneOptions{Projection: []string{"uid", "originalUid", "uidSwappedAt"}},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return 0, false, false, nil
+	}
+	if err != nil {
+		return 0, false, false, err
+	}
+	if row.OriginalUID != nil && *row.OriginalUID > 0 {
+		return *row.OriginalUID, true, true, nil
+	}
+	if row.UIDSwappedAt != nil && *row.UIDSwappedAt > 0 {
+		return 0, true, true, nil
+	}
+	return row.UID, false, true, nil
+}

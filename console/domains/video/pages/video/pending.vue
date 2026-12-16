@@ -39,6 +39,7 @@ import {
   type DkSelectOption,
   type DkTabItem,
 } from '~/ui'
+import { useQuery } from '@tanstack/vue-query'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -78,14 +79,75 @@ const activeTab = computed<'queue' | 'archive'>({
   },
 })
 
+const hasQueueClientFilter = computed(() =>
+  Boolean(table.state.q.trim() || table.state.filters.format || table.state.filters.ageRating),
+)
+
 const pendingQuery = usePendingVideosPagedQuery({
   page: () => table.state.page,
   pageSize: () => table.state.pageSize,
-  enabled: canModerateVideos,
+  enabled: () => canModerateVideos.value && !hasQueueClientFilter.value,
 })
 
-const totalPending = computed(() => pendingQuery.data.value?.total ?? pendingQuery.data.value?.items.length ?? 0)
-const hasMorePending = computed(() => Boolean(pendingQuery.data.value?.hasMore))
+const PENDING_SCAN_PAGE_SIZE = 100
+const PENDING_SCAN_MAX_PAGES = 5
+
+const pendingFilteredScanQ = useQuery({
+  queryKey: ['video', 'pending', 'scan', () => table.state.q.trim(), () => table.state.filters.format, () => table.state.filters.ageRating],
+  enabled: () => canModerateVideos.value && hasQueueClientFilter.value,
+  queryFn: async ({ signal }) => {
+    const collected: VideoItem[] = []
+    let total = 0
+    for (let p = 1; p <= PENDING_SCAN_MAX_PAGES; p++) {
+      const res = await api.listPendingVideos({ page: p, pageSize: PENDING_SCAN_PAGE_SIZE }, signal)
+      total = res.total ?? res.items.length
+      collected.push(...res.items)
+      if (!res.hasMore || collected.length >= total) break
+    }
+    return {
+      items: collected,
+      total,
+      truncated: total > collected.length,
+    }
+  },
+})
+
+const isPendingLoading = computed(() =>
+  hasQueueClientFilter.value
+    ? pendingFilteredScanQ.isPending.value && pendingFilteredScanQ.data.value === undefined
+    : pendingQuery.isPending.value && pendingQuery.data.value === undefined,
+)
+
+const isPendingFetching = computed(() =>
+  hasQueueClientFilter.value ? pendingFilteredScanQ.isFetching.value : pendingQuery.isFetching.value,
+)
+
+const isPendingError = computed(() =>
+  hasQueueClientFilter.value ? pendingFilteredScanQ.isError.value : pendingQuery.isError.value,
+)
+
+const hasPendingData = computed(() =>
+  hasQueueClientFilter.value
+    ? pendingFilteredScanQ.data.value !== undefined
+    : pendingQuery.data.value !== undefined,
+)
+
+async function refreshPendingQueue() {
+  if (hasQueueClientFilter.value) {
+    await pendingFilteredScanQ.refetch()
+  } else {
+    await pendingQuery.refetch()
+  }
+}
+
+const totalPending = computed(() =>
+  hasQueueClientFilter.value
+    ? (pendingFilteredScanQ.data.value?.total ?? pendingQuery.data.value?.total ?? 0)
+    : (pendingQuery.data.value?.total ?? pendingQuery.data.value?.items.length ?? 0),
+)
+const hasMorePending = computed(() =>
+  hasQueueClientFilter.value ? false : Boolean(pendingQuery.data.value?.hasMore),
+)
 
 const headerTabs = computed<DkTabItem[]>(() => [
   { id: 'queue', label: t('video.pending.tabQueue'), icon: 'video', badge: totalPending.value },
@@ -108,7 +170,9 @@ const ageRatingOptions = computed<DkSelectOption[]>(() => [
 ])
 
 const filteredItems = computed<VideoItem[]>(() => {
-  const items = pendingQuery.data.value?.items ?? []
+  const items = hasQueueClientFilter.value
+    ? (pendingFilteredScanQ.data.value?.items ?? pendingQuery.data.value?.items ?? [])
+    : (pendingQuery.data.value?.items ?? [])
   const q = table.state.q.trim().toLowerCase()
   const fmt = table.state.filters.format
   const age = table.state.filters.ageRating
@@ -246,7 +310,7 @@ async function handleApprove() {
     const codeLabel = saved.shortCode || (saved.videoId ? `#${saved.videoId}` : saved.videoUuid)
     toast.success(t('video.pending.approveSuccess', { ref: codeLabel }))
     assignVideoIdInput.value = ''
-    await pendingQuery.refetch()
+    await refreshPendingQueue()
   } catch (err) {
     reportApiErrorToast(err, t('video.pending.approveFailed'))
   } finally {
@@ -279,7 +343,7 @@ async function handleReject() {
     rejectOpen.value = false
     toast.success(t('video.pending.rejectSuccess'))
     rejectReason.value = ''
-    await pendingQuery.refetch()
+    await refreshPendingQueue()
   } catch (err) {
     reportApiErrorToast(err, t('video.pending.rejectFailed'))
   } finally {
@@ -315,7 +379,7 @@ async function confirmDeleteVideo() {
     if (directDeleteUuidInput.value.trim() === uuid) {
       directDeleteUuidInput.value = ''
     }
-    await pendingQuery.refetch()
+    await refreshPendingQueue()
     if (activeTab.value === 'archive') {
       void archiveCatalogQuery.refetch()
     }
@@ -395,7 +459,7 @@ function openTagDetail(tagId: number) {
 
 function openInPatrol(video: VideoItem) {
   const refToken = video.shortCode || video.videoUuid
-  void router.push({ path: '/video/patrol', query: { videoRef: refToken } })
+  void router.push({ path: '/video/patrol', query: { q: refToken } })
 }
 
 async function copyText(val: string) {
@@ -453,11 +517,11 @@ onBeforeUnmount(() => {
           v-model:search="table.state.q"
           :search-placeholder="t('video.pending.searchPlaceholder')"
           :show-reset="table.hasActiveFilters.value"
-          :loading="pendingQuery.isFetching.value"
+          :loading="isPendingFetching"
           :reset-label="t('video.common.reset')"
           :refresh-label="t('video.common.refresh')"
           @reset="table.reset()"
-          @refresh="pendingQuery.refetch()"
+          @refresh="refreshPendingQueue()"
         >
           <DkSelect
             v-model="table.state.filters.format"
@@ -475,7 +539,7 @@ onBeforeUnmount(() => {
         </DkFilterBar>
 
         <DkSkeletonSplitView
-          v-if="pendingQuery.isPending.value && pendingQuery.data.value === undefined"
+          v-if="isPendingLoading"
           with-media
           :queue-rows="5"
           :form-fields="2"
@@ -517,10 +581,10 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <DkRefreshVeil :active="pendingQuery.isFetching.value && pendingQuery.data.value !== undefined">
-                <DkQueryError v-if="pendingQuery.isError.value" @retry="pendingQuery.refetch()" />
+              <DkRefreshVeil :active="isPendingFetching && hasPendingData">
+                <DkQueryError v-if="isPendingError" @retry="refreshPendingQueue()" />
                 <DkSkeleton
-                  v-else-if="pendingQuery.isPending.value && pendingQuery.data.value === undefined"
+                  v-else-if="isPendingLoading"
                   variant="queue"
                   :lines="5"
                 />

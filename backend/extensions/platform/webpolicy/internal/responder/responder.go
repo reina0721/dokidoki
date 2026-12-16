@@ -14,7 +14,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 )
 
-const maxJSONBodyBytes = 1 << 20 // 1 MiB
+const (
+	maxJSONBodyBytes   = 1 << 20 // 1 MiB
+	defaultJSONAPICSP  = "default-src 'none'; frame-ancestors 'none'"
+)
 
 // Responder writes uniform modern JSON envelopes and strictly decodes JSON bodies.
 type Responder struct {
@@ -72,6 +75,9 @@ func (Responder) Error(w http.ResponseWriter, r *http.Request, spec transport.Er
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/json; charset=utf-8")
+	if h.Get("Content-Security-Policy") == "" {
+		h.Set("Content-Security-Policy", defaultJSONAPICSP)
+	}
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Language", loc)
 	transport.MergeVary(h, "Accept-Language")
@@ -158,6 +164,9 @@ func firstMeta(meta []*transport.Meta) *transport.Meta {
 func writeSuccess(w http.ResponseWriter, r *http.Request, status int, data any, meta *transport.Meta) {
 	h := w.Header()
 	h.Set("Content-Type", "application/json; charset=utf-8")
+	if h.Get("Content-Security-Policy") == "" {
+		h.Set("Content-Security-Policy", defaultJSONAPICSP)
+	}
 	if h.Get("Cache-Control") == "" {
 		h.Set("Cache-Control", "no-store")
 	}

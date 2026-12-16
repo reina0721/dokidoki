@@ -72,6 +72,14 @@ func (s *Service) synthesizedDefaultTarget(hostSt release.HostStatus) TargetReco
 }
 
 func (s *Service) effectiveTargets(ctx context.Context, hostSt release.HostStatus) ([]TargetView, error) {
+	return s.loadEffectiveTargets(ctx, hostSt, true)
+}
+
+func (s *Service) effectiveTargetsForExecution(ctx context.Context, hostSt release.HostStatus) ([]TargetView, error) {
+	return s.loadEffectiveTargets(ctx, hostSt, false)
+}
+
+func (s *Service) loadEffectiveTargets(ctx context.Context, hostSt release.HostStatus, sanitizeSecrets bool) ([]TargetView, error) {
 	stored, err := s.Store.ListTargets(ctx)
 	if err != nil {
 		return nil, err
@@ -88,8 +96,12 @@ func (s *Service) effectiveTargets(ctx context.Context, hostSt release.HostStatu
 
 	out := make([]TargetView, 0, len(stored))
 	for _, rec := range stored {
+		tr := rec
+		if sanitizeSecrets {
+			tr = sanitizeTargetForRead(rec)
+		}
 		view := TargetView{
-			TargetRecord: sanitizeTargetForRead(rec),
+			TargetRecord: tr,
 			Persisted:    true,
 		}
 		switch rec.Driver {
@@ -633,9 +645,10 @@ func (s *Service) executeBatchesFrom(
 	startBatch int,
 	verified *release.VerifiedIndex,
 	failureAction string,
+	initialUndos ...appliedTargetUndo,
 ) Result[OperationRecord] {
 	totalBatches := countDistinctBatches(plans)
-	var appliedUndos []appliedTargetUndo
+	appliedUndos := slices.Clone(initialUndos)
 	var undoMu sync.Mutex
 
 	shouldRollbackOnFail := cfg.RollbackOnTargetFailure && failureAction != "halt"
@@ -668,12 +681,7 @@ func (s *Service) executeBatchesFrom(
 				if pl.target.Driver != release.DriverManagedDaemon {
 					// Execute any non-daemon sibling in the same batch before triggering process restart.
 					if err := s.applySingleNonDaemonTarget(ctx, cfg, op, reqAct, pl, verified, &appliedUndos, &undoMu); err != nil {
-						if shouldRollbackOnFail {
-							s.rollbackAppliedTargets(ctx, cfg, op, appliedUndos)
-							s.finalizeOperation(ctx, cfg, op, "rolled_back", err.Error())
-						} else {
-							s.finalizeOperation(ctx, cfg, op, "failed", err.Error())
-						}
+						s.handleBatchFailure(ctx, cfg, op, batchIdx, shouldRollbackOnFail, appliedUndos, err.Error())
 						return mapExecutionFailure(err, *op)
 					}
 				}
@@ -707,12 +715,7 @@ func (s *Service) executeBatchesFrom(
 					Hooks:          pl.target.Hooks,
 					RequestedAt:    now,
 				}); err != nil {
-					if shouldRollbackOnFail && len(appliedUndos) > 0 {
-						s.rollbackAppliedTargets(ctx, cfg, op, appliedUndos)
-						s.finalizeOperation(ctx, cfg, op, "rolled_back", "daemon_switch_rejected")
-					} else {
-						s.finalizeOperation(ctx, cfg, op, "failed", "daemon_switch_rejected")
-					}
+					s.handleBatchFailure(ctx, cfg, op, batchIdx, shouldRollbackOnFail, appliedUndos, "daemon_switch_rejected")
 					return mapHostError[OperationRecord](err)
 				}
 				// Persist updated operation before broadcasting handover_restarting to SSE clients.
@@ -732,18 +735,79 @@ func (s *Service) executeBatchesFrom(
 			})
 		}
 		if err := g.Wait(); err != nil {
-			if shouldRollbackOnFail {
-				s.rollbackAppliedTargets(ctx, cfg, op, appliedUndos)
-				s.finalizeOperation(ctx, cfg, op, "rolled_back", err.Error())
-			} else {
-				s.finalizeOperation(ctx, cfg, op, "failed", err.Error())
-			}
+			s.handleBatchFailure(ctx, cfg, op, batchIdx, shouldRollbackOnFail, appliedUndos, err.Error())
 			return Result[OperationRecord]{Value: *op, Outcome: OutcomeOK}
 		}
 	}
 
 	s.finalizeOperation(ctx, cfg, op, "succeeded", "")
 	return Result[OperationRecord]{Value: *op, Outcome: OutcomeOK}
+}
+
+func (s *Service) handleBatchFailure(
+	ctx context.Context,
+	cfg config.Settings,
+	op *OperationRecord,
+	failedBatchIdx int,
+	shouldRollback bool,
+	appliedUndos []appliedTargetUndo,
+	failureCode string,
+) {
+	committedDaemons := s.committedDaemonSnapshotsBefore(op, failedBatchIdx)
+	if !shouldRollback {
+		if len(committedDaemons) > 0 || len(appliedUndos) > 0 {
+			s.finalizeOperation(ctx, cfg, op, "manual_intervention_required", failureCode)
+			return
+		}
+		s.finalizeOperation(ctx, cfg, op, "failed", failureCode)
+		return
+	}
+
+	allRolledBack := true
+	if len(appliedUndos) > 0 {
+		allRolledBack = s.rollbackAppliedTargets(ctx, cfg, op, appliedUndos)
+	}
+	for _, dm := range committedDaemons {
+		obsVer := dm.ObservedVersion
+		if obsVer == "" {
+			obsVer = op.TargetVersion
+		}
+		s.appendOperationReceipt(ctx, op, release.PhaseReceipt{
+			OperationID:     op.OperationID,
+			TargetID:        dm.TargetID,
+			Component:       dm.Component,
+			Driver:          release.DriverManagedDaemon,
+			Phase:           release.ExecPhaseVerifyingRollback,
+			Status:          release.PhaseStatusFailed,
+			ObservedVersion: obsVer,
+			ReasonCode:      "daemon_already_committed_manual_rollback_required",
+			Summary:         "prior managed daemon batch committed across restart and requires explicit supervisor rollback",
+			Timestamp:       s.now(),
+		}, nil)
+		s.updateTargetSnapshotStatusWithCode(ctx, op, dm.TargetID, "manual_intervention_required", release.ExecPhaseVerifyingRollback, obsVer, "daemon_already_committed_manual_rollback_required")
+	}
+
+	if !allRolledBack || len(committedDaemons) > 0 {
+		s.finalizeOperation(ctx, cfg, op, "manual_intervention_required", failureCode)
+		return
+	}
+	if len(appliedUndos) > 0 {
+		s.finalizeOperation(ctx, cfg, op, "rolled_back", failureCode)
+		return
+	}
+	s.finalizeOperation(ctx, cfg, op, "failed", failureCode)
+}
+
+func (s *Service) committedDaemonSnapshotsBefore(op *OperationRecord, batchIdx int) []TargetProgressSnapshot {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	var out []TargetProgressSnapshot
+	for _, snap := range op.Targets {
+		if snap.Driver == release.DriverManagedDaemon && snap.BatchIndex < batchIdx && snap.Status == "succeeded" {
+			out = append(out, snap)
+		}
+	}
+	return out
 }
 
 func (s *Service) applySingleNonDaemonTarget(
@@ -795,6 +859,7 @@ func (s *Service) applySingleNonDaemonTarget(
 			}, nil)
 			return errors.New("bundle_activation_failed")
 		}
+		s.recordTargetUndoFromVersion(op, t.TargetID, prevVer)
 		undoMu.Lock()
 		*undos = append(*undos, appliedTargetUndo{target: t, previousVersion: prevVer})
 		undoMu.Unlock()
@@ -1080,7 +1145,8 @@ func (s *Service) runTargetHook(
 	return nil
 }
 
-func (s *Service) rollbackAppliedTargets(ctx context.Context, cfg config.Settings, op *OperationRecord, undos []appliedTargetUndo) {
+func (s *Service) rollbackAppliedTargets(ctx context.Context, cfg config.Settings, op *OperationRecord, undos []appliedTargetUndo) bool {
+	allRolledBack := true
 	for i := len(undos) - 1; i >= 0; i-- {
 		u := undos[i]
 		t := u.target
@@ -1095,19 +1161,38 @@ func (s *Service) rollbackAppliedTargets(ctx context.Context, cfg config.Setting
 			Timestamp:   s.now(),
 		}, nil)
 
+		targetOK := false
+		failCode := ""
+		observedVer := u.previousVersion
+		hasRollbackHook := t.Hooks != nil && t.Hooks.Rollback != nil && strings.TrimSpace(t.Hooks.Rollback.ScriptID) != ""
+
 		switch t.Driver {
 		case release.DriverHostedDirectory:
-			if u.previousVersion != "" {
-				if _, err := s.Host.RollbackHostedBundle(ctx, t.TargetID, u.previousVersion); err == nil {
-					t.CurrentVersion = u.previousVersion
-					// Persisting reverted target version is idempotent and non-fatal during rollback cleanup.
-					_ = s.Store.UpsertTarget(ctx, t)
-				}
+			if u.previousVersion == "" {
+				failCode = "bundle_previous_version_missing"
+			} else if _, err := s.Host.RollbackHostedBundle(ctx, t.TargetID, u.previousVersion); err != nil {
+				failCode = "bundle_rollback_failed"
+			} else {
+				targetOK = true
 			}
+
+		case release.DriverCustomScript:
+			if !hasRollbackHook {
+				failCode = "custom_script_rollback_hook_missing"
+			} else {
+				targetOK = true
+			}
+
 		case release.DriverRemoteWebhook:
-			if t.Remote != nil && strings.TrimSpace(t.Remote.RollbackWebhookURL) != "" && u.previousVersion != "" {
-				// Best-effort reverse webhook dispatch during batch rollback; outcome is captured in receipts.
-				_ = s.dispatchRemoteWebhook(ctx, cfg, t.Remote.RollbackWebhookURL, t.Remote, remoteDispatchPayload{
+			hasRollbackURL := t.Remote != nil && strings.TrimSpace(t.Remote.RollbackWebhookURL) != "" && u.previousVersion != ""
+			if !hasRollbackURL && !hasRollbackHook {
+				failCode = "remote_rollback_unconfigured"
+			} else if hasRollbackURL {
+				s.unregisterRemoteWaiter(op.OperationID, t.TargetID)
+				leaseExp := s.now().Add(time.Duration(cfg.DefaultPhaseLeaseSeconds) * time.Second)
+				wait := s.ensureRemoteWaiter(op.OperationID, t.TargetID, leaseExp)
+
+				dispErr := s.dispatchRemoteWebhook(ctx, cfg, t.Remote.RollbackWebhookURL, t.Remote, remoteDispatchPayload{
 					OperationID:     op.OperationID,
 					TargetID:        t.TargetID,
 					Component:       t.Component,
@@ -1117,14 +1202,83 @@ func (s *Service) rollbackAppliedTargets(ctx context.Context, cfg config.Setting
 					FeedbackPath:    "/api/v1/system-update/hooks/" + op.OperationID + "/feedback",
 					RequestedAtUnix: s.now().Unix(),
 				})
+				if dispErr != nil {
+					s.unregisterRemoteWaiter(op.OperationID, t.TargetID)
+					failCode = "remote_rollback_dispatch_failed"
+					s.appendOperationReceipt(ctx, op, release.PhaseReceipt{
+						OperationID: op.OperationID,
+						TargetID:    t.TargetID,
+						Component:   t.Component,
+						Driver:      t.Driver,
+						Phase:       release.ExecPhaseRollingBack,
+						Status:      release.PhaseStatusFailed,
+						ReasonCode:  failCode,
+						Timestamp:   s.now(),
+					}, nil)
+				} else {
+					obsVer, convCode, converged := s.awaitRemoteConvergence(ctx, cfg, op.OperationID, t, u.previousVersion, wait, func(probedVer, streak string) {
+						s.appendOperationReceipt(ctx, op, release.PhaseReceipt{
+							OperationID:     op.OperationID,
+							TargetID:        t.TargetID,
+							Component:       t.Component,
+							Driver:          t.Driver,
+							Phase:           release.ExecPhaseVerifyingRollback,
+							Status:          release.PhaseStatusRunning,
+							Percent:         85,
+							ObservedVersion: probedVer,
+							ProbeStreak:     streak,
+							Timestamp:       s.now(),
+						}, nil)
+					})
+					s.unregisterRemoteWaiter(op.OperationID, t.TargetID)
+					if obsVer != "" {
+						observedVer = obsVer
+					}
+					if !converged {
+						if convCode != "" {
+							failCode = convCode
+						} else {
+							failCode = "remote_rollback_convergence_failed"
+						}
+					} else {
+						targetOK = true
+					}
+				}
+			} else {
+				targetOK = true
 			}
 		}
 
-		if t.Hooks != nil && t.Hooks.Rollback != nil {
-			// Rollback hook errors are already recorded as receipts by runTargetHook.
-			_ = s.runTargetHook(ctx, cfg, op, t, release.ActionRollback, release.ExecPhaseRollingBack, op.TargetVersion, u.previousVersion, "", "", *t.Hooks.Rollback)
+		if targetOK && hasRollbackHook {
+			if hookErr := s.runTargetHook(ctx, cfg, op, t, release.ActionRollback, release.ExecPhaseRollingBack, op.TargetVersion, u.previousVersion, "", "", *t.Hooks.Rollback); hookErr != nil {
+				targetOK = false
+				failCode = "rollback_hook_failed"
+			}
 		}
 
+		if !targetOK {
+			allRolledBack = false
+			if failCode == "" {
+				failCode = "rollback_verification_failed"
+			}
+			s.appendOperationReceipt(ctx, op, release.PhaseReceipt{
+				OperationID:     op.OperationID,
+				TargetID:        t.TargetID,
+				Component:       t.Component,
+				Driver:          t.Driver,
+				Phase:           release.ExecPhaseVerifyingRollback,
+				Status:          release.PhaseStatusFailed,
+				ObservedVersion: op.TargetVersion,
+				ReasonCode:      failCode,
+				Timestamp:       s.now(),
+			}, nil)
+			s.updateTargetSnapshotStatusWithCode(ctx, op, t.TargetID, "manual_intervention_required", release.ExecPhaseVerifyingRollback, op.TargetVersion, failCode)
+			continue
+		}
+
+		if u.previousVersion != "" {
+			s.restorePersistedTargetVersion(ctx, t, u.previousVersion)
+		}
 		s.appendOperationReceipt(ctx, op, release.PhaseReceipt{
 			OperationID:     op.OperationID,
 			TargetID:        t.TargetID,
@@ -1132,10 +1286,42 @@ func (s *Service) rollbackAppliedTargets(ctx context.Context, cfg config.Setting
 			Driver:          t.Driver,
 			Phase:           release.ExecPhaseVerifyingRollback,
 			Status:          release.PhaseStatusSucceeded,
-			ObservedVersion: u.previousVersion,
+			Percent:         100,
+			ObservedVersion: observedVer,
 			Timestamp:       s.now(),
 		}, nil)
-		s.updateTargetSnapshotStatus(ctx, op, t.TargetID, "rolled_back", release.ExecPhaseVerifyingRollback, u.previousVersion)
+		s.updateTargetSnapshotStatus(ctx, op, t.TargetID, "rolled_back", release.ExecPhaseVerifyingRollback, observedVer)
+	}
+	return allRolledBack
+}
+
+func (s *Service) restorePersistedTargetVersion(ctx context.Context, t TargetRecord, previousVersion string) {
+	if s.Store == nil || previousVersion == "" {
+		return
+	}
+	if existing, found, err := s.Store.GetTarget(ctx, t.TargetID); err == nil && found {
+		existing.CurrentVersion = previousVersion
+		existing.UpdatedAt = s.now()
+		// Persisting reverted target version metadata is idempotent after verified rollback.
+		_ = s.Store.UpsertTarget(ctx, existing)
+		return
+	}
+	t.CurrentVersion = previousVersion
+	t.UpdatedAt = s.now()
+	// Persisting reverted target version is idempotent and non-fatal during rollback cleanup.
+	_ = s.Store.UpsertTarget(ctx, t)
+}
+
+func (s *Service) recordTargetUndoFromVersion(op *OperationRecord, targetID, fromVer string) {
+	if fromVer == "" {
+		return
+	}
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	for i := range op.Targets {
+		if op.Targets[i].TargetID == targetID && op.Targets[i].FromVersion == "" {
+			op.Targets[i].FromVersion = fromVer
+		}
 	}
 }
 
@@ -1239,6 +1425,10 @@ func (s *Service) buildOperationReceiptLocked(op *OperationRecord, rc release.Ph
 }
 
 func (s *Service) updateTargetSnapshotStatus(ctx context.Context, op *OperationRecord, targetID, status string, phase release.ExecutionPhase, observedVer string) {
+	s.updateTargetSnapshotStatusWithCode(ctx, op, targetID, status, phase, observedVer, "")
+}
+
+func (s *Service) updateTargetSnapshotStatusWithCode(ctx context.Context, op *OperationRecord, targetID, status string, phase release.ExecutionPhase, observedVer, reasonCode string) {
 	s.opMu.Lock()
 	for i := range op.Targets {
 		if op.Targets[i].TargetID == targetID {
@@ -1249,6 +1439,9 @@ func (s *Service) updateTargetSnapshotStatus(ctx context.Context, op *OperationR
 			}
 			if observedVer != "" {
 				op.Targets[i].ObservedVersion = observedVer
+			}
+			if reasonCode != "" {
+				op.Targets[i].ReasonCode = reasonCode
 			}
 			op.Targets[i].UpdatedAt = s.now()
 		}
@@ -1288,6 +1481,8 @@ func (s *Service) finalizeOperation(ctx context.Context, cfg config.Settings, op
 	switch status {
 	case "succeeded", "rolled_back", "failed":
 		s.emitNotifyWebhook(ctx, cfg, status, snap)
+	case "manual_intervention_required":
+		s.emitNotifyWebhook(ctx, cfg, "failed", snap)
 	}
 }
 
@@ -1378,6 +1573,13 @@ func (s *Service) reconcileAndResumeOperations(ctx context.Context) {
 					op.Targets[i].ReasonCode = hostSt.LastFailureReason
 				}
 			}
+			priorUndos := s.rehydrateAppliedUndos(ctx, op, hostSt, op.CurrentBatch)
+			if len(priorUndos) > 0 {
+				if !cfg.RollbackOnTargetFailure || !s.rollbackAppliedTargets(ctx, cfg, &op, priorUndos) {
+					s.finalizeOperation(ctx, cfg, &op, "manual_intervention_required", hostSt.LastFailureReason)
+					continue
+				}
+			}
 			s.finalizeOperation(ctx, cfg, &op, "rolled_back", hostSt.LastFailureReason)
 			continue
 		}
@@ -1431,7 +1633,7 @@ func (s *Service) mergeImportedReceipts(op *OperationRecord, imported []release.
 }
 
 func (s *Service) continueRemainingBatches(ctx context.Context, cfg config.Settings, op *OperationRecord, hostSt release.HostStatus) {
-	targets, err := s.effectiveTargets(ctx, hostSt)
+	targets, err := s.effectiveTargetsForExecution(ctx, hostSt)
 	if err != nil {
 		s.finalizeOperation(ctx, cfg, op, "failed", "resume_targets_unavailable")
 		return
@@ -1485,7 +1687,38 @@ func (s *Service) continueRemainingBatches(ctx context.Context, cfg config.Setti
 		}
 		plans = append(plans, pl)
 	}
-	_ = s.executeBatchesFrom(ctx, cfg, op, release.ActionKind(op.Action), plans, op.CurrentBatch+1, verifiedPtr, failureAction)
+	priorUndos := s.rehydrateAppliedUndos(ctx, *op, hostSt, op.CurrentBatch)
+	_ = s.executeBatchesFrom(ctx, cfg, op, release.ActionKind(op.Action), plans, op.CurrentBatch+1, verifiedPtr, failureAction, priorUndos...)
+}
+
+func (s *Service) rehydrateAppliedUndos(ctx context.Context, op OperationRecord, hostSt release.HostStatus, maxBatchInclusive int) []appliedTargetUndo {
+	targets, err := s.effectiveTargetsForExecution(ctx, hostSt)
+	if err != nil {
+		return nil
+	}
+	byID := make(map[string]TargetRecord, len(targets))
+	for _, tv := range targets {
+		byID[tv.TargetID] = tv.TargetRecord
+	}
+	var undos []appliedTargetUndo
+	for _, snap := range op.Targets {
+		if snap.Driver == release.DriverManagedDaemon || snap.BatchIndex > maxBatchInclusive || snap.Status != "succeeded" {
+			continue
+		}
+		rec, ok := byID[snap.TargetID]
+		if !ok {
+			continue
+		}
+		prevVer := strings.TrimSpace(snap.FromVersion)
+		if prevVer == "" {
+			prevVer = strings.TrimSpace(op.FromVersion)
+		}
+		undos = append(undos, appliedTargetUndo{
+			target:          rec,
+			previousVersion: prevVer,
+		})
+	}
+	return undos
 }
 
 // ServeHostedBundleFile resolves a clean relative file inside an active hosted_directory target bundle.

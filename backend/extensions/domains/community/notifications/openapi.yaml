@@ -402,7 +402,7 @@ paths:
     get:
       operationId: notificationsListDevicePushTokens
       tags: [community, notifications]
-      summary: List registered iOS (APNs) and Android (FCM) push tokens owned by the authenticated user
+      summary: List registered iOS (APNs), Android (FCM), and Desktop push tokens owned by the authenticated user
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -426,7 +426,7 @@ paths:
     post:
       operationId: notificationsRegisterDevicePushToken
       tags: [community, notifications]
-      summary: Register or update a mobile iOS (APNs) or Android (FCM) device push token
+      summary: Register or update a native iOS (APNs), Android (FCM), or Desktop device push token
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -818,7 +818,7 @@ components:
       properties:
         platform:
           type: string
-          enum: [ios, android]
+          enum: [ios, android, desktop]
         token:
           type: string
           maxLength: 512
@@ -841,7 +841,7 @@ components:
           type: string
         platform:
           type: string
-          enum: [ios, android]
+          enum: [ios, android, desktop]
         token:
           type: string
         deviceName:

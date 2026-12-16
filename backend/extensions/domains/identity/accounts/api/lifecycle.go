@@ -1,6 +1,10 @@
 package api
 
-import "context"
+import (
+	"context"
+	"strings"
+	"time"
+)
 
 const (
 	RegistrationModeInviteOnly = "invite_only"
@@ -13,7 +17,29 @@ const (
 
 	SessionKindInteractive = "interactive"
 	SessionKindElevated    = "elevated"
+
+	TokenDeliveryCookie = "cookie"
+	TokenDeliveryBearer = "bearer"
+
+	BearerAccessTokenTTL = 30 * time.Minute
+	RefreshTokenTTL      = 90 * 24 * time.Hour
 )
+
+// ResolveTokenDelivery determines whether a sign-in or registration request selects
+// native/desktop Bearer token delivery (30m accessToken + 90d rotating refreshToken)
+// or default browser HttpOnly Cookie delivery (30d dokidoki_session).
+// An unknown non-empty tokenDelivery value returns valid=false (HTTP 422).
+func ResolveTokenDelivery(rawTokenDelivery, rawClientPlatform string) (bearer bool, valid bool) {
+	td := strings.ToLower(strings.TrimSpace(rawTokenDelivery))
+	if td != "" && td != TokenDeliveryCookie && td != TokenDeliveryBearer {
+		return false, false
+	}
+	switch strings.ToLower(strings.TrimSpace(rawClientPlatform)) {
+	case "android", "desktop", "ios", "native":
+		return true, true
+	}
+	return td == TokenDeliveryBearer, true
+}
 
 // AccountLifecycle is the narrow cross-leaf projection exposed via accounts.lifecycle@1.0.0.
 // Declared as an unnamed struct alias so sibling leaves bind statically without
@@ -119,4 +145,40 @@ type LifecycleManagerStore interface {
 	FinalizeDeactivation(ctx context.Context, accountID string, now int64) (bool, error)
 	SetMemorialized(ctx context.Context, uid int64, reason, commentPolicy, actorID string, now int64) (MemorialRecord, error)
 	ClearMemorialized(ctx context.Context, uid int64, actorID string, now int64) (MemorialRecord, error)
+}
+
+// RefreshStatus classifies the outcome of a rotating refresh token exchange.
+type RefreshStatus uint8
+
+const (
+	RefreshInvalid RefreshStatus = iota
+	RefreshRotated
+	RefreshReplayRevoked
+	RefreshAccountBanned
+	RefreshAccountMemorialized
+	RefreshAccountDeactivating
+)
+
+// RefreshRotationResult captures the result of RotateRefreshToken.
+type RefreshRotationResult struct {
+	Status              RefreshStatus
+	AccountID           string
+	UID                 int64
+	SessionID           string
+	FamilyID            string
+	AccessToken         string
+	RefreshToken        string
+	ExpiresAt           int64
+	RefreshExpiresAt    int64
+	BannedUntil         *int64
+	ScheduledDeletionAt *int64
+}
+
+// RefreshTokenStore extends CredentialStore with short-lived Bearer access sessions
+// paired with 90-day rotating refresh token families and replay family revocation.
+type RefreshTokenStore interface {
+	CreateBearerSessionWithMeta(ctx context.Context, accountID string, uid int64, rawAccessToken, rawRefreshToken string, meta SessionMeta, now, accessExpiresAt, refreshExpiresAt int64) (sessionID string, familyID string, err error)
+	RotateRefreshToken(ctx context.Context, rawRefreshToken, newRawAccessToken, newRawRefreshToken string, meta SessionMeta, now, accessExpiresAt, refreshExpiresAt int64) (RefreshRotationResult, error)
+	RevokeRefreshToken(ctx context.Context, accountID, rawRefreshToken string, now int64) error
+	RevokeAllRefreshTokens(ctx context.Context, accountID, exceptSessionID string, now int64) error
 }

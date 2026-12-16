@@ -63,13 +63,30 @@ watch(
   { immediate: true },
 )
 
+watch(
+  () => [
+    tableState.filters.action,
+    tableState.filters.actor,
+    tableState.filters.object,
+    tableState.filters.outcome,
+    tableState.filters.from,
+    tableState.filters.to,
+    tableState.filters.id,
+  ],
+  () => {
+    tableState.page = 1
+  },
+)
+
+const isDeepLinkIdActive = computed(() => tableState.filters.id.trim().length > 0)
+
 const auditQ = useQuery({
   queryKey: [
     'site',
     'audit-logs',
     () => highSec.elevated.value,
-    () => tableState.page,
-    () => tableState.pageSize,
+    () => (isDeepLinkIdActive.value ? 1 : tableState.page),
+    () => (isDeepLinkIdActive.value ? 500 : tableState.pageSize),
     () => tableState.filters.action,
     () => tableState.filters.actor,
     () => tableState.filters.object,
@@ -88,28 +105,53 @@ const auditQ = useQuery({
         outcome: tableState.filters.outcome || undefined,
         from: tableState.filters.from ? new Date(tableState.filters.from).toISOString() : undefined,
         to: tableState.filters.to ? new Date(tableState.filters.to).toISOString() : undefined,
-        page: tableState.page,
-        pageSize: tableState.pageSize,
+        page: isDeepLinkIdActive.value ? 1 : tableState.page,
+        pageSize: isDeepLinkIdActive.value ? 500 : tableState.pageSize,
       },
       signal,
     ),
 })
 
-const rows = computed<readonly AuditQueryFactRecord[]>(() => {
+const allMatchedIdRows = computed<readonly AuditQueryFactRecord[]>(() => {
   const all = auditQ.data.value?.items ?? []
   const idFilter = tableState.filters.id.trim()
   if (!idFilter) return all
   return all.filter(r => r.id === idFilter || r.correlationId === idFilter)
 })
 
+const rows = computed<readonly AuditQueryFactRecord[]>(() => {
+  if (!isDeepLinkIdActive.value) return auditQ.data.value?.items ?? []
+  const start = (tableState.page - 1) * tableState.pageSize
+  return allMatchedIdRows.value.slice(start, start + tableState.pageSize)
+})
+
+const tablePageMeta = computed(() => {
+  if (!auditQ.data.value) return null
+  if (isDeepLinkIdActive.value) {
+    const total = allMatchedIdRows.value.length
+    return {
+      page: tableState.page,
+      pageSize: tableState.pageSize,
+      total,
+      hasMore: tableState.page * tableState.pageSize < total,
+    }
+  }
+  return {
+    page: auditQ.data.value.page,
+    pageSize: auditQ.data.value.pageSize,
+    total: auditQ.data.value.total,
+    hasMore: auditQ.data.value.hasMore,
+  }
+})
+
 const outcomeOptions = computed<DkSelectOption[]>(() => [
   { label: t('site.audit.outcomeAll'), value: '' },
-  { label: 'allowed', value: 'allowed' },
-  { label: 'succeeded', value: 'succeeded' },
-  { label: 'denied', value: 'denied' },
-  { label: 'failed', value: 'failed' },
-  { label: 'unchanged', value: 'unchanged' },
-  { label: 'unconfirmed', value: 'unconfirmed' },
+  { label: t('site.audit.outcome_allowed'), value: 'allowed' },
+  { label: t('site.audit.outcome_succeeded'), value: 'succeeded' },
+  { label: t('site.audit.outcome_denied'), value: 'denied' },
+  { label: t('site.audit.outcome_failed'), value: 'failed' },
+  { label: t('site.audit.outcome_unchanged'), value: 'unchanged' },
+  { label: t('site.audit.outcome_unconfirmed'), value: 'unconfirmed' },
 ])
 
 const columns = computed<DkTableColumn<AuditQueryFactRecord>[]>(() => [
@@ -374,16 +416,7 @@ async function copyText(text: string) {
       :page="tableState.page"
       :page-size="tableState.pageSize"
       :page-size-options="[20, 50, 100]"
-      :page-meta="
-        auditQ.data.value
-          ? {
-            page: auditQ.data.value.page,
-            pageSize: auditQ.data.value.pageSize,
-            total: auditQ.data.value.total,
-            hasMore: auditQ.data.value.hasMore,
-          }
-          : null
-      "
+      :page-meta="tablePageMeta"
       :empty-title="t('site.audit.empty')"
       @update:page="p => { tableState.page = p }"
       @update:page-size="s => { tableState.pageSize = s; tableState.page = 1 }"

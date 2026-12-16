@@ -223,7 +223,7 @@ func (s *scopeSlot) remoteFreezeState(nowMs int64) (bool, chan struct{}) {
 		return false, nil
 	}
 	g := s.active.Load()
-	if g == nil || g.endpoint.ID != s.remoteFreezeStoreID {
+	if g == nil || (g.endpoint.ID != s.remoteFreezeStoreID && g.poolSpec.PoolID != s.remoteFreezeStoreID) {
 		return false, nil
 	}
 	return true, s.freezeWakeCh
@@ -243,11 +243,11 @@ func (s *scopeSlot) setRemoteFreeze(ctx context.Context, token, sourceStoreID st
 	if !active || s.freezeCount.Load() > 0 {
 		return nil
 	}
-	if g := s.active.Load(); g == nil || g.endpoint.ID != sourceStoreID {
+	if g := s.active.Load(); g == nil || (g.endpoint.ID != sourceStoreID && g.poolSpec.PoolID != sourceStoreID) {
 		return nil
 	}
 	for s.inFlightW.Load() > 0 {
-		if g := s.active.Load(); g == nil || g.endpoint.ID != sourceStoreID {
+		if g := s.active.Load(); g == nil || (g.endpoint.ID != sourceStoreID && g.poolSpec.PoolID != sourceStoreID) {
 			return nil
 		}
 		select {
@@ -652,6 +652,7 @@ func (c *Coordinator) Init(ctx context.Context, res host.ResourceScope, _ host.T
 		}
 	}
 	c.unsubMu.Unlock()
+	c.health.syncTopology(top, c.now().UnixMilli())
 
 	c.mu.RLock()
 	owners := slices.Sorted(maps.Keys(c.slots))

@@ -274,11 +274,15 @@ func (s *Store) RollbackRegistration(ctx context.Context, accountID string) erro
 		return nil
 	}
 	opCtx := s.store.DetachTx(context.WithoutCancel(ctx))
+	_, rErr := s.refreshTokens().DeleteMany(opCtx, datastore.Eq("accountId", accountID))
 	_, sErr := s.sessions().DeleteMany(opCtx, datastore.Eq("accountId", accountID))
 	_, aErr := s.accounts().DeleteOne(opCtx, datastore.Eq("UUID", accountID))
 	s.invalidateAccountSessions(opCtx, accountID)
 	if aErr != nil {
 		return aErr
 	}
-	return sErr
+	if sErr != nil {
+		return sErr
+	}
+	return rErr
 }

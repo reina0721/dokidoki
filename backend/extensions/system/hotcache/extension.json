@@ -32,6 +32,24 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "to": "in.Topology",
+          "name": "storage.topology",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "hotcache.wakeup-broker",
+          "major": 1,
+          "cardinality": "0..1",
+          "factory": "NewWakeupBrokers",
+          "method": "AddWakeupBroker",
+          "identity": "WakeupBrokerID",
+          "to": "in.WakeupBrokers"
         }
       ],
       "provides": [

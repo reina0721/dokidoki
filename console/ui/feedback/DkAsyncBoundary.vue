@@ -13,6 +13,7 @@ const props = withDefaults(
   defineProps<{
     loading?: boolean
     failed?: boolean
+    error?: unknown
     empty?: boolean
     hasData?: boolean
     resolved?: boolean
@@ -28,6 +29,7 @@ const props = withDefaults(
   {
     loading: false,
     failed: false,
+    error: undefined,
     empty: false,
     hasData: false,
     resolved: false,
@@ -49,9 +51,11 @@ defineEmits<{
 
 const prefs = useUiPreferences()
 
+const isFailed = computed(() => props.failed || (props.error !== undefined && props.error !== null && props.error !== false))
+
 const visual = useAsyncVisualState({
   loading: () => props.loading,
-  failed: () => props.failed,
+  failed: () => isFailed.value,
   hasData: () => props.hasData,
   resolvedHint: () => props.resolved,
   scopeKey: props.scopeKey !== undefined ? () => props.scopeKey : undefined,
@@ -92,9 +96,9 @@ onBeforeUnmount(() => {
         </slot>
       </div>
 
-      <div v-else-if="failed && !hasData" key="error" class="dk-async-boundary__stage">
-        <slot name="error">
-          <DkQueryError @retry="$emit('retry')" />
+      <div v-else-if="isFailed && !hasData" key="error" class="dk-async-boundary__stage">
+        <slot name="error" :error="error">
+          <DkQueryError :error="error" @retry="$emit('retry')" />
         </slot>
       </div>
 

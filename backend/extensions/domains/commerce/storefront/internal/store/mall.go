@@ -419,7 +419,7 @@ func (s *StorefrontStore) PurchaseMallSKU(ctx context.Context, in api.PurchaseMa
 	now := s.nowMillis(in.Now)
 	idemKey := strings.TrimSpace(in.IdempotencyKey)
 
-	// 0. Check idempotent replay first.
+	// 0. Check idempotent replay first (resuming any pre-settlement pending order left by an interrupted attempt).
 	if idemKey != "" {
 		var replay mallOrderDoc
 		if err := ds.Collection(colMallOrders).FindOne(
@@ -428,6 +428,12 @@ func (s *StorefrontStore) PurchaseMallSKU(ctx context.Context, in api.PurchaseMa
 			datastore.FindOneOptions{},
 			&replay,
 		); err == nil {
+			if replay.Status == api.MallOrderStatusPending {
+				if replay.SKUID != skuID {
+					return api.PurchaseMallSKUOutcome{}, api.ErrInvalidInput
+				}
+				return s.settlePendingMallOrder(ctx, ds, replay, now, true)
+			}
 			return api.PurchaseMallSKUOutcome{Order: replay.toAPI(), Idempotent: true}, nil
 		}
 	}
@@ -494,16 +500,19 @@ func (s *StorefrontStore) PurchaseMallSKU(ctx context.Context, in api.PurchaseMa
 		)
 	}
 
-	// 3. Settle payment via commerce.settlement@1.ChargeBuyer (with ExtraSplit for co-brand creator).
+	// 3. Persist durable pending mall_orders record BEFORE calling Settlement.ChargeBuyer so a mid-settlement crash never loses money.
 	isVIP, err := s.IsAccountEffectiveVIP(ctx, buyerID, now)
 	if err != nil {
 		rollbackStock()
 		return api.PurchaseMallSKUOutcome{}, err
 	}
 	effectivePrice, vipApplied := EffectiveMallSKUPrice(reservedSKU.toAPI(), isVIP)
+	if effectivePrice > 0 && s.Deps.Settlement == nil {
+		rollbackStock()
+		return api.PurchaseMallSKUOutcome{}, api.ErrSettlementFailed
+	}
 
 	var coBrandShareCents int64
-	var extraSplit []api.SettlementLeg
 	if reservedSKU.CoBrandCreatorAccountID != "" {
 		splitBps := reservedSKU.CoBrandSplitBps
 		if splitBps <= 0 {
@@ -511,20 +520,6 @@ func (s *StorefrontStore) PurchaseMallSKU(ctx context.Context, in api.PurchaseMa
 		}
 		if splitBps > 0 && effectivePrice > 0 {
 			coBrandShareCents = (effectivePrice * int64(splitBps)) / billing.BasisPointsFull
-			if coBrandShareCents > 0 {
-				extraSplit = append(extraSplit, api.SettlementLeg{
-					RecipientAccountID: reservedSKU.CoBrandCreatorAccountID,
-					Role:               "co_brand_creator",
-					AmountCents:        coBrandShareCents,
-				})
-				if platformShare := effectivePrice - coBrandShareCents; platformShare > 0 {
-					extraSplit = append(extraSplit, api.SettlementLeg{
-						RecipientAccountID: api.SettlementRecipientPlatform,
-						Role:               "platform",
-						AmountCents:        platformShare,
-					})
-				}
-			}
 		}
 	}
 
@@ -532,37 +527,6 @@ func (s *StorefrontStore) PurchaseMallSKU(ctx context.Context, in api.PurchaseMa
 	if err != nil {
 		rollbackStock()
 		return api.PurchaseMallSKUOutcome{}, err
-	}
-
-	var txID string
-	if effectivePrice > 0 {
-		if s.Deps.Settlement == nil {
-			rollbackStock()
-			return api.PurchaseMallSKUOutcome{}, api.ErrSettlementFailed
-		}
-		chargeKey := "mall:buy:" + orderID
-		if idemKey != "" {
-			chargeKey = "mall:buy:" + buyerID + ":" + idemKey
-		}
-		res, sErr := s.Deps.Settlement.ChargeBuyer(s.detachTx(ctx), api.ChargeBuyerInput{
-			OrderID:            orderID,
-			BuyerAccountID:     buyerID,
-			RecipientAccountID: api.SettlementRecipientPlatform,
-			WorkKind:           "mall_sku",
-			WorkID:             reservedSKU.SKUID,
-			Category:           api.SettlementCategoryMall,
-			AmountCents:        effectivePrice,
-			Currency:           reservedSKU.Currency,
-			CommissionBps:      0,
-			ExtraSplit:         extraSplit,
-			IdempotencyKey:     chargeKey,
-			Now:                now,
-		})
-		if sErr != nil {
-			rollbackStock()
-			return api.PurchaseMallSKUOutcome{}, mapSettlementErr(sErr)
-		}
-		txID = res.TxID
 	}
 
 	orderDoc := mallOrderDoc{
@@ -577,8 +541,7 @@ func (s *StorefrontStore) PurchaseMallSKU(ctx context.Context, in api.PurchaseMa
 		VIPDiscountApplied:      vipApplied,
 		CoBrandCreatorAccountID: reservedSKU.CoBrandCreatorAccountID,
 		CoBrandShareCents:       coBrandShareCents,
-		SettlementTxID:          txID,
-		Status:                  api.MallOrderStatusPaid,
+		Status:                  api.MallOrderStatusPending,
 		GrantResults:            []grantResultDoc{},
 		IdempotencyKey:          idemKey,
 		CreatedAt:               now,
@@ -586,8 +549,8 @@ func (s *StorefrontStore) PurchaseMallSKU(ctx context.Context, in api.PurchaseMa
 	}
 
 	if err := ds.Collection(colMallOrders).InsertOne(ctx, orderDoc); err != nil {
+		rollbackStock()
 		if isDuplicateKeyErr(err) && idemKey != "" {
-			rollbackStock()
 			var replay mallOrderDoc
 			if rErr := ds.Collection(colMallOrders).FindOne(
 				ctx,
@@ -595,20 +558,138 @@ func (s *StorefrontStore) PurchaseMallSKU(ctx context.Context, in api.PurchaseMa
 				datastore.FindOneOptions{},
 				&replay,
 			); rErr == nil {
+				if replay.Status == api.MallOrderStatusPending {
+					if replay.SKUID != skuID {
+						return api.PurchaseMallSKUOutcome{}, api.ErrInvalidInput
+					}
+					return s.settlePendingMallOrder(ctx, ds, replay, now, true)
+				}
 				return api.PurchaseMallSKUOutcome{Order: replay.toAPI(), Idempotent: true}, nil
 			}
 		}
-		rollbackStock()
 		return api.PurchaseMallSKUOutcome{}, err
 	}
 
-	// 4. Grant decoration items OUTSIDE any DB transaction; on transient failure mark grant_pending & enqueue retry job.
+	// 4. Settle payment via commerce.settlement@1.ChargeBuyer, finalize order status, and grant decorations.
+	return s.settlePendingMallOrder(ctx, ds, orderDoc, now, false)
+}
+
+func (s *StorefrontStore) settlePendingMallOrder(
+	ctx context.Context,
+	ds datastore.Store,
+	orderDoc mallOrderDoc,
+	now int64,
+	idempotent bool,
+) (api.PurchaseMallSKUOutcome, error) {
+	var extraSplit []api.SettlementLeg
+	if orderDoc.CoBrandCreatorAccountID != "" && orderDoc.CoBrandShareCents > 0 {
+		extraSplit = append(extraSplit, api.SettlementLeg{
+			RecipientAccountID: orderDoc.CoBrandCreatorAccountID,
+			Role:               "co_brand_creator",
+			AmountCents:        orderDoc.CoBrandShareCents,
+		})
+		if platformShare := orderDoc.AmountCents - orderDoc.CoBrandShareCents; platformShare > 0 {
+			extraSplit = append(extraSplit, api.SettlementLeg{
+				RecipientAccountID: api.SettlementRecipientPlatform,
+				Role:               "platform",
+				AmountCents:        platformShare,
+			})
+		}
+	}
+
+	var txID string
+	if orderDoc.AmountCents > 0 {
+		if s.Deps.Settlement == nil {
+			s.failPendingMallOrder(ctx, ds, orderDoc, now)
+			return api.PurchaseMallSKUOutcome{}, api.ErrSettlementFailed
+		}
+		chargeKey := "mall:buy:" + orderDoc.OrderID
+		if orderDoc.IdempotencyKey != "" {
+			chargeKey = "mall:buy:" + orderDoc.BuyerAccountID + ":" + orderDoc.IdempotencyKey
+		}
+		res, sErr := s.Deps.Settlement.ChargeBuyer(s.detachTx(ctx), api.ChargeBuyerInput{
+			OrderID:            orderDoc.OrderID,
+			BuyerAccountID:     orderDoc.BuyerAccountID,
+			RecipientAccountID: api.SettlementRecipientPlatform,
+			WorkKind:           "mall_sku",
+			WorkID:             orderDoc.SKUID,
+			Category:           api.SettlementCategoryMall,
+			AmountCents:        orderDoc.AmountCents,
+			Currency:           orderDoc.Currency,
+			CommissionBps:      0,
+			ExtraSplit:         extraSplit,
+			IdempotencyKey:     chargeKey,
+			Now:                now,
+		})
+		if sErr != nil {
+			s.failPendingMallOrder(ctx, ds, orderDoc, now)
+			return api.PurchaseMallSKUOutcome{}, mapSettlementErr(sErr)
+		}
+		txID = res.TxID
+	}
+
+	orderDoc.SettlementTxID = txID
+	orderDoc.Status = api.MallOrderStatusPaid
+	orderDoc.UpdatedAt = now
+
+	var updated mallOrderDoc
+	err := ds.Collection(colMallOrders).FindOneAndUpdate(
+		ctx,
+		datastore.And(
+			datastore.Eq("orderId", orderDoc.OrderID),
+			datastore.Eq("status", api.MallOrderStatusPending),
+		),
+		datastore.NewMutation().
+			Set("status", api.MallOrderStatusPaid).
+			Set("settlementTxId", txID).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		var current mallOrderDoc
+		if fErr := ds.Collection(colMallOrders).FindOne(ctx, datastore.Eq("orderId", orderDoc.OrderID), datastore.FindOneOptions{}, &current); fErr == nil &&
+			current.Status != api.MallOrderStatusPending && current.Status != api.MallOrderStatusFailed {
+			return api.PurchaseMallSKUOutcome{Order: current.toAPI(), Idempotent: true}, nil
+		}
+	} else if err != nil {
+		return api.PurchaseMallSKUOutcome{}, err
+	} else {
+		orderDoc = updated
+	}
+
+	// Grant decoration items OUTSIDE any DB transaction; on transient failure mark grant_pending & enqueue retry job.
 	orderDoc = s.grantMallOrderDecorations(ctx, ds, orderDoc, now)
 
 	return api.PurchaseMallSKUOutcome{
 		Order:      orderDoc.toAPI(),
-		Idempotent: false,
+		Idempotent: idempotent,
 	}, nil
+}
+
+func (s *StorefrontStore) failPendingMallOrder(ctx context.Context, ds datastore.Store, orderDoc mallOrderDoc, now int64) {
+	var transitioned mallOrderDoc
+	err := ds.Collection(colMallOrders).FindOneAndUpdate(
+		ctx,
+		datastore.And(
+			datastore.Eq("orderId", orderDoc.OrderID),
+			datastore.Eq("status", api.MallOrderStatusPending),
+		),
+		datastore.NewMutation().
+			Set("status", api.MallOrderStatusFailed).
+			Unset("idempotencyKey").
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&transitioned,
+	)
+	if err == nil {
+		_, _ = ds.Collection(colMallSKUs).UpdateOne(
+			ctx,
+			datastore.And(datastore.Eq("skuId", orderDoc.SKUID), datastore.Gt("stockSold", int64(0))),
+			datastore.NewMutation().Inc("stockSold", int64(-1)),
+			false,
+		)
+	}
 }
 
 type retryDecorationGrantPayload struct {
@@ -753,7 +834,10 @@ func (s *StorefrontStore) ListMallOrders(ctx context.Context, buyerAccountID str
 		return nil, 0, api.ErrInvalidInput
 	}
 	_, limit, skip := normalizePage(page, pageSize)
-	filter := datastore.Eq("buyerAccountId", buyerAccountID)
+	filter := datastore.And(
+		datastore.Eq("buyerAccountId", buyerAccountID),
+		datastore.Nin("status", []string{api.MallOrderStatusPending, api.MallOrderStatusFailed}),
+	)
 
 	total, err := col.Count(ctx, filter)
 	if err != nil {

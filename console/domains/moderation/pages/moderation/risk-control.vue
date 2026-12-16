@@ -26,7 +26,7 @@ import {
   type DkTabItem,
   type DkTableColumn,
 } from '~/ui'
-import { computed, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import type {
   RiskActorKind,
   RiskControlIncident,
@@ -58,6 +58,9 @@ const { state: incidentTable, hasActiveFilters, reset: resetIncidents } = useUrl
   filters: {
     status: 'detected',
     kind: '',
+    actorKind: '',
+    qPage: '1',
+    qPageSize: '20',
   },
 })
 
@@ -142,19 +145,20 @@ async function confirmDismiss() {
 // -----------------------------------------------------------------------------
 // Quarantined Actors
 // -----------------------------------------------------------------------------
-const quarantinedState = reactive({
-  actorKind: '',
-  page: 1,
-  pageSize: 20,
-})
+const quarantinedPage = computed(() =>
+  Math.max(1, Number.parseInt(incidentTable.filters.qPage || '1', 10) || 1),
+)
+const quarantinedPageSize = computed(() =>
+  Math.min(100, Math.max(1, Number.parseInt(incidentTable.filters.qPageSize || '20', 10) || 20)),
+)
 
 const quarantinedQ = useQuarantinedActorsQuery(
   () => ({
-    actorKind: quarantinedState.actorKind as RiskActorKind | '',
-    page: quarantinedState.page,
-    pageSize: quarantinedState.pageSize,
+    actorKind: (incidentTable.filters.actorKind || '') as RiskActorKind | '',
+    page: quarantinedPage.value,
+    pageSize: quarantinedPageSize.value,
   }),
-  () => activeTab.value === 'quarantined',
+  () => allowed('quarantined'),
 )
 
 const releaseActorMut = useReleaseQuarantinedActorMutation()
@@ -254,6 +258,7 @@ const totalFakeDeltaOnPage = computed(() =>
       <DkStatCard
         :label="t('moderation.risk.kpiIncidents')"
         :value="incidentsQ.data.value?.total == null ? '—' : formatNumber(incidentsQ.data.value.total)"
+        :hint="t('moderation.risk.kpiTotalHint')"
         :loading="allowed('incidents') && incidentsQ.isPending.value && incidentsQ.data.value === undefined"
         :refreshing="incidentsQ.isFetching.value && incidentsQ.data.value !== undefined"
         icon="shield-alert"
@@ -262,6 +267,7 @@ const totalFakeDeltaOnPage = computed(() =>
       <DkStatCard
         :label="t('moderation.risk.kpiFakeDelta')"
         :value="incidentsQ.data.value ? formatNumber(totalFakeDeltaOnPage) : '—'"
+        :hint="t('moderation.risk.kpiPageScopeHint')"
         :loading="allowed('incidents') && incidentsQ.isPending.value && incidentsQ.data.value === undefined"
         :refreshing="incidentsQ.isFetching.value && incidentsQ.data.value !== undefined"
         icon="trending-up"
@@ -270,7 +276,8 @@ const totalFakeDeltaOnPage = computed(() =>
       <DkStatCard
         :label="t('moderation.risk.kpiQuarantined')"
         :value="quarantinedQ.data.value?.total == null ? '—' : formatNumber(quarantinedQ.data.value.total)"
-        :loading="activeTab === 'quarantined' && quarantinedQ.isPending.value && quarantinedQ.data.value === undefined"
+        :hint="t('moderation.risk.kpiTotalHint')"
+        :loading="allowed('quarantined') && quarantinedQ.isPending.value && quarantinedQ.data.value === undefined"
         :refreshing="quarantinedQ.isFetching.value && quarantinedQ.data.value !== undefined"
         icon="lock"
         tone="primary"
@@ -396,27 +403,27 @@ const totalFakeDeltaOnPage = computed(() =>
             total: quarantinedQ.data.value.total,
             hasMore: quarantinedQ.data.value.hasMore,
           } : null"
-          :page="quarantinedState.page"
-          :page-size="quarantinedState.pageSize"
+          :page="quarantinedPage"
+          :page-size="quarantinedPageSize"
           :empty-title="t('moderation.risk.quarantinedEmptyTitle')"
           :empty-description="t('moderation.risk.quarantinedEmptyDesc')"
-          @update:page="p => { quarantinedState.page = p }"
-          @update:page-size="s => { quarantinedState.pageSize = s; quarantinedState.page = 1 }"
+          @update:page="p => { incidentTable.filters.qPage = String(p) }"
+          @update:page-size="s => { incidentTable.filters.qPageSize = String(s); incidentTable.filters.qPage = '1' }"
         >
           <template #toolbar>
             <DkFilterBar
               :show-search="false"
-              :show-reset="Boolean(quarantinedState.actorKind)"
+              :show-reset="Boolean(incidentTable.filters.actorKind)"
               :loading="quarantinedQ.isFetching.value"
               :reset-label="t('moderation.common.reset')"
               :refresh-label="t('moderation.common.refresh')"
-              @reset="() => { quarantinedState.actorKind = ''; quarantinedState.page = 1 }"
+              @reset="() => { incidentTable.filters.actorKind = ''; incidentTable.filters.qPage = '1' }"
               @refresh="quarantinedQ.refetch()"
             >
               <DkSelect
-                v-model="quarantinedState.actorKind"
+                v-model="incidentTable.filters.actorKind"
                 :options="actorKindOptions"
-                @update:model-value="quarantinedState.page = 1"
+                @update:model-value="incidentTable.filters.qPage = '1'"
               />
             </DkFilterBar>
           </template>

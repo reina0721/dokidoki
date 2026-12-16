@@ -70,6 +70,7 @@ type fakeSettlement struct {
 	charges  []api.ChargeBuyerInput
 	byIdem   map[string]api.SettlementResult
 	failNext error
+	onCharge func(api.ChargeBuyerInput)
 	txSeq    int64
 }
 
@@ -85,6 +86,12 @@ func newFakeSettlement(initial map[string]int64) *fakeSettlement {
 }
 
 func (f *fakeSettlement) ChargeBuyer(_ context.Context, in api.ChargeBuyerInput) (api.SettlementResult, error) {
+	f.mu.Lock()
+	hook := f.onCharge
+	f.mu.Unlock()
+	if hook != nil {
+		hook(in)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failNext != nil {
@@ -1001,5 +1008,151 @@ func TestDatastoreOutboxEventsAndAtomicRollback(t *testing.T) {
 	afterRB, _, err := st.GetShowcaseProduct(ctx, prod.ProductID)
 	if err != nil || afterRB.SoldStock != 2 || afterRB.ReservedStock != 1 {
 		t.Fatalf("expected stock deduction rolled back (sold=2, reserved=1), got %+v err=%v", afterRB, err)
+	}
+}
+
+func TestPurchaseMallSKUPersistsPendingOrderBeforeChargeAndRecoversCrashWindow(t *testing.T) {
+	settle := newFakeSettlement(map[string]int64{
+		"buyer-crash": 3000,
+	})
+	decos := &fakeDecorations{
+		catalog: map[string]api.DecorationCatalogSummary{
+			"frame-gold": {ItemID: "frame-gold", Slot: "avatar_frame", Name: "Gold Frame", Active: true},
+		},
+	}
+	ctx, conn, st := newTestStore(t, store.Dependencies{
+		Settlement:  settle,
+		Decorations: decos,
+	})
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC).UnixMilli()
+
+	sku, err := st.CreateMallSKU(ctx, api.CreateMallSKUInput{
+		SKUID:             "sku-crash-safe",
+		Title:             "Crash Safe Gold Frame",
+		BundleType:        api.BundleTypeAvatarFrame,
+		DecorationItemIDs: []string{"frame-gold"},
+		PriceCents:        1000,
+		Currency:          "CNY",
+		StockLimit:        2,
+		Active:            true,
+		Now:               now,
+	})
+	if err != nil {
+		t.Fatalf("CreateMallSKU: %v", err)
+	}
+
+	// 1. Verify a durable "pending" mall_orders document is already persisted BEFORE ChargeBuyer executes!
+	var sawPendingBeforeCharge bool
+	settle.onCharge = func(in api.ChargeBuyerInput) {
+		var pendingDoc struct {
+			OrderID string `store:"orderId"`
+			Status  string `store:"status"`
+		}
+		if findErr := conn.Collection("storefront-mall-orders").FindOne(
+			ctx,
+			datastore.Eq("orderId", in.OrderID),
+			datastore.FindOneOptions{},
+			&pendingDoc,
+		); findErr == nil && pendingDoc.Status == api.MallOrderStatusPending {
+			sawPendingBeforeCharge = true
+		}
+	}
+
+	// First attempt fails at ChargeBuyer -> stock rolls back to 0, failed pre-settlement doc does not block retry or appear in buyer order history.
+	settle.failNext = errors.New("insufficient wallet balance")
+	if _, err := st.PurchaseMallSKU(ctx, api.PurchaseMallSKUInput{
+		BuyerAccountID: "buyer-crash",
+		SKUID:          sku.SKUID,
+		IdempotencyKey: "idem-crash-1",
+		Now:            now,
+	}); !errors.Is(err, api.ErrInsufficientFunds) {
+		t.Fatalf("expected ErrInsufficientFunds, got %v", err)
+	}
+	if !sawPendingBeforeCharge {
+		t.Fatal("expected durable pending storefront-mall-orders record BEFORE ChargeBuyer ran")
+	}
+	afterFailSKU, _, _ := st.GetMallSKU(ctx, sku.SKUID)
+	if afterFailSKU.StockSold != 0 {
+		t.Fatalf("expected stockSold=0 after failed ChargeBuyer, got %d", afterFailSKU.StockSold)
+	}
+	visibleOrders, visibleTotal, err := st.ListMallOrders(ctx, "buyer-crash", 1, 20)
+	if err != nil || visibleTotal != 0 || len(visibleOrders) != 0 {
+		t.Fatalf("expected failed pre-settlement record hidden from ListMallOrders, got total=%d orders=%+v err=%v", visibleTotal, visibleOrders, err)
+	}
+
+	// Retry with the same IdempotencyKey after wallet recovery succeeds cleanly!
+	settle.onCharge = nil
+	okOut, err := st.PurchaseMallSKU(ctx, api.PurchaseMallSKUInput{
+		BuyerAccountID: "buyer-crash",
+		SKUID:          sku.SKUID,
+		IdempotencyKey: "idem-crash-1",
+		Now:            now + 1000,
+	})
+	if err != nil || okOut.Order.Status != api.MallOrderStatusGranted {
+		t.Fatalf("expected retry after failed charge to succeed, got %+v err=%v", okOut, err)
+	}
+
+	// 2. Simulate crash right AFTER ChargeBuyer deducted buyer money and persisted pending order + stockSold=2,
+	// BEFORE storefront finalized status -> idempotent replay MUST finalize without double-charging or double stock deduction!
+	if _, err := conn.Collection("storefront-mall-skus").UpdateOne(
+		ctx,
+		datastore.Eq("skuId", sku.SKUID),
+		datastore.NewMutation().Inc("stockSold", int64(1)),
+		false,
+	); err != nil {
+		t.Fatal(err)
+	}
+	crashedOrderID := "ord-crashed-mid-flight"
+	_, err = settle.ChargeBuyer(ctx, api.ChargeBuyerInput{
+		OrderID:            crashedOrderID,
+		BuyerAccountID:     "buyer-crash",
+		RecipientAccountID: api.SettlementRecipientPlatform,
+		WorkKind:           "mall_sku",
+		WorkID:             sku.SKUID,
+		Category:           api.SettlementCategoryMall,
+		AmountCents:        1000,
+		Currency:           "CNY",
+		IdempotencyKey:     "mall:buy:buyer-crash:idem-crash-2",
+		Now:                now + 2000,
+	})
+	if err != nil {
+		t.Fatalf("seed settled charge before simulated crash: %v", err)
+	}
+	if err := conn.Collection("storefront-mall-orders").InsertOne(ctx, map[string]any{
+		"_id":               crashedOrderID,
+		"orderId":           crashedOrderID,
+		"buyerAccountId":    "buyer-crash",
+		"skuId":             sku.SKUID,
+		"skuTitle":          sku.Title,
+		"decorationItemIds": []string{"frame-gold"},
+		"amountCents":       int64(1000),
+		"currency":          "CNY",
+		"status":            api.MallOrderStatusPending,
+		"idempotencyKey":    "idem-crash-2",
+		"createdAt":         now + 2000,
+		"updatedAt":         now + 2000,
+	}); err != nil {
+		t.Fatalf("seed pending mall order: %v", err)
+	}
+
+	recovered, err := st.PurchaseMallSKU(ctx, api.PurchaseMallSKUInput{
+		BuyerAccountID: "buyer-crash",
+		SKUID:          sku.SKUID,
+		IdempotencyKey: "idem-crash-2",
+		Now:            now + 3000,
+	})
+	if err != nil {
+		t.Fatalf("expected crash-window pending order recovery to succeed, got %v", err)
+	}
+	if !recovered.Idempotent || recovered.Order.OrderID != crashedOrderID || recovered.Order.Status != api.MallOrderStatusGranted || recovered.Order.SettlementTxID == "" {
+		t.Fatalf("unexpected recovered order: %+v", recovered)
+	}
+	finalSKU, _, _ := st.GetMallSKU(ctx, sku.SKUID)
+	if finalSKU.StockSold != 2 {
+		t.Fatalf("expected stockSold=2 without double reservation, got %d", finalSKU.StockSold)
+	}
+	balAfter, _ := settle.GetWalletBalance(ctx, "buyer-crash", "CNY")
+	if balAfter != 1000 {
+		t.Fatalf("expected buyer charged exactly twice (3000 - 2*1000 = 1000), got %d", balAfter)
 	}
 }

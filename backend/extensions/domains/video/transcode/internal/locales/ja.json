@@ -10,6 +10,12 @@
   "transcode.forbidden": "この動画のトランスコードを管理する権限がありません。",
   "transcode.renditions_not_found": "この動画パートの再生マニフェストはまだ利用できません。",
   "transcode.sprites_not_found": "この動画パートのプレビュースプライトはまだ利用できません。",
+  "transcode.stream_token_invalid": "再生ストリームの署名トークンが無効です。",
+  "transcode.stream_token_expired": "再生ストリームの署名トークンの有効期限が切れています。",
+  "transcode.invalid_stream_path": "再生ストリームのメディアパスが無効です。",
+  "transcode.high_quality_locked": "この高画質・4K・HDRストリームを再生するにはVIPメンバーシップが必要です。",
+  "transcode.stream_not_found": "指定された再生マニフェストまたはメディアセグメントが見つかりません。",
+  "transcode.range_not_satisfiable": "指定されたバイト範囲は満たせません。",
   "transcode.rate_limited": "トランスコードのリクエストが多すぎます。しばらくしてから再試行してください。",
   "transcode.service_unavailable": "動画トランスコードサービスは一時的に利用できません。"
 }

@@ -14,7 +14,7 @@
 | `PATCH /api/v1/me/passkeys/{credentialId}` | `RequireActiveSession`（非禁言；需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 修改指定通行密钥的显示备注名称（去首尾空白后 `1–64` 个 Unicode 字符） |
 | `DELETE /api/v1/me/passkeys/{credentialId}` | `RequireActiveSession`（非禁言；需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等（重复删除或不存在返回 `404`）· `admission.Interaction` 限流 | 吊销并删除当前账号名下的指定通行密钥并记录审计日志 |
 | `POST /api/v1/auth/passkeys/login/begin` | 公开匿名端点（校验 `admission.Login` `Origin`） | 非幂等 · `admission.Login` 限流 · `Cache-Control: no-store` | 签发一次性登录挑战，支持空 `identifier` 的免用户名可发现登录或按邮箱/UID/用户名限定的非可发现登录 |
-| `POST /api/v1/auth/passkeys/login/finish` | 公开匿名端点（校验 `admission.Login` `Origin`） | 非幂等 · `admission.Login` 限流 · `Cache-Control: no-store` | 原子核销登录挑战、验证 FIDO2 断言签名与克隆计数器，签发 `dokidoki_session` 会话 Cookie 并返回会话信息 |
+| `POST /api/v1/auth/passkeys/login/finish` | 公开匿名端点（校验 `admission.Login` `Origin`） | 非幂等 · `admission.Login` 限流 · `Cache-Control: no-store` | 原子核销登录挑战、验证 FIDO2 断言签名与克隆计数器，默认写入 `dokidoki_session` Cookie（原生/桌面端按 `X-Client-Platform` 或 `tokenDelivery: "bearer"` 返回 `30` 分钟 `accessToken` 与 `90` 天轮换 `refreshToken` 且不发 `Set-Cookie`） |
 | `POST /api/v1/auth/passkeys/elevate/begin` | `RequireSession`（需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 针对当前已登录账号名下的已绑定通行密钥签发专用一次性二次提权挑战（`kind = "elevate"`） |
 | `POST /api/v1/auth/passkeys/elevate/finish` | `RequireSession`（需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 原子核销本人二次提权挑战、校验 FIDO2 断言与克隆计数器，签发 `15` 分钟高敏 `bearerToken`（不覆写浏览器 `dokidoki_session` Cookie）并记录 `passkeys.elevate` 审计 |
 
@@ -25,7 +25,7 @@
 - **前置条件与配置约束**：
   1. 注册与修改接口仅接受完整交互式登录会话（浏览器 `dokidoki_session` Cookie 或交互式会话 Bearer 令牌），不接受 `dk_pat_` 个人访问令牌。
   2. 动态运行时配置命名空间 `passkeys` 控制功能开关 `enabled`（默认 `true`）、依赖方展示名 `rpDisplayName`（默认 `"DokiDoki"`）、单账号凭据上限 `maxCredentialsPerAccount`（默认 `10`，范围 `1–50`）、一次性挑战寿命 `challengeTTLSeconds`（默认 `300`，范围 `60–900`）、用户验证策略 `userVerification`（`preferred|required|discouraged`）、证明偏好 `attestationPreference`（`none|indirect|direct`）以及免用户名登录开关 `allowDiscoverableLogin`（默认 `true`）。
-  3. 静态配置键 `WEBAUTHN_RP_ID`、`WEBAUTHN_RP_ORIGINS`、`WEBAUTHN_RP_NAME`、`SERVER_ROOT_URL`、`CORS_ALLOWED_ORIGINS` 与 `SERVER_ENV` 用于推导 Relying Party ID 与允许源列表（`dev` 环境缺省回退至 `localhost`）。
+  3. 静态配置键 `WEBAUTHN_RP_ID`、`WEBAUTHN_RP_ORIGINS`、`WEBAUTHN_RP_NAME`、`SERVER_ROOT_URL`、`CORS_ALLOWED_ORIGINS` 与 `SERVER_ENV` 用于推导 Relying Party ID 与允许源列表（`dev` 环境缺省回退至 `localhost`）。`WEBAUTHN_RP_ORIGINS` 除标准 `http(s)://` Web 源外，支持配置 Android 原生 Credential Manager 通行密钥源 `android:apk-key-hash:<base64url>`（校验无填充 Base64URL 解码严格为 `32` 字节 SHA-256 证书摘要，拒绝 `=` 填充、空白与通配符，并严格保留 Base64URL 原始大小写）。
 - **两步调用时序**：
   1. 调用 `POST /api/v1/me/passkeys/register/begin`（请求体可为空或 `{}`），服务端校验当前账号已绑定凭据数未达到 `maxCredentialsPerAccount`，生成带有 `excludeCredentials` 的 `publicKey` 选项并将一次性挑战写入 `webauthn-challenges`（MongoDB TTL 索引自动清理过期记录），返回 `challengeId`、`publicKey` 与 RFC3339 格式的 `expiresAt`。
   2. 浏览器将 `publicKey` 交由 `navigator.credentials.create({ publicKey })` 唤起平台或硬件认证器，得到序列化后的 `PublicKeyCredential` JSON。
@@ -117,7 +117,7 @@ Cookie: dokidoki_session=<opaque-session>
 - **断言验签、克隆防护与会话签发**：
   1. 调用 `POST /api/v1/auth/passkeys/login/finish` 提交 `challengeId`、`credential` 以及可选 `cancelDeactivation`（处于注销冷静期时设为 `true` 可随本次验证撤销注销）与 `deviceFingerprint`。
   2. 服务端以原子 CAS 核销登录挑战，调用 FIDO2 引擎校验签名与挑战绑定。若认证器返回的 `signCount` 未按预期递增并触发克隆告警（`CloneWarning == true`），服务端持久化克隆标记、记录 `passkeys.clone_warning` 拒绝审计事件，并返回 `403 passkeys.cloned_credential`。
-  3. 验签通过后刷新 `signCount` 与 `lastUsedAt`，连同脱敏客户端 IP、GeoIP 属地与设备指纹委托 `accounts.session-issuer@1` 签发 `factor = "passkey"` 会话，通过 `sessionguard.cookies@1` 写入 `dokidoki_session` Cookie，记录 `passkeys.login` 审计事件并返回 `200 OK`。
+  3. 验签通过后刷新 `signCount` 与 `lastUsedAt`，连同脱敏客户端 IP、GeoIP 属地与设备指纹委托 `accounts.session-issuer@1` 签发 `factor = "passkey"` 会话：浏览器默认通过 `sessionguard.cookies@1` 写入 `30` 天 `dokidoki_session` Cookie；当请求携带 `X-Client-Platform: android|desktop|ios|native`（不区分大小写）或请求体设置 `"tokenDelivery": "bearer"` 时，不写入 `Set-Cookie`，直接在响应体返回 `30` 分钟非提权 `accessToken` 与 `90` 天单次轮换 `refreshToken`（未知 `tokenDelivery` 值在消费挑战前直接返回 `422 passkeys.invalid_token_delivery`），记录 `passkeys.login` 审计事件并返回 `200 OK`。
 
 登录完成请求示例：
 
@@ -245,6 +245,7 @@ Origin: https://dokidoki.example
 |---|---|---|---|
 | `passkeys.invalid_input` | `400` | 请求体为空、超出体积上限、JSON 语法/字段类型错误、包含未知属性、路径 `{credentialId}` 为空或缺少 `challengeId`/`credential` | 校验请求体字段名与 JSON 结构后重新提交 |
 | `passkeys.invalid_label` | `422` | 注册时的 `label` 超过 `64` 个 Unicode 字符，或重命名时的 `label` 去首尾空白后为空或超过 `64` 个字符 | 限制备注名称在 `1–64` 个字符范围内 |
+| `passkeys.invalid_token_delivery` | `422` | `POST /api/v1/auth/passkeys/login/finish` 的 `tokenDelivery` 非空且不属于 `cookie` 或 `bearer` | 仅传 `cookie`、`bearer` 或省略该字段 |
 | `passkeys.challenge_invalid` | `400` | `challengeId` 不存在、已过期、类型不匹配、不属于当前注册账号或已被核销 | 重新调用对应的 `begin` 接口发起新一轮握手 |
 | `passkeys.verification_failed` | `400` / `401` | 注册 Attestation（`400`）或登录 Assertion（`401`）的签名、Origin、RP ID、挑战值或用户句柄校验失败，或对应账号已注销 | 检查当前页面域名与 RP 配置是否一致，并重新发起认证 |
 | `passkeys.session_required` | `403` | 使用 `dk_pat_` 个人访问令牌调用通行密钥注册、重命名或删除接口 | 切换为完整交互式登录会话后操作 |

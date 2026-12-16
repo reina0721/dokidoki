@@ -139,12 +139,23 @@ func TestStoragePoolReadReplicaStickinessCordonAndGovernanceLifecycle(t *testing
 	if _, err := st.Collection("accounts").DeleteOne(ctx, ds.Eq("_id", "u-1")); err != nil {
 		t.Fatal(err)
 	}
+	// Insert a rogue post-backup record that did NOT exist when the backup was taken.
+	if err := st.Collection("accounts").InsertOne(ctx, ds.Document{
+		"_id":   "u-corrupted-post-backup",
+		"email": "rogue@example.com",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.RestorePanoramicDatastores(ctx, backupDir); err != nil {
 		t.Fatalf("RestorePanoramicDatastores: %v", err)
 	}
 	got = nil
 	if err := st.Collection("accounts").FindOne(ctx, ds.Eq("_id", "u-1"), ds.FindOneOptions{ReadPrimary: true}, &got); err != nil || got["email"] != "alice@example.com" {
 		t.Fatalf("restored record missing: %+v err=%v", got, err)
+	}
+	var rogue ds.Document
+	if err := st.Collection("accounts").FindOne(ctx, ds.Eq("_id", "u-corrupted-post-backup"), ds.FindOneOptions{ReadPrimary: true}, &rogue); err == nil {
+		t.Fatalf("expected post-backup rogue row to be purged during clean collection restore, but found: %+v", rogue)
 	}
 
 	// Sanitized clone into store_v2 with PII anonymization!
@@ -193,5 +204,145 @@ func TestStoragePoolReadReplicaStickinessCordonAndGovernanceLifecycle(t *testing
 	})
 	if err != nil || rbStatus.State != "rolled_back" || router.Snapshot().Bindings.Default != "store_v1" {
 		t.Fatalf("migration rollback failed: status=%+v err=%v default=%s", rbStatus, err, router.Snapshot().Bindings.Default)
+	}
+}
+
+func TestMigrateBetweenStoragePoolsAndRollback(t *testing.T) {
+	ctx := t.Context()
+	schemas := NewSchemaCollection()
+	scope := spi.ConsumerScope{ManifestID: "domains.accounts"}
+	if err := schemas.AddScopedSchema(scope, ds.SchemaSpec{
+		ID:          "accounts",
+		Collections: []ds.CollectionSpec{{Name: "accounts"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	top := newBaseTopology()
+	top.Pools = map[string]storage.StoragePool{
+		"pool_src": {
+			ID:      "pool_src",
+			Kind:    storage.KindRelational,
+			Primary: "store_v1",
+		},
+		"pool_dst": {
+			ID:      "pool_dst",
+			Kind:    storage.KindRelational,
+			Primary: "store_v2",
+		},
+	}
+	top.Bindings.Default = "pool_src"
+
+	c, router, _, app := setupTestCoordinator(t, top, schemas)
+	st, err := c.BindStore(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Stop(context.Background()) })
+
+	if err := st.Collection("accounts").InsertOne(ctx, ds.Document{"_id": "u-pool-1", "name": "pool-user"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Migrate from StoragePool "pool_src" to StoragePool "pool_dst"!
+	migStatus, err := c.Migrator().ExecuteMigration(ctx, storage.MigrationRequest{
+		ScopeKind:     "role",
+		Target:        storage.RoleDefault,
+		TargetStoreID: "pool_dst",
+	}, "pool_src", "admin-1", func(context.Context) error {
+		next := router.Snapshot()
+		next.Version++
+		next.Bindings.Default = "pool_dst"
+		router.Update(next)
+		return nil
+	})
+	if err != nil || migStatus.State != "completed" {
+		t.Fatalf("expected pool_src -> pool_dst migration to succeed, got status=%+v err=%v", migStatus, err)
+	}
+	if st.StoreID() != "store_v2" {
+		t.Fatalf("expected active physical store after pool migration to be store_v2, got %q", st.StoreID())
+	}
+
+	// Insert a post-cutover document into pool_dst (store_v2) and verify rollback reverse-syncs it to pool_src (store_v1).
+	if err := st.Collection("accounts").InsertOne(ctx, ds.Document{"_id": "u-pool-2", "name": "post-cutover"}); err != nil {
+		t.Fatal(err)
+	}
+	rbStatus, err := c.ControlMigration(ctx, migStatus.ID, storage.MigrationRollback, 0, "admin-1", func(_ context.Context, mig storage.MigrationStatus) error {
+		next := router.Snapshot()
+		next.Version++
+		next.Bindings.Default = mig.SourceStoreID
+		router.Update(next)
+		return nil
+	})
+	if err != nil || rbStatus.State != "rolled_back" || router.Snapshot().Bindings.Default != "pool_src" {
+		t.Fatalf("expected pool rollback to restore Bindings.Default=pool_src, got status=%+v err=%v binding=%q",
+			rbStatus, err, router.Snapshot().Bindings.Default)
+	}
+	var got ds.Document
+	if err := st.Collection("accounts").FindOne(ctx, ds.Eq("_id", "u-pool-2"), ds.FindOneOptions{ReadPrimary: true}, &got); err != nil {
+		t.Fatalf("expected post-cutover record reverse-synced into pool_src on rollback: %v", err)
+	}
+}
+
+func TestPrimaryCordonPromotesStandbyPoolGenerationInDatastoreCoordinator(t *testing.T) {
+	ctx := t.Context()
+	schemas := NewSchemaCollection()
+	scope := spi.ConsumerScope{ManifestID: "domains.accounts"}
+	if err := schemas.AddScopedSchema(scope, ds.SchemaSpec{
+		ID:          "accounts",
+		Collections: []ds.CollectionSpec{{Name: "accounts"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	top := newBaseTopology()
+	top.Pools = map[string]storage.StoragePool{
+		"pool_ha": {
+			ID:       "pool_ha",
+			Kind:     storage.KindRelational,
+			Primary:  "store_v1",
+			Standbys: []string{"store_v2"},
+		},
+	}
+	top.Bindings.Default = "pool_ha"
+
+	c, router, _, app := setupTestCoordinator(t, top, schemas)
+	st, err := c.BindStore(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Stop(context.Background()) })
+
+	if st.StoreID() != "store_v1" {
+		t.Fatalf("expected initial primary store_v1, got %q", st.StoreID())
+	}
+
+	// Publish topology update cordoning store_v1 -> Coordinator must promote standby store_v2 and mark store_v1 cordoned in health!
+	cordonedTop := router.Snapshot()
+	cordonedTop.Version++
+	cordonedTop.CordonedStores = []string{"store_v1"}
+	router.Update(cordonedTop)
+
+	if st.StoreID() != "store_v2" {
+		t.Fatalf("expected cordoning store_v1 to promote standby store_v2, got %q", st.StoreID())
+	}
+	if err := st.Collection("accounts").InsertOne(ctx, ds.Document{"_id": "u-standby", "ok": true}); err != nil {
+		t.Fatalf("write to promoted standby failed: %v", err)
+	}
+
+	sawCordonedPrimary := false
+	for _, nh := range c.NodeHealthStatuses() {
+		if nh.StoreID == "store_v1" && nh.State == storage.NodeCordoned && nh.ManualCordon {
+			sawCordonedPrimary = true
+		}
+	}
+	if !sawCordonedPrimary {
+		t.Fatalf("expected Coordinator.NodeHealthStatuses to reflect topology-cordoned store_v1, got %+v", c.NodeHealthStatuses())
 	}
 }

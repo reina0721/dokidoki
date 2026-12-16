@@ -213,4 +213,25 @@ describe('@dokidoki/domain-site manifest, contributions & 59-route coverage', ()
     }
     expect(missingKeys).toEqual([])
   })
+
+  it('wires :impact-summary on runtime-config rollback dialog and unified dokidoki-ops CLI runbook commands', () => {
+    const runtimeConfigVue = fs.readFileSync(
+      path.join(domainRoot, 'pages', 'site', 'runtime-config.vue'),
+      'utf8',
+    )
+    expect(runtimeConfigVue).toContain(':impact-summary="')
+    expect(runtimeConfigVue).not.toMatch(/\s:impact="/)
+    expect(runtimeConfigVue).toContain('rawJsonError')
+
+    const cliRunbookVue = fs.readFileSync(
+      path.join(domainRoot, 'components', 'SiteOpsCliRunbookTab.vue'),
+      'utf8',
+    )
+    expect(cliRunbookVue).toContain('./tools/go --fast run ./cmd/dokidoki-ops account')
+    expect(cliRunbookVue).toContain('./tools/go --fast run ./cmd/dokidoki-ops search-index')
+    expect(cliRunbookVue).toContain('./tools/go --fast run ./cmd/dokidoki-ops mail-delivery')
+    expect(cliRunbookVue).not.toContain('./cmd/account-ops')
+    expect(cliRunbookVue).not.toContain('./cmd/video-index-ops')
+    expect(cliRunbookVue).not.toContain('./cmd/mail-delivery-ops')
+  })
 })

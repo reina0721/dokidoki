@@ -28,13 +28,14 @@ func (s *Store) SwapUID(ctx context.Context, accountID string, newUID int64) (in
 	var oldUID int64
 	run := func(opCtx context.Context) error {
 		var current struct {
-			UUID string `store:"UUID"`
-			UID  *int64 `store:"uid"`
+			UUID        string `store:"UUID"`
+			UID         *int64 `store:"uid"`
+			OriginalUID *int64 `store:"originalUid,omitempty"`
 		}
 		err := s.accounts().FindOne(
 			opCtx,
 			datastore.Eq("UUID", accountID),
-			datastore.FindOneOptions{Projection: []string{"UUID", "uid"}},
+			datastore.FindOneOptions{Projection: []string{"UUID", "uid", "originalUid"}},
 			&current,
 		)
 		if errors.Is(err, datastore.ErrNotFound) {
@@ -72,10 +73,15 @@ func (s *Store) SwapUID(ctx context.Context, accountID string, newUID int64) (in
 		if current.UID != nil {
 			conds = append(conds, datastore.Eq("uid", *current.UID))
 		}
+		now := s.nowMillis()
+		mut := datastore.NewMutation().Set("uid", newUID).Set("editDateTime", now).Set("uidSwappedAt", now)
+		if current.OriginalUID == nil && current.UID != nil && *current.UID > 0 {
+			mut = mut.Set("originalUid", *current.UID)
+		}
 		res, err := s.accounts().UpdateOne(
 			opCtx,
 			datastore.And(conds...),
-			datastore.NewMutation().Set("uid", newUID).Set("editDateTime", s.nowMillis()),
+			mut,
 			false,
 		)
 		if err != nil {

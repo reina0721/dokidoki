@@ -50,18 +50,16 @@ const placementsQ = useQuery({
     ),
 })
 
-const kindFilterOptions = computed<DkSelectOption[]>(() => [
-  { label: t('site.common.all'), value: '' },
-  { label: 'banner', value: 'banner' },
-  { label: 'partition_featured', value: 'partition_featured' },
-  { label: 'popup_notice', value: 'popup_notice' },
+const kindFormOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.ops.placements.kind_banner'), value: 'banner' },
+  { label: t('site.ops.placements.kind_partition_featured'), value: 'partition_featured' },
+  { label: t('site.ops.placements.kind_popup_notice'), value: 'popup_notice' },
 ])
 
-const kindFormOptions: readonly DkSelectOption[] = [
-  { label: 'banner', value: 'banner' },
-  { label: 'partition_featured', value: 'partition_featured' },
-  { label: 'popup_notice', value: 'popup_notice' },
-]
+const kindFilterOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.common.all'), value: '' },
+  ...kindFormOptions.value,
+])
 
 const enabledFilterOptions = computed<DkSelectOption[]>(() => [
   { label: t('site.common.all'), value: '' },

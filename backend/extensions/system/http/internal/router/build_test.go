@@ -111,3 +111,35 @@ func NewRouter(sets []RouteSet, _ []func(http.Handler) http.Handler) (*chi.Mux, 
 	}
 	return routes.Build(systemhttp.NewLayers())
 }
+
+func TestRouterTranslatesTrailingMultiSegmentCatchAllPathValues(t *testing.T) {
+	var gotToken, gotSubpath string
+	sets := []RouteSet{{
+		Owner: "domains.transcode.http",
+		Routes: []Route{{
+			Method: "GET",
+			Path:   "/api/v1/videos/stream/{token}/{subpath...}",
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotToken = r.PathValue("token")
+				gotSubpath = r.PathValue("subpath")
+				w.WriteHeader(http.StatusOK)
+			}),
+		}},
+	}}
+	router, err := NewRouter(sets, nil)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/videos/stream/tok-abc.sig/video_1080p/seg_000.m4s", nil))
+	if w.Code != http.StatusOK || gotToken != "tok-abc.sig" || gotSubpath != "video_1080p/seg_000.m4s" {
+		t.Fatalf("nested stream route got code=%d token=%q subpath=%q", w.Code, gotToken, gotSubpath)
+	}
+
+	optRec := httptest.NewRecorder()
+	router.ServeHTTP(optRec, httptest.NewRequest(http.MethodOptions, "/api/v1/videos/stream/tok-abc.sig/video_1080p/seg_000.m4s", nil))
+	if optRec.Code != http.StatusOK || optRec.Header().Get("Allow") != "GET, HEAD" {
+		t.Fatalf("OPTIONS nested stream route got code=%d Allow=%q", optRec.Code, optRec.Header().Get("Allow"))
+	}
+}

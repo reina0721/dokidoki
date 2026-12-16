@@ -339,6 +339,7 @@ func (h ExtendedHandlers) listUserStories(w http.ResponseWriter, r *http.Request
 		q.YouthOnly = decision.YouthOnly
 	}
 	authorAccountID := h.resolveAccountIDByUID(r.Context(), uid)
+	q.AuthorAccountID = authorAccountID
 	if viewer != nil && (viewer.UID == uid || (authorAccountID != "" && viewer.AccountID == authorAccountID)) {
 		q.IncludePrivate = true
 		w.Header().Set("Cache-Control", "no-store")

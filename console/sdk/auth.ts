@@ -1,6 +1,7 @@
+import type { UserVisualSettings, VisualSettingKey } from '~/ui/tokens/types.ts'
+
 export type {
   AccountPreferenceMirror,
-  AccountSettingsPayload,
   BootPreferenceSnapshot,
   ConsolePreferenceStorageV2,
   CornerRadiusPreset,
@@ -11,12 +12,22 @@ export type {
   LoadingFeedbackStyle,
   MotionScalePreset,
   PageTransitionStyle,
-  PendingPreferenceSync,
   SkeletonAnimationStyle,
   UserVisualSettings,
   VisualSettingKey,
   WorkbenchDevicePreferences,
 } from '~/ui/tokens/types.ts'
+
+export interface AccountSettingsPayload extends Partial<UserVisualSettings> {
+  readonly explicitFields?: readonly VisualSettingKey[]
+  readonly updatedAt?: string
+}
+
+export interface PendingPreferenceSync {
+  readonly accountId: string
+  readonly patch: Partial<UserVisualSettings>
+  readonly updatedAt: number
+}
 
 export interface SessionStatus {
   readonly authenticated: boolean

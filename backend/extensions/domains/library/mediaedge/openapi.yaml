@@ -217,6 +217,47 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/media/multipart-uploads/{uploadId}:
+    get:
+      operationId: mediaEdgeGetMultipartUploadStatus
+      tags: [library, mediaedge]
+      summary: Inspect persisted uploaded parts and expiry of an open multipart upload session for breakpoint resume
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          description: Multipart upload session UUIDv7 returned by session initialization.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Open multipart upload session status and persisted uploaded parts
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaEdgeMultipartStatusData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
       operationId: mediaEdgeAbortMultipartUpload
       tags: [library, mediaedge]
@@ -596,6 +637,51 @@ components:
         sizeBytes:
           type: integer
           format: int64
+    MediaEdgeUploadedPartInfo:
+      type: object
+      required: [partNumber, etag, sizeBytes]
+      properties:
+        partNumber:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 10000
+        etag:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+    MediaEdgeMultipartStatusData:
+      type: object
+      required: [uploadId, assetKey, purpose, fileSizeBytes, partSizeBytes, maxBatchSignParts, status, parts, expiresAt]
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        assetKey:
+          type: string
+        purpose:
+          type: string
+        contentType:
+          type: string
+        fileSizeBytes:
+          type: integer
+          format: int64
+        partSizeBytes:
+          type: integer
+          format: int64
+        maxBatchSignParts:
+          type: integer
+        status:
+          type: string
+          enum: [open]
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaEdgeUploadedPartInfo'
+        expiresAt:
+          type: string
+          format: date-time
     MediaEdgeDirectUploadData:
       type: object
       required: [etag, sizeBytes]

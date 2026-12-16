@@ -168,7 +168,67 @@ func (s *VanityStore) UpdateHandleUID(ctx context.Context, accountID string, new
 	return updated.NormalizedHandle, nil
 }
 
+func (s *VanityStore) nowMillis(explicit int64) int64 {
+	if explicit > 0 {
+		return explicit
+	}
+	return clock.Now(s.Clock).UnixMilli()
+}
+
+// reclaimExpiredReservations releases expired TTL holds on vouchers ("redeeming"/"reserved")
+// and vault entries ("reserved" or unfinalized "claimed" with reservedUntil <= now) so stuck
+// crash-window or temporary reservations can be retried and reclaimed cleanly.
+func (s *VanityStore) reclaimExpiredReservations(ctx context.Context, now int64) error {
+	now = s.nowMillis(now)
+
+	// 1. Reclaim expired voucher reservations.
+	if _, err := s.col(colVouchers).UpdateMany(
+		ctx,
+		datastore.And(
+			datastore.In("status", []string{voucherStatusRedeeming, api.VoucherStatusReserved}),
+			datastore.Gt("reservedUntil", int64(0)),
+			datastore.Lte("reservedUntil", now),
+		),
+		datastore.NewMutation().
+			Set("status", api.VoucherStatusActive).
+			Unset("redeemedByAccountId", "reservedUntil"),
+	); err != nil {
+		return err
+	}
+
+	// 2. Reclaim expired vault reservations: restore prevStatus="reserved" where recorded, otherwise "available".
+	if _, err := s.col(colVault).UpdateMany(
+		ctx,
+		datastore.And(
+			datastore.In("status", []string{api.VaultStatusReserved, api.VaultStatusClaimed}),
+			datastore.Gt("reservedUntil", int64(0)),
+			datastore.Lte("reservedUntil", now),
+			datastore.Eq("prevStatus", api.VaultStatusReserved),
+		),
+		datastore.NewMutation().
+			Set("status", api.VaultStatusReserved).
+			Set("updatedAt", now).
+			Unset("assignedAccountId", "claimedAt", "reservedUntil", "prevStatus"),
+	); err != nil {
+		return err
+	}
+	_, err := s.col(colVault).UpdateMany(
+		ctx,
+		datastore.And(
+			datastore.In("status", []string{api.VaultStatusReserved, api.VaultStatusClaimed}),
+			datastore.Gt("reservedUntil", int64(0)),
+			datastore.Lte("reservedUntil", now),
+		),
+		datastore.NewMutation().
+			Set("status", api.VaultStatusAvailable).
+			Set("updatedAt", now).
+			Unset("assignedAccountId", "claimedAt", "reservedUntil", "prevStatus"),
+	)
+	return err
+}
+
 func (s *VanityStore) ListVault(ctx context.Context, filter api.VaultFilter) ([]api.VaultEntry, int64, error) {
+	_ = s.reclaimExpiredReservations(ctx, 0)
 	page := filter.Page
 	if page < 1 {
 		page = 1
@@ -230,15 +290,16 @@ func (s *VanityStore) CreateVaultEntry(ctx context.Context, in api.CreateVaultEn
 		return api.VaultEntry{}, err
 	}
 	doc := vaultDoc{
-		EntryID:   entryID,
-		Kind:      in.Kind,
-		Number:    in.Number,
-		Status:    status,
-		Tier:      tier,
-		Note:      strings.TrimSpace(in.Note),
-		CreatedBy: in.CreatedBy,
-		CreatedAt: in.Now,
-		UpdatedAt: in.Now,
+		EntryID:       entryID,
+		Kind:          in.Kind,
+		Number:        in.Number,
+		Status:        status,
+		Tier:          tier,
+		Note:          strings.TrimSpace(in.Note),
+		CreatedBy:     in.CreatedBy,
+		CreatedAt:     in.Now,
+		UpdatedAt:     in.Now,
+		ReservedUntil: in.ReservedUntil,
 	}
 	if err := s.col(colVault).InsertOne(ctx, doc); err != nil {
 		if errors.Is(err, datastore.ErrDuplicateKey) {
@@ -356,6 +417,7 @@ func (s *VanityStore) ListUserVouchers(ctx context.Context, accountID string) ([
 	if accountID == "" {
 		return []api.Voucher{}, nil
 	}
+	_ = s.reclaimExpiredReservations(ctx, 0)
 	var rows []voucherDoc
 	if err := s.col(colVouchers).Find(ctx,
 		datastore.Or(
@@ -423,6 +485,10 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 	if code == "" || accountID == "" {
 		return api.RedeemReservation{}, api.ErrInvalidInput
 	}
+	now = s.nowMillis(now)
+	if err := s.reclaimExpiredReservations(ctx, now); err != nil {
+		return api.RedeemReservation{}, err
+	}
 
 	var cur voucherDoc
 	err := s.col(colVouchers).FindOne(ctx, datastore.Eq("voucherCode", code), datastore.FindOneOptions{}, &cur)
@@ -433,7 +499,7 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 		return api.RedeemReservation{}, err
 	}
 	switch cur.Status {
-	case api.VoucherStatusRedeemed, voucherStatusRedeeming:
+	case api.VoucherStatusRedeemed, voucherStatusRedeeming, api.VoucherStatusReserved:
 		return api.RedeemReservation{}, api.ErrVoucherAlreadyRedeemed
 	case api.VoucherStatusRevoked:
 		return api.RedeemReservation{}, api.ErrVoucherRevoked
@@ -459,7 +525,9 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 		targetUID = *requestedUID
 	}
 
-	// Atomically CAS voucher status active -> redeeming.
+	leaseUntil := now + api.DefaultReservationTTLMillis
+
+	// Atomically CAS voucher status active -> redeeming with a bounded TTL lease.
 	casConds := []datastore.Filter{
 		datastore.Eq("voucherId", cur.VoucherID),
 		datastore.Eq("status", api.VoucherStatusActive),
@@ -476,7 +544,8 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 		datastore.And(casConds...),
 		datastore.NewMutation().
 			Set("status", voucherStatusRedeeming).
-			Set("redeemedByAccountId", accountID),
+			Set("redeemedByAccountId", accountID).
+			Set("reservedUntil", leaseUntil),
 		false,
 	)
 	if err != nil {
@@ -486,12 +555,13 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 		return api.RedeemReservation{}, api.ErrVoucherAlreadyRedeemed
 	}
 
+	cur.ReservedUntil = &leaseUntil
 	reservation := api.RedeemReservation{
 		Voucher:   cur.toAPI(),
 		TargetUID: targetUID,
 	}
 
-	// Atomically claim the matching vault entry if present (required for open vouchers).
+	// Atomically claim the matching vault entry with a bounded TTL lease until FinalizeVoucherRedeem commits.
 	vaultConds := []datastore.Filter{
 		datastore.Eq("kind", api.KindUID),
 		datastore.Eq("number", targetUID),
@@ -511,11 +581,20 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 			Set("status", api.VaultStatusClaimed).
 			Set("assignedAccountId", accountID).
 			Set("claimedAt", now).
+			Set("reservedUntil", leaseUntil).
 			Set("updatedAt", now),
 		datastore.FindOneAndUpdateOptions{ReturnAfter: false},
 		&prevVault,
 	)
 	if vaultErr == nil {
+		if prevVault.Status == api.VaultStatusReserved && prevVault.ReservedUntil == nil {
+			_, _ = s.col(colVault).UpdateOne(
+				ctx,
+				datastore.Eq("entryId", prevVault.EntryID),
+				datastore.NewMutation().Set("prevStatus", api.VaultStatusReserved),
+				false,
+			)
+		}
 		reservation.HadVaultEntry = true
 		reservation.VaultEntryID = prevVault.EntryID
 		reservation.PrevVaultStatus = prevVault.Status
@@ -523,19 +602,19 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 	}
 	if errors.Is(vaultErr, datastore.ErrNotFound) {
 		if !isTargeted {
-			_ = s.RollbackVoucherRedeem(ctx, reservation, now) // Revert voucher CAS because open voucher requires an available vault entry.
+			_ = s.RollbackVoucherRedeem(ctx, reservation, now)
 			return api.RedeemReservation{}, api.ErrVaultUnavailable
 		}
 		// Targeted vouchers may reference a vault entry that was already claimed; verify not claimed by someone else.
 		var check vaultDoc
 		chkErr := s.col(colVault).FindOne(ctx, datastore.And(datastore.Eq("kind", api.KindUID), datastore.Eq("number", targetUID)), datastore.FindOneOptions{}, &check)
 		if chkErr == nil && check.Status == api.VaultStatusClaimed && check.AssignedAccountID != accountID {
-			_ = s.RollbackVoucherRedeem(ctx, reservation, now) // Revert voucher CAS because target vault entry is already claimed.
+			_ = s.RollbackVoucherRedeem(ctx, reservation, now)
 			return api.RedeemReservation{}, api.ErrVaultUnavailable
 		}
 		return reservation, nil
 	}
-	_ = s.RollbackVoucherRedeem(ctx, reservation, now) // Revert voucher CAS after unexpected vault update error.
+	_ = s.RollbackVoucherRedeem(ctx, reservation, now)
 	return api.RedeemReservation{}, vaultErr
 }
 
@@ -551,14 +630,27 @@ func (s *VanityStore) FinalizeVoucherRedeem(ctx context.Context, res api.RedeemR
 			Set("redeemedByAccountId", accountID).
 			Set("redeemedUid", newUID).
 			Set("previousUid", oldUID).
-			Set("redeemedAt", now),
+			Set("redeemedAt", now).
+			Unset("reservedUntil"),
 		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
 		&updated,
 	)
 	if err != nil {
 		return api.Voucher{}, err
 	}
-	if !res.HadVaultEntry {
+	if res.HadVaultEntry && res.VaultEntryID != "" {
+		_, _ = s.col(colVault).UpdateOne(
+			ctx,
+			datastore.Eq("entryId", res.VaultEntryID),
+			datastore.NewMutation().
+				Set("status", api.VaultStatusClaimed).
+				Set("assignedAccountId", accountID).
+				Set("claimedAt", now).
+				Set("updatedAt", now).
+				Unset("reservedUntil", "prevStatus"),
+			false,
+		)
+	} else if !res.HadVaultEntry {
 		// Record claimed vanity number in vault so future allocator snapshots skip it cleanly.
 		entryID, idErr := s.newID()
 		if idErr == nil {
@@ -573,9 +665,10 @@ func (s *VanityStore) FinalizeVoucherRedeem(ctx context.Context, res api.RedeemR
 					Set("status", api.VaultStatusClaimed).
 					Set("assignedAccountId", accountID).
 					Set("claimedAt", now).
-					Set("updatedAt", now),
+					Set("updatedAt", now).
+					Unset("reservedUntil", "prevStatus"),
 				true,
-			) // Best-effort vault audit mirror; UID swap and voucher finalization already succeeded.
+			)
 		}
 	}
 	return updated.toAPI(), nil
@@ -585,11 +678,11 @@ func (s *VanityStore) RollbackVoucherRedeem(ctx context.Context, res api.RedeemR
 	_, vErr := s.col(colVouchers).UpdateOne(ctx,
 		datastore.And(
 			datastore.Eq("voucherId", res.Voucher.VoucherID),
-			datastore.Eq("status", voucherStatusRedeeming),
+			datastore.In("status", []string{voucherStatusRedeeming, api.VoucherStatusReserved}),
 		),
 		datastore.NewMutation().
 			Set("status", api.VoucherStatusActive).
-			Unset("redeemedByAccountId"),
+			Unset("redeemedByAccountId", "reservedUntil"),
 		false,
 	)
 	var vaultErr error
@@ -603,7 +696,7 @@ func (s *VanityStore) RollbackVoucherRedeem(ctx context.Context, res api.RedeemR
 			datastore.NewMutation().
 				Set("status", prevStatus).
 				Set("updatedAt", now).
-				Unset("assignedAccountId", "claimedAt"),
+				Unset("assignedAccountId", "claimedAt", "reservedUntil", "prevStatus"),
 			false,
 		)
 	}

@@ -96,3 +96,23 @@ func RegisterControlConfigWakeup(in ControlConfigWakeupInputs) error {
 		Broker: in.Broker,
 	})
 }
+
+func RegisterEventBusWakeup(in ControlConfigWakeupInputs) error {
+	if in.Sink == nil || in.Broker == nil {
+		return errors.New("integrations.pubsub.eventbus-wakeup requires broker and wakeup sink")
+	}
+	return in.Sink.AddWakeupBroker(WakeupBrokerEntry{
+		ID:     "pubsub",
+		Broker: in.Broker,
+	})
+}
+
+func RegisterHotCacheWakeup(in ControlConfigWakeupInputs) error {
+	if in.Sink == nil || in.Broker == nil {
+		return errors.New("integrations.pubsub.hotcache-wakeup requires broker and wakeup sink")
+	}
+	return in.Sink.AddWakeupBroker(WakeupBrokerEntry{
+		ID:     "pubsub",
+		Broker: in.Broker,
+	})
+}

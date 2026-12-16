@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"errors"
+	"runtime"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
@@ -13,11 +14,19 @@ type passwordSection map[string]string
 func (s passwordSection) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
 
 func TestPasswordPolicyConfiguration(t *testing.T) {
-	for _, v := range []passwordSection{nil, {"ACCOUNTS_PASSWORD_MEMORY_KIB": "", "ACCOUNTS_PASSWORD_TIME": "", "ACCOUNTS_PASSWORD_THREADS": "", "ACCOUNTS_PASSWORD_MAX_IN_FLIGHT": "0"}} {
+	wantDefaultMaxInFlight := max(4, runtime.GOMAXPROCS(0)*2)
+	for _, v := range []passwordSection{
+		nil,
+		{"ACCOUNTS_PASSWORD_MEMORY_KIB": "", "ACCOUNTS_PASSWORD_TIME": "", "ACCOUNTS_PASSWORD_THREADS": "", "ACCOUNTS_PASSWORD_MAX_IN_FLIGHT": ""},
+	} {
 		cfg, err := LoadPasswords(t.Context(), v)
-		if err != nil || cfg.MemoryKiB != credentials.DefaultArgonMemory || cfg.Time != credentials.DefaultArgonTime || cfg.Threads != credentials.DefaultArgonThreads || cfg.MaxInFlight != 0 {
-			t.Fatalf("unexpected defaults: %+v err=%v", cfg, err)
+		if err != nil || cfg.MemoryKiB != credentials.DefaultArgonMemory || cfg.Time != credentials.DefaultArgonTime || cfg.Threads != credentials.DefaultArgonThreads || cfg.MaxInFlight != wantDefaultMaxInFlight {
+			t.Fatalf("unexpected defaults: %+v err=%v (want MaxInFlight=%d)", cfg, err, wantDefaultMaxInFlight)
 		}
+	}
+	zeroCfg, err := LoadPasswords(t.Context(), passwordSection{"ACCOUNTS_PASSWORD_MAX_IN_FLIGHT": "0"})
+	if err != nil || zeroCfg.MaxInFlight != 0 {
+		t.Fatalf("explicit zero MaxInFlight missed: %+v err=%v", zeroCfg, err)
 	}
 	cfg, err := LoadPasswords(t.Context(), passwordSection{
 		"ACCOUNTS_PASSWORD_MEMORY_KIB":    "16384",

@@ -1,5 +1,5 @@
 // Package shortcode implements a pure-stdlib versioned bijective Base58 short-code
-// encoder/decoder ("DK1...") for positive 48-bit sequential video IDs (Decision D4).
+// encoder/decoder ("DK1...") for positive 48-bit sequential video IDs.
 package shortcode
 
 import (

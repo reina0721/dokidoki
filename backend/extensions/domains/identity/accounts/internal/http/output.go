@@ -27,11 +27,14 @@ type SetupStatusData struct {
 }
 
 type AuthSessionData struct {
-	AccountID string `json:"accountId"`
-	UID       int64  `json:"uid"`
-	SessionID string `json:"sessionId"`
-	Factor    string `json:"factor,omitempty"`
-	ExpiresAt string `json:"expiresAt"`
+	AccountID        string `json:"accountId"`
+	UID              int64  `json:"uid"`
+	SessionID        string `json:"sessionId"`
+	Factor           string `json:"factor,omitempty"`
+	AccessToken      string `json:"accessToken,omitempty"`
+	RefreshToken     string `json:"refreshToken,omitempty"`
+	ExpiresAt        string `json:"expiresAt"`
+	RefreshExpiresAt string `json:"refreshExpiresAt,omitempty"`
 }
 
 type ElevatedSessionData struct {

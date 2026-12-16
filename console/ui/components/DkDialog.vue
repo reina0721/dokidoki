@@ -11,6 +11,7 @@ import {
   restoreOverlayFocus,
 } from '../overlays-adapter/index.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
+import { notifyOverlayPortalChanged } from '../overlays-adapter/portal-target.ts'
 import DkIconButton from './DkIconButton.vue'
 
 const props = withDefaults(
@@ -53,6 +54,7 @@ function flushFocusRestore() {
 watch(
   () => props.open,
   (isOpen, wasOpen) => {
+    notifyOverlayPortalChanged()
     if (typeof document === 'undefined') return
     if (isOpen && !wasOpen) {
       let active = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -68,6 +70,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  notifyOverlayPortalChanged()
   if (opener) {
     const target = opener
     opener = null

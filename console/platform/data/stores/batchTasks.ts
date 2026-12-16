@@ -20,6 +20,13 @@ export interface BatchTaskState extends DkBatchTaskSummary {
   failures: BatchTaskFailureItem[]
 }
 
+const dismissListeners = new Set<(taskId: string) => void>()
+
+export function onBatchTaskDismissed(listener: (taskId: string) => void): () => void {
+  dismissListeners.add(listener)
+  return () => dismissListeners.delete(listener)
+}
+
 /**
  * Pure ephemeral UI store for batch task progress and diagnostics error history.
  * Strictly zero network/API client calls inside stores/.
@@ -61,6 +68,13 @@ export const useBatchTasksStore = defineStore('dokidoki-batch-tasks', {
     dismissTask(id: string) {
       if (this.activeTask?.id === id) {
         this.activeTask = null
+      }
+      for (const listener of dismissListeners) {
+        try {
+          listener(id)
+        } catch {
+          // Ignore listener cleanup errors
+        }
       }
     },
     pushApiError(entry: Omit<RecentApiErrorEntry, 'id' | 'timestamp'>) {

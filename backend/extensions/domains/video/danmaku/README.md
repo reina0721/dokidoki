@@ -109,7 +109,7 @@ Cookie: dokidoki_session=<opaque-session>
 
 - **防遮挡蒙版双通道（自定义上传与异步基线生成）**：
   - 视频作者或管理员可通过 `PUT /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks` 按 `segmentIndex` 增量更新或全量替换（`replaceAll: true`）蒙版（单次 `1–120` 个分段，每分段 `1–240` 帧，每帧 `timeMs` 落在 `[startMs, endMs]` 内且 `svg` 不超过 `64 KiB`）。`masksvg.Sanitize` 仅放行纯几何图形元素（`svg`、`g`、`defs`、`mask`、`clipPath`、`path`、`rect`、`circle`、`ellipse`、`polygon`、`polyline`、`line`）与几何/填充属性，拒绝一切脚本、事件属性、`style`、文本节点或外部 URI。
-  - 若尚未制作逐帧人像分割蒙版，可调用 `POST .../danmaku-masks/generate`（传 `durationMs` 与 `mode`：`subtitle_safe` | `center_portrait` | `combined`）按 `danmaku-mask:<videoUuid>:<partId>` 去重投递后台生成任务。
+  - 若需显式生成静态几何安全区基线模板，可调用 `POST .../danmaku-masks/generate`（传 `durationMs`、`mode`：`subtitle_safe` | `center_portrait` | `combined` 及 `useBaseline: true`）按 `danmaku-mask:<videoUuid>:<partId>` 去重投递后台生成任务；未装配真实视频人像分割引擎且未显式开启 `useBaseline: true` 的自动任务将静默跳过，绝不写入伪造静态遮罩。
   - 播放器按播放进度调用 `GET .../danmaku-masks?fromMs=0&toMs=60000` 并缓存返回的强 `ETag`（如 `"dm-mask-v3-..."`），复访时携带 `If-None-Match` 可直接命中 `304 Not Modified`。
 - **历史自然日快照回溯**：播放器“历史弹幕日历”先调用 `GET /api/v1/videos/{videoRef}/danmaku/history/dates?partId=1` 渲染有弹幕记录的 UTC 日期列表，用户点选具体某天后调用 `GET /api/v1/videos/{videoRef}/danmaku/history?date=2026-12-07&partId=1` 加载截至当日 `24:00:00 UTC` 前发出的历史弹幕截面。
 - **创作中心原子所有权批量操作**：`POST /api/v1/studio/danmaku/batch-action` 单批接受 `1–100` 个去重 `danmakuIds`。服务端在执行任何写操作前会逐一核验命中弹幕关联的全部 `videoUuid` 是否归属当前创作者——只要混入任何一条他人稿件的弹幕，整批操作立即原子拒绝并返回 `403 danmaku.forbidden`。

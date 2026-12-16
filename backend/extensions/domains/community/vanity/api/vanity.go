@@ -29,8 +29,11 @@ const (
 	PatternMemorial   = "memorial"
 
 	VoucherStatusActive   = "active"
+	VoucherStatusReserved = "reserved"
 	VoucherStatusRedeemed = "redeemed"
 	VoucherStatusRevoked  = "revoked"
+
+	DefaultReservationTTLMillis int64 = 5 * 60 * 1000
 )
 
 var (
@@ -68,17 +71,19 @@ type VaultEntry struct {
 	CreatedAt         int64
 	UpdatedAt         int64
 	ClaimedAt         *int64
+	ReservedUntil     *int64
 }
 
 // CreateVaultEntryInput configures adding a number to the vanity vault.
 type CreateVaultEntryInput struct {
-	Kind      string
-	Number    int64
-	Status    string
-	Tier      string
-	Note      string
-	CreatedBy string
-	Now       int64
+	Kind          string
+	Number        int64
+	Status        string
+	Tier          string
+	Note          string
+	CreatedBy     string
+	ReservedUntil *int64
+	Now           int64
 }
 
 // VaultFilter filters admin vault listings.
@@ -120,6 +125,7 @@ type Voucher struct {
 	Note                string
 	IssuedBy            string
 	ExpiresAt           *int64
+	ReservedUntil       *int64
 	CreatedAt           int64
 	RedeemedAt          *int64
 }

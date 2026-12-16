@@ -98,8 +98,16 @@
       }
     },
     "error": {
-      "unexpected": "控制台发生未预期错误。",
-      "returnHome": "返回控制台总览"
+      "unexpected": "控制台发生未预期错误",
+      "unexpectedHint": "当前视图在加载或执行过程中遇到异常，请尝试返回控制台总览或刷新页面。",
+      "notFoundTitle": "未找到该工作区页面",
+      "notFoundHint": "您访问的控制台路径不存在或已变更。",
+      "forbiddenTitle": "访问受限",
+      "forbiddenHint": "当前登录账号暂无访问此资源的权限。",
+      "unauthorizedTitle": "登录状态需重新验证",
+      "unauthorizedHint": "当前会话已过期或需要重新登录以继续操作。",
+      "returnHome": "返回控制台总览",
+      "requestId": "请求追踪 ID"
     },
     "settings": {
       "title": "设置",

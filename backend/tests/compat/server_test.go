@@ -74,6 +74,22 @@ func TestModernRouterCoverage(t *testing.T) {
 func routeTemplateMatches(tmpl, concrete string) bool {
 	ts := strings.Split(tmpl, "/")
 	cs := strings.Split(concrete, "/")
+	if len(ts) > 0 && strings.HasPrefix(ts[len(ts)-1], "{") && strings.HasSuffix(ts[len(ts)-1], "...}") {
+		if len(cs) < len(ts) {
+			return false
+		}
+		for i := 0; i < len(ts)-1; i++ {
+			if !segmentTemplateMatches(ts[i], cs[i]) {
+				return false
+			}
+		}
+		for i := len(ts) - 1; i < len(cs); i++ {
+			if cs[i] == "" {
+				return false
+			}
+		}
+		return true
+	}
 	if len(ts) != len(cs) {
 		return false
 	}

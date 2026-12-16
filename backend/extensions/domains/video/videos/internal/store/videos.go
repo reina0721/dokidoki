@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
@@ -51,6 +53,16 @@ type TagTerms interface {
 	BatchTermsByIDs(ctx context.Context, tagIDs []int64) (map[int64][]string, error)
 }
 
+type AccountSummary = domain.AccountSummary
+
+type AccountDirectory interface {
+	ByUID(ctx context.Context, uid int64) (AccountSummary, bool, error)
+}
+
+type accountDirectoryHolder struct {
+	dir AccountDirectory
+}
+
 type VideoStore struct {
 	Store       datastore.Store
 	Clock       clock.Source
@@ -60,6 +72,52 @@ type VideoStore struct {
 	Tags        TagTerms
 	JumpPolicy  identifier.IDJumpPolicy
 	detailCache hotcache.Namespace
+	accounts    atomic.Value
+}
+
+func (s *VideoStore) SetAccountDirectory(dir AccountDirectory) {
+	if s == nil || dir == nil {
+		return
+	}
+	s.accounts.Store(accountDirectoryHolder{dir: dir})
+}
+
+func (s *VideoStore) ResolveAccountIDByUID(ctx context.Context, uid int64) string {
+	if s == nil || uid <= 0 {
+		return ""
+	}
+	holder, ok := s.accounts.Load().(accountDirectoryHolder)
+	if !ok || holder.dir == nil {
+		return ""
+	}
+	acc, found, err := holder.dir.ByUID(ctx, uid)
+	if err != nil || !found {
+		return ""
+	}
+	return strings.TrimSpace(acc.AccountID)
+}
+
+func authorIdentityFilter(authorAccountID string, authorUID *int64) datastore.Filter {
+	if authorAccountID != "" {
+		orFilters := []datastore.Filter{
+			datastore.Eq("uploaderUUID", authorAccountID),
+			datastore.Eq("acceptedParticipantAccountIds", authorAccountID),
+		}
+		if authorUID != nil {
+			orFilters = append(orFilters, datastore.And(
+				datastore.Or(
+					datastore.Exists("uploaderUUID", false),
+					datastore.Eq("uploaderUUID", ""),
+				),
+				datastore.Eq("uploaderId", *authorUID),
+			))
+		}
+		return datastore.Or(orFilters...)
+	}
+	return datastore.Or(
+		datastore.Eq("uploaderId", *authorUID),
+		datastore.Eq("acceptedParticipantUids", *authorUID),
+	)
 }
 
 func (s *VideoStore) nowMillis() int64 {
@@ -1164,11 +1222,12 @@ func (s *VideoStore) ListPublished(ctx context.Context, q api.ListQuery) ([]api.
 		publicVisibilityFilter(),
 		activeStoryFilter(now),
 	}
-	if q.AuthorUID != nil {
-		clauses = append(clauses, datastore.Or(
-			datastore.Eq("uploaderId", *q.AuthorUID),
-			datastore.Eq("acceptedParticipantUids", *q.AuthorUID),
-		))
+	authorAccountID := strings.TrimSpace(q.AuthorAccountID)
+	if authorAccountID == "" && q.AuthorUID != nil {
+		authorAccountID = s.ResolveAccountIDByUID(ctx, *q.AuthorUID)
+	}
+	if authorAccountID != "" || q.AuthorUID != nil {
+		clauses = append(clauses, authorIdentityFilter(authorAccountID, q.AuthorUID))
 	}
 	if q.Format != "" {
 		clauses = append(clauses, datastore.Eq("format", q.Format))
@@ -1201,44 +1260,91 @@ func (s *VideoStore) ListPublished(ctx context.Context, q api.ListQuery) ([]api.
 	if len(q.BlockedTags) > 0 {
 		clauses = append(clauses, datastore.Nin("tagIds", q.BlockedTags))
 	}
+	var uniqueCandidateIDs []int64
 	if q.CandidateIDs != nil {
 		if len(q.CandidateIDs) == 0 {
 			return []api.Video{}, 0, nil
 		}
-		clauses = append(clauses, datastore.In("videoId", q.CandidateIDs))
+		seenCand := make(map[int64]struct{}, len(q.CandidateIDs))
+		uniqueCandidateIDs = make([]int64, 0, len(q.CandidateIDs))
+		for _, id := range q.CandidateIDs {
+			if _, dup := seenCand[id]; dup {
+				continue
+			}
+			seenCand[id] = struct{}{}
+			uniqueCandidateIDs = append(uniqueCandidateIDs, id)
+		}
+		clauses = append(clauses, datastore.In("videoId", uniqueCandidateIDs))
 	}
 	if len(q.BlockedAuthors) > 0 {
 		clauses = append(clauses, datastore.Nin("uploaderUUID", q.BlockedAuthors))
 	}
 	filter := datastore.And(clauses...)
 
-	// Preserve search engine relevance ordering when candidate IDs are provided.
-	if q.SortBy == "relevance" && len(q.CandidateIDs) > 0 {
+	// Preserve search engine relevance ordering when candidate IDs are provided,
+	// slicing matching IDs to the requested page window BEFORE loading full videoDoc rows.
+	if q.SortBy == "relevance" && len(uniqueCandidateIDs) > 0 {
+		var idRows []struct {
+			VideoID int64 `store:"videoId"`
+		}
+		if err := col.Find(ctx, filter, datastore.FindOptions{
+			Projection: []string{"videoId"},
+			Limit:      int64(len(uniqueCandidateIDs)),
+		}, &idRows); err != nil {
+			return nil, 0, err
+		}
+		matchedIDs := make(map[int64]struct{}, len(idRows))
+		for _, row := range idRows {
+			matchedIDs[row.VideoID] = struct{}{}
+		}
+		orderedIDs := make([]int64, 0, len(idRows))
+		for _, id := range uniqueCandidateIDs {
+			if _, ok := matchedIDs[id]; ok {
+				orderedIDs = append(orderedIDs, id)
+				delete(matchedIDs, id)
+			}
+		}
+		total := int64(len(orderedIDs))
+		page := q.Page
+		if page < 1 {
+			page = 1
+		}
+		pageSize := q.PageSize
+		if pageSize < 1 {
+			pageSize = 20
+		}
+		start := (page - 1) * pageSize
+		if start >= len(orderedIDs) {
+			return []api.Video{}, total, nil
+		}
+		end := start + pageSize
+		if end > len(orderedIDs) {
+			end = len(orderedIDs)
+		}
+		pageIDs := orderedIDs[start:end]
+
 		var docs []videoDoc
-		if err := col.Find(ctx, filter, datastore.FindOptions{Limit: int64(len(q.CandidateIDs))}, &docs); err != nil {
+		if err := col.Find(ctx, datastore.And(
+			publishedStatusFilter(),
+			publicVisibilityFilter(),
+			activeStoryFilter(now),
+			datastore.In("videoId", pageIDs),
+		), datastore.FindOptions{
+			Limit: int64(len(pageIDs)),
+		}, &docs); err != nil {
 			return nil, 0, err
 		}
 		byID := make(map[int64]videoDoc, len(docs))
 		for _, d := range docs {
 			byID[d.VideoID] = d
 		}
-		ordered := make([]api.Video, 0, len(docs))
-		for _, id := range q.CandidateIDs {
+		ordered := make([]api.Video, 0, len(pageIDs))
+		for _, id := range pageIDs {
 			if d, ok := byID[id]; ok {
 				ordered = append(ordered, toAPIVideo(d))
-				delete(byID, id) // Only the first occurrence contributes to rank and total.
 			}
 		}
-		total := int64(len(ordered))
-		start := (q.Page - 1) * q.PageSize
-		if start >= len(ordered) {
-			return []api.Video{}, total, nil
-		}
-		end := start + q.PageSize
-		if end > len(ordered) {
-			end = len(ordered)
-		}
-		return ordered[start:end], total, nil
+		return ordered, total, nil
 	}
 
 	total, err := col.Count(ctx, filter)

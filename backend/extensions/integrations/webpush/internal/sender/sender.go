@@ -41,7 +41,7 @@ var (
 	ErrInvalidSubscription   = errors.New("invalid web push subscription")
 	ErrInvalidDeviceMessage  = errors.New("invalid mobile device push message")
 	ErrUnsupportedPlatform   = errors.New("unsupported mobile push platform")
-	ErrSubscriptionGone      = errors.New("web push subscription expired or gone")
+	ErrSubscriptionGone      = push.ErrSubscriptionGone
 	ErrDeliveryFailed        = errors.New("push notification delivery failed")
 )
 
@@ -265,13 +265,13 @@ func (a *Adapter) SendDevice(ctx context.Context, msg push.DeviceMessage) (opErr
 		return err
 	}
 	defer func() {
-		finish(opErr != nil && !errors.Is(opErr, ErrChannelNotConfigured) && !errors.Is(opErr, ErrUnsupportedPlatform) && parent.Err() == nil && !errors.Is(opErr, context.Canceled))
+		finish(opErr != nil && !errors.Is(opErr, ErrSubscriptionGone) && !errors.Is(opErr, ErrChannelNotConfigured) && !errors.Is(opErr, ErrUnsupportedPlatform) && parent.Err() == nil && !errors.Is(opErr, context.Canceled))
 	}()
 
 	switch strings.ToLower(strings.TrimSpace(msg.Platform)) {
 	case "ios":
 		return a.sendAPNs(gatedCtx, msg)
-	case "android":
+	case "android", "desktop":
 		return a.sendFCM(gatedCtx, msg)
 	default:
 		return ErrUnsupportedPlatform
@@ -302,6 +302,12 @@ func (a *Adapter) sendAPNs(ctx context.Context, msg push.DeviceMessage) error {
 		return transport.HTTPFailure(err, fmt.Errorf("%w: %v", ErrDeliveryFailed, err))
 	}
 	if !resp.Sent() {
+		if resp.StatusCode == http.StatusGone ||
+			resp.Reason == apns2.ReasonUnregistered ||
+			resp.Reason == apns2.ReasonBadDeviceToken ||
+			resp.Reason == apns2.ReasonDeviceTokenNotForTopic {
+			return fmt.Errorf("%w: apns status %d (%s)", ErrSubscriptionGone, resp.StatusCode, resp.Reason)
+		}
 		return fmt.Errorf("%w: apns status %d (%s)", ErrDeliveryFailed, resp.StatusCode, resp.Reason)
 	}
 	return nil
@@ -339,11 +345,12 @@ func (a *Adapter) sendFCM(ctx context.Context, msg push.DeviceMessage) error {
 	if err != nil {
 		return transport.HTTPFailure(err, fmt.Errorf("%w: %v", ErrDeliveryFailed, err))
 	}
-	defer func() {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
-		_ = resp.Body.Close() // FCM delivery response body has been drained; close error cannot alter send outcome.
-	}()
+	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	_ = resp.Body.Close() // FCM delivery response body has been drained; close error cannot alter send outcome.
 
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || strings.Contains(string(respBytes), "UNREGISTERED") {
+		return fmt.Errorf("%w: fcm status %d", ErrSubscriptionGone, resp.StatusCode)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("%w: fcm status %d", ErrDeliveryFailed, resp.StatusCode)
 	}

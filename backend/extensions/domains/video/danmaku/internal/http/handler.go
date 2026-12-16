@@ -162,8 +162,9 @@ type MaskListData struct {
 }
 
 type GenerateMaskRequest struct {
-	DurationMs int64  `json:"durationMs,omitempty"`
-	Mode       string `json:"mode,omitempty"`
+	DurationMs  int64  `json:"durationMs,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	UseBaseline bool   `json:"useBaseline,omitempty"`
 }
 
 type GenerateMaskData struct {
@@ -212,6 +213,7 @@ type maskJobRequestPayload struct {
 	PartID             int    `json:"partId"`
 	DurationMs         int64  `json:"durationMs"`
 	Mode               string `json:"mode"`
+	UseBaseline        bool   `json:"useBaseline,omitempty"`
 	RequestedByAccount string `json:"requestedByAccount"`
 }
 
@@ -1109,6 +1111,7 @@ func (h Handlers) generateMasks(w http.ResponseWriter, r *http.Request, p access
 		PartID:             partID,
 		DurationMs:         in.DurationMs,
 		Mode:               mode,
+		UseBaseline:        in.UseBaseline,
 		RequestedByAccount: p.AccountID,
 	})
 	if err != nil {

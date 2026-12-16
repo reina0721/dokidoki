@@ -78,8 +78,14 @@ func (e *Engine) TranscodeAdaptive(ctx context.Context, req mediaprocport.Transc
 	if err != nil {
 		return mediaprocport.TranscodeResult{}, err
 	}
+	if err := ValidateMediaInfo(info); err != nil {
+		return mediaprocport.TranscodeResult{}, err
+	}
 	if info.Video == nil || info.Video.Width <= 0 || info.Video.Height <= 0 {
 		return mediaprocport.TranscodeResult{}, fmt.Errorf("%w: adaptive transcode requires a valid video stream", mediaprocport.ErrInvalidMedia)
+	}
+	if len(info.Audio) > MaxAudioTracks {
+		info.Audio = info.Audio[:MaxAudioTracks]
 	}
 	if err := os.MkdirAll(req.OutputDir, 0o755); err != nil {
 		return mediaprocport.TranscodeResult{}, fmt.Errorf("create output directory: %w", err)
@@ -229,8 +235,8 @@ func FilterRenditions(info mediaprocport.MediaInfo, requested []mediaprocport.Re
 		requested = defaultRenditionLadder()
 	}
 
-	srcFPSCap := max(1, int(math.Round(srcFPS)))
-	srcCeilingFPS := max(1, int(math.Ceil(srcFPS)))
+	srcFPSCap := nominalFPSCap(srcFPS)
+	srcCeilingFPS := max(srcFPSCap, int(math.Ceil(srcFPS)))
 
 	// Identify heights that have a lower-FPS rendition so redundant high-FPS variants
 	// (e.g. 1080p60 when 1080p30 already exists on a 30fps source) are dropped rather than duplicated.
@@ -349,10 +355,12 @@ func BuildVideoEncodeArgs(inputPath string, spec mediaprocport.RenditionSpec, in
 	}
 
 	fps := max(1, spec.MaxFPS)
-	gop := max(1, fps*2)
+	gop := max(1, fps*defaultHLSSegmentSeconds)
+	minKeyint := max(1, fps)
+	keyframeExpr := fmt.Sprintf("expr:gte(t,n_forced*%d)", defaultHLSSegmentSeconds)
 	vf := fmt.Sprintf("scale=%d:%d:flags=lanczos", ensureEven(spec.Width), ensureEven(spec.Height))
 	if info.Video != nil && info.Video.FPS > float64(fps)+0.5 {
-		vf = fmt.Sprintf("%s,fps=%d", vf, fps)
+		vf = fmt.Sprintf("%s,fps=%s", vf, downsampleFPSFilterValue(info.Video.FPS, fps))
 	}
 
 	pixFmt := "yuv420p"
@@ -385,6 +393,7 @@ func BuildVideoEncodeArgs(inputPath string, spec mediaprocport.RenditionSpec, in
 		args = append(args, "-threads", strconv.Itoa(threads))
 	}
 	args = append(args,
+		"-protocol_whitelist", localInputProtocols,
 		"-i", inputPath,
 		"-map", "0:v:0",
 		"-an",
@@ -393,6 +402,8 @@ func BuildVideoEncodeArgs(inputPath string, spec mediaprocport.RenditionSpec, in
 		"-vf", vf,
 		"-c:v", videoEncoder,
 		"-pix_fmt", pixFmt,
+		"-sc_threshold", "0",
+		"-force_key_frames", keyframeExpr,
 	)
 
 	switch videoEncoder {
@@ -404,9 +415,8 @@ func BuildVideoEncodeArgs(inputPath string, spec mediaprocport.RenditionSpec, in
 		args = append(args,
 			"-preset", "veryfast",
 			"-profile:v", profile,
-			"-sc_threshold", "0",
 			"-g", strconv.Itoa(gop),
-			"-keyint_min", strconv.Itoa(gop),
+			"-keyint_min", strconv.Itoa(minKeyint),
 		)
 	case "libx265":
 		profile := "main"
@@ -418,8 +428,8 @@ func BuildVideoEncodeArgs(inputPath string, spec mediaprocport.RenditionSpec, in
 			"-profile:v", profile,
 			"-tag:v", "hvc1",
 			"-g", strconv.Itoa(gop),
-			"-keyint_min", strconv.Itoa(gop),
-			"-x265-params", fmt.Sprintf("log-level=error:keyint=%d:min-keyint=%d:scenecut=0", gop, gop),
+			"-keyint_min", strconv.Itoa(minKeyint),
+			"-x265-params", fmt.Sprintf("log-level=error:keyint=%d:min-keyint=%d:scenecut=0", gop, minKeyint),
 		)
 	case "libsvtav1":
 		args = append(args,
@@ -505,6 +515,7 @@ func (e *Engine) measureLoudnorm(ctx context.Context, inputPath string, audioOrd
 	args := []string{
 		"-hide_banner",
 		"-nostats",
+		"-protocol_whitelist", localInputProtocols,
 		"-i", inputPath,
 		"-map", fmt.Sprintf("0:a:%d", audioOrdinal),
 		"-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json",
@@ -587,6 +598,7 @@ func (e *Engine) encodeAudioStream(ctx context.Context, inputPath, outputDir str
 		args = append(args, "-threads", strconv.Itoa(e.threads))
 	}
 	args = append(args,
+		"-protocol_whitelist", localInputProtocols,
 		"-i", inputPath,
 		"-map", fmt.Sprintf("0:a:%d", ordinal),
 		"-vn",
@@ -1067,4 +1079,36 @@ func reportProgress(ctx context.Context, fn mediaprocport.ProgressFunc, pct int,
 	if fn != nil {
 		fn(ctx, pct, stage)
 	}
+}
+
+// nominalFPSCap maps fractional broadcast/NTSC frame rates (23.976, 29.97, 59.94, 119.88)
+// onto their standard nominal tier ceilings (24, 30, 60, 120) so 59.94fps sources select 60fps tiers cleanly.
+func nominalFPSCap(srcFPS float64) int {
+	for _, nominal := range []int{24, 25, 30, 50, 60, 120} {
+		ntsc := float64(nominal) * 1000.0 / 1001.0
+		if math.Abs(srcFPS-float64(nominal)) <= 0.6 || math.Abs(srcFPS-ntsc) <= 0.6 {
+			return nominal
+		}
+	}
+	return max(1, int(math.Round(srcFPS)))
+}
+
+func isNTSCFractionalFPS(srcFPS float64) bool {
+	for _, nominal := range []int{24, 30, 60, 120} {
+		ntsc := float64(nominal) * 1000.0 / 1001.0
+		if math.Abs(srcFPS-ntsc) < 0.03 && math.Abs(srcFPS-float64(nominal)) > 0.02 {
+			return true
+		}
+	}
+	return false
+}
+
+// downsampleFPSFilterValue preserves the 1001 NTSC fractional timebase when downsampling
+// a 59.94fps (60000/1001) or 119.88fps (120000/1001) source to 30fps/24fps/60fps tiers,
+// ensuring exact IDR keyframe and segment timestamp alignment across the entire ABR ladder.
+func downsampleFPSFilterValue(srcFPS float64, targetFPS int) string {
+	if isNTSCFractionalFPS(srcFPS) && (targetFPS == 24 || targetFPS == 30 || targetFPS == 60) {
+		return fmt.Sprintf("%d000/1001", targetFPS)
+	}
+	return strconv.Itoa(targetFPS)
 }

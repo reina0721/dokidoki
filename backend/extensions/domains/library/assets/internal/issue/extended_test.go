@@ -572,3 +572,54 @@ func TestCompleteMultipartEnqueuesImageJobOnlyForImagePurposes(t *testing.T) {
 		t.Fatalf("expected exactly 1 image job for photo-original, got %+v", enq.reqs)
 	}
 }
+
+type fakePartListingObjects struct {
+	*fakeObjects
+	parts []objectstore.UploadedPart
+}
+
+func (f fakePartListingObjects) ListMultipartParts(_ context.Context, _, _ string) ([]objectstore.UploadedPart, error) {
+	return slices.Clone(f.parts), nil
+}
+
+func TestGetMultipartStatusEnforcesOwnerExpiryAndSortedParts(t *testing.T) {
+	mpStore := newFakeMultipartStore()
+	now := time.UnixMilli(1700000000000).UTC()
+	svc := MultipartService{
+		Clock: frozenTime{now},
+		Store: mpStore,
+		Objects: fakePartListingObjects{
+			fakeObjects: newFakeObjects(nil),
+			parts: []objectstore.UploadedPart{
+				{PartNumber: 2, ETag: "etag-2", Size: 8388608},
+				{PartNumber: 1, ETag: "etag-1", Size: 8388608},
+			},
+		},
+	}
+
+	sess, err := svc.InitMultipart(t.Context(), "acc-owner", "video-stream", "video/mp4", 32*1024*1024)
+	if err != nil {
+		t.Fatalf("InitMultipart: %v", err)
+	}
+
+	if _, err := svc.GetMultipartStatus(t.Context(), "acc-intruder", sess.UploadID); !errors.Is(err, objectstore.ErrOwnershipMismatch) {
+		t.Fatalf("expected ErrOwnershipMismatch for intruder, got %v", err)
+	}
+
+	st, err := svc.GetMultipartStatus(t.Context(), "acc-owner", sess.UploadID)
+	if err != nil {
+		t.Fatalf("GetMultipartStatus: %v", err)
+	}
+	if st.UploadID != sess.UploadID || st.AssetKey != sess.AssetKey || st.Purpose != "video-stream" || st.DeclaredBytes != 32*1024*1024 || len(st.Parts) != 2 {
+		t.Fatalf("unexpected status: %+v", st)
+	}
+	if st.Parts[0].PartNumber != 1 || st.Parts[0].ETag != "etag-1" || st.Parts[1].PartNumber != 2 || st.Parts[1].ETag != "etag-2" {
+		t.Fatalf("expected sorted uploaded parts, got %+v", st.Parts)
+	}
+
+	expiredSvc := svc
+	expiredSvc.Clock = frozenTime{now.Add(7 * time.Hour)}
+	if _, err := expiredSvc.GetMultipartStatus(t.Context(), "acc-owner", sess.UploadID); !errors.Is(err, objectstore.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound after session expiry, got %v", err)
+	}
+}

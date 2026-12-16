@@ -118,6 +118,7 @@ type jobDocument struct {
 	Priority    int        `store:"priority" json:"priority"`
 	Attempts    int        `store:"attempts" json:"attempts"`
 	MaxAttempts int        `store:"maxAttempts" json:"maxAttempts"`
+	LeaseEpoch  int64      `store:"leaseEpoch,omitempty" json:"leaseEpoch,omitempty"`
 	ProgressPct int        `store:"progressPct" json:"progressPct"`
 	Stage       string     `store:"stage,omitempty" json:"stage,omitempty"`
 	LastError   string     `store:"lastError,omitempty" json:"lastError,omitempty"`
@@ -467,6 +468,7 @@ func (s *Store) Claim(ctx context.Context, targetQueue string, defaultLease time
 		Set("leaseToken", token).
 		Set("leaseUntil", leaseUntil).
 		Inc("attempts", 1).
+		Inc("leaseEpoch", 1).
 		Unset("finishedAt").
 		Set("updatedAt", now)
 
@@ -522,6 +524,7 @@ func (s *Store) Claim(ctx context.Context, targetQueue string, defaultLease time
 	if doc.LeaseUntil != nil {
 		claimedUntil = doc.LeaseUntil.UTC()
 	}
+	leaseEpoch := max(doc.LeaseEpoch, int64(doc.Attempts))
 	return queue.ClaimedJob{
 		JobID:       doc.JobID,
 		Queue:       doc.Queue,
@@ -530,6 +533,7 @@ func (s *Store) Claim(ctx context.Context, targetQueue string, defaultLease time
 		Payload:     slices.Clone(doc.Payload),
 		Attempt:     doc.Attempts,
 		MaxAttempts: doc.MaxAttempts,
+		LeaseEpoch:  leaseEpoch,
 		LeaseToken:  doc.LeaseToken,
 		LeaseUntil:  claimedUntil,
 	}, true, nil

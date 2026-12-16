@@ -5,7 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,14 +21,15 @@ import (
 )
 
 const (
-	DefaultPollInterval  = 250 * time.Millisecond
-	DefaultLeaseDuration = 30 * time.Second
-	DefaultBaseBackoff   = 1 * time.Second
-	DefaultMaxBackoff    = 5 * time.Minute
-	DefaultMaxRetries    = 5
-	DefaultOpTimeout     = 10 * time.Second
-	DefaultBatchLimit    = 64
-	maxLastErrorBytes    = 2048
+	DefaultPollInterval   = 250 * time.Millisecond
+	DefaultLeaseDuration  = 30 * time.Second
+	DefaultHandlerTimeout = 30 * time.Second
+	DefaultBaseBackoff    = 1 * time.Second
+	DefaultMaxBackoff     = 5 * time.Minute
+	DefaultMaxRetries     = 5
+	DefaultOpTimeout      = 10 * time.Second
+	DefaultBatchLimit     = 64
+	maxLastErrorBytes     = 2048
 )
 
 // StoreRegistry matches system.datastore's registry structurally without cross-leaf imports.
@@ -50,6 +52,7 @@ type Options struct {
 	MaxBackoff        time.Duration
 	DefaultMaxRetries int
 	OpTimeout         time.Duration
+	HandlerTimeout    time.Duration
 	BatchLimit        int
 }
 
@@ -70,6 +73,7 @@ type Relay struct {
 	maxBackoff        time.Duration
 	defaultMaxRetries int
 	opTimeout         time.Duration
+	handlerTimeout    time.Duration
 	batchLimit        int
 
 	nudgeCh chan struct{}
@@ -120,6 +124,10 @@ func New(opts Options) *Relay {
 	if opTimeout <= 0 {
 		opTimeout = DefaultOpTimeout
 	}
+	handlerTimeout := opts.HandlerTimeout
+	if handlerTimeout <= 0 {
+		handlerTimeout = DefaultHandlerTimeout
+	}
 	batchLimit := opts.BatchLimit
 	if batchLimit <= 0 {
 		batchLimit = DefaultBatchLimit
@@ -146,6 +154,7 @@ func New(opts Options) *Relay {
 		maxBackoff:        maxBackoff,
 		defaultMaxRetries: defaultMaxRetries,
 		opTimeout:         opTimeout,
+		handlerTimeout:    handlerTimeout,
 		batchLimit:        batchLimit,
 		nudgeCh:           make(chan struct{}, 1),
 
@@ -442,6 +451,10 @@ func (r *Relay) activePollBounds() (active, idleMax time.Duration, batchLimit, m
 }
 
 func (r *Relay) runLoop(loopCtx, deliverCtx context.Context) {
+	if len(r.subscriptionList()) == 0 {
+		<-loopCtx.Done()
+		return
+	}
 	var idleStreak int
 	for loopCtx.Err() == nil {
 		processed, hitBatchLimit, err := r.sweepAll(loopCtx, deliverCtx)
@@ -537,6 +550,10 @@ func (r *Relay) SweepOnce(ctx context.Context) (int, error) {
 }
 
 func (r *Relay) sweepAll(claimCtx, deliverCtx context.Context) (int, bool, error) {
+	topicFilter, hasSubscribers := subscribedTopicsFilter(r.subscriptionList())
+	if !hasSubscribers {
+		return 0, false, nil
+	}
 	stores := r.uniqueActiveStores()
 	total := 0
 	hitLimit := false
@@ -553,7 +570,7 @@ func (r *Relay) sweepAll(claimCtx, deliverCtx context.Context) (int, bool, error
 			if claimCtx.Err() != nil {
 				break
 			}
-			rec, claimed, err := r.claimNext(claimCtx, st)
+			rec, claimed, err := r.claimNext(claimCtx, st, topicFilter)
 			if err != nil {
 				if claimCtx.Err() != nil {
 					break
@@ -577,7 +594,73 @@ func (r *Relay) sweepAll(claimCtx, deliverCtx context.Context) (int, bool, error
 	return total, hitLimit, errors.Join(errs...)
 }
 
-func (r *Relay) claimNext(ctx context.Context, st routedStore) (outboxRecord, bool, error) {
+// subscribedTopicsFilter builds an exact datastore Filter matching only event topics
+// that have at least one locally registered subscriber on this binary, preventing
+// binaries with disjoint or empty subscriber sets (e.g. server vs async-worker) from
+// claiming and marking sibling binaries' events unrouted.
+func subscribedTopicsFilter(subs []ScopedSubscription) (datastoreport.Filter, bool) {
+	if len(subs) == 0 {
+		return datastoreport.Filter{}, false
+	}
+	exactSet := map[string]bool{}
+	prefixSet := map[string]bool{}
+	for _, sub := range subs {
+		pat := strings.TrimSpace(sub.Sub.Topic)
+		if pat == "" {
+			continue
+		}
+		if pat == "*" {
+			return datastoreport.All(), true
+		}
+		if strings.HasSuffix(pat, ".*") {
+			prefix := strings.TrimSuffix(pat, ".*")
+			if prefix != "" {
+				prefixSet[prefix] = true
+			}
+			continue
+		}
+		exactSet[pat] = true
+	}
+	if len(exactSet) == 0 && len(prefixSet) == 0 {
+		return datastoreport.Filter{}, false
+	}
+
+	var clauses []datastoreport.Filter
+	if len(exactSet) > 0 {
+		exacts := make([]string, 0, len(exactSet))
+		for t := range exactSet {
+			exacts = append(exacts, t)
+		}
+		slices.Sort(exacts)
+		if len(exacts) == 1 {
+			clauses = append(clauses, datastoreport.Eq("topic", exacts[0]))
+		} else {
+			clauses = append(clauses, datastoreport.In("topic", exacts))
+		}
+	}
+	if len(prefixSet) > 0 {
+		prefixes := make([]string, 0, len(prefixSet))
+		for p := range prefixSet {
+			prefixes = append(prefixes, p)
+		}
+		slices.Sort(prefixes)
+		for _, p := range prefixes {
+			// In ASCII/UTF-8 byte order, '/' (0x2F) immediately follows '.' (0x2E),
+			// so topic >= "<p>." AND topic < "<p>/" is an exact index-friendly range
+			// equivalent to strings.HasPrefix(topic, "<p>.").
+			clauses = append(clauses, datastoreport.And(
+				datastoreport.Gte("topic", p+"."),
+				datastoreport.Lt("topic", p+"/"),
+			))
+		}
+	}
+	if len(clauses) == 1 {
+		return clauses[0], true
+	}
+	return datastoreport.Or(clauses...), true
+}
+
+func (r *Relay) claimNext(ctx context.Context, st routedStore, topicFilter datastoreport.Filter) (outboxRecord, bool, error) {
 	opCtx, cancel := context.WithTimeout(st.DetachTx(ctx), r.opTimeout)
 	defer cancel()
 
@@ -585,7 +668,7 @@ func (r *Relay) claimNext(ctx context.Context, st routedStore) (outboxRecord, bo
 	leaseToken := datastoreport.NewID()
 	leaseUntil := nowMs + r.leaseDuration.Milliseconds()
 
-	filter := datastoreport.Or(
+	dueFilter := datastoreport.Or(
 		datastoreport.And(
 			datastoreport.Eq("status", StatusPending),
 			datastoreport.Lte("nextAttemptAt", nowMs),
@@ -595,6 +678,10 @@ func (r *Relay) claimNext(ctx context.Context, st routedStore) (outboxRecord, bo
 			datastoreport.Lte("leaseUntil", nowMs),
 		),
 	)
+	claimPred := datastoreport.And(st.producers, dueFilter)
+	if !topicFilter.IsEmpty() {
+		claimPred = datastoreport.And(st.producers, topicFilter, dueFilter)
+	}
 	mutation := datastoreport.NewMutation().
 		Set("status", StatusProcessing).
 		Set("leaseUntil", leaseUntil).
@@ -604,7 +691,7 @@ func (r *Relay) claimNext(ctx context.Context, st routedStore) (outboxRecord, bo
 	var rec outboxRecord
 	err := st.Collection(OutboxCollection).FindOneAndUpdate(
 		opCtx,
-		datastoreport.And(st.producers, filter),
+		claimPred,
 		mutation,
 		datastoreport.FindOneAndUpdateOptions{
 			SkipLocked: true,
@@ -627,11 +714,39 @@ func (r *Relay) claimNext(ctx context.Context, st routedStore) (outboxRecord, bo
 
 func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore datastoreport.Store, rec outboxRecord) error {
 	subs := r.matchingSubscriptions(rec.Topic)
+	settleCtx, cancel := context.WithTimeout(context.Background(), r.opTimeout)
+	defer cancel()
+
+	if len(subs) == 0 {
+		// Never mark an event StatusUnrouted merely because this binary has no matching
+		// local subscribers; release the lease back to pending for sibling worker binaries.
+		mut := datastoreport.NewMutation().
+			Set("status", StatusPending).
+			Inc("attempts", int64(-1)).
+			Unset("leaseUntil", "leaseToken")
+		if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
+			return fmt.Errorf("release unmatched outbox event %q: %w", rec.recordID(), err)
+		}
+		return nil
+	}
+
+	deliveredSet := make(map[string]bool, len(rec.DeliveredSubs)+len(subs))
+	deliveredList := make([]string, 0, len(rec.DeliveredSubs)+len(subs))
+	for _, id := range rec.DeliveredSubs {
+		if id != "" && !deliveredSet[id] {
+			deliveredSet[id] = true
+			deliveredList = append(deliveredList, id)
+		}
+	}
+
 	var dispatchErrs []error
 	effectiveMaxRetries := 0
 
 	_, _, _, defaultMaxRetries := r.activePollBounds()
 	for _, sub := range subs {
+		if deliveredSet[sub.Sub.ID] {
+			continue
+		}
 		ev := rec.toEvent()
 		if err := r.deliverToSubscriber(deliverCtx, producerStore, sub, ev); err != nil {
 			dispatchErrs = append(dispatchErrs, fmt.Errorf("subscriber %s: %w", sub.Sub.ID, err))
@@ -642,25 +757,18 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 			if limit > effectiveMaxRetries {
 				effectiveMaxRetries = limit
 			}
+			continue
 		}
+		deliveredSet[sub.Sub.ID] = true
+		deliveredList = append(deliveredList, sub.Sub.ID)
 	}
-
-	settleCtx, cancel := context.WithTimeout(context.Background(), r.opTimeout)
-	defer cancel()
 
 	nowMs := r.nowMillis()
-
-	if len(subs) == 0 {
-		mut := datastoreport.NewMutation().Set("status", StatusUnrouted).Unset("leaseUntil", "leaseToken", "lastError", "deliveredAt")
-		if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
-			return fmt.Errorf("mark outbox event %q unrouted: %w", rec.recordID(), err)
-		}
-		return nil
-	}
 	if len(dispatchErrs) == 0 {
 		mut := datastoreport.NewMutation().
 			Set("status", StatusDelivered).
 			Set("deliveredAt", nowMs).
+			Set("deliveredSubs", deliveredList).
 			Unset("leaseUntil", "leaseToken", "lastError")
 		if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
 			return fmt.Errorf("mark outbox event %q delivered: %w", rec.recordID(), err)
@@ -677,6 +785,7 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 	if rec.Attempts >= effectiveMaxRetries {
 		mut := datastoreport.NewMutation().
 			Set("status", StatusDeadLetter).
+			Set("deliveredSubs", deliveredList).
 			Set("lastError", errMsg).
 			Unset("leaseUntil", "leaseToken")
 		if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
@@ -692,6 +801,7 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 	mut := datastoreport.NewMutation().
 		Set("status", StatusPending).
 		Set("nextAttemptAt", nextAt).
+		Set("deliveredSubs", deliveredList).
 		Set("lastError", errMsg).
 		Unset("leaseUntil", "leaseToken")
 	if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
@@ -748,9 +858,15 @@ func (r *Relay) storeForOwner(owner string) datastoreport.Store {
 }
 
 func (r *Relay) deliverToSubscriber(ctx context.Context, producerStore datastoreport.Store, sub ScopedSubscription, ev eventbusport.Event) error {
-	ctx = producerStore.DetachTx(ctx)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	baseCtx := producerStore.DetachTx(ctx)
+	handlerCtx, cancel := context.WithTimeout(baseCtx, r.handlerTimeout)
+	defer cancel()
+
 	if !sub.Sub.Deduplicate {
-		return invokeHandler(ctx, sub.Sub.Handle, ev)
+		return invokeHandler(handlerCtx, sub.Sub.Handle, ev)
 	}
 	if scopeOwner(sub.Scope) == "" || r.registry == nil {
 		return datastoreport.ErrUnavailable
@@ -768,10 +884,19 @@ func (r *Relay) deliverToSubscriber(ctx context.Context, producerStore datastore
 	}
 	rec := inboxRecord{DocID: inboxDocID(consumer, ev.ID), Owner: store.Owner(), Consumer: consumer, EventID: ev.ID, Topic: ev.Topic, ProcessedAt: r.nowMillis()}
 	inbox := store.Collection(InboxCollection)
+
+	// Read-only pre-check outside WithinTx avoids taking a write lock on already-processed replays.
+	var prior inboxRecord
+	if findErr := inbox.FindOne(handlerCtx, datastoreport.Eq("_id", rec.DocID), datastoreport.FindOneOptions{}, &prior); findErr == nil {
+		if prior.Consumer == consumer && prior.EventID == ev.ID && (prior.Owner == "" || prior.Owner == rec.Owner) {
+			return nil
+		}
+	}
+
 	// Only a duplicate of the marker can indicate a replay. A duplicate
 	// returned by the handler is a normal delivery failure.
 	duplicate := errors.New("inbox marker already exists")
-	err = store.WithinTx(ctx, func(tx context.Context) error {
+	err = store.WithinTx(handlerCtx, func(tx context.Context) error {
 		if err := inbox.InsertOne(tx, rec); err != nil {
 			if errors.Is(err, datastoreport.ErrDuplicateKey) {
 				return duplicate
@@ -783,8 +908,7 @@ func (r *Relay) deliverToSubscriber(ctx context.Context, producerStore datastore
 	if !errors.Is(err, duplicate) {
 		return err
 	}
-	var prior inboxRecord
-	if err := inbox.FindOne(ctx, datastoreport.Eq("_id", rec.DocID), datastoreport.FindOneOptions{}, &prior); err != nil {
+	if err := inbox.FindOne(handlerCtx, datastoreport.Eq("_id", rec.DocID), datastoreport.FindOneOptions{}, &prior); err != nil {
 		return fmt.Errorf("verify inbox for %q: %w", consumer, err)
 	}
 	if prior.Consumer != consumer || prior.EventID != ev.ID || (prior.Owner != "" && prior.Owner != rec.Owner) {

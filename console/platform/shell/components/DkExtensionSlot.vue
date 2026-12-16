@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { DkBadge, DkSkeleton } from '~/ui'
+import { useConsoleI18n } from '~/platform/i18n'
+import { DkBadge, DkSkeleton, DkTabs, type DkTabItem } from '~/ui'
 import { computed, defineAsyncComponent, defineComponent, h, onErrorCaptured, ref, type Component } from 'vue'
 import { useConsoleKernel, type RegisteredSlotContribution } from '../registry.ts'
 
@@ -8,7 +9,7 @@ const props = withDefaults(
   defineProps<{
     pointId: `${string}@${number}`
     context?: Record<string, unknown>
-    layout?: 'grid' | 'row' | 'stack' | 'tabs'
+    layout?: 'grid' | 'row' | 'inline' | 'stack' | 'tabs'
   }>(),
   {
     context: () => ({}),
@@ -18,6 +19,7 @@ const props = withDefaults(
 
 const { resolveSlotContributions, reportSlotFault, slotPermissions } = useConsoleKernel()
 const { can } = usePermission()
+const { t, humanize } = useConsoleI18n()
 
 const contributions = computed(() =>
   resolveSlotContributions(props.pointId, props.context, (contrib) => {
@@ -25,6 +27,22 @@ const contributions = computed(() =>
     return can(req)
   }),
 )
+
+const selectedTabId = ref('')
+
+const tabItems = computed<DkTabItem[]>(() =>
+  contributions.value.map(item => ({
+    id: item.id,
+    label: item.titleKey ? t(item.titleKey) : humanize(item.id),
+  })),
+)
+
+const activeTabContribution = computed<RegisteredSlotContribution | null>(() => {
+  if (props.layout !== 'tabs' || contributions.value.length === 0) return null
+  return contributions.value.find(item => item.id === selectedTabId.value) ?? contributions.value[0] ?? null
+})
+
+const effectiveTabId = computed(() => activeTabContribution.value?.id ?? '')
 
 const gridStyle = computed(() => {
   if (props.layout !== 'grid') return undefined
@@ -86,6 +104,7 @@ const SlotFaultBoundary = defineComponent({
 
 defineExpose({
   contributions,
+  activeTabId: effectiveTabId,
 })
 </script>
 
@@ -97,13 +116,40 @@ defineExpose({
     :data-slot-point="pointId"
     :style="gridStyle"
   >
-    <template v-for="item in contributions" :key="item.id">
-      <Suspense>
-        <SlotFaultBoundary :contribution="item" :context="context" />
-        <template #fallback>
-          <DkSkeleton :variant="layout === 'grid' ? 'stat' : 'card'" />
-        </template>
-      </Suspense>
+    <template v-if="layout === 'tabs'">
+      <DkTabs
+        :model-value="effectiveTabId"
+        :items="tabItems"
+        @update:model-value="selectedTabId = $event"
+      />
+      <div
+        v-if="activeTabContribution"
+        class="dk-extension-slot__tab-panel"
+        role="tabpanel"
+        :data-active-tab="activeTabContribution.id"
+      >
+        <Suspense>
+          <SlotFaultBoundary
+            :key="activeTabContribution.id"
+            :contribution="activeTabContribution"
+            :context="context"
+          />
+          <template #fallback>
+            <DkSkeleton variant="card" />
+          </template>
+        </Suspense>
+      </div>
+    </template>
+
+    <template v-else>
+      <template v-for="item in contributions" :key="item.id">
+        <Suspense>
+          <SlotFaultBoundary :contribution="item" :context="context" />
+          <template #fallback>
+            <DkSkeleton :variant="layout === 'grid' ? 'stat' : 'card'" />
+          </template>
+        </Suspense>
+      </template>
     </template>
   </div>
   <slot v-else name="empty" />
@@ -118,17 +164,23 @@ defineExpose({
   --dk-stat-grid-tracks: subgrid;
 }
 
-.dk-extension-slot--row {
+.dk-extension-slot--row,
+.dk-extension-slot--inline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 
-.dk-extension-slot--stack {
+.dk-extension-slot--stack,
+.dk-extension-slot--tabs {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.dk-extension-slot__tab-panel {
+  min-inline-size: 0;
 }
 
 .dk-slot-degraded {

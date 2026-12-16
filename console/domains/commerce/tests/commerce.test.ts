@@ -8,10 +8,12 @@ import { createCommerceApi, HighSecCancelledError } from '../api/commerceApi.ts'
 import {
   COMMERCE_ADMIN_ROUTES,
   formatBpsPercent,
+  formatCentsToMajorInput,
   formatMoneyCents,
   generateCreditIdempotencyKey,
   getPreviousMonthPeriodKey,
   isValidPeriodKey,
+  parseMajorAmountToCents,
 } from '../types/commerce.ts'
 import manifest from '../extension.manifest.ts'
 
@@ -86,7 +88,7 @@ function normalizeRoute(call: RecordedCall): string {
     .replace('/vip/plans/vip-annual', '/vip/plans/{planId}')
     .replace('/mall/decorations/sku-sakura', '/mall/decorations/{skuId}')
     .replace('/promotions/campaigns/camp-1/', '/promotions/campaigns/{campaignId}/')
-    .replace('/brand-deals/deal-1/', '/brand-deals/{dealId}/')
+    .replace(/\/brand-deals\/deal-1(?=\/|$)/, '/brand-deals/{dealId}')
     .replace('/commerce/orders/ord-1/', '/commerce/orders/{orderId}/')
     .replace('/commerce/wallets/1001/', '/commerce/wallets/{uid}/')
 }
@@ -146,12 +148,12 @@ describe('@dokidoki/domain-commerce manifest, nav & commands', () => {
   })
 })
 
-describe('@dokidoki/domain-commerce 18-route admin API & High-Sec coverage', () => {
-  it('wires all 18 backend admin endpoints with exact HTTP methods, paths, and High-Sec enforcement', async () => {
-    expect(COMMERCE_ADMIN_ROUTES).toHaveLength(18)
+describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () => {
+  it('wires all 20 backend admin endpoints with exact HTTP methods, paths, and High-Sec enforcement', async () => {
+    expect(COMMERCE_ADMIN_ROUTES).toHaveLength(20)
 
     const uniqueSignatures = new Set(COMMERCE_ADMIN_ROUTES.map(r => `${r.method} ${r.path}`))
-    expect(uniqueSignatures.size).toBe(18)
+    expect(uniqueSignatures.size).toBe(20)
 
     let highSecPrompts = 0
     const { client, calls } = createMockClient()
@@ -193,10 +195,12 @@ describe('@dokidoki/domain-commerce 18-route admin API & High-Sec coverage', () 
     await api.updateAdminMallSKU('sku-sakura', { stockLimit: 1000, active: true })
     await api.deleteAdminMallSKU('sku-sakura')
 
-    // 3. Promotions Campaigns (3 — standard admin)
+    // 3. Promotions Campaigns & Brand Deals Inspection (5 — standard admin)
     await api.listAdminCampaigns({ status: 'pending_review', advertiserUid: 1001, page: 1, pageSize: 20 })
     await api.approveAdminCampaign('camp-1')
     await api.rejectAdminCampaign('camp-1', { reason: 'Creative policy mismatch' })
+    await api.listAdminBrandDeals({ status: 'disputed', page: 1, pageSize: 20 })
+    await api.inspectBrandDeal('deal-1')
 
     // Standard routes must NOT trigger High-Sec elevation
     expect(highSecPrompts).toBe(0)
@@ -230,7 +234,7 @@ describe('@dokidoki/domain-commerce 18-route admin API & High-Sec coverage', () 
     await api.listIncentiveRuns({ page: 1, pageSize: 20 })
     await api.triggerIncentiveRun({ periodKey: '2026-11' })
 
-    expect(calls).toHaveLength(18)
+    expect(calls).toHaveLength(20)
     expect(calls.map(normalizeRoute)).toEqual(
       COMMERCE_ADMIN_ROUTES.map(r => `${r.method} ${r.path}`),
     )
@@ -315,6 +319,33 @@ describe('@dokidoki/domain-commerce UI hygiene, helpers & 5-locale i18n parity',
     expect(isValidPeriodKey('2026-00')).toBe(false)
     expect(getPreviousMonthPeriodKey(new Date('2026-01-15T00:00:00Z'))).toBe('2025-12')
     expect(generateCreditIdempotencyKey().startsWith('admin-credit-')).toBe(true)
+
+    expect(parseMajorAmountToCents('19.90')).toBe(1990)
+    expect(parseMajorAmountToCents('19.9')).toBe(1990)
+    expect(parseMajorAmountToCents('19')).toBe(1900)
+    expect(parseMajorAmountToCents('1,234.56')).toBe(123456)
+    expect(parseMajorAmountToCents('0')).toBeNull()
+    expect(parseMajorAmountToCents('0', { allowZero: true })).toBe(0)
+    expect(parseMajorAmountToCents('19.999')).toBeNull()
+    expect(parseMajorAmountToCents('-5.00')).toBeNull()
+    expect(formatCentsToMajorInput(1990)).toBe('19.90')
+    expect(formatCentsToMajorInput(0)).toBe('0.00')
+  })
+
+  it('supports brand-deal lookup preview without triggering premature High-Sec elevation', async () => {
+    let highSecPrompts = 0
+    const { client, calls } = createMockClient()
+    const api = createCommerceApi(client, async () => {
+      highSecPrompts += 1
+      return true
+    })
+
+    await api.inspectBrandDeal('deal_019abc')
+    expect(highSecPrompts).toBe(0)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.method).toBe('GET')
+    expect(calls[0]?.path).toBe('/api/v1/admin/brand-deals/deal_019abc')
+    expect(calls[0]?.highSec).toBe(false)
   })
 
   it('enforces danger-dialog keyword CREDIT and borderless aesthetic across pages', () => {

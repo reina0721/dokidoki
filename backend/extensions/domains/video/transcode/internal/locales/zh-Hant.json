@@ -10,6 +10,12 @@
   "transcode.forbidden": "您沒有權限管理此影片的轉碼作業。",
   "transcode.renditions_not_found": "此影片分 P 的播放清單尚未就緒。",
   "transcode.sprites_not_found": "此影片分 P 的進度條預覽雪碧圖尚未就緒。",
+  "transcode.stream_token_invalid": "播放串流簽章權杖無效。",
+  "transcode.stream_token_expired": "播放串流簽章權杖已過期，請重新整理播放清單。",
+  "transcode.invalid_stream_path": "播放串流媒體相對路徑不合法。",
+  "transcode.high_quality_locked": "需開通大會員後方可串流播放此高畫質、4K 或 HDR 檔位。",
+  "transcode.stream_not_found": "找不到請求的播放清單或媒體分段。",
+  "transcode.range_not_satisfiable": "請求的位元組範圍超出媒體檔案大小。",
   "transcode.rate_limited": "轉碼請求過於頻繁，請稍後再試。",
   "transcode.service_unavailable": "影片轉碼服務暫時無法使用。"
 }

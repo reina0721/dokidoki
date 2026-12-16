@@ -39,6 +39,7 @@ import {
   generateCreditIdempotencyKey,
   getPreviousMonthPeriodKey,
   isValidPeriodKey,
+  parseMajorAmountToCents,
   type AdminCreditWalletResult,
   type IncentiveRun,
   type IngestTelemetryResult,
@@ -164,7 +165,7 @@ async function confirmResolveRefund(payload: { reason: string }) {
 
 const creditForm = reactive({
   uid: '',
-  amountCents: '',
+  amountMajor: '',
   currency: 'CNY',
   idempotencyKey: generateCreditIdempotencyKey(),
 })
@@ -174,10 +175,14 @@ const lastCreditReceipt = ref<AdminCreditWalletResult | null>(null)
 const sessionCredits = ref<AdminCreditWalletResult[]>([])
 
 const creditUidNum = computed(() => Number.parseInt(creditForm.uid.trim(), 10))
-const creditAmountNum = computed(() => Number.parseInt(creditForm.amountCents.trim(), 10))
+const creditAmountNum = computed(() => parseMajorAmountToCents(creditForm.amountMajor))
+const creditAmountError = computed(() => {
+  if (!creditForm.amountMajor.trim()) return undefined
+  return creditAmountNum.value === null ? t('commerce.common.invalidMajorAmount') : undefined
+})
 
 const creditPreviewAmount = computed(() =>
-  Number.isSafeInteger(creditAmountNum.value) && creditAmountNum.value > 0
+  creditAmountNum.value !== null && creditAmountNum.value > 0
     ? formatMoneyCents(creditAmountNum.value, creditForm.currency || 'CNY')
     : '—',
 )
@@ -186,7 +191,7 @@ const creditFormValid = computed(
   () =>
     Number.isSafeInteger(creditUidNum.value) &&
     creditUidNum.value > 0 &&
-    Number.isSafeInteger(creditAmountNum.value) &&
+    creditAmountNum.value !== null &&
     creditAmountNum.value > 0 &&
     creditForm.currency.trim().length === 3 &&
     creditForm.idempotencyKey.trim().length > 0,
@@ -204,7 +209,7 @@ function promptCreditWallet() {
 async function confirmCreditWallet(payload: { reason: string }) {
   if (!canWalletWrite.value) return
   const revision = grantRevision
-  if (!creditFormValid.value) return
+  if (!creditFormValid.value || creditAmountNum.value === null) return
   crediting.value = true
   try {
     const res = await api.creditUserWallet(creditUidNum.value, {
@@ -223,7 +228,7 @@ async function confirmCreditWallet(payload: { reason: string }) {
       }),
     )
     creditDialogOpen.value = false
-    creditForm.amountCents = ''
+    creditForm.amountMajor = ''
     creditForm.idempotencyKey = generateCreditIdempotencyKey()
   } catch (err) {
     if (err instanceof HighSecCancelledError) return
@@ -394,54 +399,94 @@ function removeTelemetryRow(key: number) {
   telemetryRows.value = telemetryRows.value.filter(r => r.key !== key)
 }
 
+function parseTelemetryJsonItems(rawJson: string): {
+  items: TelemetryItemRequest[] | null
+  errorKey?: 'commerce.settlement.incentives.jsonSyntaxError' | 'commerce.settlement.incentives.invalidJsonBatch'
+  syntaxDetail?: string
+} {
+  const trimmed = rawJson.trim()
+  if (!trimmed) {
+    return { items: null }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(trimmed)
+  } catch (err) {
+    return {
+      items: null,
+      errorKey: 'commerce.settlement.incentives.jsonSyntaxError',
+      syntaxDetail: err instanceof Error ? err.message : 'Invalid JSON',
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    return { items: null, errorKey: 'commerce.settlement.incentives.invalidJsonBatch' }
+  }
+  const items: TelemetryItemRequest[] = []
+  for (const raw of parsed) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { items: null, errorKey: 'commerce.settlement.incentives.invalidJsonBatch' }
+    }
+    const rec = raw as Record<string, unknown>
+    const workKind = String(rec.workKind ?? '').trim()
+    const workId = String(rec.workId ?? '').trim()
+    const effSec = Number(rec.effectiveCompletionSeconds)
+    const interactions = Number(rec.weightedInteractions)
+    if (!workKind || !workId || !Number.isFinite(effSec) || !Number.isFinite(interactions)) {
+      return { items: null, errorKey: 'commerce.settlement.incentives.invalidJsonBatch' }
+    }
+    const item: TelemetryItemRequest = {
+      workKind,
+      workId,
+      effectiveCompletionSeconds: effSec,
+      weightedInteractions: interactions,
+    }
+    if (typeof rec.creatorUid === 'number' && Number.isSafeInteger(rec.creatorUid) && rec.creatorUid > 0) {
+      item.creatorUid = rec.creatorUid
+    }
+    if (typeof rec.creatorAccountId === 'string' && rec.creatorAccountId.trim()) {
+      item.creatorAccountId = rec.creatorAccountId.trim()
+    }
+    if (typeof rec.windowStart === 'number' && Number.isFinite(rec.windowStart)) {
+      item.windowStart = rec.windowStart
+    }
+    if (typeof rec.windowEnd === 'number' && Number.isFinite(rec.windowEnd)) {
+      item.windowEnd = rec.windowEnd
+    }
+    items.push(item)
+  }
+  return { items }
+}
+
+const telemetryPeriodValid = computed(() => isValidPeriodKey(telemetryPeriodKey.value.trim()))
+const telemetryJsonCheck = computed(() => parseTelemetryJsonItems(telemetryJsonText.value))
+const telemetryJsonError = computed(() => {
+  if (!telemetryJsonMode.value || !telemetryJsonText.value.trim()) return undefined
+  if (telemetryJsonCheck.value.errorKey === 'commerce.settlement.incentives.jsonSyntaxError') {
+    return t('commerce.settlement.incentives.jsonSyntaxError', {
+      detail: telemetryJsonCheck.value.syntaxDetail ?? '',
+    })
+  }
+  if (telemetryJsonCheck.value.errorKey) {
+    return t(telemetryJsonCheck.value.errorKey)
+  }
+  return undefined
+})
+const telemetryCanSubmit = computed(() => {
+  if (!telemetryPeriodValid.value) return false
+  if (telemetryJsonMode.value) {
+    return telemetryJsonCheck.value.items !== null
+  }
+  return true
+})
+
 function buildTelemetryItemsPayload(): TelemetryItemRequest[] | null {
   if (telemetryJsonMode.value) {
-    try {
-      const parsed: unknown = JSON.parse(telemetryJsonText.value)
-      if (!Array.isArray(parsed) || parsed.length === 0) {
-        toast.warning(t('commerce.settlement.incentives.invalidJsonBatch'))
-        return null
-      }
-      const items: TelemetryItemRequest[] = []
-      for (const raw of parsed) {
-        if (!raw || typeof raw !== 'object') {
-          toast.warning(t('commerce.settlement.incentives.invalidJsonBatch'))
-          return null
-        }
-        const rec = raw as Record<string, unknown>
-        const workKind = String(rec.workKind ?? '').trim()
-        const workId = String(rec.workId ?? '').trim()
-        const effSec = Number(rec.effectiveCompletionSeconds)
-        const interactions = Number(rec.weightedInteractions)
-        if (!workKind || !workId || !Number.isFinite(effSec) || !Number.isFinite(interactions)) {
-          toast.warning(t('commerce.settlement.incentives.invalidJsonBatch'))
-          return null
-        }
-        const item: TelemetryItemRequest = {
-          workKind,
-          workId,
-          effectiveCompletionSeconds: effSec,
-          weightedInteractions: interactions,
-        }
-        if (typeof rec.creatorUid === 'number' && Number.isSafeInteger(rec.creatorUid) && rec.creatorUid > 0) {
-          item.creatorUid = rec.creatorUid
-        }
-        if (typeof rec.creatorAccountId === 'string' && rec.creatorAccountId.trim()) {
-          item.creatorAccountId = rec.creatorAccountId.trim()
-        }
-        if (typeof rec.windowStart === 'number' && Number.isFinite(rec.windowStart)) {
-          item.windowStart = rec.windowStart
-        }
-        if (typeof rec.windowEnd === 'number' && Number.isFinite(rec.windowEnd)) {
-          item.windowEnd = rec.windowEnd
-        }
-        items.push(item)
-      }
-      return items
-    } catch {
+    const res = telemetryJsonCheck.value
+    if (!res.items) {
       toast.warning(t('commerce.settlement.incentives.invalidJsonBatch'))
       return null
     }
+    return res.items
   }
 
   const items: TelemetryItemRequest[] = []
@@ -805,10 +850,10 @@ watch(tabs, list => {
             />
             <DkGrid :cols="2" gap="md">
               <DkField
-                v-model="creditForm.amountCents"
-                type="number"
+                v-model="creditForm.amountMajor"
                 :label="t('commerce.settlement.wallet.fieldAmountCents')"
-                placeholder="1000"
+                placeholder="10.00"
+                :error="creditAmountError"
                 :supporting-text="
                   t('commerce.common.formattedPreview', { value: creditPreviewAmount })
                 "
@@ -1008,6 +1053,7 @@ watch(tabs, list => {
                 v-model="telemetryPeriodKey"
                 :label="t('commerce.settlement.incentives.fieldPeriodKey')"
                 placeholder="2026-11"
+                :error="!telemetryPeriodValid ? t('commerce.settlement.incentives.invalidPeriod') : undefined"
                 :required="true"
               />
               <DkSelect
@@ -1029,6 +1075,7 @@ watch(tabs, list => {
               :rows="5"
               :label="t('commerce.settlement.incentives.jsonBatchLabel')"
               :placeholder="telemetryJsonPlaceholder"
+              :error="telemetryJsonError"
             />
 
             <DkStack v-else gap="sm">
@@ -1112,6 +1159,7 @@ watch(tabs, list => {
               <DkButton
                 variant="filled"
                 icon="upload"
+                :disabled="!telemetryCanSubmit"
                 :loading="ingestingTelemetry"
                 @click="submitTelemetryBatch"
               >
@@ -1394,7 +1442,7 @@ watch(tabs, list => {
         t('commerce.settlement.wallet.confirmImpact', {
           uid: creditForm.uid.trim(),
           amount: creditPreviewAmount,
-          cents: creditForm.amountCents.trim(),
+          cents: String(creditAmountNum ?? 0),
           key: creditForm.idempotencyKey.trim(),
         })
       "

@@ -49,22 +49,18 @@ const contestsQ = useQuery({
     api.listContests({ status: filterStatus.value || undefined, page: page.value, pageSize: pageSize.value }, signal),
 })
 
-const statusFilterOptions = computed<DkSelectOption[]>(() => [
-  { label: t('site.common.all'), value: '' },
-  { label: 'draft', value: 'draft' },
-  { label: 'open', value: 'open' },
-  { label: 'judging', value: 'judging' },
-  { label: 'settled', value: 'settled' },
-  { label: 'archived', value: 'archived' },
+const statusFormOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.ops.contests.status_draft'), value: 'draft' },
+  { label: t('site.ops.contests.status_open'), value: 'open' },
+  { label: t('site.ops.contests.status_judging'), value: 'judging' },
+  { label: t('site.ops.contests.status_settled'), value: 'settled' },
+  { label: t('site.ops.contests.status_archived'), value: 'archived' },
 ])
 
-const statusFormOptions: readonly DkSelectOption[] = [
-  { label: 'draft', value: 'draft' },
-  { label: 'open', value: 'open' },
-  { label: 'judging', value: 'judging' },
-  { label: 'settled', value: 'settled' },
-  { label: 'archived', value: 'archived' },
-]
+const statusFilterOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.common.all'), value: '' },
+  ...statusFormOptions.value,
+])
 
 const contestColumns = computed<DkTableColumn<SiteOperationsContest>[]>(() => [
   { key: 'title', label: t('site.ops.contests.colTitle'), minWidth: '180px' },
@@ -211,8 +207,28 @@ const syncRequireTagMatch = ref(false)
 const syncUpdatePopularity = ref(true)
 const syncingEntries = ref(false)
 
+const syncJsonError = computed<string | undefined>(() => {
+  const text = syncJson.value.trim()
+  if (!text) return t('site.ops.contests.syncJsonArrayRequired')
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (
+      !Array.isArray(parsed)
+      || parsed.length === 0
+      || parsed.some(item => !item || typeof item !== 'object' || Array.isArray(item))
+    ) {
+      return t('site.ops.contests.syncJsonArrayRequired')
+    }
+    return undefined
+  } catch (err) {
+    return t('site.runtimeConfig.jsonSyntaxError', {
+      detail: err instanceof Error ? err.message : 'Invalid JSON',
+    })
+  }
+})
+
 async function submitSyncEntries() {
-  if (!selectedContest.value) return
+  if (!selectedContest.value || syncJsonError.value) return
   syncingEntries.value = true
   try {
     const candidates = JSON.parse(syncJson.value) as SiteOperationsSyncContestCandidateInput[]
@@ -352,7 +368,12 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
           @reset="() => { filterStatus = ''; page = 1 }"
           @refresh="contestsQ.refetch()"
         >
-          <DkSelect v-model="filterStatus" :label="t('site.ops.contests.colStatus')" :options="statusFilterOptions" />
+          <DkSelect
+            v-model="filterStatus"
+            :label="t('site.ops.contests.colStatus')"
+            :options="statusFilterOptions"
+            @update:model-value="page = 1"
+          />
           <template #actions>
             <DkButton variant="filled" size="sm" icon="plus" @click="openCreateContest">
               {{ t('site.ops.contests.createButton') }}
@@ -525,6 +546,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
           type="textarea"
           :rows="7"
           :label="t('site.ops.contests.syncCandidatesLabel')"
+          :error="syncJsonError"
         />
         <DkGrid cols="auto" min-item-width="160px" gap="md">
           <DkSwitch v-model="syncRequireTagMatch" :label="t('site.ops.contests.requireTagMatch')" />
@@ -533,7 +555,13 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       </DkStack>
       <template #footer>
         <DkButton variant="text" @click="syncOpen = false">{{ t('site.common.cancel') }}</DkButton>
-        <DkButton variant="filled" icon="upload" :loading="syncingEntries" @click="submitSyncEntries">
+        <DkButton
+          variant="filled"
+          icon="upload"
+          :disabled="Boolean(syncJsonError)"
+          :loading="syncingEntries"
+          @click="submitSyncEntries"
+        >
           {{ t('site.ops.contests.syncEntriesButton') }}
         </DkButton>
       </template>

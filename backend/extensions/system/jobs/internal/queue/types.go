@@ -12,6 +12,7 @@ type ClaimedJob struct {
 	Payload     []byte
 	Attempt     int
 	MaxAttempts int
+	LeaseEpoch  int64
 	LeaseToken  string
 	LeaseUntil  time.Time
 }

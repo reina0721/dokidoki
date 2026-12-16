@@ -10,6 +10,7 @@ import (
 // The HTTP owner maps the incoming and outgoing wire formats separately.
 type RegistrationInput struct {
 	Email, Username, VerificationCode, Password, InvitationCode, QuizPassToken, UserAgent string      `json:"-"`
+	TokenDelivery, ClientPlatform                                                         string      `json:"-"`
 	PasswordHint, Nickname                                                                *string     `json:"-"`
 	SessionMeta                                                                           SessionMeta `json:"-"`
 }
@@ -53,8 +54,11 @@ type RegistrationResult struct {
 	AccountID         string
 	UID               *int64
 	SessionID         string
+	Bearer            bool   `json:"-"`
 	Token             string `json:"-"`
 	ExpiresAt         int64
+	RefreshToken      string `json:"-"`
+	RefreshExpiresAt  int64
 }
 
 type Registration interface {

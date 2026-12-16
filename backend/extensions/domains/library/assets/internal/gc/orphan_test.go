@@ -412,11 +412,12 @@ func TestOrphanGCFailsClosedOnReferenceScanError(t *testing.T) {
 func TestOrphanGCNeverDeletesSystemBackupsAuditArchivesDataExportsOrTranscodedMedia(t *testing.T) {
 	t0 := time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC)
 	oldTime := t0.Add(-72 * time.Hour)
+	inFlightTime := t0.Add(-6 * time.Hour) // < 24h derived-media safety grace window
 
 	clk := &fixedClock{now: t0}
 	repo := newMemRepo()
-	// Even if a pre-upgrade candidate table mistakenly contained a protected key matured past graceHours,
-	// Round 1 & Round 2 MUST rescue it rather than deleting it!
+	// Even if a pre-upgrade candidate table mistakenly contained a live transcoded segment matured past graceHours,
+	// Round 1 & Round 2 MUST rescue it via assets.uses@1 prefix matching rather than deleting it!
 	repo.candidates["renditions/vid-legacy/main/720p/seg_0001.m4s"] = Candidate{
 		ObjectKey:   "renditions/vid-legacy/main/720p/seg_0001.m4s",
 		Size:        4096,
@@ -425,7 +426,7 @@ func TestOrphanGCNeverDeletesSystemBackupsAuditArchivesDataExportsOrTranscodedMe
 		LastSeenAt:  oldTime,
 	}
 
-	protectedKeys := []string{
+	protectedAndLiveKeys := []string{
 		"renditions/vid-legacy/main/720p/seg_0001.m4s",
 		"renditions/vid-0194/main/master.m3u8",
 		"renditions/vid-0194/main/1080p/seg_0000.ts",
@@ -437,10 +438,20 @@ func TestOrphanGCNeverDeletesSystemBackupsAuditArchivesDataExportsOrTranscodedMe
 		"data-exports/acc-01/export-99.zip",
 		"_cas_blobs/deadbeef.blob",
 	}
+	inFlightTranscodeKey := "renditions/vid-inflight/main/720p/seg_0000.m4s"
+	orphanedDerivedKeys := []string{
+		"renditions/vid-deleted/main/1080p/seg_0001.m4s",
+		"sprites/vid-deleted/main/sheet_0.jpg",
+		"covers/vid-deleted/main/candidate_0.jpg",
+	}
 
-	items := make([]objectstore.ObjectInfo, 0, len(protectedKeys)+2)
-	for _, k := range protectedKeys {
+	items := make([]objectstore.ObjectInfo, 0, len(protectedAndLiveKeys)+len(orphanedDerivedKeys)+3)
+	for _, k := range protectedAndLiveKeys {
 		items = append(items, objectstore.ObjectInfo{Key: k, Size: 2048, LastModified: oldTime})
+	}
+	items = append(items, objectstore.ObjectInfo{Key: inFlightTranscodeKey, Size: 2048, LastModified: inFlightTime})
+	for _, k := range orphanedDerivedKeys {
+		items = append(items, objectstore.ObjectInfo{Key: k, Size: 4096, LastModified: oldTime})
 	}
 	items = append(items,
 		objectstore.ObjectInfo{Key: "avatar/acc-live/current.webp", Size: 512, LastModified: oldTime},
@@ -448,13 +459,25 @@ func TestOrphanGCNeverDeletesSystemBackupsAuditArchivesDataExportsOrTranscodedMe
 	)
 
 	objects := newMemObjectStore(items...)
-	src := &fakeSource{}
-	src.SetKeys("avatar/acc-live/current.webp")
+	profileSrc := &fakeSource{}
+	profileSrc.SetKeys("avatar/acc-live/current.webp")
+
+	// Live transcode contributor emits directory-prefix fingerprints matching video/transcode/internal/store/asset_uses.go.
+	transcodeSrc := &fakeSource{}
+	transcodeSrc.SetKeys(
+		"renditions/vid-legacy/",
+		"renditions/vid-0194/",
+		"sprites/vid-0194/",
+		"covers/vid-0194/",
+	)
 
 	sweeper := Sweeper{
 		Repo:    repo,
 		Objects: objects,
-		Sources: []media.Source{{ID: "profiles", Reader: src}},
+		Sources: []media.Source{
+			{ID: "profiles", Reader: profileSrc},
+			{ID: "transcode", Reader: transcodeSrc},
+		},
 		RuntimeCfg: &fakeRuntimeCfg{
 			policy: Policy{
 				Enabled:           true,
@@ -467,8 +490,8 @@ func TestOrphanGCNeverDeletesSystemBackupsAuditArchivesDataExportsOrTranscodedMe
 		Clock: clk,
 	}
 
-	// Pass 1: marks ONLY genuine unreferenced user upload ("avatar/acc-abandoned/stale-upload.webp")
-	// and rescues the pre-existing protected candidate.
+	// Pass 1: marks ONLY genuine unreferenced old objects (1 stale avatar + 3 >24h orphaned vid-deleted derived objects),
+	// rescues pre-existing live candidate, and leaves <24h in-flight transcode segments untouched!
 	sum1, err := sweeper.Run(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("pass 1 failed: %v", err)
@@ -476,28 +499,36 @@ func TestOrphanGCNeverDeletesSystemBackupsAuditArchivesDataExportsOrTranscodedMe
 	if sum1.Deleted != 0 || len(objects.deleted) != 0 {
 		t.Fatalf("pass 1 must not delete anything: summary=%+v deleted=%v", sum1, objects.deleted)
 	}
-	if sum1.MarkedCandidates != 1 {
-		t.Fatalf("expected only 1 genuine orphan upload marked, got %d (candidates=%+v)", sum1.MarkedCandidates, repo.candidates)
+	if sum1.MarkedCandidates != 4 {
+		t.Fatalf("expected 4 genuine orphans marked (1 stale upload + 3 orphaned vid-deleted objects), got %d (candidates=%+v)", sum1.MarkedCandidates, repo.candidates)
 	}
-	for _, pk := range protectedKeys {
+	for _, pk := range protectedAndLiveKeys {
 		if _, exists := repo.candidates[pk]; exists {
-			t.Fatalf("protected key %q must never remain in orphan candidates", pk)
+			t.Fatalf("protected/live key %q must never remain in orphan candidates", pk)
 		}
+	}
+	if _, exists := repo.candidates[inFlightTranscodeKey]; exists {
+		t.Fatalf("in-flight (<24h) transcode key %q must not be marked as orphan candidate", inFlightTranscodeKey)
 	}
 
 	// Advance past 24h grace window and run Pass 2 with DryRun=false:
-	// ONLY the genuine unreferenced user upload is deleted; all system/derived prefixes survive 100%!
+	// ONLY the 4 genuine unreferenced old orphans are deleted; all system archives, live HLS/DASH renditions,
+	// and live avatars survive 100%!
 	clk.Advance(26 * time.Hour)
 	sum2, err := sweeper.Run(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("pass 2 failed: %v", err)
 	}
-	if sum2.Deleted != 1 || !slices.Equal(objects.deleted, []string{"avatar/acc-abandoned/stale-upload.webp"}) {
-		t.Fatalf("expected solely stale-upload.webp deleted, got summary=%+v deleted=%v", sum2, objects.deleted)
+	wantDeleted := append(slices.Clone(orphanedDerivedKeys), "avatar/acc-abandoned/stale-upload.webp")
+	slices.Sort(wantDeleted)
+	gotDeleted := slices.Clone(objects.deleted)
+	slices.Sort(gotDeleted)
+	if sum2.Deleted != 4 || !slices.Equal(gotDeleted, wantDeleted) {
+		t.Fatalf("expected orphaned renditions/sprites/covers + stale upload deleted, got summary=%+v deleted=%v want=%v", sum2, gotDeleted, wantDeleted)
 	}
-	for _, pk := range protectedKeys {
+	for _, pk := range protectedAndLiveKeys {
 		if _, ok := objects.objects[pk]; !ok {
-			t.Fatalf("CRITICAL DATA LOSS: protected object %q was deleted by orphan_gc!", pk)
+			t.Fatalf("CRITICAL DATA LOSS: protected or live transcoded object %q was deleted by orphan_gc!", pk)
 		}
 	}
 	if _, ok := objects.objects["avatar/acc-live/current.webp"]; !ok {

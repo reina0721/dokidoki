@@ -42,6 +42,7 @@ const videoElRef = ref<HTMLVideoElement | null>(null)
 const partGroupName = useId()
 const activePartIndex = ref(0)
 const playbackError = ref(false)
+const isDisposing = ref(false)
 const posterOnly = ref(uiPrefs.dataSaver.value)
 
 watch(uiPrefs.dataSaver, (enabled) => {
@@ -61,7 +62,19 @@ const currentPartUrl = computed<string>(() => {
 })
 
 function teardownDecoder() {
+  isDisposing.value = true
   disposeMediaElement(videoElRef.value)
+  void nextTick(() => {
+    isDisposing.value = false
+  })
+}
+
+function onVideoError(event: Event) {
+  if (isDisposing.value || posterOnly.value || !currentPartUrl.value) return
+  const el = (event.currentTarget as HTMLVideoElement | null) ?? videoElRef.value
+  const activeSrc = el?.getAttribute('src')?.trim() ?? ''
+  if (!activeSrc) return
+  playbackError.value = true
 }
 
 // Synchronously tear down hardware video decoder buffer BEFORE Vue patches a new stream source
@@ -135,7 +148,7 @@ defineExpose({
         controls
         :preload="uiPrefs.dataSaver.value ? 'none' : 'metadata'"
         playsinline
-        @error="playbackError = true"
+        @error="onVideoError"
       />
 
       <div v-else class="dk-video-player__fallback">
@@ -246,7 +259,7 @@ defineExpose({
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #0d1017;
+  background: var(--dk-surface-inset);
   display: block;
 }
 

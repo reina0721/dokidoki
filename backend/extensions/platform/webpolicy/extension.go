@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -72,7 +73,11 @@ func BindAdmission(in LayerInputs) error {
 		}
 	}
 	localeWrap := locale.Middleware()
+	var isTrustedProxy func(netip.Addr) bool
 	if in.RequestSource != nil {
+		if checker, ok := in.RequestSource.(interface{ IsTrustedProxy(netip.Addr) bool }); ok {
+			isTrustedProxy = checker.IsTrustedProxy
+		}
 		baseLocale := localeWrap
 		localeWrap = func(next http.Handler) http.Handler {
 			return baseLocale(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +94,7 @@ func BindAdmission(in LayerInputs) error {
 		FrameOptions:      in.Settings.SecurityFrameOptions,
 		ReferrerPolicy:    in.Settings.SecurityReferrerPolicy,
 		PermissionsPolicy: in.Settings.SecurityPermissions,
+		IsTrustedProxy:    isTrustedProxy,
 	}
 	var secMiddleware func(http.Handler) http.Handler
 	var corsMiddleware func(http.Handler) http.Handler
@@ -106,6 +112,7 @@ func BindAdmission(in LayerInputs) error {
 				FrameOptions:      cur.SecurityFrameOptions,
 				ReferrerPolicy:    cur.SecurityReferrerPolicy,
 				PermissionsPolicy: cur.SecurityPermissionsPolicy,
+				IsTrustedProxy:    isTrustedProxy,
 			}
 		}, headerProvider)
 		corsMiddleware = cors.CORSWithRuntime(in.Settings, func(ctx context.Context) []string {

@@ -16,7 +16,7 @@ func (p *Policy) Context(r *http.Request) context.Context {
 	switch {
 	case len(origin) != 0:
 		s.Origin = admission.CrossOrigin
-		if len(origin) == 1 && p.cfg.origins[originKey(origin[0])] {
+		if len(origin) == 1 && p.originTrusted(r.Context(), origin[0]) {
 			s.Origin = admission.TrustedOrigin
 		}
 	default:
@@ -34,6 +34,27 @@ func (p *Policy) Context(r *http.Request) context.Context {
 		}
 	}
 	return p.scope.Capture(r.Context(), s)
+}
+
+func (p *Policy) originTrusted(ctx context.Context, raw string) bool {
+	key := originKey(raw)
+	if key == "" {
+		return false
+	}
+	if p.cfg.origins[key] {
+		return true
+	}
+	if p.dyn != nil {
+		for _, item := range p.dyn.Get(ctx).CORSAllowedOrigins {
+			if k := originKey(strings.TrimSpace(item)); k != "" && k == key {
+				return true
+			}
+		}
+	}
+	if len(p.cfg.origins) == 0 && (p.cfg.env == "dev" || p.cfg.env == "test") {
+		return isDevLocalOrigin(raw)
+	}
+	return false
 }
 
 func (p *Policy) trusted(a netip.Addr) bool {
@@ -103,6 +124,11 @@ func (p *Policy) ClientIP(r *http.Request) (netip.Addr, bool) {
 	}
 	addr := p.peer(r)
 	return addr, addr.IsValid()
+}
+
+// IsTrustedProxy reports whether an immediate peer IP belongs to ADMISSION_TRUSTED_PROXIES.
+func (p *Policy) IsTrustedProxy(addr netip.Addr) bool {
+	return p != nil && addr.IsValid() && addr.Zone() == "" && p.trusted(addr.Unmap())
 }
 
 // SanitizeIP masks an IP address to a privacy-preserving prefix for session listings.

@@ -65,7 +65,7 @@ func (r *StreamRoutes) AddOwnedStreamRoute(owner string, v transport.StreamRoute
 
 // Operations returns startup declarations for streaming request log metadata.
 func (r *StreamRoutes) Operations() []operation.Info {
-	count := 2
+	count := 3
 	if r != nil {
 		count += len(r.items)
 	}
@@ -76,6 +76,7 @@ func (r *StreamRoutes) Operations() []operation.Info {
 		}
 	}
 	ops = append(ops,
+		operation.Info{Owner: streamRouteOwner, Name: "GET /healthz"},
 		operation.Info{Owner: streamRouteOwner, Name: "unmatched"},
 		operation.Info{Owner: streamRouteOwner, Name: "listener"},
 	)
@@ -94,19 +95,33 @@ func (r *StreamRoutes) Build() (*chi.Mux, error) {
 			next.ServeHTTP(w, req.WithContext(transport.BeginRequest(req.Context(), info)))
 		})
 	})
-	if r == nil || len(r.items) == 0 {
-		return mux, nil
-	}
-	owners := make(map[string]string, len(r.items))
-	for _, item := range r.items {
-		key := item.Method + " " + item.Path
-		bound := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			item.Handle.ServeHTTP(w, req.WithContext(transport.Dispatch(req.Context(), item.OperationOwner, item.OperationName)))
-		})
-		if err := mountRoute(mux, item.Method, item.Path, bound); err != nil {
-			return nil, fmt.Errorf("stream route %s owned by %q: %w", key, r.owners[item.ID], err)
+	owners := make(map[string]string)
+	if r != nil {
+		for _, item := range r.items {
+			key := item.Method + " " + item.Path
+			bound := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				item.Handle.ServeHTTP(w, req.WithContext(transport.Dispatch(req.Context(), item.OperationOwner, item.OperationName)))
+			})
+			if err := mountRoute(mux, item.Method, item.Path, bound); err != nil {
+				return nil, fmt.Errorf("stream route %s owned by %q: %w", key, r.owners[item.ID], err)
+			}
+			owners[key] = r.owners[item.ID]
 		}
-		owners[key] = r.owners[item.ID]
+	}
+	if _, hasHealthz := owners["GET /healthz"]; !hasHealthz {
+		liveness := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			ctx := transport.Dispatch(req.Context(), streamRouteOwner, "GET /healthz")
+			transport.MarkProbe(ctx)
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusOK)
+			// Loopback container healthcheck liveness payload write requires no retry on client close.
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+		})
+		if err := mountRoute(mux, http.MethodGet, "/healthz", liveness); err != nil {
+			return nil, fmt.Errorf("stream route GET /healthz: %w", err)
+		}
+		owners["GET /healthz"] = streamRouteOwner
 	}
 	if err := checkMountedRoutes(mux, owners); err != nil {
 		return nil, err

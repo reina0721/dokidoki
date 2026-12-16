@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -123,5 +124,111 @@ func TestEmbeddedSearchDiskPersistenceBoundedEvictionAndHotSwapReindex(t *testin
 	resAfterSwap, err := mgr.Search(ctx, search.Query{Keyword: "在线热切平滑重建"})
 	if err != nil || resAfterSwap.Total != 1 || resAfterSwap.Hits[0].ID != "99" {
 		t.Fatalf("expected zero-downtime hot-swap backfill to preserve searchable docs in s2, got %+v err=%v", resAfterSwap, err)
+	}
+}
+
+func TestEmbeddedSearchMultiInstanceCompactionAndZeroQueryStringConcat(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "shared_search")
+
+	asyncWorker, err := engine.NewEmbeddedWithConfig(dir, 5000)
+	if err != nil {
+		t.Fatalf("open asyncWorker: %v", err)
+	}
+	defer func() { _ = asyncWorker.Close(ctx) }()
+
+	server, err := engine.NewEmbeddedWithConfig(dir, 5000)
+	if err != nil {
+		t.Fatalf("open server: %v", err)
+	}
+	defer func() { _ = server.Close(ctx) }()
+
+	// 1. async-worker indexes doc A; server observes instantaneously without restart.
+	if err := asyncWorker.Upsert(ctx, search.Document{
+		Kind:        "video",
+		ID:          "worker-1",
+		Title:       "异步进程实时索引写入验证",
+		Body:        "主服务无需重启即可检索最新入库稿件",
+		Tags:        []string{"跨进程", "检索"},
+		PublishedAt: 1000,
+	}); err != nil {
+		t.Fatalf("asyncWorker.Upsert: %v", err)
+	}
+
+	liveRes, err := server.Search(ctx, search.Query{Keyword: "异步进程实时索引写入验证"})
+	if err != nil || liveRes.Total != 1 || liveRes.Hits[0].ID != "worker-1" {
+		t.Fatalf("server missed live asyncWorker upsert: %+v err=%v", liveRes, err)
+	}
+
+	// 2. Short-lived dokidoki-ops instance upserts doc B and calls Close() (triggering sync+compact).
+	opsCLI, err := engine.NewEmbeddedWithConfig(dir, 5000)
+	if err != nil {
+		t.Fatalf("open opsCLI: %v", err)
+	}
+	if err := opsCLI.Upsert(ctx, search.Document{
+		Kind:        "article",
+		ID:          "ops-1",
+		Title:       "命令行补建专栏检索词条",
+		Body:        "进程退出压缩快照绝不能抹掉兄弟进程增量",
+		Tags:        []string{"运维"},
+		PublishedAt: 2000,
+	}); err != nil {
+		t.Fatalf("opsCLI.Upsert: %v", err)
+	}
+	if err := opsCLI.Close(ctx); err != nil {
+		t.Fatalf("opsCLI.Close: %v", err)
+	}
+
+	// 3. async-worker upserts >1024 docs to trigger mid-flight snapshot compaction & journal inode rotation.
+	for i := 1; i <= 1060; i++ {
+		if err := asyncWorker.Upsert(ctx, search.Document{
+			Kind:        "video",
+			ID:          fmt.Sprintf("bulk-%d", i),
+			Title:       fmt.Sprintf("高并发批量索引稳定性样本 %d", i),
+			Body:        "验证超过1024次写入自动压缩后多实例视图零丢数且无需全表拼接字符串",
+			Tags:        []string{"压测", "稳定性"},
+			PublishedAt: int64(3000 + i),
+		}); err != nil {
+			t.Fatalf("bulk upsert %d: %v", i, err)
+		}
+	}
+
+	// 4. Verify worker-1, ops-1, and bulk-1060 are all live on server AND after a clean reopen.
+	for _, tc := range []struct {
+		kw     string
+		wantID string
+	}{
+		{"异步进程实时索引写入验证", "worker-1"},
+		{"命令行补建专栏检索词条", "ops-1"},
+		{"高并发批量索引稳定性样本 1060", "bulk-1060"},
+	} {
+		res, err := server.Search(ctx, search.Query{Keyword: tc.kw})
+		if err != nil || res.Total == 0 || res.Hits[0].ID != tc.wantID {
+			t.Fatalf("server search %q after compaction = %+v err=%v, want %s", tc.kw, res, err, tc.wantID)
+		}
+	}
+
+	// 5. Verify zero per-doc string concatenation/lowercasing allocations on Search & Suggest across 1,062 docs.
+	memSearch := engine.NewEmbedded()
+	for i := 1; i <= 1500; i++ {
+		if err := memSearch.Upsert(ctx, search.Document{
+			Kind:        "video",
+			ID:          fmt.Sprintf("m-%d", i),
+			Title:       fmt.Sprintf("预计算分词零拷贝检索文档 %d", i),
+			Body:        "长正文内容在写入期完成小写化与分词预构建避免查询期50MB堆内存抖动",
+			Tags:        []string{"架构", "检索", "零分配"},
+			PublishedAt: int64(i),
+		}); err != nil {
+			t.Fatalf("memSearch.Upsert %d: %v", i, err)
+		}
+	}
+	allocs := testing.AllocsPerRun(20, func() {
+		res, err := memSearch.Search(ctx, search.Query{Keyword: "zzznomatch999"})
+		if err != nil || res.Total != 0 {
+			t.Fatalf("unexpected miss result: %+v err=%v", res, err)
+		}
+	})
+	if allocs > 40 {
+		t.Fatalf("expected O(1) query allocations across 1,500 docs, got %.1f allocs/query", allocs)
 	}
 }

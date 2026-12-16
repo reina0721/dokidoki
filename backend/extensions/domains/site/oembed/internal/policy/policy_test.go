@@ -33,7 +33,7 @@ func TestLoadOverlaysCamelCaseConfigAndOriginCheck(t *testing.T) {
 		t.Fatal("expected unlisted origin to be rejected")
 	}
 	spec := SchemaSpec()
-	if spec.Namespace != Namespace || len(spec.Fields) != 5 {
+	if spec.Namespace != Namespace || len(spec.Fields) != 9 {
 		t.Fatalf("unexpected schema spec: %+v", spec)
 	}
 }

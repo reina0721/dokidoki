@@ -17,6 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/registry"
 	"golang.org/x/sync/errgroup"
@@ -28,6 +29,12 @@ type Guard interface {
 
 type FollowingAuthors interface {
 	FollowingAuthors(context.Context, string) ([]string, error)
+}
+
+// AuthorFollowerCounter is an optional narrow port for classifying pull-mode celebrity authors
+// (followers >= CelebrityFollowerThreshold) vs pushed non-celebrity inbox authors.
+type AuthorFollowerCounter interface {
+	BatchFollowerCounts(ctx context.Context, accountIDs []string) (map[string]int64, error)
 }
 
 type GroupAuthors interface {
@@ -130,22 +137,23 @@ type unifiedCursor struct {
 }
 
 type Handlers struct {
-	Following    FollowingAuthors
-	Groups       GroupAuthors
-	Videos       AuthorVideos
-	Moments      MomentAuthorFeed
-	Sources      *registry.Registry
-	Store        api.Store
-	Profiles     ProfileCards
-	Aliases      AliasReader
-	Blocking     ContentPolicy
-	Tags         TagResolver
-	Promotions   FeedPromotionInjector
-	Entitlements entitlement.Evaluator
-	RuntimeCfg   runtimecfg.Reader
-	Clock        clock.Source
-	Guard        Guard
-	Responder    transport.Responder
+	Following      FollowingAuthors
+	FollowerCounts AuthorFollowerCounter
+	Groups         GroupAuthors
+	Videos         AuthorVideos
+	Moments        MomentAuthorFeed
+	Sources        *registry.Registry
+	Store          api.Store
+	Profiles       ProfileCards
+	Aliases        AliasReader
+	Blocking       ContentPolicy
+	Tags           TagResolver
+	Promotions     FeedPromotionInjector
+	Entitlements   entitlement.Evaluator
+	RuntimeCfg     runtimecfg.Reader
+	Clock          clock.Source
+	Guard          Guard
+	Responder      transport.Responder
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
@@ -656,7 +664,8 @@ func (h Handlers) getVideosFeed(w http.ResponseWriter, r *http.Request, p access
 				HasNumericVideoID: true,
 			}
 		}
-		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, policy, api.KindVideo, parsedCur, hasCursor, limit+1)
+		isGroupSubset := strings.TrimSpace(q.Get("groupId")) != ""
+		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, isGroupSubset, policy, api.KindVideo, parsedCur, hasCursor, limit+1)
 		if err != nil {
 			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
 			return
@@ -816,7 +825,8 @@ func (h Handlers) getMomentsFeed(w http.ResponseWriter, r *http.Request, p acces
 				RawID:  cur.ID,
 			}
 		}
-		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, policy, api.KindMoment, parsedCur, hasCursor, cp.Limit+1)
+		isGroupSubset := strings.TrimSpace(q.Get("groupId")) != ""
+		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, isGroupSubset, policy, api.KindMoment, parsedCur, hasCursor, cp.Limit+1)
 		if err != nil {
 			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
 			return
@@ -920,7 +930,8 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 		hasCursor = true
 	}
 
-	authors, ok := h.resolveAuthors(w, r, p, strings.TrimSpace(q.Get("groupId")))
+	groupID := strings.TrimSpace(q.Get("groupId"))
+	authors, ok := h.resolveAuthors(w, r, p, groupID)
 	if !ok {
 		return
 	}
@@ -945,7 +956,7 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 	}
 
 	fetchLimit := cp.Limit + 1
-	merged, anyStreamMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, policy, filterKind, cur, hasCursor, fetchLimit)
+	merged, anyStreamMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, groupID != "", policy, filterKind, cur, hasCursor, fetchLimit)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
 		return
@@ -1013,10 +1024,75 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 	})
 }
 
+// resolvePullAuthors narrows pull-fanout authors to celebrity creators
+// (followers >= CelebrityFollowerThreshold) and unpushed legacy authors whose follower count is unknown.
+func (h Handlers) resolvePullAuthors(ctx context.Context, authors []string) []string {
+	if len(authors) == 0 || h.Store == nil {
+		return authors
+	}
+	counter := h.FollowerCounts
+	if counter == nil {
+		if fc, ok := h.Following.(AuthorFollowerCounter); ok {
+			counter = fc
+		}
+	}
+	if counter == nil {
+		return authors
+	}
+	counts, err := counter.BatchFollowerCounts(ctx, authors)
+	if err != nil {
+		return authors
+	}
+	cfg := config.Load(ctx, h.RuntimeCfg)
+	threshold := int64(cfg.CelebrityFollowerThreshold)
+	if threshold <= 0 {
+		threshold = config.DefaultCelebrityFollowerThreshold
+	}
+	pull := make([]string, 0, len(authors))
+	for _, id := range authors {
+		cnt, known := counts[id]
+		if !known || cnt >= threshold {
+			pull = append(pull, id)
+		}
+	}
+	return pull
+}
+
+func (h Handlers) sourceCoversKind(kind string) bool {
+	if h.Sources == nil {
+		return false
+	}
+	src, ok := h.Sources.Get(kind)
+	return ok && src.ListFeed != nil
+}
+
+func filterInboxItems(items []content.FeedItem, allowedAuthors map[string]struct{}, policy resolvedBlockPolicy) ([]content.FeedItem, bool) {
+	if len(items) == 0 {
+		return nil, false
+	}
+	kept := make([]content.FeedItem, 0, len(items))
+	dropped := false
+	for _, it := range items {
+		if len(allowedAuthors) > 0 {
+			if _, ok := allowedAuthors[it.AuthorAccountID]; !ok {
+				dropped = true
+				continue
+			}
+		}
+		if feedItemBlocked(it, policy) {
+			dropped = true
+			continue
+		}
+		kept = append(kept, it)
+	}
+	return kept, dropped
+}
+
 func (h Handlers) collectMergedStreams(
 	ctx context.Context,
 	viewerAccountID string,
 	authors []string,
+	isGroupSubset bool,
 	policy resolvedBlockPolicy,
 	filterKind string,
 	cur parsedUnifiedCursor,
@@ -1025,6 +1101,18 @@ func (h Handlers) collectMergedStreams(
 ) ([]mergedEntry, bool, error) {
 	excludedTags := policy.excludedTagIDs
 	textMatch := policy.textMatch
+	pullAuthors := h.resolvePullAuthors(ctx, authors)
+	hasVideoSource := h.sourceCoversKind(api.KindVideo)
+	hasMomentSource := h.sourceCoversKind(api.KindMoment)
+
+	allowedAuthors := make(map[string]struct{}, len(authors))
+	for _, a := range authors {
+		allowedAuthors[a] = struct{}{}
+	}
+	var inboxAuthors []string
+	if isGroupSubset {
+		inboxAuthors = authors
+	}
 
 	type streamBatch struct {
 		entries []mergedEntry
@@ -1032,7 +1120,7 @@ func (h Handlers) collectMergedStreams(
 	}
 	var tasks []func(context.Context) (streamBatch, error)
 
-	// 1. Write-fanout feed-inbox pointers (filtered by recipient, followed/group authors, and kind).
+	// 1. Write-fanout feed-inbox pointers: query by recipientAccountId alone unless filtering a follow-group subset!
 	if h.Store != nil {
 		tasks = append(tasks, func(gCtx context.Context) (streamBatch, error) {
 			var batch streamBatch
@@ -1043,7 +1131,7 @@ func (h Handlers) collectMergedStreams(
 			}
 			inboxRaw, more, err := h.Store.ListInbox(gCtx, api.InboxQuery{
 				RecipientAccountID: viewerAccountID,
-				AuthorAccountIDs:   authors,
+				AuthorAccountIDs:   inboxAuthors,
 				Kind:               inboxKind,
 				BeforeCreatedAt:    cur.T,
 				BeforeMergeID:      cur.ID,
@@ -1062,11 +1150,11 @@ func (h Handlers) collectMergedStreams(
 			if hasLast {
 				inboxLast = inboxRaw[len(inboxRaw)-1]
 			}
-			kept := filterFeedItemsBlocked(inboxRaw, policy)
-			if policy.hasFeedItemFilter() && len(kept) < fetchLimit && more && hasLast {
+			kept, dropped := filterInboxItems(inboxRaw, allowedAuthors, policy)
+			if (dropped || policy.hasFeedItemFilter()) && len(kept) < fetchLimit && more && hasLast {
 				extra, extraMore, extraErr := h.Store.ListInbox(gCtx, api.InboxQuery{
 					RecipientAccountID: viewerAccountID,
-					AuthorAccountIDs:   authors,
+					AuthorAccountIDs:   inboxAuthors,
 					Kind:               inboxKind,
 					BeforeCreatedAt:    inboxLast.CreatedAt,
 					BeforeMergeID:      api.MergeID(inboxLast),
@@ -1079,7 +1167,7 @@ func (h Handlers) collectMergedStreams(
 						batch.more = true
 					}
 					for _, it := range extra {
-						if feedItemBlocked(it, policy) {
+						if _, ok := allowedAuthors[it.AuthorAccountID]; !ok || feedItemBlocked(it, policy) {
 							continue
 						}
 						kept = append(kept, it)
@@ -1101,8 +1189,8 @@ func (h Handlers) collectMergedStreams(
 		})
 	}
 
-	// 2. Live read-fanout from passive feed.sources@1 contributors.
-	if h.Sources != nil {
+	// 2. Live read-fanout from passive feed.sources@1 contributors ONLY for celebrity or unpushed legacy authors.
+	if h.Sources != nil && len(pullAuthors) > 0 {
 		var sources []content.FeedSource
 		if filterKind == api.KindAll {
 			sources = h.Sources.All()
@@ -1118,7 +1206,7 @@ func (h Handlers) collectMergedStreams(
 				var batch streamBatch
 				beforeT, beforeID, activeCursor := sourceCursorForKind(src.Kind, cur, hasCursor)
 				raw, more, err := src.ListFeed(gCtx, content.FeedQuery{
-					AuthorAccountIDs: authors,
+					AuthorAccountIDs: pullAuthors,
 					ViewerAccountID:  viewerAccountID,
 					BeforeCreatedAt:  beforeT,
 					BeforeID:         beforeID,
@@ -1145,7 +1233,7 @@ func (h Handlers) collectMergedStreams(
 						}
 					}
 					extra, extraMore, extraErr := src.ListFeed(gCtx, content.FeedQuery{
-						AuthorAccountIDs: authors,
+						AuthorAccountIDs: pullAuthors,
 						ViewerAccountID:  viewerAccountID,
 						BeforeCreatedAt:  lastItem.CreatedAt,
 						BeforeID:         nextBeforeID,
@@ -1183,8 +1271,8 @@ func (h Handlers) collectMergedStreams(
 		}
 	}
 
-	// 3. Legacy videos.author-feed@1 stream (preserved for 100% compatibility + tag exclusion pushdown).
-	if h.Videos != nil && (filterKind == api.KindAll || filterKind == api.KindVideo) {
+	// 3. Legacy videos.author-feed@1 fallback ONLY when feed.sources@1 does not already cover "video".
+	if h.Videos != nil && !hasVideoSource && len(pullAuthors) > 0 && (filterKind == api.KindAll || filterKind == api.KindVideo) {
 		tasks = append(tasks, func(gCtx context.Context) (streamBatch, error) {
 			var batch streamBatch
 			var beforeU, beforeV int64
@@ -1203,7 +1291,7 @@ func (h Handlers) collectMergedStreams(
 					beforeV = 0
 				}
 			}
-			vRaw, vMore, err := h.Videos.CursorByAuthors(gCtx, authors, excludedTags, beforeU, beforeV, hasCursor, fetchLimit)
+			vRaw, vMore, err := h.Videos.CursorByAuthors(gCtx, pullAuthors, excludedTags, beforeU, beforeV, hasCursor, fetchLimit)
 			if err != nil {
 				return batch, err
 			}
@@ -1217,7 +1305,7 @@ func (h Handlers) collectMergedStreams(
 			}
 			vKept := filterFeedText(vRaw, textMatch)
 			if textMatch != nil && len(vKept) < fetchLimit && vMore && vHasLast {
-				extra, extraMore, extraErr := h.Videos.CursorByAuthors(gCtx, authors, excludedTags, vLast.UploadedAt, vLast.VideoID, true, fetchLimit)
+				extra, extraMore, extraErr := h.Videos.CursorByAuthors(gCtx, pullAuthors, excludedTags, vLast.UploadedAt, vLast.VideoID, true, fetchLimit)
 				if extraErr == nil {
 					if extraMore {
 						batch.more = true
@@ -1245,12 +1333,12 @@ func (h Handlers) collectMergedStreams(
 		})
 	}
 
-	// 4. Legacy moments.author-feed@1 stream (preserved for 100% compatibility).
-	if h.Moments != nil && (filterKind == api.KindAll || filterKind == api.KindMoment) {
+	// 4. Legacy moments.author-feed@1 fallback ONLY when feed.sources@1 does not already cover "moment".
+	if h.Moments != nil && !hasMomentSource && len(pullAuthors) > 0 && (filterKind == api.KindAll || filterKind == api.KindMoment) {
 		tasks = append(tasks, func(gCtx context.Context) (streamBatch, error) {
 			var batch streamBatch
 			beforeT, beforeID, _ := sourceCursorForKind(api.KindMoment, cur, hasCursor)
-			mRaw, mMore, err := h.Moments.CursorByAuthors(gCtx, viewerAccountID, authors, beforeT, beforeID, fetchLimit)
+			mRaw, mMore, err := h.Moments.CursorByAuthors(gCtx, viewerAccountID, pullAuthors, beforeT, beforeID, fetchLimit)
 			if err != nil {
 				return batch, err
 			}
@@ -1264,7 +1352,7 @@ func (h Handlers) collectMergedStreams(
 			}
 			mKept := filterMomentText(mRaw, textMatch)
 			if textMatch != nil && len(mKept) < fetchLimit && mMore && mHasLast {
-				extra, extraMore, extraErr := h.Moments.CursorByAuthors(gCtx, viewerAccountID, authors, mLast.CreatedAt, mLast.MomentID, fetchLimit)
+				extra, extraMore, extraErr := h.Moments.CursorByAuthors(gCtx, viewerAccountID, pullAuthors, mLast.CreatedAt, mLast.MomentID, fetchLimit)
 				if extraErr == nil {
 					if extraMore {
 						batch.more = true

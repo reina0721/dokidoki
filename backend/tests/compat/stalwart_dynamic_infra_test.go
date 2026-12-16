@@ -165,8 +165,8 @@ func randomMasterKey(t *testing.T) string {
 	return base64.StdEncoding.EncodeToString(b[:])
 }
 
-// TestZeroConfigBootOnIsolatedSQLite verifies that both serverfull and zero-Mongo
-// serverlite boot with empty environment on four physically isolated SQLite files
+// TestZeroConfigBootOnIsolatedSQLite verifies that serverfull boots with empty
+// environment on four physically isolated SQLite files
 // (control.db, data.db, jobs.db, audit.db) plus 0600 master.key, pass /healthz and
 // /readyz, and serve real business writes/reads and live topology inspection.
 func TestZeroConfigBootOnIsolatedSQLite(t *testing.T) {

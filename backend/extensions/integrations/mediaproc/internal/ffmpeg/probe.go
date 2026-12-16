@@ -13,6 +13,15 @@ import (
 	mediaprocport "github.com/reina0721/dokidoki/backend/contracts/infra/mediaproc"
 )
 
+const (
+	MaxVideoWidth       = 7680
+	MaxVideoHeight      = 4320
+	MaxMediaDuration    = 24 * time.Hour
+	MaxAudioTracks      = 8
+	MaxContainerStreams = 32
+	localInputProtocols = "file,pipe"
+)
+
 type ffprobeResponse struct {
 	Format  ffprobeFormat   `json:"format"`
 	Streams []ffprobeStream `json:"streams"`
@@ -56,17 +65,7 @@ func (e *Engine) Probe(ctx context.Context, inputPath string) (mediaprocport.Med
 		return mediaprocport.MediaInfo{}, fmt.Errorf("%w: empty input path", mediaprocport.ErrInvalidMedia)
 	}
 
-	args := []string{
-		"-v", "quiet",
-		"-print_format", "json",
-		"-show_format",
-		"-show_streams",
-	}
-	if strings.HasPrefix(inputPath, "-") {
-		args = append(args, "-i", inputPath)
-	} else {
-		args = append(args, inputPath)
-	}
+	args := BuildProbeArgs(inputPath)
 
 	out, err := runCommand(ctx, e.ffprobeBin, args)
 	if err != nil {
@@ -76,13 +75,53 @@ func (e *Engine) Probe(ctx context.Context, inputPath string) (mediaprocport.Med
 		return mediaprocport.MediaInfo{}, fmt.Errorf("%w: %v", mediaprocport.ErrInvalidMedia, err)
 	}
 
-	return parseProbeJSON(out.stdout)
+	return ParseProbeJSON(out.stdout)
 }
 
-func parseProbeJSON(raw []byte) (mediaprocport.MediaInfo, error) {
+// BuildProbeArgs constructs explicit ffprobe argv with local file/pipe protocol whitelisting.
+func BuildProbeArgs(inputPath string) []string {
+	args := []string{
+		"-v", "quiet",
+		"-print_format", "json",
+		"-show_format",
+		"-show_streams",
+		"-protocol_whitelist", localInputProtocols,
+	}
+	if strings.HasPrefix(inputPath, "-") {
+		args = append(args, "-i", inputPath)
+	} else {
+		args = append(args, inputPath)
+	}
+	return args
+}
+
+// ValidateMediaInfo enforces hard safety ceilings on video dimensions, total duration, and audio track count.
+func ValidateMediaInfo(info mediaprocport.MediaInfo) error {
+	if info.Video == nil && len(info.Audio) == 0 {
+		return fmt.Errorf("%w: media contains no video or audio streams", mediaprocport.ErrInvalidMedia)
+	}
+	if info.Duration > MaxMediaDuration {
+		return fmt.Errorf("%w: media duration %v exceeds maximum %v", mediaprocport.ErrInvalidMedia, info.Duration, MaxMediaDuration)
+	}
+	if info.Video != nil {
+		if info.Video.Width > MaxVideoWidth || info.Video.Height > MaxVideoHeight {
+			return fmt.Errorf("%w: video dimensions %dx%d exceed maximum %dx%d", mediaprocport.ErrInvalidMedia, info.Video.Width, info.Video.Height, MaxVideoWidth, MaxVideoHeight)
+		}
+	}
+	if len(info.Audio) > MaxAudioTracks {
+		return fmt.Errorf("%w: audio track count %d exceeds maximum %d", mediaprocport.ErrInvalidMedia, len(info.Audio), MaxAudioTracks)
+	}
+	return nil
+}
+
+// ParseProbeJSON decodes ffprobe JSON output and enforces media safety ceilings.
+func ParseProbeJSON(raw []byte) (mediaprocport.MediaInfo, error) {
 	var parsed ffprobeResponse
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		return mediaprocport.MediaInfo{}, fmt.Errorf("%w: invalid ffprobe json: %v", mediaprocport.ErrInvalidMedia, err)
+	}
+	if len(parsed.Streams) > MaxContainerStreams {
+		return mediaprocport.MediaInfo{}, fmt.Errorf("%w: container stream count %d exceeds maximum %d", mediaprocport.ErrInvalidMedia, len(parsed.Streams), MaxContainerStreams)
 	}
 
 	formatBitRate := parseInt64(parsed.Format.BitRate)
@@ -139,8 +178,8 @@ func parseProbeJSON(raw []byte) (mediaprocport.MediaInfo, error) {
 	if info.Duration == 0 && fallbackDuration > 0 {
 		info.Duration = fallbackDuration
 	}
-	if info.Video == nil && len(info.Audio) == 0 {
-		return mediaprocport.MediaInfo{}, fmt.Errorf("%w: media contains no video or audio streams", mediaprocport.ErrInvalidMedia)
+	if err := ValidateMediaInfo(info); err != nil {
+		return mediaprocport.MediaInfo{}, err
 	}
 	return info, nil
 }

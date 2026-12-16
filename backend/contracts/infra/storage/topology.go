@@ -140,11 +140,21 @@ func (b Bindings) Clone() Bindings {
 
 // Topology is the validated multi-store and virtual-pool graph shared across engine hosts and synced across replicas.
 type Topology struct {
-	Version     int64                  `json:"version,omitempty"`
-	ClusterMode ClusterMode            `json:"clusterMode"`
-	Stores      map[string]Endpoint    `json:"stores"`
-	Pools       map[string]StoragePool `json:"pools,omitempty"`
-	Bindings    Bindings               `json:"bindings"`
+	Version        int64                  `json:"version,omitempty"`
+	ClusterMode    ClusterMode            `json:"clusterMode"`
+	Stores         map[string]Endpoint    `json:"stores"`
+	Pools          map[string]StoragePool `json:"pools,omitempty"`
+	CordonedStores []string               `json:"cordonedStores,omitempty"`
+	Bindings       Bindings               `json:"bindings"`
+}
+
+// IsCordoned reports whether storeID is marked manually cordoned in t.
+func (t Topology) IsCordoned(storeID string) bool {
+	trimmed := strings.TrimSpace(storeID)
+	if trimmed == "" || len(t.CordonedStores) == 0 {
+		return false
+	}
+	return slices.Contains(t.CordonedStores, trimmed)
 }
 
 // Clone returns a deep isolated copy of t.
@@ -163,6 +173,9 @@ func (t Topology) Clone() Topology {
 		for id, p := range t.Pools {
 			cp.Pools[id] = p.Clone()
 		}
+	}
+	if len(t.CordonedStores) > 0 {
+		cp.CordonedStores = slices.Clone(t.CordonedStores)
 	}
 	return cp
 }

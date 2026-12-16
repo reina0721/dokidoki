@@ -423,7 +423,7 @@ func (s *Service) ReceiveRemoteFeedback(ctx context.Context, operationID, timest
 		} else {
 			w.failureCode = "remote_reported_failure"
 		}
-	} else if in.Phase == release.ExecPhasePostSwitch && in.Status == release.PhaseStatusSucceeded {
+	} else if (in.Phase == release.ExecPhasePostSwitch || in.Phase == release.ExecPhaseVerifyingRollback) && in.Status == release.PhaseStatusSucceeded {
 		w.done = true
 		w.succeeded = true
 	}

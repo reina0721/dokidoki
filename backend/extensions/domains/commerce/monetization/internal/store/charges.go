@@ -257,9 +257,10 @@ func (s *MonetizationStore) CreateCharge(ctx context.Context, in api.CreateCharg
 			Subject:        "creator_charge",
 			IdempotencyKey: idemKey,
 		})
-		if intentErr == nil {
-			out.PaymentIntent = &intent
+		if intentErr != nil {
+			return api.CreateChargeOutcome{}, intentErr
 		}
+		out.PaymentIntent = &intent
 	}
 	if notifyDoc != nil {
 		s.notifyChargeSettled(ctx, *notifyDoc)
@@ -450,20 +451,24 @@ func decrementThankYouAggTx(txCtx context.Context, col datastore.Collection, ch 
 	if ch.Anonymous {
 		supporterKey = anonymousSupporterKey(ch.BuyerAccountID)
 	}
+	monthKey := ch.MonthKey
+	if monthKey == "" {
+		monthKey = ledger.MonthKeyFromMillis(now)
+	}
 	type aggTarget struct {
 		scope     string
 		targetKey string
 		periodKey string
 	}
 	targets := []aggTarget{
-		{scope: api.ThankYouScopeCreator, targetKey: ch.RecipientAccountID, periodKey: ch.MonthKey},
-		{scope: api.ThankYouScopeCreator, targetKey: ch.RecipientAccountID, periodKey: api.ThankYouPeriodAllTime},
+		{scope: api.ThankYouScopeCreator, targetKey: ch.RecipientAccountID, periodKey: monthKey},
+		{scope: api.ThankYouScopeCreator, targetKey: ch.RecipientAccountID, periodKey: api.ThankYouAllKey},
 	}
 	if ch.WorkKind != "" && ch.WorkID != "" {
 		workKey := ch.WorkKind + ":" + ch.WorkID
 		targets = append(targets,
-			aggTarget{scope: api.ThankYouScopeWork, targetKey: workKey, periodKey: ch.MonthKey},
-			aggTarget{scope: api.ThankYouScopeWork, targetKey: workKey, periodKey: api.ThankYouPeriodAllTime},
+			aggTarget{scope: api.ThankYouScopeWork, targetKey: workKey, periodKey: monthKey},
+			aggTarget{scope: api.ThankYouScopeWork, targetKey: workKey, periodKey: api.ThankYouAllKey},
 		)
 	}
 	for _, t := range targets {

@@ -923,6 +923,67 @@ func (s *Store) AbortMultipart(ctx context.Context, key, uploadID string) error 
 	})
 }
 
+func (s *Store) ListMultipartParts(ctx context.Context, key, uploadID string) ([]objectstore.UploadedPart, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !objectstore.ValidObjectKey(key) {
+		return nil, objectstore.ErrInvalidKey
+	}
+	if strings.TrimSpace(uploadID) == "" {
+		return nil, errors.New("invalid multipart upload id")
+	}
+	if err := s.configured(); err != nil {
+		return nil, err
+	}
+
+	var parts []objectstore.UploadedPart
+	var marker *string
+	for page := 0; page < 12; page++ {
+		var out *s3.ListPartsOutput
+		err := s.runGated(ctx, func(callCtx context.Context) (bool, error) {
+			var callErr error
+			out, callErr = s.client.ListParts(callCtx, &s3.ListPartsInput{
+				Bucket:           aws.String(s.bucket),
+				Key:              aws.String(key),
+				UploadId:         aws.String(uploadID),
+				MaxParts:         aws.Int32(1000),
+				PartNumberMarker: marker,
+			})
+			mapped, failed := mapS3Error(callErr)
+			return failed, mapped
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range out.Parts {
+			pn := aws.ToInt32(p.PartNumber)
+			if pn < 1 || pn > maxPartNumber {
+				continue
+			}
+			parts = append(parts, objectstore.UploadedPart{
+				PartNumber: pn,
+				ETag:       trimETag(aws.ToString(p.ETag)),
+				Size:       aws.ToInt64(p.Size),
+			})
+		}
+		if !aws.ToBool(out.IsTruncated) || aws.ToString(out.NextPartNumberMarker) == "" {
+			break
+		}
+		marker = out.NextPartNumberMarker
+	}
+	slices.SortFunc(parts, func(a, b objectstore.UploadedPart) int {
+		if a.PartNumber < b.PartNumber {
+			return -1
+		}
+		if a.PartNumber > b.PartNumber {
+			return 1
+		}
+		return 0
+	})
+	return parts, nil
+}
+
 func normalizeTTL(d time.Duration) time.Duration {
 	if d <= 0 {
 		return defaultPresignTTL

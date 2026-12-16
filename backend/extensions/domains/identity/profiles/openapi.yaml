@@ -255,6 +255,13 @@ paths:
             type: integer
             format: int64
             minimum: 1
+        - name: q
+          in: query
+          required: false
+          description: Optional keyword filter matching username, nickname, or numeric UID
+          schema:
+            type: string
+            maxLength: 100
       responses:
         "200":
           description: Paginated user moderation records
@@ -322,6 +329,13 @@ paths:
             type: integer
             format: int64
             minimum: 1
+        - name: q
+          in: query
+          required: false
+          description: Optional keyword filter matching username, nickname, email, or numeric UID
+          schema:
+            type: string
+            maxLength: 100
       responses:
         "200":
           description: Paginated restricted user profiles

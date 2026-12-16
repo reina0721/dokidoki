@@ -185,7 +185,7 @@ func (b *progressBus) closeAllForShutdown() {
 
 func isTerminalOrHandoverStatus(status string) bool {
 	switch status {
-	case "succeeded", "rolled_back", "failed", "cancelled", "handover_restarting":
+	case "succeeded", "rolled_back", "failed", "manual_intervention_required", "cancelled", "handover_restarting":
 		return true
 	default:
 		return false

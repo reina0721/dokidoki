@@ -5,7 +5,7 @@ import (
 	"net/url"
 )
 
-// SetSession attaches the single opaque dokidoki_session cookie (Decision D3).
+// SetSession attaches the single opaque dokidoki_session cookie.
 func SetSession(r *http.Request, token string) {
 	r.AddCookie(&http.Cookie{Name: "dokidoki_session", Value: token})
 }

@@ -1,9 +1,27 @@
-import { readSealedHighSec } from '../../../utils/backend.ts'
+import {
+  defineEventHandler,
+  setResponseHeader,
+  setResponseStatus,
+} from 'h3'
+import {
+  HighSecConfigError,
+  readSealedHighSec,
+  resolveRuntimeHighSecSecret,
+} from '../../../utils/backend.ts'
 
 export default defineEventHandler((event) => {
-  const config = useRuntimeConfig(event)
   setResponseHeader(event, 'cache-control', 'no-store')
-  const sealed = readSealedHighSec(event, String(config.highSecSessionSecret || ''))
+  let secret: string
+  try {
+    secret = resolveRuntimeHighSecSecret(event)
+  } catch (err) {
+    if (err instanceof HighSecConfigError) {
+      setResponseStatus(event, 500)
+      return { error: { code: 'console.highsec_misconfigured', message: err.message } }
+    }
+    throw err
+  }
+  const sealed = readSealedHighSec(event, secret)
   if (!sealed) {
     return { elevated: false }
   }

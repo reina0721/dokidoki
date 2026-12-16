@@ -72,4 +72,18 @@ func TestFeedStoreInboxDeduplicationUnreadAndWatermark(t *testing.T) {
 	if err != nil || !found || got.LastReadAt != now.UnixMilli() || got.LastItemID != "v-2" {
 		t.Fatalf("GetWatermark = (%+v, %v, %v)", got, found, err)
 	}
+
+	// Verify ListInbox and CountInboxUnread query by recipientAccountId alone when AuthorAccountIDs is empty/nil!
+	recipientOnlyItems, _, err := st.ListInbox(ctx, api.InboxQuery{
+		RecipientAccountID: "viewer-1",
+		Limit:              10,
+		Now:                now.UnixMilli(),
+	})
+	if err != nil || len(recipientOnlyItems) != 2 || recipientOnlyItems[0].ID != "v-2" || recipientOnlyItems[1].ID != "m-1" {
+		t.Fatalf("ListInbox(recipient-only) = (%+v, %v), want [v-2, m-1]", recipientOnlyItems, err)
+	}
+	unreadAll, cappedAll, err := st.CountInboxUnread(ctx, "viewer-1", nil, api.KindAll, now.UnixMilli()-3000, 10, now.UnixMilli())
+	if err != nil || unreadAll != 2 || cappedAll {
+		t.Fatalf("CountInboxUnread(recipient-only) = (%d, %v, %v), want (2, false, nil)", unreadAll, cappedAll, err)
+	}
 }

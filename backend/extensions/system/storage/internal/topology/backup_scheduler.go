@@ -461,6 +461,9 @@ func (m *Manager) pruneScheduledBackups(ctx context.Context, retain int) {
 	if retain <= 0 {
 		return
 	}
+	m.backupGCMu.Lock()
+	defer m.backupGCMu.Unlock()
+
 	items, err := m.ListBackups(ctx, 0)
 	if err != nil {
 		return
@@ -481,6 +484,7 @@ func (m *Manager) pruneScheduledBackups(ctx context.Context, retain int) {
 			_ = m.objects.DeleteObject(ctx, "backups/"+filepath.Base(item.ID)+"/backup-manifest.json")
 		}
 	}
+	m.gcUnreferencedCASBlobsLocked()
 }
 
 // RunBackupScheduler supervises periodic scheduled backup evaluations until ctx is canceled.

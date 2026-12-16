@@ -67,6 +67,25 @@ func (s *Accounts) Persist(ctx context.Context, record api.Credentials, name str
 }
 
 func (s *Accounts) persistWithPolicy(ctx context.Context, record api.Credentials, name string, nickname *string, mode, inviteCode, quizPassHash string, meta api.SessionMeta, expiresAt int64) (int64, string, error) {
+	return s.persistWithPolicyAndDelivery(ctx, record, name, nickname, mode, inviteCode, quizPassHash, meta, expiresAt, "", 0)
+}
+
+func (s *Accounts) createInitialRegistrationSession(tx context.Context, accountID string, uid int64, rawToken string, meta api.SessionMeta, now, expiresAt int64, rawRefreshToken string, refreshExpiresAt int64) (string, error) {
+	if rawRefreshToken != "" {
+		rtStore, ok := s.Store.(api.RefreshTokenStore)
+		if !ok {
+			return "", errors.New("refresh token store unavailable")
+		}
+		sid, _, err := rtStore.CreateBearerSessionWithMeta(tx, accountID, uid, rawToken, rawRefreshToken, meta, now, expiresAt, refreshExpiresAt)
+		return sid, err
+	}
+	if secStore, ok := s.Store.(api.SessionSecurityStore); ok {
+		return secStore.CreateSessionWithMeta(tx, accountID, uid, rawToken, meta, now, expiresAt)
+	}
+	return s.Store.CreateSession(tx, accountID, uid, rawToken, meta.UserAgent, now, expiresAt)
+}
+
+func (s *Accounts) persistWithPolicyAndDelivery(ctx context.Context, record api.Credentials, name string, nickname *string, mode, inviteCode, quizPassHash string, meta api.SessionMeta, expiresAt int64, rawRefreshToken string, refreshExpiresAt int64) (int64, string, error) {
 	if record.Email != "" {
 		s.reapStaleBootstrapForEmail(ctx, record.Email, record.Created)
 	}
@@ -110,14 +129,9 @@ func (s *Accounts) persistWithPolicy(ctx context.Context, record api.Credentials
 			return err
 		}
 		if !twoPhaseBootstrap {
-			var sid string
-			if secStore, ok := s.Store.(api.SessionSecurityStore); ok {
-				sid, err = secStore.CreateSessionWithMeta(tx, record.UUID, uid, record.Token, meta, record.Created, expiresAt)
-			} else {
-				sid, err = s.Store.CreateSession(tx, record.UUID, uid, record.Token, meta.UserAgent, record.Created, expiresAt)
-			}
-			if err != nil {
-				return err
+			sid, sErr := s.createInitialRegistrationSession(tx, record.UUID, uid, record.Token, meta, record.Created, expiresAt, rawRefreshToken, refreshExpiresAt)
+			if sErr != nil {
+				return sErr
 			}
 			sessionID = sid
 		}
@@ -172,13 +186,7 @@ func (s *Accounts) persistWithPolicy(ctx context.Context, record api.Credentials
 			if fErr := bs.FinalizeRegistration(tx, record.UUID); fErr != nil {
 				return fErr
 			}
-			var sid string
-			var sErr error
-			if secStore, ok := s.Store.(api.SessionSecurityStore); ok {
-				sid, sErr = secStore.CreateSessionWithMeta(tx, record.UUID, uid, record.Token, meta, record.Created, expiresAt)
-			} else {
-				sid, sErr = s.Store.CreateSession(tx, record.UUID, uid, record.Token, meta.UserAgent, record.Created, expiresAt)
-			}
+			sid, sErr := s.createInitialRegistrationSession(tx, record.UUID, uid, record.Token, meta, record.Created, expiresAt, rawRefreshToken, refreshExpiresAt)
 			if sErr != nil {
 				return sErr
 			}

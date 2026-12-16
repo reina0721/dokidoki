@@ -24,6 +24,23 @@ type cachedRankingsPage struct {
 	Total int64
 }
 
+func hasAuthOrCookieHeaders(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	return strings.TrimSpace(r.Header.Get("Cookie")) != "" || strings.TrimSpace(r.Header.Get("Authorization")) != ""
+}
+
+func setPublicOrPersonalizedCache(w http.ResponseWriter, r *http.Request, viewer *access.Principal, personalized bool, maxAgeSeconds int) {
+	h := w.Header()
+	transport.MergeVary(h, "Accept-Language", "Cookie", "Authorization")
+	if viewer != nil || personalized || hasAuthOrCookieHeaders(r) {
+		h.Set("Cache-Control", "private, no-store")
+		return
+	}
+	h.Set("Cache-Control", "public, max-age="+strconv.Itoa(maxAgeSeconds))
+}
+
 func isValidBoard(board string) bool {
 	switch board {
 	case api.BoardDaily, api.Board3Day, api.BoardWeekly, api.BoardPartition, api.BoardMomentsHot, api.BoardArticlesHot:
@@ -77,14 +94,33 @@ func (h Handlers) getRankings(w http.ResponseWriter, r *http.Request, viewer *ac
 		return
 	}
 
-	authorIDs := make([]string, 0, len(page.Rows))
-	for _, row := range page.Rows {
+	var filter *ranking.ContentFilter
+	if viewer != nil {
+		filter, err = h.buildContentFilter(ctx, viewer, youthOnly)
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "discovery.service_unavailable")
+			return
+		}
+	}
+
+	visibleRows := page.Rows
+	if filter != nil {
+		visibleRows = make([]api.RankingEntry, 0, len(page.Rows))
+		for _, row := range page.Rows {
+			if filter.AllowItem(row.Item) {
+				visibleRows = append(visibleRows, row)
+			}
+		}
+	}
+
+	authorIDs := make([]string, 0, len(visibleRows))
+	for _, row := range visibleRows {
 		authorIDs = append(authorIDs, row.Item.AuthorAccountID)
 	}
 	cards := h.fetchProfileMap(ctx, authorIDs)
 
-	items := make([]RankingEntryDTO, 0, len(page.Rows))
-	for _, row := range page.Rows {
+	items := make([]RankingEntryDTO, 0, len(visibleRows))
+	for _, row := range visibleRows {
 		card, hasCard := cards[row.Item.AuthorAccountID]
 		items = append(items, RankingEntryDTO{
 			Rank:  row.Rank,
@@ -94,7 +130,7 @@ func (h Handlers) getRankings(w http.ResponseWriter, r *http.Request, viewer *ac
 		})
 	}
 
-	w.Header().Set("Cache-Control", "public, max-age=60")
+	setPublicOrPersonalizedCache(w, r, viewer, youthOnly, 60)
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
 			Page:     pg.Page,
@@ -209,7 +245,7 @@ func (h Handlers) getSurging(w http.ResponseWriter, r *http.Request, viewer *acc
 			break
 		}
 	}
-	w.Header().Set("Cache-Control", "public, max-age=30")
+	setPublicOrPersonalizedCache(w, r, viewer, youthOnly, 30)
 	h.Responder.OK(w, r, out)
 }
 
@@ -320,7 +356,7 @@ func (h Handlers) listNewbies(w http.ResponseWriter, r *http.Request, viewer *ac
 }
 
 func (h Handlers) listWeeklyPicks(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
-	_, ok := h.checkListCompliance(w, r, viewer)
+	youthOnly, ok := h.checkListCompliance(w, r, viewer)
 	if !ok {
 		return
 	}
@@ -339,6 +375,7 @@ func (h Handlers) listWeeklyPicks(w http.ResponseWriter, r *http.Request, viewer
 	for _, row := range rows {
 		items = append(items, toWeeklyPickIssueDTO(row, nil, nil))
 	}
+	setPublicOrPersonalizedCache(w, r, viewer, youthOnly || includeDraft, 60)
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
 			Page:     pg.Page,
@@ -377,12 +414,17 @@ func (h Handlers) getWeeklyPick(w http.ResponseWriter, r *http.Request, viewer *
 	}
 	hydrated, _ := h.Store.BatchGetItems(ctx, keys)
 
-	// Filter items under youth mode if necessary.
-	if youthOnly && len(hydrated) > 0 {
+	// Filter items under youth mode or viewer content blocklist if necessary.
+	if (youthOnly || viewer != nil) && len(hydrated) > 0 {
+		filter, fErr := h.buildContentFilter(ctx, viewer, youthOnly)
+		if fErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "discovery.service_unavailable")
+			return
+		}
 		filteredItems := make([]api.WeeklyPickItem, 0, len(issue.Items))
 		for _, it := range issue.Items {
 			full, exists := hydrated[api.MakeItemKey(it.Kind, it.TargetID)]
-			if exists && (!full.YouthApproved || (full.AgeRating != "" && full.AgeRating != access.RatingAll)) {
+			if exists && !filter.AllowItem(full) {
 				continue
 			}
 			filteredItems = append(filteredItems, it)
@@ -396,6 +438,7 @@ func (h Handlers) getWeeklyPick(w http.ResponseWriter, r *http.Request, viewer *
 	}
 	cards := h.fetchProfileMap(ctx, authorIDs)
 
+	setPublicOrPersonalizedCache(w, r, viewer, youthOnly || includeDraft, 60)
 	h.Responder.OK(w, r, toWeeklyPickIssueDTO(issue, hydrated, cards))
 }
 

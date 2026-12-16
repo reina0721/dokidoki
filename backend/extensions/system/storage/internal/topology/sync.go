@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 
@@ -20,6 +21,7 @@ const (
 	NamespaceMigrations   = "system.migrations"
 	FieldStoresJSON       = "stores_json"
 	FieldPoolsJSON        = "pools_json"
+	FieldCordonedStores   = "cordoned_stores"
 	FieldBindingsJSON     = "bindings_json"
 	FieldClusterMode      = "cluster_mode"
 )
@@ -52,6 +54,15 @@ func SchemaSpec() runtimecfg.SchemaSpec {
 				DescriptionKey: "system.topology.pools_json",
 			},
 			{
+				Key:            FieldCordonedStores,
+				Type:           runtimecfg.TypeStringList,
+				Default:        []string{},
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				Group:          "infrastructure",
+				DescriptionKey: "system.topology.cordoned_stores",
+			},
+			{
 				Key:            FieldBindingsJSON,
 				Type:           runtimecfg.TypeString,
 				Default:        "{}",
@@ -82,7 +93,7 @@ func BackupPolicySchemaSpec() runtimecfg.SchemaSpec {
 		Fields: []runtimecfg.FieldSpec{
 			{Key: "enabled", Type: runtimecfg.TypeBool, Default: false, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.enabled"},
 			{Key: "cronSchedule", Type: runtimecfg.TypeString, Default: "0 3 * * *", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.cronSchedule"},
-			{Key: "includeBlobs", Type: runtimecfg.TypeBool, Default: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.includeBlobs"},
+			{Key: "includeBlobs", Type: runtimecfg.TypeBool, Default: false, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.includeBlobs"},
 			{Key: "verifyAfterBackup", Type: runtimecfg.TypeBool, Default: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.verifyAfterBackup"},
 			{Key: "targetBlobStoreId", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.targetBlobStoreId"},
 			{Key: "retainCount", Type: runtimecfg.TypeInt, Default: int64(14), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.retainCount"},
@@ -115,9 +126,36 @@ func MigrationsSchemaSpec() runtimecfg.SchemaSpec {
 }
 
 type persistedTopologyDoc struct {
-	StoresJSON   string `json:"stores_json"`
-	PoolsJSON    string `json:"pools_json,omitempty"`
-	BindingsJSON string `json:"bindings_json"`
+	StoresJSON     string   `json:"stores_json"`
+	PoolsJSON      string   `json:"pools_json,omitempty"`
+	CordonedStores []string `json:"cordoned_stores,omitempty"`
+	BindingsJSON   string   `json:"bindings_json"`
+}
+
+func normalizeCordonedStores(src []string, stores map[string]storageport.Endpoint) []string {
+	if len(src) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(src))
+	out := make([]string, 0, len(src))
+	for _, raw := range src {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		if stores != nil {
+			if _, exists := stores[id]; !exists {
+				continue
+			}
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	slices.Sort(out)
+	return out
 }
 
 func encodeTopologyValues(top storageport.Topology) (map[string]any, error) {
@@ -141,10 +179,15 @@ func encodeTopologyValues(top storageport.Topology) (map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal topology bindings: %w", err)
 	}
+	cordoned := normalizeCordonedStores(top.CordonedStores, stores)
+	if cordoned == nil {
+		cordoned = []string{}
+	}
 	return map[string]any{
-		FieldStoresJSON:   string(storesRaw),
-		FieldPoolsJSON:    string(poolsRaw),
-		FieldBindingsJSON: string(bindingsRaw),
+		FieldStoresJSON:     string(storesRaw),
+		FieldPoolsJSON:      string(poolsRaw),
+		FieldCordonedStores: cordoned,
+		FieldBindingsJSON:   string(bindingsRaw),
 	}, nil
 }
 
@@ -223,6 +266,7 @@ func overlayPersistedTopology(current storageport.Topology, bootstrapConfigID st
 		}
 		next.Bindings.Config = configID
 	}
+	next.CordonedStores = normalizeCordonedStores(doc.CordonedStores, next.Stores)
 
 	return next, nil
 }

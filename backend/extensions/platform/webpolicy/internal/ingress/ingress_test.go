@@ -437,3 +437,86 @@ func TestDistributedStoreDelegationFallbackAndOpenAPIClass(t *testing.T) {
 		t.Fatalf("local fallback 2nd attempt should enforce local 2s refill: ok=%t retry=%d", ok, retry)
 	}
 }
+
+func TestHybridSchemeOriginsInAdmissionIngress(t *testing.T) {
+	p := configured(t, section{
+		"ADMISSION_ENFORCE_ORIGIN":  "login,credentials,guarded",
+		"ADMISSION_ALLOWED_ORIGINS": "https://dokidoki.example, tauri://localhost, http://tauri.localhost, https://tauri.localhost, capacitor://localhost, dokidoki://localhost",
+	}, nil)
+
+	for _, tc := range []struct {
+		origin string
+		allow  bool
+	}{
+		{"https://dokidoki.example", true},
+		{"https://dokidoki.example:443", true},
+		{"tauri://localhost", true},
+		{"http://tauri.localhost", true},
+		{"https://tauri.localhost", true},
+		{"capacitor://localhost", true},
+		{"dokidoki://localhost", true},
+		{"tauri://localhost:1420", false},
+		{"javascript://localhost", false},
+		{"data://localhost", false},
+		{"blob://localhost", false},
+		{"file://localhost", false},
+		{"vbscript://localhost", false},
+		{"about://localhost", false},
+		{"evil://localhost", false},
+	} {
+		r := httptest.NewRequest("POST", "/api/v1/auth/login", nil)
+		r.Header.Set("Origin", tc.origin)
+		ctx := p.Context(r)
+		if got := p.AllowOrigin(ctx, admission.Login); got != tc.allow {
+			t.Fatalf("origin %q: got allow=%v, want %v", tc.origin, got, tc.allow)
+		}
+	}
+
+	// Reject dangerous pseudo-schemes and invalid RFC 3986 schemes in ADMISSION_ALLOWED_ORIGINS.
+	for _, bad := range []string{
+		"javascript://localhost",
+		"javascript:alert(1)",
+		"data://localhost",
+		"blob://localhost",
+		"file://localhost",
+		"vbscript://localhost",
+		"about://localhost",
+		"1bad://localhost",
+		"bad_scheme://localhost",
+		"tauri://*.localhost",
+		"tauri://localhost/path",
+		"tauri://localhost?x=1",
+		"tauri://localhost#frag",
+	} {
+		if _, err := Load(t.Context(), section{"ADMISSION_ALLOWED_ORIGINS": bad}); err == nil {
+			t.Fatalf("expected ADMISSION_ALLOWED_ORIGINS=%q to fail validation", bad)
+		}
+	}
+
+	// Dev and test environments allow hybrid local origins when ADMISSION_ALLOWED_ORIGINS is empty.
+	for _, env := range []string{"dev", "test"} {
+		devPolicy := configured(t, section{
+			"SERVER_ENV":               env,
+			"ADMISSION_ENFORCE_ORIGIN": "login",
+		}, nil)
+		for _, tc := range []struct {
+			origin string
+			allow  bool
+		}{
+			{"http://localhost:3000", true},
+			{"http://127.0.0.1:5173", true},
+			{"tauri://localhost", true},
+			{"http://tauri.localhost", true},
+			{"https://tauri.localhost", true},
+			{"capacitor://localhost", true},
+			{"dokidoki://localhost", false},
+			{"javascript://localhost", false},
+		} {
+			r := httptest.NewRequest("POST", "/api/v1/auth/login", nil)
+			r.Header.Set("Origin", tc.origin)
+			if got := devPolicy.AllowOrigin(devPolicy.Context(r), admission.Login); got != tc.allow {
+				t.Fatalf("env=%s origin=%q: got allow=%v, want %v", env, tc.origin, got, tc.allow)
+			}
+		}
+	}
+}

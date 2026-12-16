@@ -271,6 +271,10 @@ test('governance validates controlled locations, SKILL.md frontmatter, ADR/Plan 
     []
   );
   assert.deepEqual(
+    checkGov(root, 'console/packages/api-sdk/README.md', '# Retired Monorepo Package\n').map(i => i.reason),
+    ['ungoverned-doc-location']
+  );
+  assert.deepEqual(
     checkGov(root, 'frontend/MEMO.md', '# 个人备忘\n\n## 一、随便写大白话\n\n新一代手搓备忘 make whatever\n'),
     []
   );

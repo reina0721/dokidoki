@@ -265,6 +265,7 @@ type AdminUsersQuery struct {
 	SortBy      string
 	SortOrder   string
 	UID         *int64
+	Query       string
 	PendingOnly bool
 	BlockedOnly bool
 }

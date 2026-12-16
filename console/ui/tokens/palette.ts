@@ -9,7 +9,6 @@ import type {
   LoadingFeedbackStyle,
   MotionScalePreset,
   PageTransitionStyle,
-  PendingPreferenceSync,
   SkeletonAnimationStyle,
   SupportedLocale,
   UserVisualSettings,
@@ -462,7 +461,9 @@ function sanitizeBootSnapshot(raw: unknown): Partial<BootPreferenceSnapshot> {
   }
 }
 
-function sanitizePendingSync(raw: unknown): PendingPreferenceSync | null {
+type StoredPendingSyncSlot = NonNullable<ConsolePreferenceStorageV2['pendingSync']>
+
+function sanitizePendingSync(raw: unknown): StoredPendingSyncSlot | null {
   if (!isRecord(raw) || typeof raw.accountId !== 'string' || !raw.accountId.trim()) return null
   const patch = sanitizeVisualPartial(raw.patch)
   if (!Object.keys(patch).length) return null
@@ -772,7 +773,7 @@ export function writePendingPreferenceSync(
 ): void {
   const storage = readPreferenceStorage()
   const sanitized = patch ? sanitizeVisualPartial(patch) : null
-  const nextPending: PendingPreferenceSync | null = sanitized && Object.keys(sanitized).length
+  const nextPending: StoredPendingSyncSlot | null = sanitized && Object.keys(sanitized).length
     ? { accountId, patch: sanitized, updatedAt: Date.now() }
     : null
   const nextActive = nextPending && storage.active.ownerAccountId === accountId

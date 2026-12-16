@@ -26,6 +26,8 @@ type siblingSessionIssueInput = struct {
 	Factor             string
 	CancelDeactivation bool
 	Locale             string
+	TokenDelivery      string
+	ClientPlatform     string
 	Meta               siblingSessionIssueMeta
 }
 
@@ -36,6 +38,8 @@ type siblingSessionIssueResult = struct {
 	SessionID           string
 	RawToken            string
 	ExpiresAt           int64
+	RefreshToken        string
+	RefreshExpiresAt    int64
 	BannedUntil         *int64
 	ScheduledDeletionAt *int64
 }

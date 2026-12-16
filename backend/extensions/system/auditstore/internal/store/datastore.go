@@ -28,9 +28,8 @@ func Schema() datastore.SchemaSpec {
 		Suborder: 1,
 		Collections: []datastore.CollectionSpec{
 			{
-				Name:        EventsCollection,
-				PrimaryKey:  "_id",
-				RetentionAt: "expiresAt",
+				Name:       EventsCollection,
+				PrimaryKey: "_id",
 				Indexes: []datastore.IndexSpec{
 					{
 						Name:   "audit_events_event_id_unique",
@@ -61,6 +60,10 @@ func Schema() datastore.SchemaSpec {
 							datastore.AscKey("object"),
 							datastore.DescKey("occurredAt"),
 						},
+					},
+					{
+						Name: "audit_events_expires_asc",
+						Keys: []datastore.IndexKey{datastore.AscKey("expiresAt")},
 					},
 				},
 			},

@@ -1,5 +1,5 @@
 import { isApiError } from '~/sdk'
-import { useBatchTasksStore } from '../stores/batchTasks.ts'
+import { onBatchTaskDismissed, useBatchTasksStore } from '../stores/batchTasks.ts'
 
 export interface BatchWorkItem<T> {
   readonly id: string
@@ -15,6 +15,15 @@ interface ActiveBatchController {
 }
 
 const controllers = new Map<string, ActiveBatchController>()
+let batchSequence = 0
+
+onBatchTaskDismissed((taskId) => {
+  const ctrl = controllers.get(taskId)
+  if (ctrl) {
+    ctrl.cancel()
+  }
+  controllers.delete(taskId)
+})
 
 export function getBatchController(taskId: string): ActiveBatchController | undefined {
   return controllers.get(taskId)
@@ -27,54 +36,114 @@ export function useBatchTask() {
     label: string
     items: readonly BatchWorkItem<T>[]
     concurrency?: number
+    signal?: AbortSignal
     worker: (item: T, signal: AbortSignal) => Promise<void>
     onComplete?: (summary: { succeeded: number; failed: number }) => void
   }): Promise<void> {
     if (opts.items.length === 0) return
 
-    const taskId = `batch-${Date.now()}`
+    const taskId = `batch-${Date.now()}-${++batchSequence}`
     const concurrency = Math.max(1, Math.min(opts.concurrency ?? 4, 8))
     let paused = false
     let cancelled = false
+    let succeededCount = 0
     let resumeResolvers: Array<() => void> = []
+    let backoffTimer: ReturnType<typeof setTimeout> | null = null
     const failedItems: BatchWorkItem<T>[] = []
     const ac = new AbortController()
 
     store.startTask(taskId, opts.label, opts.items.length)
 
+    const clearBackoffTimer = () => {
+      if (backoffTimer !== null) {
+        clearTimeout(backoffTimer)
+        backoffTimer = null
+      }
+    }
+
+    const wakeWaiters = () => {
+      const list = resumeResolvers
+      resumeResolvers = []
+      for (const fn of list) fn()
+    }
+
     const waitIfPaused = async () => {
-      while (paused && !cancelled) {
-        await new Promise<void>(resolve => {
-          resumeResolvers.push(resolve)
+      while (paused && !cancelled && !ac.signal.aborted) {
+        await new Promise<void>((resolve) => {
+          if (!paused || cancelled || ac.signal.aborted) {
+            resolve()
+            return
+          }
+          const onAbort = () => {
+            ac.signal.removeEventListener('abort', onAbort)
+            resolve()
+          }
+          ac.signal.addEventListener('abort', onAbort, { once: true })
+          resumeResolvers.push(() => {
+            ac.signal.removeEventListener('abort', onAbort)
+            resolve()
+          })
         })
       }
     }
 
     const triggerPause = (retryAfterSeconds?: number) => {
+      if (cancelled) return
       paused = true
       store.setStatus(taskId, 'paused', retryAfterSeconds)
     }
 
     const triggerResume = () => {
+      if (cancelled) return
+      clearBackoffTimer()
       paused = false
       store.setStatus(taskId, 'running', undefined)
-      const list = resumeResolvers
-      resumeResolvers = []
-      for (const fn of list) fn()
+      wakeWaiters()
     }
 
     const triggerCancel = () => {
+      if (cancelled) {
+        controllers.delete(taskId)
+        return
+      }
       cancelled = true
       paused = false
+      clearBackoffTimer()
+      controllers.delete(taskId)
       ac.abort()
-      const list = resumeResolvers
-      resumeResolvers = []
-      for (const fn of list) fn()
+      wakeWaiters()
       store.setStatus(taskId, 'cancelled', undefined)
     }
 
+    const scheduleRateLimitBackoff = (waitSeconds: number) => {
+      if (cancelled || ac.signal.aborted) return
+      const safeSec = Math.max(1, Math.ceil(waitSeconds))
+      clearBackoffTimer()
+      triggerPause(safeSec)
+      backoffTimer = setTimeout(() => {
+        backoffTimer = null
+        if (!cancelled && !ac.signal.aborted && paused) {
+          triggerResume()
+        }
+      }, safeSec * 1000)
+    }
+
+    const onExternalAbort = () => {
+      triggerCancel()
+    }
+
+    if (opts.signal?.aborted) {
+      triggerCancel()
+      opts.onComplete?.({ succeeded: 0, failed: 0 })
+      return
+    }
+    opts.signal?.addEventListener('abort', onExternalAbort, { once: true })
+
     controllers.set(taskId, {
-      pause: () => triggerPause(),
+      pause: () => {
+        clearBackoffTimer()
+        triggerPause()
+      },
       resume: triggerResume,
       cancel: triggerCancel,
       retryFailed: async () => {
@@ -93,25 +162,21 @@ export function useBatchTask() {
     const queue = [...opts.items]
 
     const runWorkerLoop = async () => {
-      while (queue.length > 0 && !cancelled) {
+      while (queue.length > 0 && !cancelled && !ac.signal.aborted) {
         await waitIfPaused()
-        if (cancelled) break
+        if (cancelled || ac.signal.aborted) break
         const item = queue.shift()
         if (!item) break
         try {
           await opts.worker(item.payload, ac.signal)
+          if (cancelled || ac.signal.aborted) break
+          succeededCount += 1
           store.recordSuccess(taskId)
         } catch (err) {
-          if (cancelled) break
+          if (cancelled || ac.signal.aborted) break
           if (isApiError(err) && err.status === 429) {
             queue.unshift(item)
-            const waitSec = err.retryAfterSeconds ?? 5
-            triggerPause(waitSec)
-            setTimeout(() => {
-              if (!cancelled && paused) {
-                triggerResume()
-              }
-            }, waitSec * 1000)
+            scheduleRateLimitBackoff(err.retryAfterSeconds ?? 5)
             continue
           }
           failedItems.push(item)
@@ -124,15 +189,21 @@ export function useBatchTask() {
       }
     }
 
-    await Promise.all(Array.from({ length: concurrency }, () => runWorkerLoop()))
+    try {
+      await Promise.all(Array.from({ length: concurrency }, () => runWorkerLoop()))
 
-    if (!cancelled) {
-      store.setStatus(taskId, 'completed', undefined)
+      if (!cancelled && !ac.signal.aborted) {
+        store.setStatus(taskId, 'completed', undefined)
+      }
+      opts.onComplete?.({
+        succeeded: succeededCount,
+        failed: failedItems.length,
+      })
+    } finally {
+      opts.signal?.removeEventListener('abort', onExternalAbort)
+      clearBackoffTimer()
+      controllers.delete(taskId)
     }
-    opts.onComplete?.({
-      succeeded: store.activeTask?.succeeded ?? 0,
-      failed: store.activeTask?.failed ?? 0,
-    })
   }
 
   return {

@@ -57,6 +57,10 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 		audit.Emit(ctx, s.Audit, event)
 		return api.RegistrationResult{State: state, Cause: cause, Disposition: disposition}
 	}
+	bearer, validDelivery := api.ResolveTokenDelivery(in.TokenDelivery, in.ClientPlatform)
+	if !validDelivery {
+		return fail(api.RegistrationInvalid, nil)
+	}
 	name := s.Profiles.NormalizeUsername(in.Username)
 	if !identifier.Email.MatchString(in.Email) || in.Password == "" || in.VerificationCode == "" || name == "" {
 		return fail(api.RegistrationInvalid, nil)
@@ -142,6 +146,16 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 		return fail(api.SessionCredentialsFailed, err)
 	}
 	expiresAt := now + defaultSessionTTL.Milliseconds()
+	var rawRefreshToken string
+	var refreshExpiresAt int64
+	if bearer {
+		rawRefreshToken, err = credentials.NewOpaqueToken()
+		if err != nil {
+			return fail(api.SessionCredentialsFailed, err)
+		}
+		expiresAt = now + api.BearerAccessTokenTTL.Milliseconds()
+		refreshExpiresAt = now + api.RefreshTokenTTL.Milliseconds()
+	}
 	record := api.Credentials{
 		UUID:            accountID,
 		Email:           in.Email,
@@ -160,7 +174,7 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 	if meta.UserAgent == "" {
 		meta.UserAgent = in.UserAgent
 	}
-	uid, sessionID, err := s.persistWithPolicy(ctx, record, name, in.Nickname, mode, in.InvitationCode, quizPassHash, meta, expiresAt)
+	uid, sessionID, err := s.persistWithPolicyAndDelivery(ctx, record, name, in.Nickname, mode, in.InvitationCode, quizPassHash, meta, expiresAt, rawRefreshToken, refreshExpiresAt)
 	if fault.Is(err, ErrInvitationUnavailable) {
 		return fail(api.InvitationUnavailable, nil)
 	}
@@ -174,11 +188,14 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 	event.Outcome = audit.Succeeded
 	audit.Emit(ctx, s.Audit, event)
 	return api.RegistrationResult{
-		State:     api.AccountRegistered,
-		UID:       &uid,
-		AccountID: record.UUID,
-		SessionID: sessionID,
-		Token:     rawToken,
-		ExpiresAt: expiresAt,
+		State:            api.AccountRegistered,
+		UID:              &uid,
+		AccountID:        record.UUID,
+		SessionID:        sessionID,
+		Bearer:           bearer,
+		Token:            rawToken,
+		ExpiresAt:        expiresAt,
+		RefreshToken:     rawRefreshToken,
+		RefreshExpiresAt: refreshExpiresAt,
 	}
 }

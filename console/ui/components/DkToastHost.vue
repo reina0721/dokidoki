@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
-import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
+import { overlayPortalTarget, subscribeOverlayPortalChanged } from '../overlays-adapter/portal-target.ts'
 import DkButton from './DkButton.vue'
 import DkIcon from './DkIcon.vue'
 import { ToastProvider, ToastRoot, ToastViewport, ToastTitle, ToastDescription, ToastClose } from '../overlays-adapter/index.ts'
@@ -47,30 +47,32 @@ function locate() {
   }
 }
 
-let modalObserver: MutationObserver | undefined
+let unsubscribeOverlay: (() => void) | undefined
+let listenersAttached = false
 let mounted = false
 
 function attachListeners() {
-  if (!mounted || typeof document === 'undefined' || modalObserver) return
+  if (!mounted || typeof document === 'undefined' || listenersAttached) return
+  listenersAttached = true
   locate()
-  modalObserver = new MutationObserver(locate)
-  modalObserver.observe(document.body, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ['open', 'data-state', 'aria-hidden'],
+  unsubscribeOverlay = subscribeOverlayPortalChanged(() => {
+    locate()
+    void nextTick(locate)
   })
   document.addEventListener('focusin', locate)
+  document.addEventListener('toggle', locate, true)
 }
 
 function detachListeners() {
-  if (modalObserver) {
-    modalObserver.disconnect()
-    modalObserver = undefined
+  if (unsubscribeOverlay) {
+    unsubscribeOverlay()
+    unsubscribeOverlay = undefined
   }
-  if (typeof document !== 'undefined') {
+  if (listenersAttached && typeof document !== 'undefined') {
     document.removeEventListener('focusin', locate)
+    document.removeEventListener('toggle', locate, true)
   }
+  listenersAttached = false
   viewportTarget.value = 'body'
 }
 

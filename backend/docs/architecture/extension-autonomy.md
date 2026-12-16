@@ -62,7 +62,7 @@ backend/extensions/domains/<group>/<leaf>/
 ### `extension.json` 单元拆分克制三原则
 
 **仅在满足以下三种客观条件之一时，才允许在一个扩展叶内拆分多个单元**：
-1. **跨发行选集物理隔离**：例如 `datamaintain` 只需装载索引诊断/修复/保留动作，`videoindexworker` 只需装载后台恢复工作器，不能将 HTTP 路由及其依赖拉入后台进程闭包；
+1. **跨发行选集物理隔离**：例如 `ops` 选集只需装载索引诊断/修复/保留动作与离线应急能力，`asyncworker` 只需装载后台重任务与索引恢复工作器，不能将 HTTP 路由及其依赖拉入后台进程闭包；
 2. **独立对外提供基础能力以消除环依赖**：例如 `accounts` 的轻量会话校验单元被平台守卫与十余个域消费，必须与自身依赖平台守卫的 HTTP 路由单元分开；
 3. **明确的部署级可选特性开关**：如 [`site/probes`](../../extensions/domains/site/probes/extension.json) 中按需选配的主库写就绪要求单元。
 

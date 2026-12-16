@@ -82,7 +82,7 @@ func certificate(t testing.TB) (string, string, *x509.CertPool) {
 	return string(pub), string(priv), roots
 }
 
-// StartZeroConfig boots the zero-Mongo serverlite catalog with zero external
+// StartZeroConfig boots the zero-config serverfull catalog with zero external
 // database dependencies on isolated embedded SQLite files inside t.TempDir().
 func StartZeroConfig(t testing.TB, environment string, integration map[string]string) *Server {
 	t.Helper()

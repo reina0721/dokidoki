@@ -93,6 +93,18 @@ func (h Handlers) Register(routes transport.Routes) error {
 	return nil
 }
 
+func resolveBearerDelivery(rawDelivery, rawClientPlatform string) (bearer bool, valid bool) {
+	td := strings.ToLower(strings.TrimSpace(rawDelivery))
+	if td != "" && td != "cookie" && td != "bearer" {
+		return false, false
+	}
+	switch strings.ToLower(strings.TrimSpace(rawClientPlatform)) {
+	case "android", "desktop", "ios", "native":
+		return true, true
+	}
+	return td == "bearer", true
+}
+
 func (h Handlers) now() time.Time {
 	return clock.Now(h.Clock).UTC()
 }
@@ -603,6 +615,11 @@ func (h Handlers) loginFinish(w http.ResponseWriter, r *http.Request) {
 		h.writeErr(w, r, http.StatusBadRequest, "passkeys.invalid_input")
 		return
 	}
+	bearerMode, validDelivery := resolveBearerDelivery(req.TokenDelivery, r.Header.Get("X-Client-Platform"))
+	if !validDelivery {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "passkeys.invalid_token_delivery")
+		return
+	}
 
 	now := h.now()
 	ch, err := h.Store.ConsumeChallenge(r.Context(), challengeID, api.ChallengeKindLogin, "", now)
@@ -707,6 +724,8 @@ func (h Handlers) loginFinish(w http.ResponseWriter, r *http.Request) {
 		Factor:             "passkey",
 		CancelDeactivation: req.CancelDeactivation,
 		Locale:             preferredLocale(r),
+		TokenDelivery:      req.TokenDelivery,
+		ClientPlatform:     r.Header.Get("X-Client-Platform"),
 		Meta:               meta,
 	})
 	if err != nil {
@@ -716,12 +735,28 @@ func (h Handlers) loginFinish(w http.ResponseWriter, r *http.Request) {
 
 	switch res.Decision {
 	case api.SessionDecisionAuthenticated:
-		ttl := time.Duration(res.ExpiresAt-nowMs) * time.Millisecond
-		if ttl <= 0 {
-			ttl = defaultSessionCookieTTL
+		out := authSessionData{
+			AccountID:    res.AccountID,
+			UID:          res.UID,
+			SessionID:    res.SessionID,
+			Factor:       "passkey",
+			ExpiresAt:    formatRFC3339Millis(res.ExpiresAt),
+			CredentialID: assertion.CredentialID,
 		}
-		if h.Cookies != nil {
-			h.Cookies.SetSession(w, res.RawToken, ttl)
+		if bearerMode || res.RefreshToken != "" {
+			out.AccessToken = res.RawToken
+			out.RefreshToken = res.RefreshToken
+			if res.RefreshExpiresAt > 0 {
+				out.RefreshExpiresAt = formatRFC3339Millis(res.RefreshExpiresAt)
+			}
+		} else {
+			ttl := time.Duration(res.ExpiresAt-nowMs) * time.Millisecond
+			if ttl <= 0 {
+				ttl = defaultSessionCookieTTL
+			}
+			if h.Cookies != nil {
+				h.Cookies.SetSession(w, res.RawToken, ttl)
+			}
 		}
 		// Audit sink reports its own durability failures; do not discard an authenticated session.
 		_ = audit.Emit(r.Context(), h.Audit, audit.Event{
@@ -730,14 +765,9 @@ func (h Handlers) loginFinish(w http.ResponseWriter, r *http.Request) {
 			Object:  audit.Ref("passkey", assertion.CredentialID),
 			Outcome: audit.Succeeded,
 		})
-		h.Responder.OK(w, r, authSessionData{
-			AccountID:    res.AccountID,
-			UID:          res.UID,
-			SessionID:    res.SessionID,
-			Factor:       "passkey",
-			ExpiresAt:    formatRFC3339Millis(res.ExpiresAt),
-			CredentialID: assertion.CredentialID,
-		})
+		h.Responder.OK(w, r, out)
+	case api.SessionDecisionInvalidInput:
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "passkeys.invalid_token_delivery")
 	case api.SessionDecisionAccountBanned:
 		if res.BannedUntil != nil && *res.BannedUntil > 0 {
 			h.writeErrParams(w, r, http.StatusForbidden, "passkeys.account_banned_until", map[string]any{

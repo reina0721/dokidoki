@@ -9,6 +9,7 @@ import {
   type OperatorProfile,
   type SessionStatus,
   type UserVisualSettings,
+  type components,
 } from '~/sdk'
 import { useApiClient } from '~/platform/data'
 import { computed, reactive } from 'vue'
@@ -77,75 +78,14 @@ function notifySessionReauthenticated() {
   }
 }
 
-export interface SetupEndpointInput {
-  id?: string
-  driver: string
-  kind?: string
-  locality?: string
-  uri?: string
-  path?: string
-  database?: string
-  username?: string
-  password?: string
-  tlsCa?: string
-  tlsCert?: string
-  tlsKey?: string
-  maxPoolSize?: number
-  timeout?: string
-  options?: Record<string, string>
-}
+type ApiSchemas = components['schemas']
 
-export interface SetupProbeResult {
-  storeId?: string
-  driver: string
-  kind?: string
-  reachable: boolean
-  latencyMs: number
-  error?: string
-  stage?: 'address' | 'network' | 'tls' | 'auth' | 'target' | 'ready'
-  hintCode?: string
-  hint?: string
-  effectiveOptions?: Record<string, string>
-  details?: Record<string, string>
-}
-
-export interface SetupStoreSummary {
-  id: string
-  driver: string
-  kind: string
-  locality: string
-  target?: string
-  database?: string
-  username?: string
-  hasSecret?: boolean
-  hasTls?: boolean
-  hasTlsKey?: boolean
-  options?: Record<string, string>
-  bootstrap?: boolean
-}
-
-export interface SetupTopologyResponse {
-  topology?: {
-    version: number
-    clusterMode: string
-    stores: SetupStoreSummary[]
-    bindings: {
-      config?: string
-      default?: string
-      jobs?: string
-      audit?: string
-      cache?: string
-      ratelimit?: string
-      blob?: string
-      pubsub?: string
-      search?: string
-    }
-  }
-  cluster?: {
-    storeId?: string
-    driver?: string
-    appliedSeq?: number
-  }
+export type SetupEndpointInput = ApiSchemas['StorageEndpointInput']
+export type SetupProbeResult = ApiSchemas['StorageProbeResult']
+export type SetupStoreSummary = ApiSchemas['StorageStoreSummary']
+export type SetupTopologyResponse = ApiSchemas['RuntimeConfigTopologyResponse']
+export type SetupApplyTopologyPayload = Omit<ApiSchemas['SetupApplyTopologyInput'], 'bindings'> & {
+  bindings?: Partial<ApiSchemas['StorageBindings']> & Record<string, string | undefined>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -266,12 +206,7 @@ export async function probeSetupEndpoint(endpoint: SetupEndpointInput): Promise<
   })
 }
 
-export async function applySetupTopology(payload: {
-  stores?: SetupEndpointInput[]
-  bindings?: Record<string, string>
-  forceNonEmpty?: boolean
-  changeNote?: string
-}): Promise<unknown> {
+export async function applySetupTopology(payload: SetupApplyTopologyPayload): Promise<unknown> {
   const client = useApiClient()
   return client.requestData('/api/v1/setup/topology', {
     method: 'POST',

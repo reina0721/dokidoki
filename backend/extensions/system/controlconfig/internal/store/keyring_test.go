@@ -369,3 +369,140 @@ func TestSiblingDaemonAutoFollowsOnlineControlStoreMigrationWithoutRestart(t *te
 		t.Fatalf("expected WatchControlEndpoint observer to fire on sibling follow")
 	}
 }
+
+func TestSealedBackupStoreExportAndCleanNodeRestorePreservesSecrets(t *testing.T) {
+	masterKey := "0123456789abcdef0123456789abcdef"
+
+	srcDir := t.TempDir()
+	srcPath := filepath.Join(srcDir, "control_src.db")
+	srcBackend := store.NewSQLiteBackend(srcPath)
+	if err := srcBackend.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = srcBackend.Close(context.Background()) }()
+
+	srcSvc, err := store.NewService(store.Options{
+		Endpoint: storageport.Endpoint{
+			ID:       "control_local",
+			Driver:   "sqlite",
+			Kind:     storageport.KindRelational,
+			Locality: storageport.LocalityEmbeddedLocal,
+			Path:     srcPath,
+		},
+		Backend:     srcBackend,
+		Schemas:     newTestSchemas(t),
+		LocalPolicy: configport.NewLocalKeyPolicy(nil),
+		Settings:    store.Settings{DataDir: srcDir, MasterKey: masterKey, MasterKeyID: "k1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := srcSvc.PutNamespace(t.Context(), "integrations.sample", map[string]any{
+		"enabled":   true,
+		"apiKey":    "sk-clean-node-secret-999",
+		"pinned":    "prod-pin",
+		"poolLimit": int64(42),
+	}, runtimecfg.PutNamespaceOptions{ActorAccountID: "admin-1", ChangeNote: "seed secret"}); err != nil {
+		t.Fatalf("PutNamespace: %v", err)
+	}
+
+	// Public GetNamespace must remain 100% redacted.
+	pubRec, found, err := srcSvc.GetNamespace(t.Context(), "integrations.sample")
+	if err != nil || !found || pubRec.Values["apiKey"] != "********" || strings.Contains(string(pubRec.RawJSON), "sk-clean-node-secret-999") {
+		t.Fatalf("expected public GetNamespace to stay 100%% redacted, got %+v raw=%s", pubRec, string(pubRec.RawJSON))
+	}
+
+	sealedSrc, ok := any(srcSvc).(runtimecfg.SealedBackupStore)
+	if !ok {
+		t.Fatalf("expected *store.Service to implement runtimecfg.SealedBackupStore")
+	}
+	activeKeyID, snapshots, err := sealedSrc.ExportSealedNamespaces(t.Context())
+	if err != nil {
+		t.Fatalf("ExportSealedNamespaces: %v", err)
+	}
+	if activeKeyID != "k1" || len(snapshots) != 1 {
+		t.Fatalf("unexpected export: activeKeyID=%q snapshots=%+v", activeKeyID, snapshots)
+	}
+	rawExport := string(snapshots[0].RawSealedJSON)
+	if strings.Contains(rawExport, "********") || strings.Contains(rawExport, "sk-clean-node-secret-999") || !strings.Contains(rawExport, "enc:v1:k1:") {
+		t.Fatalf("expected exported snapshot to contain raw sealed envelope (neither redacted nor plaintext), got %s", rawExport)
+	}
+
+	// Spin up a brand-new clean node with empty SQLite database and matching master key.
+	cleanDir := t.TempDir()
+	cleanPath := filepath.Join(cleanDir, "control_clean.db")
+	cleanBackend := store.NewSQLiteBackend(cleanPath)
+	if err := cleanBackend.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cleanBackend.Close(context.Background()) }()
+
+	cleanSvc, err := store.NewService(store.Options{
+		Endpoint: storageport.Endpoint{
+			ID:       "control_local",
+			Driver:   "sqlite",
+			Kind:     storageport.KindRelational,
+			Locality: storageport.LocalityEmbeddedLocal,
+			Path:     cleanPath,
+		},
+		Backend:     cleanBackend,
+		Schemas:     newTestSchemas(t),
+		LocalPolicy: configport.NewLocalKeyPolicy(nil),
+		Settings:    store.Settings{DataDir: cleanDir, MasterKey: masterKey, MasterKeyID: "k1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanSnap := runtimecfg.NewSnapshot(cleanSvc, "integrations.sample", sampleCfg{})
+
+	sealedClean, ok := any(cleanSvc).(runtimecfg.SealedBackupStore)
+	if !ok {
+		t.Fatalf("expected clean *store.Service to implement runtimecfg.SealedBackupStore")
+	}
+	if err := sealedClean.RestoreSealedNamespaces(t.Context(), snapshots, "restore-operator"); err != nil {
+		t.Fatalf("RestoreSealedNamespaces on clean node: %v", err)
+	}
+
+	// Clean node's live decrypted snapshot and GetRaw must recover the exact secret losslessly.
+	if got := cleanSnap.Get(); got.APIKey != "sk-clean-node-secret-999" || got.PoolLimit != 42 || !got.Enabled {
+		t.Fatalf("clean node failed to recover decrypted secret after restore: %+v", got)
+	}
+	// Public GetNamespace on clean node must still redact the restored secret.
+	cleanPub, found, err := cleanSvc.GetNamespace(t.Context(), "integrations.sample")
+	if err != nil || !found || cleanPub.Values["apiKey"] != "********" {
+		t.Fatalf("expected clean node public GetNamespace to stay redacted, got %+v", cleanPub)
+	}
+
+	// Restoring onto a node with a mismatched master key must fail closed without corrupting state.
+	wrongDir := t.TempDir()
+	wrongPath := filepath.Join(wrongDir, "control_wrong.db")
+	wrongBackend := store.NewSQLiteBackend(wrongPath)
+	if err := wrongBackend.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = wrongBackend.Close(context.Background()) }()
+
+	wrongSvc, err := store.NewService(store.Options{
+		Endpoint: storageport.Endpoint{
+			ID:       "control_local",
+			Driver:   "sqlite",
+			Kind:     storageport.KindRelational,
+			Locality: storageport.LocalityEmbeddedLocal,
+			Path:     wrongPath,
+		},
+		Backend:     wrongBackend,
+		Schemas:     newTestSchemas(t),
+		LocalPolicy: configport.NewLocalKeyPolicy(nil),
+		Settings:    store.Settings{DataDir: wrongDir, MasterKey: "fedcba9876543210fedcba9876543210", MasterKeyID: "k1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := any(wrongSvc).(runtimecfg.SealedBackupStore).RestoreSealedNamespaces(t.Context(), snapshots, "restore-operator"); err == nil {
+		t.Fatal("expected RestoreSealedNamespaces with wrong master key to fail closed")
+	}
+	if _, found, _ := wrongSvc.GetNamespace(t.Context(), "integrations.sample"); found {
+		t.Fatal("expected failed RestoreSealedNamespaces not to persist undecryptable ciphertext")
+	}
+}

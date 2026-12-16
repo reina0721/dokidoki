@@ -51,8 +51,9 @@ type rawTopologyDoc struct {
 		Timeout     string            `json:"timeout"`
 		Options     map[string]string `json:"options"`
 	} `json:"stores"`
-	Pools    map[string]storageport.StoragePool `json:"pools"`
-	Bindings struct {
+	Pools          map[string]storageport.StoragePool `json:"pools"`
+	CordonedStores []string                           `json:"cordonedStores"`
+	Bindings       struct {
 		Config       string            `json:"config"`
 		Audit        string            `json:"audit"`
 		Jobs         string            `json:"jobs"`
@@ -170,6 +171,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 			maps.Copy(top.Bindings.DomainSearch, doc.Bindings.DomainSearch)
 		}
 		top.Bindings = normalizeBindings(top.Bindings)
+		top.CordonedStores = normalizeCordonedStores(doc.CordonedStores, top.Stores)
 	}
 
 	if mode := lookup("CLUSTER_MODE"); mode != "" {

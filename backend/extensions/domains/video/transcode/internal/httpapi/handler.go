@@ -81,15 +81,20 @@ type Handlers struct {
 	Random       io.Reader
 	Admission    admission.Policy
 	Audit        audit.Recorder
+	StreamSecret []byte
+
+	signer *streamSigner
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
+	h.signer = newStreamSigner(h.StreamSecret, h.Random)
 	for _, rt := range []transport.Route{
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/parts/{partId}/transcode", Handle: h.Guard.RequireActiveSession(h.triggerTranscode)},
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoUuid}/transcode-jobs", Handle: h.Guard.RequireSession(h.listJobs)},
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/playback-manifest", Handle: h.Guard.Optional(h.getPlaybackManifest)},
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoUuid}/candidate-covers", Handle: h.Guard.RequireSession(h.listCandidateCovers)},
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/parts/{partId}/sprites", Handle: h.Guard.Optional(h.getSprites)},
+		{Method: http.MethodGet, Path: "/api/v1/videos/stream/{token}/{subpath...}", Streaming: true, Handle: http.HandlerFunc(h.streamMedia)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "transcode"
@@ -454,52 +459,6 @@ func (h Handlers) getPlaybackManifest(w http.ResponseWriter, r *http.Request, vi
 		return
 	}
 
-	var hlsURL, dashURL, audioOnlyURL string
-	var expiresAt time.Time
-	if rend.HLSMasterKey != "" {
-		grant, signErr := h.Objects.PresignGet(r.Context(), objectstore.PresignInput{
-			Key:         rend.HLSMasterKey,
-			Expires:     manifestPresignTTL,
-			ContentType: "application/vnd.apple.mpegurl",
-		})
-		if signErr != nil {
-			h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
-			return
-		}
-		hlsURL = grant.URL
-		expiresAt = grant.ExpiresAt
-	}
-	if rend.DASHManifestKey != "" {
-		grant, signErr := h.Objects.PresignGet(r.Context(), objectstore.PresignInput{
-			Key:         rend.DASHManifestKey,
-			Expires:     manifestPresignTTL,
-			ContentType: "application/dash+xml",
-		})
-		if signErr != nil {
-			h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
-			return
-		}
-		dashURL = grant.URL
-		if expiresAt.IsZero() {
-			expiresAt = grant.ExpiresAt
-		}
-	}
-	if rend.AudioOnlyHLSKey != "" {
-		grant, signErr := h.Objects.PresignGet(r.Context(), objectstore.PresignInput{
-			Key:         rend.AudioOnlyHLSKey,
-			Expires:     manifestPresignTTL,
-			ContentType: "application/vnd.apple.mpegurl",
-		})
-		if signErr != nil {
-			h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
-			return
-		}
-		audioOnlyURL = grant.URL
-		if expiresAt.IsZero() {
-			expiresAt = grant.ExpiresAt
-		}
-	}
-
 	var (
 		hasPolicy        bool
 		policy           entitlement.PlaybackPolicy
@@ -537,6 +496,7 @@ func (h Handlers) getPlaybackManifest(w http.ResponseWriter, r *http.Request, vi
 		})
 	}
 	renditions := make([]RenditionData, 0, len(rend.Renditions))
+	var lockedTiers []string
 	var unlockedMaxHeight, unlockedMaxFPS int
 	for _, item := range rend.Renditions {
 		rd := RenditionData{
@@ -555,6 +515,7 @@ func (h Handlers) getPlaybackManifest(w http.ResponseWriter, r *http.Request, vi
 				(policy.VIPRequiresHDR && item.HDR) {
 				rd.Locked = true
 				rd.RequiredEntitlement = "vip"
+				lockedTiers = append(lockedTiers, item.Name)
 			}
 		}
 		if !rd.Locked {
@@ -576,6 +537,47 @@ func (h Handlers) getPlaybackManifest(w http.ResponseWriter, r *http.Request, vi
 		}
 		if maxAllowedFPS == 0 {
 			maxAllowedFPS = unlockedMaxFPS
+		}
+	}
+
+	allowHQ := !hasPolicy || (policy.IsVIP && allowHDR && len(lockedTiers) == 0)
+	if hasPolicy && !policy.IsVIP && !policy.VIPRequiresHDR && policy.VIPMinHeight <= 0 && allowHDR && len(lockedTiers) == 0 {
+		allowHQ = true
+	}
+
+	var hlsURL, dashURL, audioOnlyURL string
+	var expiresAt time.Time
+	grantExp := time.Unix(clock.Now(h.Clock).UTC().Add(manifestPresignTTL).Unix(), 0).UTC()
+	tokenCache := make(map[string]string, 2)
+	if rend.HLSMasterKey != "" {
+		signedURL, signErr := h.buildSignedStreamURL(rend.HLSMasterKey, allowHQ, lockedTiers, grantExp, tokenCache)
+		if signErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
+			return
+		}
+		hlsURL = signedURL
+		expiresAt = grantExp
+	}
+	if rend.DASHManifestKey != "" {
+		signedURL, signErr := h.buildSignedStreamURL(rend.DASHManifestKey, allowHQ, lockedTiers, grantExp, tokenCache)
+		if signErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
+			return
+		}
+		dashURL = signedURL
+		if expiresAt.IsZero() {
+			expiresAt = grantExp
+		}
+	}
+	if rend.AudioOnlyHLSKey != "" {
+		signedURL, signErr := h.buildSignedStreamURL(rend.AudioOnlyHLSKey, allowHQ, lockedTiers, grantExp, tokenCache)
+		if signErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
+			return
+		}
+		audioOnlyURL = signedURL
+		if expiresAt.IsZero() {
+			expiresAt = grantExp
 		}
 	}
 
@@ -695,35 +697,27 @@ func (h Handlers) getSprites(w http.ResponseWriter, r *http.Request, viewer *acc
 		return
 	}
 
-	vttGrant, err := h.Objects.PresignGet(r.Context(), objectstore.PresignInput{
-		Key:         rend.Sprites.WebVTTKey,
-		Expires:     spritePresignTTL,
-		ContentType: "text/vtt; charset=utf-8",
-	})
+	grantExp := time.Unix(clock.Now(h.Clock).UTC().Add(spritePresignTTL).Unix(), 0).UTC()
+	tokenCache := make(map[string]string, 1)
+	vttURL, err := h.buildSignedStreamURL(rend.Sprites.WebVTTKey, true, nil, grantExp, tokenCache)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
 		return
 	}
 	spriteURLs := make([]string, 0, len(rend.Sprites.SpriteKeys))
 	for _, sk := range rend.Sprites.SpriteKeys {
-		g, signErr := h.Objects.PresignGet(r.Context(), objectstore.PresignInput{
-			Key:     sk,
-			Expires: spritePresignTTL,
-		})
+		spURL, signErr := h.buildSignedStreamURL(sk, true, nil, grantExp, tokenCache)
 		if signErr != nil {
 			h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
 			return
 		}
-		spriteURLs = append(spriteURLs, g.URL)
+		spriteURLs = append(spriteURLs, spURL)
 	}
-	var expStr string
-	if !vttGrant.ExpiresAt.IsZero() {
-		expStr = vttGrant.ExpiresAt.UTC().Format(time.RFC3339)
-	}
+	expStr := grantExp.UTC().Format(time.RFC3339)
 	h.Responder.OK(w, r, SpritesData{
 		VideoUUID:   rend.VideoUUID,
 		PartID:      rend.PartID,
-		WebVTTURL:   vttGrant.URL,
+		WebVTTURL:   vttURL,
 		SpriteURLs:  spriteURLs,
 		ThumbWidth:  rend.Sprites.ThumbWidth,
 		ThumbHeight: rend.Sprites.ThumbHeight,

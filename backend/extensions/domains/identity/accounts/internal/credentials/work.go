@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -17,27 +18,36 @@ import (
 )
 
 const (
-	DefaultArgonTime    uint32 = 3
-	DefaultArgonMemory  uint32 = 64 * 1024 // 64 MiB
-	DefaultArgonThreads uint8  = 2
-	argonKeyLen         uint32 = 32
-	argonSaltLen               = 16
+	DefaultArgonTime           uint32        = 3
+	DefaultArgonMemory         uint32        = 64 * 1024 // 64 MiB
+	DefaultArgonThreads        uint8         = 2
+	DefaultPasswordWaitTimeout time.Duration = 50 * time.Millisecond
+	argonKeyLen                uint32        = 32
+	argonSaltLen                             = 16
 )
 
-// PasswordSettings configures Argon2id work parameters and concurrency limits (Decision D3).
+// DefaultPasswordMaxInFlight bounds concurrent 64 MiB Argon2id evaluations when
+// ACCOUNTS_PASSWORD_MAX_IN_FLIGHT is unset so login bursts cannot OOM the host.
+func DefaultPasswordMaxInFlight() int {
+	return max(4, runtime.GOMAXPROCS(0)*2)
+}
+
+// PasswordSettings configures Argon2id work parameters and concurrency limits.
 type PasswordSettings struct {
 	MemoryKiB   uint32
 	Time        uint32
 	Threads     uint8
 	MaxInFlight int
+	WaitTimeout time.Duration
 }
 
 type Passwords struct {
-	memoryKiB uint32
-	time      uint32
-	threads   uint8
-	permits   chan struct{}
-	observer  telemetry.Observer
+	memoryKiB   uint32
+	time        uint32
+	threads     uint8
+	permits     chan struct{}
+	waitTimeout time.Duration
+	observer    telemetry.Observer
 }
 
 func NewPasswords(cfg PasswordSettings, observer telemetry.Observer) (*Passwords, error) {
@@ -62,11 +72,16 @@ func NewPasswords(cfg PasswordSettings, observer telemetry.Observer) (*Passwords
 	if cfg.MaxInFlight < 0 {
 		return nil, &config.FieldError{Field: "ACCOUNTS_PASSWORD_MAX_IN_FLIGHT"}
 	}
+	waitTimeout := cfg.WaitTimeout
+	if waitTimeout == 0 {
+		waitTimeout = DefaultPasswordWaitTimeout
+	}
 	p := &Passwords{
-		memoryKiB: cfg.MemoryKiB,
-		time:      cfg.Time,
-		threads:   cfg.Threads,
-		observer:  observer,
+		memoryKiB:   cfg.MemoryKiB,
+		time:        cfg.Time,
+		threads:     cfg.Threads,
+		waitTimeout: waitTimeout,
+		observer:    observer,
 	}
 	if cfg.MaxInFlight > 0 {
 		p.permits = make(chan struct{}, cfg.MaxInFlight)
@@ -76,26 +91,59 @@ func NewPasswords(cfg PasswordSettings, observer telemetry.Observer) (*Passwords
 
 func noop() {}
 
+func (p *Passwords) acquirePermit(ctx context.Context) (func(), error) {
+	if p == nil || p.permits == nil {
+		return noop, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return noop, err
+	}
+	select {
+	case p.permits <- struct{}{}:
+		return func() { <-p.permits }, nil
+	default:
+	}
+	if p.waitTimeout <= 0 {
+		return noop, ErrPasswordBusy
+	}
+	timer := time.NewTimer(p.waitTimeout)
+	defer timer.Stop()
+	select {
+	case p.permits <- struct{}{}:
+		return func() { <-p.permits }, nil
+	case <-ctx.Done():
+		return noop, ctx.Err()
+	case <-timer.C:
+		return noop, ErrPasswordBusy
+	}
+}
+
 // ReserveHash holds one shared slot across proof consumption and password hashing.
 func (p *Passwords) ReserveHash(ctx context.Context) (*Passwords, func(), error) {
 	if p == nil || p.permits == nil {
 		return p, noop, nil
 	}
-	if err := ctx.Err(); err != nil {
+	release, err := p.acquirePermit(ctx)
+	if err != nil {
+		if p.observer != nil {
+			outcome := "busy"
+			switch {
+			case errors.Is(err, context.Canceled):
+				outcome = "canceled"
+			case errors.Is(err, context.DeadlineExceeded):
+				outcome = "timeout"
+			}
+			p.observer.Record(ctx, telemetry.Sample{Signal: "password.work", Operation: "hash", Outcome: outcome})
+		}
 		return nil, noop, err
 	}
-	select {
-	case p.permits <- struct{}{}:
-		return &Passwords{memoryKiB: p.memoryKiB, time: p.time, threads: p.threads, observer: p.observer}, func() { <-p.permits }, nil
-	default:
-		if p.observer != nil {
-			p.observer.Record(ctx, telemetry.Sample{Signal: "password.work", Operation: "hash", Outcome: "busy"})
-		}
-		return nil, noop, errBusy
-	}
+	return &Passwords{memoryKiB: p.memoryKiB, time: p.time, threads: p.threads, observer: p.observer}, release, nil
 }
 
-var errBusy = errors.New("account password work capacity reached")
+// ErrPasswordBusy signals that Argon2id concurrency slots remained saturated past the bounded wait deadline.
+var ErrPasswordBusy = errors.New("account password work capacity reached")
+
+var errBusy = ErrPasswordBusy
 
 func (p *Passwords) params() (uint32, uint32, uint8) {
 	if p == nil || p.memoryKiB == 0 {
@@ -154,16 +202,22 @@ func (p *Passwords) Compare(ctx context.Context, stored, value string) error {
 var dummyArgonSalt = [argonSaltLen]byte{0x44, 0x6f, 0x6b, 0x69, 0x44, 0x6f, 0x6b, 0x69, 0x44, 0x75, 0x6d, 0x6d, 0x79, 0x53, 0x61, 0x6c}
 
 // DummyCompare performs constant-time Argon2id work when an account identifier is absent
-// to eliminate timing side-channels that reveal account existence.
-func (p *Passwords) DummyCompare(ctx context.Context, value string) {
+// to eliminate timing side-channels that reveal account existence. It returns ErrPasswordBusy
+// or context cancellation errors when concurrency slots are saturated so overload responses
+// remain indistinguishable between existing and missing identifiers.
+func (p *Passwords) DummyCompare(ctx context.Context, value string) error {
 	if value == "" || len(value) > MaxPasswordBytes {
-		return
+		return nil
 	}
 	mem, iterations, threads := p.params()
-	_ = p.work(ctx, "compare", func() error { // timing-equalization work always returns mismatch by design
+	err := p.work(ctx, "compare", func() error {
 		_ = argon2.IDKey([]byte(value), dummyArgonSalt[:], iterations, mem, threads, argonKeyLen)
 		return ErrPasswordMismatch
 	})
+	if errors.Is(err, ErrPasswordMismatch) {
+		return nil
+	}
+	return err
 }
 
 func parseArgon2id(encoded string) (mem, iterations uint32, threads uint8, salt, hash []byte, err error) {
@@ -233,12 +287,11 @@ func (p *Passwords) work(ctx context.Context, op string, run func() error) (err 
 		return err
 	}
 	if p != nil && p.permits != nil {
-		select {
-		case p.permits <- struct{}{}:
-			defer func() { <-p.permits }()
-		default:
-			return errBusy
+		release, acquireErr := p.acquirePermit(ctx)
+		if acquireErr != nil {
+			return acquireErr
 		}
+		defer release()
 	}
 	if p != nil && p.observer != nil {
 		p.observer.Active(ctx, "password.work", 1)

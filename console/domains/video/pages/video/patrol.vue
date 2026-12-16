@@ -4,6 +4,8 @@ import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
+  DkCellMeta,
+  DkMediaThumb,
   DkReviewPanel,
   DkWorkPage,
   DkRadio,
@@ -31,10 +33,12 @@ import {
   type DkSelectOption,
   type DkTabItem,
 } from '~/ui'
+import { useQuery } from '@tanstack/vue-query'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   formatDanmakuTime,
+  formatVideoDuration,
   isValidUuid,
   type CommentItem,
   type CommentThread,
@@ -113,8 +117,9 @@ function appendLog(action: PatrolLogEntry['action'], target: string, reason: str
 // ---------------------------------------------------------------------------
 // 1. Comments Patrol State
 // ---------------------------------------------------------------------------
-const commentVideoRefInput = ref(urlState.state.filters.videoRef || '')
-const activeCommentVideoRef = ref(urlState.state.filters.videoRef || '')
+const initialVideoToken = (urlState.state.filters.videoRef || urlState.state.q || '').trim()
+const commentVideoRefInput = ref(initialVideoToken)
+const activeCommentVideoRef = ref(initialVideoToken)
 const commentSortBy = ref<'floor' | 'hot' | 'createdAt'>('floor')
 const commentSortOrder = ref<'asc' | 'desc'>('desc')
 const commentPage = ref(1)
@@ -144,7 +149,10 @@ function loadVideoComments() {
   if (!refToken) return
   commentPage.value = 1
   activeCommentVideoRef.value = refToken
+  danmakuForm.videoRef = refToken
+  activeDanmakuVideoRef.value = refToken
   urlState.state.filters.videoRef = refToken
+  urlState.state.q = refToken
   void commentsQuery.refetch()
 }
 
@@ -224,13 +232,13 @@ async function confirmDeleteComment(payload: { reason: string }) {
 // 2. Danmaku Patrol State
 // ---------------------------------------------------------------------------
 const danmakuForm = reactive({
-  videoRef: urlState.state.filters.videoRef || '',
+  videoRef: initialVideoToken,
   partId: '1',
   pool: '' as DanmakuPool | '',
   fromSeconds: '',
   toSeconds: '',
 })
-const activeDanmakuVideoRef = ref(urlState.state.filters.videoRef || '')
+const activeDanmakuVideoRef = ref(initialVideoToken)
 const activeDanmakuPartId = ref(1)
 const activeDanmakuPool = ref<DanmakuPool | ''>('')
 const activeDanmakuFrom = ref<number | undefined>(undefined)
@@ -280,7 +288,10 @@ function loadVideoDanmaku() {
   activeDanmakuFrom.value = from
   activeDanmakuTo.value = to
   activeDanmakuVideoRef.value = refToken
+  commentVideoRefInput.value = refToken
+  activeCommentVideoRef.value = refToken
   urlState.state.filters.videoRef = refToken
+  urlState.state.q = refToken
   if (unchanged) void danmakuQuery.refetch()
 }
 
@@ -386,20 +397,35 @@ async function runMigratePartsBatch() {
   }
 }
 
-// Sync deep-linked videoRef query param from router
+function pickQueryToken(v: unknown): string {
+  return (Array.isArray(v) ? String(v[0] ?? '') : v ? String(v) : '').trim()
+}
+
+// Sync deep-linked ?q= or ?videoRef= query param from router (entityRoutes & Cmd+K quick-jump)
 watch(
-  () => route.query.videoRef,
-  (raw) => {
-    const token = Array.isArray(raw) ? String(raw[0] ?? '') : raw ? String(raw) : ''
-    if (token.trim()) {
-      commentVideoRefInput.value = token.trim()
-      activeCommentVideoRef.value = token.trim()
-      danmakuForm.videoRef = token.trim()
-      activeDanmakuVideoRef.value = token.trim()
+  () => [route.query.videoRef, route.query.q] as const,
+  ([rawVideoRef, rawQ]) => {
+    const token = pickQueryToken(rawVideoRef) || pickQueryToken(rawQ)
+    if (token) {
+      commentVideoRefInput.value = token
+      activeCommentVideoRef.value = token
+      danmakuForm.videoRef = token
+      activeDanmakuVideoRef.value = token
     }
   },
   { immediate: true },
 )
+
+const inspectedVideoRef = computed(() =>
+  (activeTab.value === 'danmaku' ? activeDanmakuVideoRef.value : activeCommentVideoRef.value).trim(),
+)
+
+const inspectedVideoQ = useQuery({
+  queryKey: ['video', 'patrol', 'detail', inspectedVideoRef],
+  enabled: () => canAccessPatrol.value && Boolean(inspectedVideoRef.value),
+  retry: false,
+  queryFn: ({ signal }) => api.getVideoDetail(inspectedVideoRef.value, signal),
+})
 
 function openAuthor(uid: number) {
   if (!uid || uid <= 0) return
@@ -411,7 +437,9 @@ function commentAuthorLabel(item: CommentItem): string {
 }
 
 function danmakuColorStyle(item: DanmakuItem): string {
-  return /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : '#858d9d'
+  return /^#[0-9a-f]{6}$/i.test(item.color)
+    ? item.color
+    : 'var(--dk-sidebar-muted, var(--md-sys-color-on-surface-variant))'
 }
 </script>
 
@@ -420,6 +448,56 @@ function danmakuColorStyle(item: DanmakuItem): string {
     <template #actions>
       <DkTabs v-model="activeTab" :items="patrolTabs" :label="t('video.patrol.title')" />
     </template>
+
+    <DkSection
+      v-if="canAccessPatrol && inspectedVideoQ.data.value"
+      surface="low"
+      padding="md"
+    >
+      <DkTonalRow>
+        <DkCellMeta :primary="inspectedVideoQ.data.value.title">
+          <template #leading>
+            <DkMediaThumb
+              :src="inspectedVideoQ.data.value.cover"
+              :alt="inspectedVideoQ.data.value.title"
+              :width="80"
+              :height="45"
+              rounded="sm"
+            />
+          </template>
+          <template #secondary>
+            <DkStack direction="row" gap="sm" align="center" wrap>
+              <DkText v-if="inspectedVideoQ.data.value.shortCode" as="code" variant="mono">
+                {{ inspectedVideoQ.data.value.shortCode }}
+              </DkText>
+              <DkText v-if="inspectedVideoQ.data.value.videoId" variant="caption" tone="muted" tabular>
+                #{{ inspectedVideoQ.data.value.videoId }}
+              </DkText>
+              <DkText as="code" variant="mono" tone="muted">
+                {{ inspectedVideoQ.data.value.videoUuid }}
+              </DkText>
+              <DkText variant="caption" tone="muted" tabular>
+                {{ formatVideoDuration(inspectedVideoQ.data.value.duration) }}
+              </DkText>
+              <DkText variant="caption" tone="muted" tabular>
+                {{ t('video.slot.viewsCount', { count: formatNumber(inspectedVideoQ.data.value.watchedCount) }) }}
+              </DkText>
+            </DkStack>
+          </template>
+        </DkCellMeta>
+        <template #actions>
+          <DkButton
+            v-if="inspectedVideoQ.data.value.author?.uid"
+            variant="tonal"
+            size="sm"
+            icon="user"
+            @click="openAuthor(inspectedVideoQ.data.value.author.uid)"
+          >
+            {{ inspectedVideoQ.data.value.author.nickname || inspectedVideoQ.data.value.author.username || `UID ${inspectedVideoQ.data.value.author.uid}` }}
+          </DkButton>
+        </template>
+      </DkTonalRow>
+    </DkSection>
 
     <DkElevatedCard v-if="!canAccessPatrol" padding="lg">
       <DkEmptyState

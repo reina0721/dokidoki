@@ -98,8 +98,16 @@
       }
     },
     "error": {
-      "unexpected": "Unexpected console error.",
-      "returnHome": "Return to Console Overview"
+      "unexpected": "Unexpected console error",
+      "unexpectedHint": "An unexpected error interrupted this view. Try returning to the overview or refreshing.",
+      "notFoundTitle": "Page not found",
+      "notFoundHint": "The requested console workspace does not exist or may have moved.",
+      "forbiddenTitle": "Access restricted",
+      "forbiddenHint": "Your current account does not have permission to open this resource.",
+      "unauthorizedTitle": "Session verification required",
+      "unauthorizedHint": "Please sign in again to continue working in the console.",
+      "returnHome": "Return to Console Overview",
+      "requestId": "Request ID"
     },
     "settings": {
       "title": "Settings",

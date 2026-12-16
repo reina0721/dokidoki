@@ -1,5 +1,5 @@
-// Package masksvg provides strict XML-based SVG sanitization, deterministic
-// portrait/subtitle anti-occlusion mask generation, and ETag computation.
+// Package masksvg provides strict XML-based SVG sanitization, static geometric
+// template anti-occlusion mask generation (for explicit baseline requests), and ETag computation.
 package masksvg
 
 import (
@@ -287,7 +287,9 @@ func ValidMode(mode string) (string, bool) {
 	}
 }
 
-// GenerateBaseline produces deterministic subtitle-safe / center-portrait SVG keyframe segments.
+// GenerateBaseline produces deterministic static geometric template SVG keyframe segments
+// (subtitle-safe band or center-stage silhouette). Callers must only invoke this when a
+// static baseline template is explicitly requested, never masquerading as AI video segmentation.
 func GenerateBaseline(durationMs int64, mode string) ([]api.MaskSegment, error) {
 	normMode, ok := ValidMode(mode)
 	if !ok {

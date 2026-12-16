@@ -402,6 +402,7 @@ components:
           format: email
         purpose:
           type: string
+          description: Verification code purpose. Purpose login is used for both email 2FA challenges and in-app 6-digit passwordless OTP sign-in via POST /api/v1/auth/magic-link/verify.
           enum:
             - registration
             - login
@@ -418,6 +419,7 @@ components:
       properties:
         purpose:
           type: string
+          description: Account-bound verification code purpose delivered to the authenticated user's current email address.
           enum:
             - update-email
             - change-email

@@ -22,7 +22,6 @@ import {
   DkSettingGroup,
   DkSettingRow,
   DkSkeletonForm,
-  DkStack,
   DkStageTransition,
   DkStickyActionBar,
   DkSwitch,
@@ -50,6 +49,7 @@ import type {
 } from '../../types/site.ts'
 import {
   detectFieldUnit,
+  loadRuntimeConfigCatalogLocale,
   resolveFieldTitle,
   resolveGroupLabel,
   resolveNamespaceCategory,
@@ -60,6 +60,14 @@ import {
 } from '../../utils/runtimeConfigCatalog.ts'
 
 const { t, te, locale, formatDateTime } = useConsoleI18n()
+
+watch(
+  locale,
+  (loc) => {
+    void loadRuntimeConfigCatalogLocale(loc)
+  },
+  { immediate: true },
+)
 const router = useRouter()
 const toast = useToast()
 const api = useSiteApi()
@@ -326,8 +334,8 @@ function updateFieldFromInput(field: RuntimeConfigFieldSpec, raw: string) {
 
 function enumOptionsForField(field: RuntimeConfigFieldSpec): DkSelectOption[] {
   return (field.enum ?? []).map((opt) => {
-    const localized = te(null, opt, '')
-    const label = localized && localized.toLowerCase() !== opt.toLowerCase() ? `${localized} (${opt})` : opt
+    const localized = te('site.enums', opt, '')
+    const label = localized && localized.toLowerCase() !== opt.toLowerCase() ? `${localized} (${opt})` : (localized || opt)
     return { label, value: opt }
   })
 }
@@ -384,11 +392,58 @@ const reloadLabels: Record<RuntimeConfigReloadMode, string> = {
   bootstrap_only: 'site.runtimeConfig.bootstrapOnly',
 }
 
+const rawJsonError = computed<string | undefined>(() => {
+  if (!rawJsonMode.value) return undefined
+  const text = rawJsonText.value.trim()
+  if (!text) return t('site.runtimeConfig.invalidJsonObject')
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return t('site.runtimeConfig.invalidJsonObject')
+    }
+    return undefined
+  } catch (err) {
+    return t('site.runtimeConfig.jsonSyntaxError', {
+      detail: err instanceof Error ? err.message : 'Invalid JSON',
+    })
+  }
+})
+
+function getJsonFieldError(field: RuntimeConfigFieldSpec): string | undefined {
+  if (field.type !== 'json' || field.lockedLocal) return undefined
+  const val = formValues.value[field.key]
+  if (typeof val !== 'string') return undefined
+  const trimmed = val.trim()
+  if (!trimmed) return undefined
+  try {
+    JSON.parse(trimmed)
+    return undefined
+  } catch (err) {
+    return t('site.runtimeConfig.jsonSyntaxError', {
+      detail: err instanceof Error ? err.message : 'Invalid JSON',
+    })
+  }
+}
+
+const hasAnyJsonError = computed(() => {
+  if (rawJsonMode.value) return Boolean(rawJsonError.value)
+  const fields = namespaceQ.data.value?.schema?.fields ?? []
+  return fields.some(f => Boolean(getJsonFieldError(f)))
+})
+
 function toggleJsonMode() {
   if (!rawJsonMode.value) {
+    if (hasAnyJsonError.value) {
+      toast.error(t('site.runtimeConfig.invalidJson'))
+      return
+    }
     rawJsonText.value = JSON.stringify(buildEditableValuesPayload(), null, 2)
     rawJsonMode.value = true
   } else {
+    if (rawJsonError.value) {
+      toast.error(rawJsonError.value)
+      return
+    }
     try {
       const parsed = JSON.parse(rawJsonText.value) as Record<string, unknown>
       formValues.value = { ...formValues.value, ...parsed }
@@ -418,7 +473,7 @@ function buildEditableValuesPayload(values = formValues.value): Record<string, u
 
 async function saveNamespace() {
   const view = namespaceQ.data.value
-  if (!canWrite.value || !view || isTopologyManaged.value) return
+  if (!canWrite.value || !view || isTopologyManaged.value || hasAnyJsonError.value) return
   saving.value = true
   try {
     let payloadValues: Record<string, unknown>
@@ -713,6 +768,7 @@ async function triggerClusterReload() {
                     variant="tonal"
                     size="sm"
                     :icon="rawJsonMode ? 'sliders' : 'terminal'"
+                    :disabled="Boolean(rawJsonMode && rawJsonError)"
                     @click="toggleJsonMode"
                   >
                     {{ rawJsonMode ? t('site.runtimeConfig.formMode') : t('site.runtimeConfig.jsonMode') }}
@@ -736,6 +792,7 @@ async function triggerClusterReload() {
                     type="textarea"
                     :rows="15"
                     :aria-label="t('site.runtimeConfig.rawJsonLabel')"
+                    :error="rawJsonError"
                   />
                 </DkSettingGroup>
 
@@ -815,6 +872,7 @@ async function triggerClusterReload() {
                         :aria-label="resolveFieldTitle(namespaceQ.data.value.namespace, field, locale)"
                         :rows="4"
                         :model-value="formatFieldString(field)"
+                        :error="field.type === 'json' ? getJsonFieldError(field) : undefined"
                         :disabled="!canWrite || Boolean(field.lockedLocal) || isTopologyManaged"
                         @update:model-value="v => updateFieldFromInput(field, v)"
                       />
@@ -877,6 +935,7 @@ async function triggerClusterReload() {
                       variant="filled"
                       size="sm"
                       icon="check"
+                      :disabled="hasAnyJsonError"
                       :loading="saving"
                       @click="saveNamespace"
                     >
@@ -951,7 +1010,7 @@ async function triggerClusterReload() {
     <DkConfirmDangerDialog
       v-model:open="rollbackDialogOpen"
       :title="t('site.runtimeConfig.rollbackConfirmTitle')"
-      :impact="
+      :impact-summary="
         t('site.runtimeConfig.rollbackConfirmImpact', {
           namespace: resolveNamespaceTitle(selectedNamespace, locale),
           version: rollbackTarget?.version ?? 0,

@@ -2,9 +2,12 @@ package client_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -278,4 +281,109 @@ func TestCLIDriverInvokesExplicitArgvAndReadsGeneratedVTT(t *testing.T) {
 			t.Fatalf("got err %v, want asr.ErrUnavailable", err)
 		}
 	})
+}
+
+func TestHTTPDriverStreamsMultiMegabyteMultipartWithPipeAndCleanAbort(t *testing.T) {
+	const fileSize = 8 << 20 // 8 MiB payload exceeds socket buffers to exercise true io.Pipe streaming & early-close unblock.
+	tmp := t.TempDir()
+	audioPath := filepath.Join(tmp, "large_stream.m4a")
+
+	f, err := os.OpenFile(audioPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHasher := sha256.New()
+	chunk := make([]byte, 64<<10)
+	for i := range chunk {
+		chunk[i] = byte((i*31 + 7) & 0xff)
+	}
+	for written := 0; written < fileSize; written += len(chunk) {
+		_, _ = f.Write(chunk)
+		_, _ = wantHasher.Write(chunk)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	wantSum := wantHasher.Sum(nil)
+
+	var sawStreamingContentLength int64
+	var gotFileBytes int64
+	var gotSum []byte
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/stream":
+			sawStreamingContentLength = r.ContentLength
+			_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			mr := multipart.NewReader(r.Body, params["boundary"])
+			h := sha256.New()
+			for {
+				part, pErr := mr.NextPart()
+				if errors.Is(pErr, io.EOF) {
+					break
+				}
+				if pErr != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if part.FormName() == "file" {
+					n, copyErr := io.Copy(h, part)
+					_ = part.Close()
+					if copyErr != nil {
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					gotFileBytes = n
+				} else {
+					_, _ = io.Copy(io.Discard, part)
+					_ = part.Close()
+				}
+			}
+			gotSum = h.Sum(nil)
+			w.Header().Set("Content-Type", "text/vtt")
+			_, _ = io.WriteString(w, "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nStreamed OK\n")
+
+		case "/v1/early-abort":
+			// Reject immediately without draining the 8 MiB pipe stream to verify zero deadlock/leak.
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer srv.Close()
+
+	c := client.New(client.Settings{
+		Driver:       client.DriverHTTP,
+		HTTPEndpoint: srv.URL + "/v1/stream",
+		Model:        "whisper-1",
+	}, srv.Client(), nil)
+
+	res, err := c.Transcribe(t.Context(), asr.Request{AudioPath: audioPath, LanguageHint: "en"})
+	if err != nil {
+		t.Fatalf("streaming Transcribe failed: %v", err)
+	}
+	if sawStreamingContentLength != -1 {
+		t.Fatalf("expected chunked/unbuffered io.Pipe request (ContentLength=-1), got %d", sawStreamingContentLength)
+	}
+	if gotFileBytes != fileSize || !slices.Equal(gotSum, wantSum) {
+		t.Fatalf("streamed file mismatch: bytes=%d (want %d) shaMatch=%v", gotFileBytes, fileSize, slices.Equal(gotSum, wantSum))
+	}
+	if len(res.Cues) != 1 || res.Cues[0].Text != "Streamed OK" {
+		t.Fatalf("unexpected cues: %+v", res.Cues)
+	}
+
+	// Early 503 while 8 MiB pipe producer is blocked in pw.Write must unblock cleanly and release audioFile!
+	abortClient := client.New(client.Settings{
+		Driver:       client.DriverHTTP,
+		HTTPEndpoint: srv.URL + "/v1/early-abort",
+	}, srv.Client(), nil)
+	if _, err := abortClient.Transcribe(t.Context(), asr.Request{AudioPath: audioPath}); !errors.Is(err, asr.ErrUnavailable) {
+		t.Fatalf("expected ErrUnavailable on early abort, got %v", err)
+	}
+	// Verify file descriptor was closed synchronously before Transcribe returned.
+	if err := os.Remove(audioPath); err != nil {
+		t.Fatalf("expected audio file descriptor closed after early abort, remove err: %v", err)
+	}
 }

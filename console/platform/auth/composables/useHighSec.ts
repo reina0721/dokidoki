@@ -22,9 +22,25 @@ const highSecState = reactive<HighSecState>({
 
 let tickTimer: ReturnType<typeof setInterval> | null = null
 let pendingWaiters: Array<(ok: boolean) => void> = []
+const elevatedListeners = new Set<() => void>()
 
 let revision = 0
 let locking = false
+
+export function onHighSecElevated(listener: () => void): () => void {
+  elevatedListeners.add(listener)
+  return () => elevatedListeners.delete(listener)
+}
+
+function notifyHighSecElevated() {
+  for (const listener of elevatedListeners) {
+    try {
+      listener()
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
 
 function base64UrlToBytes(input: string): Uint8Array<ArrayBuffer> {
   const normalized = input.replace(/-/g, '+').replace(/_/g, '/')
@@ -136,6 +152,9 @@ export async function submitHighSecElevation(payload: {
   const applied = applyStatus(status)
   highSecState.modalOpen = false
   resolveWaiters(applied.elevated)
+  if (applied.elevated) {
+    notifyHighSecElevated()
+  }
   return applied
 }
 
@@ -204,6 +223,9 @@ export async function submitHighSecPasskeyElevation(): Promise<HighSecStatus> {
   const applied = applyStatus(status)
   highSecState.modalOpen = false
   resolveWaiters(applied.elevated)
+  if (applied.elevated) {
+    notifyHighSecElevated()
+  }
   return applied
 }
 
@@ -219,9 +241,11 @@ export async function lockHighSec(): Promise<void> {
   }
 }
 
-export function promptHighSecElevation(): Promise<boolean> {
+export function promptHighSecElevation(options?: { force?: boolean }): Promise<boolean> {
   if (locking) return Promise.resolve(false)
-  if (getActiveHighSecNonce() && highSecState.remainingSeconds > 5) {
+  if (options?.force) {
+    clearGrant()
+  } else if (getActiveHighSecNonce() && highSecState.remainingSeconds > 5) {
     return Promise.resolve(true)
   }
   highSecState.modalOpen = true

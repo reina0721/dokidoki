@@ -106,33 +106,61 @@ export function resolveSlotContributions<TComponent = unknown>(
   })
 }
 
+let bootPromise: Promise<DomainRegistryRuntime> | null = null
+
 export async function bootDomainRegistry(manifests: readonly ExtensionManifest[]): Promise<DomainRegistryRuntime> {
   if (runtime.initialized) return runtime
+  if (bootPromise) return bootPromise
 
-  for (const manifest of manifests) {
-    try {
-      if (manifest.entityRoutes) runtime.entityRoutes.push(...manifest.entityRoutes)
-      if (manifest.contributions?.nav) runtime.navItems.push(...(await manifest.contributions.nav()))
-      if (manifest.contributions?.commands) runtime.commands.push(...(await manifest.contributions.commands()))
-      if (manifest.contributions?.widgets) {
-        for (const w of await manifest.contributions.widgets()) {
-          if (w.permissions) runtime.slotPermissions.set(w.id, w.permissions)
-          addSlotContribution({ id: w.id, owner: manifest.id, pointId: w.slot, order: w.order, component: w.component })
+  bootPromise = (async () => {
+    const loaded = await Promise.all(
+      manifests.map(async (manifest) => {
+        try {
+          const [nav, commands, widgets, slots] = await Promise.all([
+            manifest.contributions?.nav ? manifest.contributions.nav() : Promise.resolve([] as const),
+            manifest.contributions?.commands ? manifest.contributions.commands() : Promise.resolve([] as const),
+            manifest.contributions?.widgets ? manifest.contributions.widgets() : Promise.resolve([] as const),
+            manifest.contributions?.slots ? manifest.contributions.slots() : Promise.resolve([] as const),
+          ])
+          return { manifest, ok: true as const, nav, commands, widgets, slots }
+        } catch (err) {
+          return { manifest, ok: false as const, err }
         }
+      }),
+    )
+
+    for (const item of loaded) {
+      const { manifest } = item
+      if (!item.ok) {
+        registeredDomains.set(manifest.id, {
+          id: manifest.id,
+          version: manifest.version,
+          state: 'degraded',
+          errorSummary: (item.err instanceof Error ? item.err.message : String(item.err)).slice(0, 240),
+          provides: manifest.providesCapabilities ?? [],
+          requires: manifest.requiresCapabilities ?? [],
+        })
+        continue
       }
-      if (manifest.contributions?.slots) {
-        for (const s of await manifest.contributions.slots()) {
-          if (s.permissions) runtime.slotPermissions.set(s.id, s.permissions)
-          addSlotContribution({
-            id: s.id,
-            owner: manifest.id,
-            pointId: s.pointId,
-            order: s.order,
-            titleKey: s.titleKey,
-            component: s.component,
-            when: s.when,
-          })
-        }
+
+      if (manifest.entityRoutes) runtime.entityRoutes.push(...manifest.entityRoutes)
+      if (item.nav.length > 0) runtime.navItems.push(...item.nav)
+      if (item.commands.length > 0) runtime.commands.push(...item.commands)
+      for (const w of item.widgets) {
+        if (w.permissions) runtime.slotPermissions.set(w.id, w.permissions)
+        addSlotContribution({ id: w.id, owner: manifest.id, pointId: w.slot, order: w.order, component: w.component })
+      }
+      for (const s of item.slots) {
+        if (s.permissions) runtime.slotPermissions.set(s.id, s.permissions)
+        addSlotContribution({
+          id: s.id,
+          owner: manifest.id,
+          pointId: s.pointId,
+          order: s.order,
+          titleKey: s.titleKey,
+          component: s.component,
+          when: s.when,
+        })
       }
       registeredDomains.set(manifest.id, {
         id: manifest.id,
@@ -141,21 +169,16 @@ export async function bootDomainRegistry(manifests: readonly ExtensionManifest[]
         provides: manifest.providesCapabilities ?? [],
         requires: manifest.requiresCapabilities ?? [],
       })
-    } catch (err) {
-      registeredDomains.set(manifest.id, {
-        id: manifest.id,
-        version: manifest.version,
-        state: 'degraded',
-        errorSummary: (err instanceof Error ? err.message : String(err)).slice(0, 240),
-        provides: manifest.providesCapabilities ?? [],
-        requires: manifest.requiresCapabilities ?? [],
-      })
     }
-  }
 
-  runtime.navItems.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.id.localeCompare(b.id)))
-  runtime.initialized = true
-  return runtime
+    runtime.navItems.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.id.localeCompare(b.id)))
+    runtime.initialized = true
+    return runtime
+  })().finally(() => {
+    bootPromise = null
+  })
+
+  return bootPromise
 }
 
 export function resolveEntityPath(ref: EntityRef): string | null {
@@ -191,6 +214,7 @@ export function getDiagnostics(): RegistryDiagnosticsSnapshot {
 }
 
 export function resetDomainRegistryForTest(): void {
+  bootPromise = null
   slotContributions.clear()
   degradedSlots.clear()
   registeredDomains.clear()

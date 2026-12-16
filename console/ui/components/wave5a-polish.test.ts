@@ -57,14 +57,13 @@ describe('Wave 5A KIRAKIRA UI & interaction polish', () => {
     opener.remove()
   })
 
-  it('attaches DkToastHost MutationObserver and focusin listener lazily only while toasts exist', async () => {
+  it('attaches lightweight DkToastHost listeners lazily only while toasts exist without body MutationObserver', async () => {
     const toast = useToast()
     while (toast.items.length > 0) {
       dismissToast(toast.items[0]!.id)
     }
 
     const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe')
-    const disconnectSpy = vi.spyOn(MutationObserver.prototype, 'disconnect')
     const addListenerSpy = vi.spyOn(document, 'addEventListener')
     const removeListenerSpy = vi.spyOn(document, 'removeEventListener')
 
@@ -72,24 +71,23 @@ describe('Wave 5A KIRAKIRA UI & interaction polish', () => {
       const host = mount(DkToastHost, { attachTo: document.body })
       await nextTick()
 
-      // Zero active toasts on mount -> zero body MutationObserver or focusin listeners attached
+      // Zero active toasts on mount -> zero listeners or body MutationObserver attached
       expect(observeSpy).not.toHaveBeenCalledWith(document.body, expect.anything())
       expect(addListenerSpy).not.toHaveBeenCalledWith('focusin', expect.any(Function))
 
       const id = pushToast({ tone: 'success', title: 'Saved' })
       await nextTick()
-      expect(observeSpy).toHaveBeenCalledWith(document.body, expect.anything())
+      // Never attaches an expensive subtree/childList MutationObserver on document.body
+      expect(observeSpy).not.toHaveBeenCalledWith(document.body, expect.anything())
       expect(addListenerSpy).toHaveBeenCalledWith('focusin', expect.any(Function))
 
       dismissToast(id)
       await nextTick()
-      expect(disconnectSpy).toHaveBeenCalled()
       expect(removeListenerSpy).toHaveBeenCalledWith('focusin', expect.any(Function))
 
       host.unmount()
     } finally {
       observeSpy.mockRestore()
-      disconnectSpy.mockRestore()
       addListenerSpy.mockRestore()
       removeListenerSpy.mockRestore()
     }

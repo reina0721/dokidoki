@@ -297,4 +297,42 @@ func TestFidoRegistrationLoginDiscoverableAndCloneDetection(t *testing.T) {
 	if _, err := fido.BeginDiscoverableLogin(fido.RPConfig{}); !errors.Is(err, fido.ErrMisconfigured) {
 		t.Fatalf("expected ErrMisconfigured, got %v", err)
 	}
+
+	// 6. Android Credential Manager apk-key-hash origin ceremony verifies exact case and rejects lowercased hash.
+	apkDigest := sha256.Sum256([]byte("dokidoki-release-signing-cert"))
+	androidOrigin := "android:apk-key-hash:" + base64.RawURLEncoding.EncodeToString(apkDigest[:])
+	androidCfg := cfg
+	androidCfg.RPOrigins = []string{"https://dokidoki.example", androidOrigin}
+	androidAuth := newSyntheticAuthenticator(t, androidCfg.RPID, androidOrigin, "acct-android")
+	androidUser := fido.UserInfo{AccountID: "acct-android", Name: "android@dokidoki.example", DisplayName: "android@dokidoki.example"}
+
+	andRegBegin, err := fido.BeginRegistration(androidCfg, androidUser)
+	if err != nil {
+		t.Fatalf("BeginRegistration(android): %v", err)
+	}
+	andRegResp := androidAuth.createRegistrationResponse(t, andRegBegin.PublicKeyJSON, "")
+	andCred, err := fido.FinishRegistration(androidCfg, androidUser, string(andRegBegin.SessionDataJSON), andRegResp)
+	if err != nil {
+		t.Fatalf("FinishRegistration(android): %v", err)
+	}
+
+	// Lowercased hash origin must fail verification.
+	loweredOrigin := "android:apk-key-hash:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	badCaseResp := androidAuth.createRegistrationResponse(t, andRegBegin.PublicKeyJSON, loweredOrigin)
+	if _, err := fido.FinishRegistration(androidCfg, androidUser, string(andRegBegin.SessionDataJSON), badCaseResp); !errors.Is(err, fido.ErrVerificationFailed) {
+		t.Fatalf("expected ErrVerificationFailed for mismatched android apk-key-hash, got %v", err)
+	}
+
+	// Discoverable login from Android native passkey succeeds.
+	andLoginBegin, err := fido.BeginDiscoverableLogin(androidCfg)
+	if err != nil {
+		t.Fatalf("BeginDiscoverableLogin(android): %v", err)
+	}
+	andAssert := androidAuth.createAssertionResponse(t, andLoginBegin.PublicKeyJSON, 2, true, "")
+	andRes, err := fido.FinishDiscoverableLogin(androidCfg, func(credentialID, userHandleAccountID string) (fido.UserInfo, error) {
+		return fido.UserInfo{AccountID: "acct-android", Credentials: []api.CredentialRecord{andCred}}, nil
+	}, string(andLoginBegin.SessionDataJSON), andAssert)
+	if err != nil || andRes.AccountID != "acct-android" {
+		t.Fatalf("FinishDiscoverableLogin(android) = (%+v, %v)", andRes, err)
+	}
 }

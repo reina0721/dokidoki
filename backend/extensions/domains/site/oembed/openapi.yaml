@@ -1,4 +1,48 @@
 paths:
+  /.well-known/assetlinks.json:
+    get:
+      operationId: oembedGetAndroidAssetLinks
+      summary: Android Digital Asset Links statement list for App Links and native Passkeys
+      tags: [site, oembed]
+      responses:
+        "200":
+          description: Unwrapped Digital Asset Links statement array
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OEmbedAndroidAssetLinkStatement'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /.well-known/apple-app-site-association:
+    get:
+      operationId: oembedGetAppleAppSiteAssociation
+      summary: Apple App Site Association document for Universal Links and native Passkey webcredentials
+      tags: [site, oembed]
+      responses:
+        "200":
+          description: Unwrapped Apple App Site Association JSON document
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OEmbedAppleAppSiteAssociation'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/embed/metadata:
     get:
       operationId: oembedGetEmbedMetadataByQuery
@@ -203,3 +247,58 @@ components:
           type: integer
         html:
           type: string
+    OEmbedAndroidAssetLinkTarget:
+      type: object
+      required: [namespace, package_name, sha256_cert_fingerprints]
+      properties:
+        namespace:
+          type: string
+          enum: [android_app]
+        package_name:
+          type: string
+        sha256_cert_fingerprints:
+          type: array
+          items:
+            type: string
+    OEmbedAndroidAssetLinkStatement:
+      type: object
+      required: [relation, target]
+      properties:
+        relation:
+          type: array
+          items:
+            type: string
+        target:
+          $ref: '#/components/schemas/OEmbedAndroidAssetLinkTarget'
+    OEmbedAppleAppLinkDetail:
+      type: object
+      required: [appIDs, paths]
+      properties:
+        appIDs:
+          type: array
+          items:
+            type: string
+        paths:
+          type: array
+          items:
+            type: string
+    OEmbedAppleAppSiteAssociation:
+      type: object
+      required: [applinks, webcredentials]
+      properties:
+        applinks:
+          type: object
+          required: [details]
+          properties:
+            details:
+              type: array
+              items:
+                $ref: '#/components/schemas/OEmbedAppleAppLinkDetail'
+        webcredentials:
+          type: object
+          required: [apps]
+          properties:
+            apps:
+              type: array
+              items:
+                type: string

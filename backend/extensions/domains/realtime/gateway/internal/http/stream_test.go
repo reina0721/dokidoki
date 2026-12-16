@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -367,4 +369,525 @@ func TestSSEStreamingAndReconnectEventOnDrain(t *testing.T) {
 	if err := <-drainDone; err != nil {
 		t.Fatalf("SSE drain error: %v", err)
 	}
+}
+
+// contractBrokerPublisher simulates platform/realtimehub publishing via canonical
+// contracts/infra/realtime topic helpers and EncodeBrokerFrame without cross-leaf imports.
+type contractBrokerPublisher struct {
+	origin string
+	broker realtime.Broker
+}
+
+func (p contractBrokerPublisher) PublishRoom(ctx context.Context, roomKey, event string, payload []byte) error {
+	raw, err := realtime.EncodeBrokerFrame(p.origin, realtime.Envelope{
+		Channel:   roomKey,
+		Event:     event,
+		Payload:   slices.Clone(payload),
+		Timestamp: time.Now().UTC().UnixMilli(),
+	})
+	if err != nil {
+		return err
+	}
+	return p.broker.Publish(ctx, realtime.RoomBrokerTopic(roomKey), raw)
+}
+
+func (p contractBrokerPublisher) PublishUser(ctx context.Context, accountID, event string, payload []byte) error {
+	raw, err := realtime.EncodeBrokerFrame(p.origin, realtime.Envelope{
+		Channel:   "user:" + accountID,
+		Event:     event,
+		Payload:   slices.Clone(payload),
+		Timestamp: time.Now().UTC().UnixMilli(),
+	})
+	if err != nil {
+		return err
+	}
+	return p.broker.Publish(ctx, realtime.UserBrokerTopic(accountID), raw)
+}
+
+func TestCrossComponentCanonicalBrokerDeliveryOverWebSocketAndSSE(t *testing.T) {
+	broker := newMemBroker()
+	pub := contractBrokerPublisher{origin: "hub-node-1", broker: broker}
+
+	eng, err := hub.NewEngine(hub.Options{
+		Broker:           broker,
+		PresenceInterval: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = eng.Drain(context.Background(), time.Second) })
+
+	mux := http.NewServeMux()
+	rm := routeMux{mux: mux}
+	if err := (httpapi.Handlers{
+		Engine:    eng,
+		Guard:     fakeGuard{principal: access.Principal{AccountID: "acc-split-fix", UID: 501}},
+		Responder: fakeResponder{},
+	}).Register(rm); err != nil {
+		t.Fatal(err)
+	}
+	streamH := httpapi.StreamHandlers{
+		Engine:            eng,
+		Responder:         fakeResponder{},
+		HeartbeatInterval: time.Hour,
+	}
+	if err := streamH.Register(rm); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	issueTicket := func() string {
+		t.Helper()
+		resp, err := http.Post(srv.URL+"/api/v1/realtime/tickets", "application/json", bytes.NewBufferString(`{"channels":["video:vid-split-1"]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("ticket status = %d, want 201", resp.StatusCode)
+		}
+		var env struct {
+			Data struct {
+				Ticket string `json:"ticket"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&env); err != nil {
+			t.Fatal(err)
+		}
+		return env.Data.Ticket
+	}
+
+	// Connect WebSocket client.
+	wsTicket := issueTicket()
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/realtime/ws?ticket=" + wsTicket
+	wsConn, _, err := websocket.Dial(t.Context(), wsURL, nil)
+	if err != nil {
+		t.Fatalf("ws dial: %v", err)
+	}
+	defer func() { _ = wsConn.CloseNow() }()
+
+	readWS := func() testWireFrame {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		defer cancel()
+		_, data, err := wsConn.Read(ctx)
+		if err != nil {
+			t.Fatalf("ws read failed: %v", err)
+		}
+		var f testWireFrame
+		if err := json.Unmarshal(data, &f); err != nil {
+			t.Fatalf("ws unmarshal: %v", err)
+		}
+		return f
+	}
+	if f := readWS(); f.Event != "connected" {
+		t.Fatalf("ws initial event = %q, want connected", f.Event)
+	}
+
+	// Connect SSE client.
+	sseTicket := issueTicket()
+	sseReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/v1/realtime/sse?ticket="+sseTicket, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sseResp, err := http.DefaultClient.Do(sseReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sseResp.Body.Close() }()
+
+	type sseMsg struct {
+		event string
+		data  string
+	}
+	sseCh := make(chan sseMsg, 16)
+	go func() {
+		scanner := bufio.NewScanner(sseResp.Body)
+		var ev, data string
+		for scanner.Scan() {
+			line := scanner.Text()
+			if line == "" {
+				if ev != "" || data != "" {
+					sseCh <- sseMsg{event: ev, data: data}
+					ev, data = "", ""
+				}
+				continue
+			}
+			if after, ok := strings.CutPrefix(line, "event: "); ok {
+				ev = after
+			} else if after, ok := strings.CutPrefix(line, "data: "); ok {
+				data = after
+			}
+		}
+		close(sseCh)
+	}()
+
+	select {
+	case initMsg := <-sseCh:
+		if initMsg.event != "connected" {
+			t.Fatalf("sse initial event = %q, want connected", initMsg.event)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for SSE connected frame")
+	}
+
+	// Publish via canonical realtime.Publisher helper -> RoomBrokerTopic & UserBrokerTopic.
+	if err := realtime.PublishRoom(t.Context(), pub, "video:vid-split-1", "danmaku.new", []byte(`{"id":"dm-9","text":"canonical"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := realtime.PublishUser(t.Context(), pub, "acc-split-fix", "notification.new", []byte(`{"id":"nt-9","unread":1}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	wsEvents := map[string]string{}
+	for len(wsEvents) < 2 {
+		f := readWS()
+		if f.Event == "presence" {
+			continue
+		}
+		wsEvents[f.Event] = string(f.Payload)
+	}
+	if wsEvents["danmaku.new"] != `{"id":"dm-9","text":"canonical"}` {
+		t.Fatalf("ws danmaku.new payload = %s", wsEvents["danmaku.new"])
+	}
+	if wsEvents["notification.new"] != `{"id":"nt-9","unread":1}` {
+		t.Fatalf("ws notification.new payload = %s", wsEvents["notification.new"])
+	}
+
+	sseEvents := map[string]testWireFrame{}
+	deadline := time.After(500 * time.Millisecond)
+	for len(sseEvents) < 2 {
+		select {
+		case msg, ok := <-sseCh:
+			if !ok {
+				t.Fatal("SSE closed unexpectedly")
+			}
+			if msg.event == "presence" {
+				continue
+			}
+			var wf testWireFrame
+			if err := json.Unmarshal([]byte(msg.data), &wf); err != nil {
+				t.Fatalf("sse frame json: %v", err)
+			}
+			sseEvents[msg.event] = wf
+		case <-deadline:
+			t.Fatalf("timed out waiting for SSE canonical events; got %+v", sseEvents)
+		}
+	}
+	if string(sseEvents["danmaku.new"].Payload) != `{"id":"dm-9","text":"canonical"}` {
+		t.Fatalf("sse danmaku.new = %+v", sseEvents["danmaku.new"])
+	}
+	if string(sseEvents["notification.new"].Payload) != `{"id":"nt-9","unread":1}` {
+		t.Fatalf("sse notification.new = %+v", sseEvents["notification.new"])
+	}
+
+	// Verify graceful fallback when a raw JSON payload (non-Envelope) arrives on a subscribed broker topic.
+	if err := broker.Publish(t.Context(), realtime.RoomBrokerTopic("video:vid-split-1"), []byte(`{"custom":"raw"}`)); err != nil {
+		t.Fatal(err)
+	}
+	fallbackWS := readWS()
+	if fallbackWS.Event != "message" || string(fallbackWS.Payload) != `{"custom":"raw"}` {
+		t.Fatalf("expected graceful fallback message frame, got %+v", fallbackWS)
+	}
+}
+
+func TestAnonymousConnectionsRejectedFromRestrictedRooms(t *testing.T) {
+	eng, err := hub.NewEngine(hub.Options{PresenceInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = eng.Drain(context.Background(), time.Second) })
+
+	mux := http.NewServeMux()
+	streamH := httpapi.StreamHandlers{
+		Engine:            eng,
+		Responder:         fakeResponder{},
+		HeartbeatInterval: time.Hour,
+	}
+	if err := streamH.Register(routeMux{mux: mux}); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	// Anonymous SSE to restricted user:* or room:* must be rejected before streaming starts.
+	for _, restricted := range []string{"user:acc-1", "room:lobby", "room:private_party"} {
+		resp, err := http.Get(srv.URL + "/api/v1/realtime/sse?channel=" + restricted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			t.Fatalf("anonymous SSE unexpectedly allowed into restricted channel %q", restricted)
+		}
+	}
+
+	// Anonymous WS allowed into public video:* read room, but dynamic subscribe to room:* or user:* must be rejected.
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/realtime/ws?channel=video:public-v1"
+	conn, _, err := websocket.Dial(t.Context(), wsURL, nil)
+	if err != nil {
+		t.Fatalf("anonymous public video ws dial failed: %v", err)
+	}
+	defer func() { _ = conn.CloseNow() }()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, _, err := conn.Read(ctx); err != nil {
+		t.Fatalf("read connected frame: %v", err)
+	}
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"subscribe","channel":"room:secret-room"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"ping"}`)); err != nil {
+		t.Fatal(err)
+	}
+	// Once pong arrives, previous subscribe control frame has been processed sequentially by readWSLoop.
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var f testWireFrame
+		if err := json.Unmarshal(data, &f); err == nil && f.Event == "pong" {
+			break
+		}
+	}
+	if got := eng.RoomOnlineCount("room:secret-room"); got != 0 {
+		t.Fatalf("anonymous WS joined restricted room:secret-room (online=%d), want 0", got)
+	}
+}
+
+type stallingDeadlineResponseWriter struct {
+	header           http.Header
+	status           atomic.Int32
+	deadlineCalls    atomic.Int32
+	flushes          atomic.Int32
+	stallAfter       int32
+	connectedFlushed chan struct{}
+	connectedOnce    sync.Once
+
+	mu       sync.Mutex
+	deadline time.Time
+}
+
+func newStallingDeadlineResponseWriter(stallAfter int32) *stallingDeadlineResponseWriter {
+	return &stallingDeadlineResponseWriter{
+		header:           make(http.Header),
+		stallAfter:       stallAfter,
+		connectedFlushed: make(chan struct{}),
+	}
+}
+
+func (w *stallingDeadlineResponseWriter) Header() http.Header { return w.header }
+
+func (w *stallingDeadlineResponseWriter) WriteHeader(code int) {
+	w.status.CompareAndSwap(0, int32(code))
+}
+
+func (w *stallingDeadlineResponseWriter) SetWriteDeadline(t time.Time) error {
+	w.deadlineCalls.Add(1)
+	w.mu.Lock()
+	w.deadline = t
+	w.mu.Unlock()
+	return nil
+}
+
+func (w *stallingDeadlineResponseWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	dl := w.deadline
+	w.mu.Unlock()
+	if dl.IsZero() {
+		return 0, os.ErrInvalid
+	}
+	if w.flushes.Load() >= w.stallAfter {
+		wait := time.Until(dl)
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			<-timer.C
+		}
+		return 0, os.ErrDeadlineExceeded
+	}
+	return len(p), nil
+}
+
+func (w *stallingDeadlineResponseWriter) Flush() {
+	n := w.flushes.Add(1)
+	if n == 1 {
+		w.connectedOnce.Do(func() { close(w.connectedFlushed) })
+	}
+}
+
+func (w *stallingDeadlineResponseWriter) FlushError() error {
+	n := w.flushes.Add(1)
+	if n == 1 {
+		w.connectedOnce.Do(func() { close(w.connectedFlushed) })
+	}
+	if n > w.stallAfter {
+		w.mu.Lock()
+		dl := w.deadline
+		w.mu.Unlock()
+		wait := time.Until(dl)
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			<-timer.C
+		}
+		return os.ErrDeadlineExceeded
+	}
+	return nil
+}
+
+func TestSSEWriteDeadlineFailureTearsDownStalledStream(t *testing.T) {
+	eng, err := hub.NewEngine(hub.Options{PresenceInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = eng.Drain(context.Background(), time.Second) })
+
+	mux := http.NewServeMux()
+	streamH := httpapi.StreamHandlers{
+		Engine:            eng,
+		Responder:         fakeResponder{},
+		HeartbeatInterval: time.Hour,
+		SSEWriteTimeout:   25 * time.Millisecond,
+	}
+	if err := streamH.Register(routeMux{mux: mux}); err != nil {
+		t.Fatal(err)
+	}
+
+	reqCtx, cancelReq := context.WithCancel(t.Context())
+	defer cancelReq()
+	req := httptest.NewRequest(http.MethodGet, "http://dokidoki.test/api/v1/realtime/sse?channel=video:sse-stalled", nil).WithContext(reqCtx)
+	rw := newStallingDeadlineResponseWriter(1)
+
+	handlerDone := make(chan struct{})
+	go func() {
+		defer close(handlerDone)
+		mux.ServeHTTP(rw, req)
+	}()
+
+	select {
+	case <-rw.connectedFlushed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for initial SSE connected flush")
+	}
+
+	// Publish an event -> triggers 2nd write+flush, which stalls past 25ms SSEWriteTimeout and returns ErrDeadlineExceeded.
+	if err := eng.PublishRoom(t.Context(), "video:sse-stalled", "danmaku.new", []byte(`{"text":"stall"}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-handlerDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("handleSSE remained pinned despite expired SSE write deadline")
+	}
+
+	if calls := rw.deadlineCalls.Load(); calls < 2 {
+		t.Fatalf("SetWriteDeadline called %d times, want >= 2 (before each SSE write+flush)", calls)
+	}
+	if got := eng.RoomOnlineCount("video:sse-stalled"); got != 0 {
+		t.Fatalf("RoomOnlineCount after SSE write deadline teardown = %d, want 0", got)
+	}
+}
+
+func TestSSECriticalBufferOverflowDisconnectsStalledStream(t *testing.T) {
+	eng, err := hub.NewEngine(hub.Options{
+		PresenceInterval:   time.Hour,
+		SendBuffer:         4,
+		PrioritySendBuffer: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = eng.Drain(context.Background(), time.Second) })
+
+	connectedReady := make(chan struct{})
+	secondWriteEntered := make(chan struct{})
+	releaseSecondWrite := make(chan struct{})
+	var connOnce, secondOnce sync.Once
+	rw := &blockingFlushWriter{
+		header: make(http.Header),
+		onFirstFlush: func() {
+			connOnce.Do(func() { close(connectedReady) })
+		},
+		onSecondWrite: func() {
+			secondOnce.Do(func() {
+				close(secondWriteEntered)
+				<-releaseSecondWrite
+			})
+		},
+	}
+
+	mux := http.NewServeMux()
+	streamH := httpapi.StreamHandlers{
+		Engine:            eng,
+		Responder:         fakeResponder{},
+		HeartbeatInterval: time.Hour,
+		SSEWriteTimeout:   2 * time.Second,
+	}
+	if err := streamH.Register(routeMux{mux: mux}); err != nil {
+		t.Fatal(err)
+	}
+
+	reqCtx, cancelReq := context.WithCancel(t.Context())
+	defer cancelReq()
+	req := httptest.NewRequest(http.MethodGet, "http://dokidoki.test/api/v1/realtime/sse?channel=video:crit-sse", nil).WithContext(reqCtx)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		mux.ServeHTTP(rw, req)
+	}()
+
+	select {
+	case <-connectedReady:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for initial SSE flush")
+	}
+	if err := eng.PublishRoom(t.Context(), "video:crit-sse", "notification.new", []byte(`{"n":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	<-secondWriteEntered
+
+	// Fill PrioritySendBuffer (2 slots) + 1 overflow frame -> triggers immediate slow-consumer eviction!
+	for range 3 {
+		if err := eng.PublishRoom(t.Context(), "video:crit-sse", "notification.new", []byte(`{"n":99}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(releaseSecondWrite)
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected SSE stream to terminate after critical S-tier buffer overflow")
+	}
+	if got := eng.RoomOnlineCount("video:crit-sse"); got != 0 {
+		t.Fatalf("RoomOnlineCount = %d, want 0", got)
+	}
+}
+
+type blockingFlushWriter struct {
+	header        http.Header
+	writes        atomic.Int32
+	onFirstFlush  func()
+	onSecondWrite func()
+}
+
+func (w *blockingFlushWriter) Header() http.Header              { return w.header }
+func (w *blockingFlushWriter) WriteHeader(int)                  {}
+func (w *blockingFlushWriter) SetWriteDeadline(time.Time) error { return nil }
+func (w *blockingFlushWriter) Flush() {
+	if w.writes.Load() == 1 && w.onFirstFlush != nil {
+		w.onFirstFlush()
+	}
+}
+func (w *blockingFlushWriter) Write(p []byte) (int, error) {
+	n := w.writes.Add(1)
+	if n == 2 && w.onSecondWrite != nil {
+		w.onSecondWrite()
+	}
+	return len(p), nil
 }

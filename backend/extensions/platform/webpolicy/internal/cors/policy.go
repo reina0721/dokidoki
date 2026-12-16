@@ -13,6 +13,8 @@ import (
 	"github.com/rs/cors"
 )
 
+const defaultAllowedHeaders = "Authorization, Content-Type, Accept, Accept-Language, X-Client-Platform, X-Captcha-Token"
+
 func CORS(cfg Settings) func(http.Handler) http.Handler {
 	return CORSWithRuntime(cfg, nil)
 }
@@ -22,11 +24,11 @@ func CORS(cfg Settings) func(http.Handler) http.Handler {
 func CORSWithRuntime(cfg Settings, originsFn func(context.Context) []string) func(http.Handler) http.Handler {
 	methods := []string{"GET", "HEAD", "POST", "DELETE", "OPTIONS", "PATCH", "PUT", "CONNECT", "TRACE"}
 	policy := cors.New(cors.Options{
-		AllowedMethods: methods, AllowedHeaders: []string{"*"},
+		AllowedMethods: methods, AllowedHeaders: []string{"*", "Authorization", "Content-Type", "X-Client-Platform", "X-Captcha-Token"},
 		ExposedHeaders: []string{"ETag", "Location", "Content-Range", "Accept-Ranges", "X-Robots-Tag"},
 		AllowCredentials: true, OptionsPassthrough: true,
 		AllowOriginRequestFunc: func(r *http.Request, origin string) bool {
-			u, ok := HTTPOrigin(origin)
+			u, ok := AppOrigin(origin)
 			if !ok {
 				return false
 			}
@@ -43,7 +45,15 @@ func CORSWithRuntime(cfg Settings, originsFn func(context.Context) []string) fun
 			if u.Scheme == "https" && (strings.EqualFold(u.Host, r.Host) || cfg.RootDomain != "" && (host == cfg.RootDomain || strings.HasSuffix(host, "."+cfg.RootDomain))) {
 				return true
 			}
-			return cfg.Environment == "dev" && (host == "localhost" || net.ParseIP(host).IsLoopback())
+			if cfg.Environment == "dev" || cfg.Environment == "test" {
+				if (u.Scheme == "http" || u.Scheme == "https") && (host == "localhost" || host == "tauri.localhost" || net.ParseIP(host).IsLoopback()) {
+					return true
+				}
+				if (u.Scheme == "tauri" || u.Scheme == "capacitor") && host == "localhost" && u.Port() == "" {
+					return true
+				}
+			}
+			return false
 		},
 	})
 	return func(next http.Handler) http.Handler {
@@ -75,6 +85,8 @@ func CORSWithRuntime(cfg Settings, originsFn func(context.Context) []string) fun
 				h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
 				if requested := r.Header.Get("Access-Control-Request-Headers"); requested != "" {
 					h.Set("Access-Control-Allow-Headers", requested)
+				} else {
+					h.Set("Access-Control-Allow-Headers", defaultAllowedHeaders)
 				}
 				w.WriteHeader(http.StatusNoContent)
 				return
@@ -91,7 +103,7 @@ func sanitizeDynamicOrigins(raw []string) []string {
 		if item == "" {
 			continue
 		}
-		u, ok := HTTPOrigin(item)
+		u, ok := AppOrigin(item)
 		if !ok || strings.Contains(u.Host, "*") {
 			continue
 		}

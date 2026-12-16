@@ -1,10 +1,10 @@
 import type {
-  AccountSettingsPayload,
   SupportedLocale,
   UserVisualSettings,
   VisualSettingKey,
   WorkbenchDevicePreferences,
 } from '~/ui/tokens/types.ts'
+import type { AccountSettingsPayload } from './auth.ts'
 
 export const VISUAL_SETTING_KEYS: readonly VisualSettingKey[] = Object.freeze([
   'locale',

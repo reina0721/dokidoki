@@ -109,14 +109,26 @@ function onSurfaceMouseDown(ev: MouseEvent) {
 }
 
 const instance = getCurrentInstance()
+let composing = false
+let compositionEndedAt = -Infinity
+
+function onCompositionStart() {
+  composing = true
+}
+
+function onCompositionEnd() {
+  composing = false
+  compositionEndedAt = performance.now()
+}
+
 function onKeyDown(ev: KeyboardEvent) {
-  if (
-    ev.key === 'Enter'
-    && props.type !== 'textarea'
-    && !ev.isComposing
-    && ev.keyCode !== 229
-    && (ev.target instanceof HTMLInputElement || ev.composedPath().some(node => node instanceof HTMLInputElement))
-  ) {
+  if (ev.key !== 'Enter' || props.type === 'textarea') return
+  if (ev.isComposing || ev.keyCode === 229) return
+  if (composing || performance.now() - compositionEndedAt < 24) {
+    ev.preventDefault()
+    return
+  }
+  if (ev.target instanceof HTMLInputElement || ev.composedPath().some(node => node instanceof HTMLInputElement)) {
     const listeners = instance?.vnode.props
     if (listeners?.onEnter || listeners?.onEnterOnce) ev.preventDefault()
     emit('enter')
@@ -207,6 +219,8 @@ function onKeyDown(ev: KeyboardEvent) {
           :autocomplete="autocomplete"
           @focus="focused = true"
           @blur="focused = false"
+          @compositionstart="onCompositionStart"
+          @compositionend="onCompositionEnd"
           @input="onInput"
           @keydown="onKeyDown"
         />
@@ -235,6 +249,8 @@ function onKeyDown(ev: KeyboardEvent) {
           :autocomplete="autocomplete"
           @focus="focused = true"
           @blur="focused = false"
+          @compositionstart="onCompositionStart"
+          @compositionend="onCompositionEnd"
           @input="onInput"
           @keydown="onKeyDown"
         />

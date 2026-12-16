@@ -18,6 +18,7 @@ import {
   useToast,
 } from '~/ui'
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { formatVideoDuration, type VideoItem } from '../api/videoApi.ts'
 import { usePublishedVideosPagedQuery } from '../composables/useVideoQueries.ts'
 
@@ -28,6 +29,7 @@ const props = defineProps<{
 
 const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { navigateToEntity } = useEntityNavigator()
+const router = useRouter()
 const toast = useToast()
 
 const page = ref(1)
@@ -58,13 +60,23 @@ const videos = computed<readonly VideoItem[]>(() => uploadsQuery.data.value?.ite
 const totalCount = computed(() => uploadsQuery.data.value?.total ?? videos.value.length)
 const hasMore = computed(() => Boolean(uploadsQuery.data.value?.hasMore))
 
-function openVideoInConsole(video: VideoItem) {
-  void navigateToEntity({
+async function openVideoInConsole(video: VideoItem) {
+  const navigated = await navigateToEntity({
     kind: 'video',
     videoUuid: video.videoUuid,
     videoId: video.videoId,
     shortCode: video.shortCode,
   })
+  if (!navigated) {
+    const token = (
+      video.shortCode
+      || video.videoUuid
+      || (video.videoId && video.videoId > 0 ? String(video.videoId) : '')
+    ).trim()
+    if (token) {
+      await router.push(`/video/patrol?q=${encodeURIComponent(token)}`)
+    }
+  }
 }
 
 async function copyVideoUuid(videoUuid: string) {
@@ -169,7 +181,7 @@ async function copyVideoUuid(videoUuid: string) {
               variant="text"
               size="sm"
               icon="copy"
-              @click="copyVideoUuid(item.videoUuid)"
+              @click.stop="copyVideoUuid(item.videoUuid)"
             >
               UUID
             </DkButton>
@@ -177,7 +189,7 @@ async function copyVideoUuid(videoUuid: string) {
               variant="tonal"
               size="sm"
               icon="external-link"
-              @click="openVideoInConsole(item)"
+              @click.stop="openVideoInConsole(item)"
             >
               {{ t('video.slot.inspectVideo') }}
             </DkButton>

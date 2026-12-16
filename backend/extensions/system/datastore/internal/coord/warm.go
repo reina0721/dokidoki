@@ -18,6 +18,7 @@ type warmBinding struct {
 
 type warmBatch struct {
 	coord     *Coordinator
+	top       storageport.Topology
 	bindings  []warmBinding
 	next      map[string]*poolGeneration
 	opened    []*poolGeneration
@@ -56,6 +57,7 @@ func (c *Coordinator) prepareTopology(ctx context.Context, top storageport.Topol
 }
 
 func (b *warmBatch) prepare(ctx context.Context, top storageport.Topology) error {
+	b.top = top.Clone()
 	c := b.coord
 	c.mu.RLock()
 	slots := make([]*scopeSlot, 0, len(c.slots))
@@ -137,6 +139,7 @@ func (b *warmBatch) commit() {
 	}
 	c.activeByStore = b.next
 	b.committed = true
+	c.health.syncTopology(b.top, now)
 }
 
 func (b *warmBatch) release() {

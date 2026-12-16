@@ -1508,3 +1508,204 @@ func (s *Service) SetKillSwitch(ctx context.Context, key string, active bool, ac
 	}
 	return cur, nil
 }
+
+var _ runtimecfg.SealedBackupStore = (*Service)(nil)
+
+// ExportSealedNamespaces exports the raw ciphertext-sealed JSON documents for all stored
+// configuration namespaces without redacting sensitive envelopes to "********".
+func (s *Service) ExportSealedNamespaces(ctx context.Context) (string, []runtimecfg.SealedNamespaceSnapshot, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", nil, err
+	}
+	activeKeyID, _, _ := s.KeyringInfo()
+
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		return "", nil, err
+	}
+	defer rel()
+
+	specs := s.schemas.Snapshot(s.localPolicy)
+	snapshots := make([]runtimecfg.SealedNamespaceSnapshot, 0, len(specs))
+	for _, spec := range specs {
+		rec, found, gErr := b.GetNamespace(ctx, spec.Namespace)
+		if gErr != nil {
+			return "", nil, gErr
+		}
+		if !found || (len(rec.Values) == 0 && len(rec.RawJSON) == 0) {
+			continue
+		}
+		rawJSON := rec.RawJSON
+		if len(rawJSON) == 0 {
+			var mErr error
+			rawJSON, mErr = json.Marshal(rec.Values)
+			if mErr != nil {
+				return "", nil, mErr
+			}
+		}
+		snapshots = append(snapshots, runtimecfg.SealedNamespaceSnapshot{
+			Namespace:      spec.Namespace,
+			Version:        rec.Version,
+			RawSealedJSON:  slices.Clone(rawJSON),
+			UpdatedBy:      rec.UpdatedBy,
+			ChangeNote:     rec.ChangeNote,
+			UpdatedAtMilli: rec.UpdatedAtMilli,
+		})
+	}
+	return activeKeyID, snapshots, nil
+}
+
+// RestoreSealedNamespaces validates and restores raw ciphertext-sealed namespace documents
+// losslessly across clean-node or disaster-recovery restores.
+func (s *Service) RestoreSealedNamespaces(ctx context.Context, snapshots []runtimecfg.SealedNamespaceSnapshot, actorAccountID string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(snapshots) == 0 {
+		return nil
+	}
+
+	type preparedNamespace struct {
+		namespace       string
+		expectedVersion int64
+		nextVersion     int64
+		values          map[string]any
+		rawJSON         []byte
+		reloadMode      runtimecfg.ReloadMode
+		changeNote      string
+	}
+
+	actor := strings.TrimSpace(actorAccountID)
+	if actor == "" {
+		actor = "system.storage.restore"
+	}
+
+	s.writeMu.RLock()
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		s.writeMu.RUnlock()
+		return err
+	}
+	released := false
+	unlockAndRelease := func() {
+		if !released {
+			released = true
+			rel()
+			s.writeMu.RUnlock()
+		}
+	}
+	defer unlockAndRelease()
+
+	prepared := make([]preparedNamespace, 0, len(snapshots))
+	for _, snap := range snapshots {
+		ns := strings.TrimSpace(snap.Namespace)
+		if !schemas.ValidNamespace(ns) {
+			return runtimecfg.ErrInvalidInput
+		}
+		spec, ok := s.schemas.Lookup(ns, s.localPolicy)
+		if !ok {
+			// Retired historical namespace no longer registered in active binary schema catalog.
+			continue
+		}
+		if len(snap.RawSealedJSON) == 0 {
+			continue
+		}
+		var rawValues map[string]any
+		if uErr := json.Unmarshal(snap.RawSealedJSON, &rawValues); uErr != nil {
+			return fmt.Errorf("decode sealed namespace %q: %w", ns, uErr)
+		}
+		if rawValues == nil {
+			return fmt.Errorf("%w: nil sealed document for namespace %q", runtimecfg.ErrInvalidInput, ns)
+		}
+
+		cur, found, gErr := b.GetNamespace(ctx, ns)
+		if gErr != nil {
+			return gErr
+		}
+		var existing map[string]any
+		var expectedVer int64
+		nextVer := int64(1)
+		if found {
+			existing = cur.Values
+			expectedVer = cur.Version
+			nextVer = cur.Version + 1
+		} else if snap.Version > 1 {
+			nextVer = snap.Version
+		}
+
+		var box *ctrlcrypto.Box
+		if schemaHasSensitiveFields(spec) {
+			box, err = s.ensureBox()
+			if err != nil {
+				return err
+			}
+		}
+		sealedValues, reloadMode, vErr := schemas.ValidateAndRestoreSealed(spec, rawValues, existing, s.localPolicy, box)
+		if vErr != nil {
+			return vErr
+		}
+		rawJSON, mErr := json.Marshal(sealedValues)
+		if mErr != nil {
+			return mErr
+		}
+		note := strings.TrimSpace(snap.ChangeNote)
+		if note == "" {
+			note = "restore sealed backup snapshot"
+		} else {
+			note = "restore backup: " + note
+		}
+		prepared = append(prepared, preparedNamespace{
+			namespace:       ns,
+			expectedVersion: expectedVer,
+			nextVersion:     nextVer,
+			values:          sealedValues,
+			rawJSON:         rawJSON,
+			reloadMode:      reloadMode,
+			changeNote:      note,
+		})
+	}
+
+	now := s.nowMillis()
+	var maxSeq int64
+	for _, item := range prepared {
+		expected := item.expectedVersion
+		rec := runtimecfg.NamespaceRecord{
+			Namespace:      item.namespace,
+			Version:        item.nextVersion,
+			Values:         item.values,
+			RawJSON:        item.rawJSON,
+			UpdatedBy:      actor,
+			ChangeNote:     item.changeNote,
+			UpdatedAtMilli: now,
+		}
+		rev := runtimecfg.NamespaceRevision{
+			Namespace:      item.namespace,
+			Version:        item.nextVersion,
+			Values:         runtimecfg.CloneValues(item.values),
+			RawJSON:        slices.Clone(item.rawJSON),
+			ActorAccountID: actor,
+			ChangeNote:     item.changeNote,
+			Action:         "update",
+			CreatedAtMilli: now,
+		}
+		seq, sErr := b.SaveNamespace(ctx, rec, rev, &expected, item.reloadMode)
+		if sErr != nil {
+			return fmt.Errorf("persist restored namespace %q: %w", item.namespace, sErr)
+		}
+		if seq > maxSeq {
+			maxSeq = seq
+		}
+	}
+	unlockAndRelease()
+
+	if maxSeq > 0 {
+		return s.applyCommitted(ctx, maxSeq)
+	}
+	return nil
+}

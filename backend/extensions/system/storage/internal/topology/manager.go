@@ -190,6 +190,7 @@ type Manager struct {
 	freezePropagationWait *time.Duration
 
 	opMu           sync.Mutex
+	backupGCMu     sync.RWMutex
 	govMu          sync.RWMutex
 	manualCordons  map[string]bool
 	cloneHistory   []storageport.CloneStatus
@@ -440,6 +441,7 @@ func (m *Manager) DeleteEndpoint(ctx context.Context, storeID string, expectedVe
 
 	next := cur.Clone()
 	delete(next.Stores, id)
+	next.CordonedStores = normalizeCordonedStores(next.CordonedStores, next.Stores)
 	if err := next.Validate(); err != nil {
 		return storageport.TopologyView{}, err
 	}
@@ -571,18 +573,19 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 	}
 
 	cur := m.router.Snapshot()
-	targetEP, ok := cur.Stores[targetStoreID]
+	targetPool, ok := cur.ResolvePool(targetStoreID)
 	if !ok {
 		return storageport.MigrationStatus{}, fmt.Errorf("%w: target store %q", storageport.ErrStoreNotFound, targetStoreID)
 	}
+	targetEP := targetPool.Primary
 	if !storageport.IsDataStoreKind(targetEP.Kind) {
 		return storageport.MigrationStatus{}, fmt.Errorf("%w: target store %q has non-datastore kind %s", storageport.ErrEngineIncompatible, targetStoreID, targetEP.Kind)
 	}
-	sourceStoreID, err := m.resolveMigrationSourceStore(cur, scopeKind, target)
+	sourceStoreID, sourcePool, err := m.resolveMigrationSourceStore(cur, scopeKind, target)
 	if err != nil {
 		return storageport.MigrationStatus{}, err
 	}
-	if sourceStoreID == targetStoreID {
+	if sourceStoreID == targetStoreID || sourcePool.Primary.ID == targetEP.ID {
 		return storageport.MigrationStatus{}, fmt.Errorf("%w: source and target store %q must differ", storageport.ErrInvalidStorageState, sourceStoreID)
 	}
 
@@ -613,10 +616,11 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 		if !topologiesEqual(cur, latest) {
 			return runtimecfg.ErrVersionConflict
 		}
-		ep, exists := latest.Stores[targetStoreID]
+		resolvedTarget, exists := latest.ResolvePool(targetStoreID)
 		if !exists {
 			return fmt.Errorf("%w: target store %q disappeared before cutover", storageport.ErrStoreNotFound, targetStoreID)
 		}
+		ep := resolvedTarget.Primary
 		if !storageport.IsDataStoreKind(ep.Kind) {
 			return fmt.Errorf("%w: target store %q has incompatible kind %s", storageport.ErrEngineIncompatible, targetStoreID, ep.Kind)
 		}
@@ -750,18 +754,27 @@ func (m *Manager) persistAndApplyLocked(ctx context.Context, next storageport.To
 	})
 }
 
-func (m *Manager) resolveMigrationSourceStore(cur storageport.Topology, scopeKind, target string) (string, error) {
+func (m *Manager) resolveMigrationSourceStore(cur storageport.Topology, scopeKind, target string) (string, storageport.ResolvedPool, error) {
 	var id string
 	switch scopeKind {
 	case "role":
-		ep, ok := cur.ResolveRole(target)
-		if !ok {
-			return "", fmt.Errorf("%w: role %q", storageport.ErrSlotUnbound, target)
+		switch target {
+		case storageport.RoleDefault:
+			id = cur.Bindings.Default
+		case storageport.RoleJobs:
+			id = cur.Bindings.Jobs
+			if id == "" {
+				id = cur.Bindings.Default
+			}
+		case storageport.RoleAudit:
+			id = cur.Bindings.Audit
+			if id == "" {
+				id = cur.Bindings.Default
+			}
 		}
-		if !storageport.IsDataStoreKind(ep.Kind) {
-			return "", fmt.Errorf("%w: source role %q bound to non-datastore %q (kind=%s)", storageport.ErrEngineIncompatible, target, ep.ID, ep.Kind)
+		if id == "" {
+			return "", storageport.ResolvedPool{}, fmt.Errorf("%w: role %q", storageport.ErrSlotUnbound, target)
 		}
-		return ep.ID, nil
 	case "group":
 		id = cur.Bindings.Groups[target]
 		if id == "" {
@@ -782,16 +795,16 @@ func (m *Manager) resolveMigrationSourceStore(cur storageport.Topology, scopeKin
 		}
 	}
 	if id == "" {
-		return "", fmt.Errorf("%w: %s %q", storageport.ErrSlotUnbound, scopeKind, target)
+		return "", storageport.ResolvedPool{}, fmt.Errorf("%w: %s %q", storageport.ErrSlotUnbound, scopeKind, target)
 	}
-	ep, ok := cur.Stores[id]
+	resolved, ok := cur.ResolvePool(id)
 	if !ok {
-		return "", fmt.Errorf("%w: source store %q", storageport.ErrStoreNotFound, id)
+		return "", storageport.ResolvedPool{}, fmt.Errorf("%w: source store %q", storageport.ErrStoreNotFound, id)
 	}
-	if !storageport.IsDataStoreKind(ep.Kind) {
-		return "", fmt.Errorf("%w: source store %q has non-datastore kind %s", storageport.ErrEngineIncompatible, id, ep.Kind)
+	if !storageport.IsDataStoreKind(resolved.Primary.Kind) {
+		return "", storageport.ResolvedPool{}, fmt.Errorf("%w: source store %q has non-datastore kind %s", storageport.ErrEngineIncompatible, id, resolved.Primary.Kind)
 	}
-	return ep.ID, nil
+	return id, resolved, nil
 }
 
 func normalizeDriverKey(raw string) string {

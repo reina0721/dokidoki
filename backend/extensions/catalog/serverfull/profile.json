@@ -428,6 +428,8 @@
     "integrations.objectstorage.video-upload",
     "integrations.pubsub.broker",
     "integrations.pubsub.controlconfig-wakeup",
+    "integrations.pubsub.eventbus-wakeup",
+    "integrations.pubsub.hotcache-wakeup",
     "integrations.ratestore.store",
     "integrations.realname.provider",
     "integrations.releasefeed.fetch",

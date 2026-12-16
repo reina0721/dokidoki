@@ -7,12 +7,16 @@ import (
 	"time"
 )
 
+const DefaultFallbackTimeout = 60 * time.Second
+
 type Settings struct {
 	Idle, IdlePerHost, ConnectionsPerHost int
-	Dial, ResponseHeader                  time.Duration
+	Dial, ResponseHeader, FallbackTimeout time.Duration
 }
 
-func defaults() Settings { return Settings{100, 8, 32, 8 * time.Second, 10 * time.Second} }
+func defaults() Settings {
+	return Settings{100, 8, 32, 8 * time.Second, 10 * time.Second, DefaultFallbackTimeout}
+}
 
 func Load(ctx context.Context, section config.Section) (Settings, error) {
 	s := defaults()

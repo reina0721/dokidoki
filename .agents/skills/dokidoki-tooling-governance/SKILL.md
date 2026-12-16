@@ -32,4 +32,4 @@ description: >-
 ./tools/go --fast test -count=1 -v ./tests/arch -run TestToolingAndCommandLiveness
 ```
 
-该守卫通过 `go/parser` 实时提取全部工具包的真实 AST 子命令与 `flag` 声明，反向扫描 `README.md`、`backend/**/*.md`、`.agents/templates/AGENTS.md` 及 `.agents/skills/**/*.md` 中的每一条 `make` 与 `./tools/go` 调用。凡报错指出的失效命令或过期参数，必须在同一提交内全部刷新变绿，严禁留下失效指令误导后续研发与 Agent 调用。
+该守卫通过 `go/parser` 实时提取全部工具包的真实 AST 子命令与 `flag` 声明，反向扫描 `README.md`、`backend/**/*.md`、`console/**/*.md`、`console/**/*.{vue,ts}`、`.agents/templates/AGENTS.md` 及 `.agents/skills/**/*.md` 中的每一条 `make`、`./tools/go` 与 `go run|build ./cmd/*` 调用。凡报错指出的失效命令或过期参数，必须在同一提交内全部刷新变绿，严禁留下失效指令误导后续研发与 Agent 调用。

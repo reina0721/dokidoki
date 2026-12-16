@@ -84,7 +84,8 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 			if strings.HasPrefix(id, "integrations.datastore-") {
 				continue
 			}
-			if id == "integrations.pubsub.controlconfig-wakeup" {
+			if strings.HasPrefix(id, "integrations.pubsub.") && strings.HasSuffix(id, "-wakeup") {
+				// In-process wakeup adapters never dial out themselves; each must delegate to a dependency-gated broker.
 				broker := graph.Providers[id]["realtime.broker@1"]
 				if broker == "" || graph.Providers[broker]["dependency.gates@1"] != "system.dependency.channels" {
 					t.Errorf("adapter %s must delegate through a dependency-gated broker, got %q", id, broker)

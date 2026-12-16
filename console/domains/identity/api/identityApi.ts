@@ -29,6 +29,7 @@ export type AdminListUsersQuery = {
   sortOrder?: 'asc' | 'desc'
   pendingOnly?: boolean
   uid?: number
+  q?: string
 }
 
 export type AdminPatchProfileRequest = ApiSchemas['ProfilesUpdateProfileRequest']
@@ -193,6 +194,7 @@ export function createIdentityApi(
           sortOrder: query.sortOrder,
           pendingOnly: query.pendingOnly ? 'true' : undefined,
           uid: query.uid,
+          q: query.q?.trim() || undefined,
         },
         signal,
       })
@@ -207,6 +209,7 @@ export function createIdentityApi(
           sortOrder: query.sortOrder,
           pendingOnly: query.pendingOnly ? 'true' : undefined,
           uid: query.uid,
+          q: query.q?.trim() || undefined,
         },
         signal,
       })

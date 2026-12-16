@@ -274,6 +274,7 @@
       "editNote": "編集部コメント",
       "pickBadge": "バッジ",
       "noteTooLong": "{max} 文字以内で入力してください。",
+      "statusArchived": "アーカイブ済み",
       "kindLabels": {
         "video": "動画",
         "article": "記事",
@@ -376,7 +377,25 @@
       "deleteDocBtn": "ドキュメント削除",
       "docDeleteImpact": "検索ドキュメント {kind}/{id} を削除します。",
       "docDeleteSuccess": "検索ドキュメントを削除しました",
-      "docDeleteFailed": "検索ドキュメントの削除に失敗しました"
+      "docDeleteFailed": "検索ドキュメントの削除に失敗しました",
+      "docKind_video": "動画",
+      "docKind_moment": "モーメント",
+      "docKind_article": "記事",
+      "docKind_qa": "Q&A",
+      "docKind_post": "サークル投稿",
+      "docKind_user": "ユーザー",
+      "docKind_favorite": "お気に入りリスト",
+      "docKind_live": "ライブルーム",
+      "docKind_entry": "Wiki エントリ",
+      "docKind_topic": "トピック",
+      "docKind_subtitle": "字幕",
+      "docKind_illustration": "イラスト",
+      "docKind_manga": "漫画",
+      "docKind_photo": "写真",
+      "docKind_poll": "アンケート",
+      "docKind_debate": "ディベート",
+      "docKind_form": "フォーム",
+      "docKind_tag": "タグ"
     },
     "translation": {
       "totalEntries": "総キャッシュ件数",
@@ -411,7 +430,14 @@
       "sendFailed": "システム通知の配信に失敗しました",
       "lastReceipt": "直近の配信結果",
       "modeBroadcast": "一斉配信",
-      "modeTargeted": "個別配信"
+      "modeTargeted": "個別配信",
+      "event_system_notice": "システムお知らせ",
+      "event_security_alert": "セキュリティ警告",
+      "event_review_result": "審査結果通知",
+      "event_badge_grant": "バッジ付与通知",
+      "event_report_receipt": "通報受付・結果",
+      "event_penalty": "処分通知",
+      "event_appeal_result": "異議申立結果"
     },
     "culture": {
       "title": "文化・成長・良番・プレイグラウンド",
@@ -528,7 +554,22 @@
       "expiresDays": "有効日数",
       "issueVoucherBtn": "引換券を発行",
       "voucherIssued": "良番引換券を発行しました",
-      "voucherFailed": "引換券の発行に失敗しました"
+      "voucherFailed": "引換券の発行に失敗しました",
+      "kind_uid": "ユーザー UID",
+      "kind_video_id": "動画 ID",
+      "tier_legendary": "レジェンダリー",
+      "tier_epic": "エピック",
+      "tier_rare": "レア",
+      "tier_memorial": "メモリアル",
+      "tier_standard": "スタンダード",
+      "pattern_range": "番号範囲",
+      "pattern_repeating": "ゾロ目（連続数字）",
+      "pattern_sequential": "連番（昇順・降順）",
+      "pattern_palindrome": "回文番号",
+      "pattern_suffix": "末尾一致",
+      "pattern_memorial": "記念番号指定",
+      "status_reserved": "予約済み",
+      "status_available": "取得可能"
     },
     "achievements": {
       "searchPlaceholder": "実績名・IDで絞り込み...",
@@ -553,7 +594,12 @@
       "deleteTitle": "実績を削除",
       "deleteImpact": "実績定義「{title}」を削除します。",
       "deleteSuccess": "実績を削除しました",
-      "deleteFailed": "実績の削除に失敗しました"
+      "deleteFailed": "実績の削除に失敗しました",
+      "criteria_open": "自由取得",
+      "criteria_manual": "管理者手動付与",
+      "criteria_account_age_days": "アカウント経過日数",
+      "criteria_uid_range": "UID 範囲",
+      "criteria_claim_code": "合言葉コード"
     },
     "campaigns": {
       "airdropsTitle": "合言葉エアドロップ",
@@ -638,7 +684,11 @@
       "videoRefOptional": "関連動画参照（任意）",
       "feedSeedBtn": "フィード項目を登録",
       "feedSeedSuccess": "フィード項目を保存しました（{id}）",
-      "feedSeedFailed": "フィード項目の保存に失敗しました"
+      "feedSeedFailed": "フィード項目の保存に失敗しました",
+      "scope_user": "ユーザーフィード",
+      "scope_anthology": "アンソロジーフィード",
+      "scope_circle": "サークルフィード",
+      "scope_tag": "タグフィード"
     },
     "federation": {
       "searchPlaceholder": "リモートドメインや理由で検索...",

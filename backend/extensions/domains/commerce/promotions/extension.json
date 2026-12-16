@@ -213,6 +213,8 @@
             "POST /api/v1/brand-deals/{dealId}/accept",
             "POST /api/v1/brand-deals/{dealId}/dispute",
             "POST /api/v1/brand-deals/{dealId}/cancel",
+            "GET /api/v1/admin/brand-deals",
+            "GET /api/v1/admin/brand-deals/{dealId}",
             "POST /api/v1/admin/brand-deals/{dealId}/resolve",
             "POST /api/v1/promotions/creative-upload-sessions",
             "POST /api/v1/promotions/campaigns",

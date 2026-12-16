@@ -22,8 +22,8 @@
 | `GET /api/v1/me/push-subscriptions/web` | `RequireSession` | 只读 · `Cache-Control: no-store` | 列出当前账号已注册的浏览器 Web Push 终端订阅 |
 | `POST /api/v1/me/push-subscriptions/web` | `RequireSession`（Cookie 写校验 `Origin`） | 按 `endpoint` 幂等覆盖 | 注册或刷新浏览器 Web Push 订阅（支持扁平 `p256dh`/`auth` 或嵌套 `keys`） |
 | `DELETE /api/v1/me/push-subscriptions/web` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等（不存在返回 `404`） | 按查询串或请求体中的 `subscriptionId` 或 `endpoint` 注销浏览器推送订阅 |
-| `GET /api/v1/me/push-subscriptions/device` | `RequireSession` | 只读 · `Cache-Control: no-store` | 列出当前账号已注册的 iOS（APNs）与 Android（FCM）设备推送令牌 |
-| `POST /api/v1/me/push-subscriptions/device` | `RequireSession`（Cookie 写校验 `Origin`） | 按 `token` 幂等覆盖 | 注册或刷新移动端 iOS / Android 设备推送令牌 |
+| `GET /api/v1/me/push-subscriptions/device` | `RequireSession` | 只读 · `Cache-Control: no-store` | 列出当前账号已注册的 iOS（APNs）、Android（FCM）与桌面客户端（`desktop`）设备推送令牌 |
+| `POST /api/v1/me/push-subscriptions/device` | `RequireSession`（Cookie 写校验 `Origin`） | 按 `token` 幂等覆盖 | 注册或刷新 iOS / Android / Desktop 设备推送令牌（上游返回 `404`/`410` 永久失效时自动清退僵尸设备） |
 | `DELETE /api/v1/me/push-subscriptions/device` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等（不存在返回 `404`） | 按查询串或请求体中的 `deviceId` 或 `token` 注销移动端推送设备 |
 | `POST /api/v1/admin/notifications/system` | `RequirePermission`（`admin.notifications.send`） | 非幂等 · `admission.Guarded` 限流 · 审计 `notifications.system.send` | 管理端向指定 `uid`/账号列表（最多 `1000` 人）或全站广播高优系统通知 |
 
@@ -162,7 +162,7 @@ Cookie: dokidoki_session=<opaque-session>
 | `notifications.invalid_pagination` | `422` | 收件箱 `limit` 超出 `[1, 100]` | 重置 `limit=20` 后重试 |
 | `notifications.invalid_cursor` | `422` | 收件箱分页 `cursor` 解码失败、时间戳 `<= 0` 或 ID 为空 | 丢弃失效游标，重新加载收件箱第一页 |
 | `notifications.invalid_timezone` | `422` | 邮件摘要预览传入无法被时区库识别的非 IANA 时区字符串 | 改用 `Intl.DateTimeFormat().resolvedOptions().timeZone` 标准 IANA 标识 |
-| `notifications.invalid_platform` | `422` | 移动端推送注册 `platform` 不属于 `ios` 或 `android` | 按客户端系统传入 `ios` 或 `android` |
+| `notifications.invalid_platform` | `422` | 设备推送注册 `platform` 不属于 `ios`、`android` 或 `desktop` | 按客户端运行平台传入 `ios`、`android` 或 `desktop` |
 | `notifications.invalid_subscription` | `422` | Web Push `endpoint` 非 `https://`、缺少 `p256dh`/`auth`、设备 `token` 为空/超长，或注销时未传任何定位参数 | 检查浏览器/系统推送权限返回对象完整性 |
 | `notifications.not_found` | `404` | `notificationId` 不存在或不属于当前登录账号 | 从本地列表中移除该条目并同步未读数 |
 | `notifications.subscription_not_found` | `404` | 待注销的 Web Push 订阅或移动端推送设备不存在 | 视为本地已解绑，直接清理本地缓存状态 |

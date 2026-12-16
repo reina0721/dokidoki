@@ -11,6 +11,7 @@ type vaultDoc struct {
 	Kind              string `store:"kind"`
 	Number            int64  `store:"number"`
 	Status            string `store:"status"`
+	PrevStatus        string `store:"prevStatus,omitempty"`
 	Tier              string `store:"tier"`
 	AssignedAccountID string `store:"assignedAccountId,omitempty"`
 	Note              string `store:"note,omitempty"`
@@ -18,6 +19,7 @@ type vaultDoc struct {
 	CreatedAt         int64  `store:"createdAt"`
 	UpdatedAt         int64  `store:"updatedAt"`
 	ClaimedAt         *int64 `store:"claimedAt,omitempty"`
+	ReservedUntil     *int64 `store:"reservedUntil,omitempty"`
 }
 
 func (d vaultDoc) toAPI() api.VaultEntry {
@@ -33,6 +35,7 @@ func (d vaultDoc) toAPI() api.VaultEntry {
 		CreatedAt:         d.CreatedAt,
 		UpdatedAt:         d.UpdatedAt,
 		ClaimedAt:         d.ClaimedAt,
+		ReservedUntil:     d.ReservedUntil,
 	}
 }
 
@@ -81,6 +84,7 @@ type voucherDoc struct {
 	Note                string   `store:"note,omitempty"`
 	IssuedBy            string   `store:"issuedBy,omitempty"`
 	ExpiresAt           *int64   `store:"expiresAt,omitempty"`
+	ReservedUntil       *int64   `store:"reservedUntil,omitempty"`
 	CreatedAt           int64    `store:"createdAt"`
 	RedeemedAt          *int64   `store:"redeemedAt,omitempty"`
 }
@@ -99,6 +103,7 @@ func (d voucherDoc) toAPI() api.Voucher {
 		Note:                d.Note,
 		IssuedBy:            d.IssuedBy,
 		ExpiresAt:           d.ExpiresAt,
+		ReservedUntil:       d.ReservedUntil,
 		CreatedAt:           d.CreatedAt,
 		RedeemedAt:          d.RedeemedAt,
 	}

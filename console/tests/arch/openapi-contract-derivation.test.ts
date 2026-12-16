@@ -55,6 +55,7 @@ describe('Arch Guard 10: Compile-time OpenAPI contract derivation across all dom
   const openApiSchemas = loadOpenApiSchemaNames()
 
   const domainContractModules = [
+    'platform/auth/composables/useAuth.ts',
     'domains/overview/composables/useOverviewQueries.ts',
     'domains/identity/api/identityApi.ts',
     'domains/site/types/site.ts',

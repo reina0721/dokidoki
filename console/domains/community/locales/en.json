@@ -274,6 +274,7 @@
       "editNote": "Editorial note",
       "pickBadge": "Badge",
       "noteTooLong": "Use no more than {max} characters.",
+      "statusArchived": "Archived",
       "kindLabels": {
         "video": "Video",
         "article": "Article",
@@ -376,7 +377,25 @@
       "deleteDocBtn": "Delete Document",
       "docDeleteImpact": "Delete indexed search document {kind}/{id}.",
       "docDeleteSuccess": "Search document removed from index",
-      "docDeleteFailed": "Failed to delete search document"
+      "docDeleteFailed": "Failed to delete search document",
+      "docKind_video": "Video",
+      "docKind_moment": "Moment",
+      "docKind_article": "Article",
+      "docKind_qa": "Q&A",
+      "docKind_post": "Circle Post",
+      "docKind_user": "User",
+      "docKind_favorite": "Favorite List",
+      "docKind_live": "Live Room",
+      "docKind_entry": "Wiki Entry",
+      "docKind_topic": "Topic",
+      "docKind_subtitle": "Subtitle",
+      "docKind_illustration": "Illustration",
+      "docKind_manga": "Manga",
+      "docKind_photo": "Photography",
+      "docKind_poll": "Poll",
+      "docKind_debate": "Debate",
+      "docKind_form": "Form",
+      "docKind_tag": "Tag"
     },
     "translation": {
       "totalEntries": "Total Cached Entries",
@@ -411,7 +430,14 @@
       "sendFailed": "Failed to dispatch system notice",
       "lastReceipt": "Last Delivery Receipt",
       "modeBroadcast": "Broadcast",
-      "modeTargeted": "Targeted"
+      "modeTargeted": "Targeted",
+      "event_system_notice": "System Notice",
+      "event_security_alert": "Security Alert",
+      "event_review_result": "Review Result",
+      "event_badge_grant": "Badge Grant",
+      "event_report_receipt": "Report Receipt",
+      "event_penalty": "Penalty Notice",
+      "event_appeal_result": "Appeal Result"
     },
     "culture": {
       "title": "Culture, Growth, Vanity & Playgrounds",
@@ -528,7 +554,22 @@
       "expiresDays": "Expires In (days)",
       "issueVoucherBtn": "Issue Voucher",
       "voucherIssued": "Vanity voucher issued",
-      "voucherFailed": "Failed to issue vanity voucher"
+      "voucherFailed": "Failed to issue vanity voucher",
+      "kind_uid": "User UID",
+      "kind_video_id": "Video ID",
+      "tier_legendary": "Legendary",
+      "tier_epic": "Epic",
+      "tier_rare": "Rare",
+      "tier_memorial": "Memorial",
+      "tier_standard": "Standard",
+      "pattern_range": "Number Range",
+      "pattern_repeating": "Repeating Digits",
+      "pattern_sequential": "Sequential Digits",
+      "pattern_palindrome": "Palindrome",
+      "pattern_suffix": "Suffix Match",
+      "pattern_memorial": "Memorial Numbers",
+      "status_reserved": "Reserved",
+      "status_available": "Available"
     },
     "achievements": {
       "searchPlaceholder": "Filter achievements by title or ID...",
@@ -553,7 +594,12 @@
       "deleteTitle": "Delete Achievement",
       "deleteImpact": "Delete achievement definition \"{title}\".",
       "deleteSuccess": "Achievement deleted",
-      "deleteFailed": "Failed to delete achievement"
+      "deleteFailed": "Failed to delete achievement",
+      "criteria_open": "Open Claim",
+      "criteria_manual": "Manual Admin Grant",
+      "criteria_account_age_days": "Account Age (Days)",
+      "criteria_uid_range": "UID Range",
+      "criteria_claim_code": "Passphrase Claim Code"
     },
     "campaigns": {
       "airdropsTitle": "Passphrase Airdrops",
@@ -638,7 +684,11 @@
       "videoRefOptional": "Video Ref (optional)",
       "feedSeedBtn": "Upsert Feed Item",
       "feedSeedSuccess": "Syndication feed item saved ({id})",
-      "feedSeedFailed": "Failed to save feed item"
+      "feedSeedFailed": "Failed to save feed item",
+      "scope_user": "User Feed",
+      "scope_anthology": "Anthology Feed",
+      "scope_circle": "Circle Feed",
+      "scope_tag": "Tag Feed"
     },
     "federation": {
       "searchPlaceholder": "Filter remote domains or reasons...",

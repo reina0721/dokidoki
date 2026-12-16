@@ -157,6 +157,14 @@ describe('@dokidoki/domain-identity manifest & contributions', () => {
       }
     }
     expect(missing).toEqual([])
+
+    const drawerSrc = fs.readFileSync(
+      path.join(domainDir, 'components', 'UserDetailDrawer.vue'),
+      'utf8',
+    )
+    expect(drawerSrc).toContain("activeTab === 'extensions'")
+    expect(drawerSrc).toContain('layout="tabs"')
+    expect(drawerSrc).not.toContain('layout="stack"')
   })
 })
 
@@ -168,8 +176,10 @@ describe('@dokidoki/domain-identity 32-route admin API coverage', () => {
     const api = createIdentityApi(client)
 
     // 1. Profiles (5)
-    await api.listAdminUsers({ page: 1, pageSize: 20, sortBy: 'uid', sortOrder: 'asc', pendingOnly: true, uid: 42 })
-    await api.listBlockedUsers({ page: 2, pageSize: 50, sortBy: 'updatedAt', sortOrder: 'desc' })
+    await api.listAdminUsers({ page: 1, pageSize: 20, sortBy: 'uid', sortOrder: 'asc', pendingOnly: true, uid: 42, q: 'rin' })
+    await api.listBlockedUsers({ page: 2, pageSize: 50, sortBy: 'updatedAt', sortOrder: 'desc', q: 'spam' })
+    expect(calls[0]?.query?.q).toBe('rin')
+    expect(calls[1]?.query?.q).toBe('spam')
     await api.patchAdminUserProfile(42, { nickname: 'Rin', signature: 'Hello' })
     await api.approveAdminUserProfile(42)
     await api.clearAdminUserProfile(42)

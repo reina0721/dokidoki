@@ -1111,3 +1111,133 @@ func TestAccountScopedIdempotencyKeyPreventsCrossBuyerCollision(t *testing.T) {
 		t.Fatalf("expected ErrIdempotencyConflict for same buyer altered replay, got %v", err)
 	}
 }
+
+type flakyCheckoutProvider struct {
+	failErr error
+	calls   int
+}
+
+func (p *flakyCheckoutProvider) Name() string { return "flaky-test" }
+
+func (p *flakyCheckoutProvider) CreateIntent(_ context.Context, req billing.PaymentIntentRequest) (billing.PaymentIntent, error) {
+	p.calls++
+	if p.failErr != nil {
+		return billing.PaymentIntent{}, p.failErr
+	}
+	return billing.PaymentIntent{
+		Provider:    "flaky-test",
+		ProviderRef: "pi-" + req.OrderID,
+		OrderID:     req.OrderID,
+		Status:      "pending",
+		CheckoutURL: "https://pay.invalid/checkout/" + req.OrderID,
+	}, nil
+}
+
+func (p *flakyCheckoutProvider) VerifyCallback(_ context.Context, _ billing.CallbackPayload) (billing.CallbackVerification, error) {
+	return billing.CallbackVerification{}, errors.New("unused in test")
+}
+
+func TestRefundDecrementsAllTimeThankYouBoardAndCallbackIntentErrorAllowsRetry(t *testing.T) {
+	ctx, _, st := newTestStore(t, Dependencies{})
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC).UnixMilli()
+
+	// 1. Charge via callback payMode when checkoutProvider.CreateIntent fails:
+	// must surface error (never swallow it) and allow idempotent retry to create the intent cleanly.
+	provider := &flakyCheckoutProvider{failErr: errors.New("upstream gateway timeout")}
+	cbInput := api.CreateChargeInput{
+		BuyerAccountID:     "supporter-1",
+		BuyerUID:           501,
+		RecipientAccountID: "creator-ty",
+		RecipientUID:       601,
+		WorkKind:           "video",
+		WorkID:             "vid-ty-1",
+		AmountCents:        1000,
+		Currency:           "CNY",
+		PayMode:            api.PayModeCallback,
+		Message:            "Great video!",
+		IdempotencyKey:     "cb-charge-idem-1",
+		Now:                now,
+	}
+	if _, err := st.CreateCharge(ctx, cbInput, provider); err == nil {
+		t.Fatal("expected CreateCharge to return checkoutProvider.CreateIntent error, got nil")
+	}
+
+	// Retry with identical IdempotencyKey after gateway recovers -> succeeds with non-nil PaymentIntent!
+	provider.failErr = nil
+	cbOut, err := st.CreateCharge(ctx, cbInput, provider)
+	if err != nil {
+		t.Fatalf("expected idempotent retry after CreateIntent failure to succeed, got %v", err)
+	}
+	if !cbOut.Idempotent || cbOut.PaymentIntent == nil || cbOut.PaymentIntent.OrderID != cbOut.Charge.OrderID {
+		t.Fatalf("expected recovered PaymentIntent on idempotent replay, got %+v", cbOut)
+	}
+	if provider.calls != 2 {
+		t.Fatalf("expected 2 CreateIntent calls across failure + retry, got %d", provider.calls)
+	}
+
+	// 2. Settle the callback charge -> populates both monthly and all_time Thank-You leaderboards (creator + work).
+	settleOut, err := st.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		Provider:        "flaky-test",
+		EventID:         "evt-paid-1",
+		ProviderTxID:    "ptx-1",
+		OrderID:         cbOut.Charge.OrderID,
+		Status:          "paid",
+		AmountCents:     1000,
+		Currency:        "CNY",
+		SettledAtMillis: now + 1000,
+	}, now+1000)
+	if err != nil || settleOut.Status != api.OrderStatusSettled {
+		t.Fatalf("ProcessPaymentCallback(paid) failed: %+v err=%v", settleOut, err)
+	}
+
+	creatorAllBefore, err := st.GetThankYouBoard(ctx, api.ThankYouQuery{
+		Scope:            api.ThankYouScopeCreator,
+		CreatorAccountID: "creator-ty",
+		Period:           api.ThankYouPeriodAllTime,
+	})
+	if err != nil || len(creatorAllBefore) != 1 || creatorAllBefore[0].TotalCents != 1000 {
+		t.Fatalf("expected creator all_time Thank-You entry=1000 before refund, got %+v err=%v", creatorAllBefore, err)
+	}
+	workAllBefore, err := st.GetThankYouBoard(ctx, api.ThankYouQuery{
+		Scope:    api.ThankYouScopeWork,
+		WorkKind: "video",
+		WorkID:   "vid-ty-1",
+		Period:   api.ThankYouPeriodAllTime,
+	})
+	if err != nil || len(workAllBefore) != 1 || workAllBefore[0].TotalCents != 1000 {
+		t.Fatalf("expected work all_time Thank-You entry=1000 before refund, got %+v err=%v", workAllBefore, err)
+	}
+
+	// 3. Refund the settled charge -> MUST decrement BOTH monthly AND all_time Thank-You leaderboards to empty!
+	refundOut, err := st.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		Provider:        "flaky-test",
+		EventID:         "evt-refund-1",
+		ProviderTxID:    "ptx-1-ref",
+		OrderID:         cbOut.Charge.OrderID,
+		Status:          "refunded",
+		AmountCents:     1000,
+		Currency:        "CNY",
+		SettledAtMillis: now + 2000,
+	}, now+2000)
+	if err != nil || refundOut.Status != api.OrderStatusRefunded {
+		t.Fatalf("ProcessPaymentCallback(refund) failed: %+v err=%v", refundOut, err)
+	}
+
+	creatorAllAfter, err := st.GetThankYouBoard(ctx, api.ThankYouQuery{
+		Scope:            api.ThankYouScopeCreator,
+		CreatorAccountID: "creator-ty",
+		Period:           api.ThankYouPeriodAllTime,
+	})
+	if err != nil || len(creatorAllAfter) != 0 {
+		t.Fatalf("expected creator all_time Thank-You board empty after refund, got %+v err=%v", creatorAllAfter, err)
+	}
+	workAllAfter, err := st.GetThankYouBoard(ctx, api.ThankYouQuery{
+		Scope:    api.ThankYouScopeWork,
+		WorkKind: "video",
+		WorkID:   "vid-ty-1",
+		Period:   api.ThankYouPeriodAllTime,
+	})
+	if err != nil || len(workAllAfter) != 0 {
+		t.Fatalf("expected work all_time Thank-You board empty after refund, got %+v err=%v", workAllAfter, err)
+	}
+}

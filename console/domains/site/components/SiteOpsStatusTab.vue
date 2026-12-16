@@ -95,19 +95,19 @@ const ALL_COMPONENTS: readonly StatusComponentName[] = [
   'overall',
 ]
 
-const severityOptions: readonly DkSelectOption[] = [
-  { label: 'minor', value: 'minor' },
-  { label: 'major', value: 'major' },
-  { label: 'critical', value: 'critical' },
-  { label: 'maintenance', value: 'maintenance' },
-]
+const severityOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.ops.status.severity_minor'), value: 'minor' },
+  { label: t('site.ops.status.severity_major'), value: 'major' },
+  { label: t('site.ops.status.severity_critical'), value: 'critical' },
+  { label: t('site.ops.status.severity_maintenance'), value: 'maintenance' },
+])
 
-const incidentStatusOptions: readonly DkSelectOption[] = [
-  { label: 'investigating', value: 'investigating' },
-  { label: 'identified', value: 'identified' },
-  { label: 'monitoring', value: 'monitoring' },
-  { label: 'resolved', value: 'resolved' },
-]
+const incidentStatusOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.ops.status.status_investigating'), value: 'investigating' },
+  { label: t('site.ops.status.status_identified'), value: 'identified' },
+  { label: t('site.ops.status.status_monitoring'), value: 'monitoring' },
+  { label: t('site.ops.status.status_resolved'), value: 'resolved' },
+])
 
 const incidentColumns = computed<DkTableColumn<SiteOperationsStatusIncident>[]>(() => [
   { key: 'title', label: t('site.ops.status.colTitle'), minWidth: '200px' },

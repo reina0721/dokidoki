@@ -35,7 +35,7 @@
     "test:unit": "vitest run --config vitest.config.ts ui/ sdk/ platform/ domains/ server/",
     "test:arch": "vitest run --config vitest.config.ts tests/arch",
     "test:e2e": "playwright test --config playwright.config.ts",
-    "verify": "pnpm run sync:openapi:check && pnpm run arch:check && pnpm run typecheck && pnpm run test:unit && pnpm run build"
+    "verify": "pnpm run sync:openapi:check && pnpm run arch:check && pnpm run typecheck && pnpm run test:unit && pnpm run build && pnpm run test:arch"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",

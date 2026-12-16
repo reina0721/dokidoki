@@ -32,8 +32,8 @@
 | `GET /api/v1/me/space/visitors` | `RequireSession` | 只读 · `Cache-Control: no-store` | 分页查询当前账号空间的最近访客列表（本人开启 `invisibleVisit` 时返回空列表） |
 | `DELETE /api/v1/me/space/visitors/{visitorUid}` | `RequireSession`（校验 `Origin`） | 幂等 · `admission.Guarded` 限流 | 按访客公开 `visitorUid` 移除本人空间中的单条访客记录 |
 | `DELETE /api/v1/me/space/visitors` | `RequireSession`（校验 `Origin`） | 幂等 · `admission.Guarded` 限流 | 清空本人空间下的全部最近访客记录 |
-| `GET /api/v1/admin/users` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理端分页检索用户资料（支持 `pendingOnly=true` 待审筛选与 `uid` 精确匹配） |
-| `GET /api/v1/admin/users/blocked` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理端分页查询当前处于禁言或封禁限制态的用户资料列表 |
+| `GET /api/v1/admin/users` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理端分页检索用户资料（支持 `q` 用户名/昵称/UID 关键字、`pendingOnly=true` 待审筛选与 `uid` 精确匹配） |
+| `GET /api/v1/admin/users/blocked` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理端分页查询当前处于禁言或封禁限制态的用户资料列表（支持 `q` 关键字与 `uid` 筛选） |
 | `PATCH /api/v1/admin/users/{uid}/profile` | `RequirePermission` + `admin.users.write`（校验 `Origin`） | 局部三态幂等 · `Cache-Control: no-store` | 管理端直接修订目标 `uid` 的用户资料（不置 `pendingReview` 标记，写审计日志） |
 | `POST /api/v1/admin/users/{uid}/profile/approve` | `RequirePermission` + `admin.users.write`（校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 审核通过指定 `uid` 的待审资料变更并清除 `pendingReview` 标记 |
 | `POST /api/v1/admin/users/{uid}/profile/clear` | `RequirePermission` + `admin.users.write`（校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 一键清空指定 `uid` 的违规昵称、签名、头像与横幅并记录审核审计 |

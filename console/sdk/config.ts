@@ -30,6 +30,7 @@ export const consolePublicConfigSchema = z.object({
   communitySiteUrl: z.string().url().or(z.literal('')).default('http://127.0.0.1:3000'),
   defaultLocale: z.enum(SUPPORTED_LOCALES as [SupportedLocale, ...SupportedLocale[]]).default('zh-Hans'),
   environment: z.enum(['development', 'staging', 'production']).default('development'),
+  excludedDomains: z.array(z.string()).default([]),
 })
 
 export type ConsolePublicConfig = z.infer<typeof consolePublicConfigSchema>

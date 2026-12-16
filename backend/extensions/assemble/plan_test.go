@@ -209,19 +209,22 @@ func TestFailedOrUnauthorizedBindingSealsAllViews(t *testing.T) {
 	}
 	c.Manifests[0].Units[0].Config = []string{"OPEN"}
 	_, err = assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) {
-		return nil, errors.New("private-secret-value")
+		return nil, errors.New("connect postgres://admin:private-secret-value@db.internal:5432/app: connection refused")
 	})
-	if err == nil || strings.Contains(err.Error(), "private-secret-value") {
+	if err == nil || strings.Contains(err.Error(), "private-secret-value") || !strings.Contains(err.Error(), "connection refused") {
 		t.Fatal(err)
 	}
 }
 
-func TestFailedConstructorDoesNotExposeItsPanicOrRetainScope(t *testing.T) {
+func TestFailedConstructorSanitizesPanicAndSealsScope(t *testing.T) {
 	c := catalog(spi.Declaration{ID: "kit.stage"})
 	var retained *assemble.Scope
-	c.Bindings["kit.stage"] = func(s *assemble.Scope) error { retained = s; panic("private-value") }
+	c.Bindings["kit.stage"] = func(s *assemble.Scope) error {
+		retained = s
+		panic("dial redis://:private-value@127.0.0.1:6379/0: i/o timeout")
+	}
 	_, err := assemble.Build(t.Context(), c, nil)
-	if err == nil || !strings.Contains(err.Error(), "register unit kit.stage") || !strings.Contains(err.Error(), "panicked") || strings.Contains(err.Error(), "private-value") {
+	if err == nil || !strings.Contains(err.Error(), "register unit kit.stage") || !strings.Contains(err.Error(), "panicked") || !strings.Contains(err.Error(), "i/o timeout") || strings.Contains(err.Error(), "private-value") {
 		t.Fatal(err)
 	}
 	if err := retained.Add(host.Unit{ID: "kit.stage"}); err == nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/http"
+	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 )
 
 type RouteInputs struct {
@@ -84,6 +85,9 @@ type ExtendedRouteInputs struct {
 }
 
 func RegisterExtendedHTTP(in ExtendedRouteInputs) error {
+	if vs, ok := in.Store.(*persistence.VideoStore); ok && in.Accounts != nil {
+		vs.SetAccountDirectory(in.Accounts)
+	}
 	return httpapi.ExtendedHandlers{
 		Store:        in.Store,
 		Profiles:     in.Profiles,

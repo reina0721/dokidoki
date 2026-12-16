@@ -37,7 +37,7 @@ func TestDecentralizedLeafLocaleCatalogsRenderAndFallbackToEnglish(t *testing.T)
 				t.Fatalf("catalog %s failed validation: %v", leafName, err)
 			}
 			for _, key := range keys {
-				// 1. Default / omitted Accept-Language and unsupported locale MUST fall back to "en" (Decision D2).
+				// 1. Default / omitted Accept-Language and unsupported locale MUST fall back to "en".
 				locDefault, msgDefault := cat.Render([]string{transport.DefaultLocale}, key, nil)
 				locUnsupported, msgUnsupported := cat.Render([]string{"fr-FR", "de-DE"}, key, nil)
 				if locDefault != "en" || msgDefault == "" || locUnsupported != "en" || msgUnsupported != msgDefault {

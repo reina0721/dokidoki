@@ -14,7 +14,7 @@ import (
 )
 
 func TestModernAPIEnvelopeWireShapeAndHeaders(t *testing.T) {
-	// 1. Minimal success envelope (Decision D5): {"data":...} with optional "meta", never legacy "success"/"message".
+	// 1. Minimal success envelope: {"data":...} with optional "meta", never legacy "success"/"message".
 	rawOK, err := json.Marshal(transport.Envelope[map[string]string]{
 		Data: map[string]string{"status": "ok"},
 		Meta: &transport.Meta{Page: &transport.PageMeta{Page: 1, PageSize: 20, Total: 42, HasMore: true}},

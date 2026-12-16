@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// Envelope is the uniform modern success response wrapper (Decision D5).
+// Envelope is the uniform modern success response wrapper.
 // By default successful responses return only {"data": ...}; meta is included
 // only for pagination or genuine dynamic notices.
 type Envelope[T any] struct {

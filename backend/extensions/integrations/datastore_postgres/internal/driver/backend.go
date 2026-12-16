@@ -124,6 +124,11 @@ func extractTTLRules(spec datastore.CollectionSpec) []ttlRule {
 	return rules
 }
 
+const (
+	pgTTLPurgeInterval   = 5 * time.Second
+	pgTTLPurgeBatchLimit = 256
+)
+
 // Backend implements datastore.Backend on top of a pure-Go pgxpool.Pool.
 type Backend struct {
 	endpointID string
@@ -132,6 +137,9 @@ type Backend struct {
 
 	mu    sync.RWMutex
 	metas map[string]*collectionMeta
+
+	ttlPurgeMu   sync.Mutex
+	lastTTLPurge map[string]int64
 }
 
 var _ datastore.Backend = (*Backend)(nil)
@@ -166,9 +174,10 @@ func Open(ctx context.Context, ep storage.Endpoint) (datastore.Backend, error) {
 	}
 
 	return &Backend{
-		endpointID: ep.ID,
-		pool:       pool,
-		metas:      map[string]*collectionMeta{},
+		endpointID:   ep.ID,
+		pool:         pool,
+		metas:        map[string]*collectionMeta{},
+		lastTTLPurge: map[string]int64{},
 	}, nil
 }
 
@@ -502,6 +511,32 @@ func (b *Backend) getCollectionMeta(ctx context.Context, name string) (*collecti
 	b.metas[name] = meta
 	b.mu.Unlock()
 	return meta, nil
+}
+
+func (b *Backend) shouldPurgeTTL(tableName string) bool {
+	nowNano := time.Now().UnixNano()
+	b.ttlPurgeMu.Lock()
+	last := b.lastTTLPurge[tableName]
+	if last != 0 && nowNano-last < int64(pgTTLPurgeInterval) {
+		b.ttlPurgeMu.Unlock()
+		return false
+	}
+	b.lastTTLPurge[tableName] = nowNano
+	b.ttlPurgeMu.Unlock()
+	return true
+}
+
+func (b *Backend) maybePurgeExpired(ctx context.Context, r queryRunner, tableName string) error {
+	if !b.shouldPurgeTTL(tableName) {
+		return nil
+	}
+	qTable := QuoteIdent(tableName)
+	sql := fmt.Sprintf(
+		`DELETE FROM %s WHERE "_id" IN (SELECT "_id" FROM %s WHERE "_expires_at" IS NOT NULL AND "_expires_at" <= NOW() LIMIT %d)`,
+		qTable, qTable, pgTTLPurgeBatchLimit,
+	)
+	_, err := r.Exec(ctx, sql)
+	return MapPgError(err)
 }
 
 func (b *Backend) purgeExpired(ctx context.Context, r queryRunner, tableName string) error {

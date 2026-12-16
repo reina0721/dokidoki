@@ -28,7 +28,8 @@ test('command search keeps syntax optional and the magnifier executes the keyboa
   await expect(syntax).not.toHaveAttribute('open', '')
   await input.fill('dk12345')
   await input.press('Enter')
-  await expect(page).toHaveURL(/\/video\/pending\?q=DK12345/)
+  // DK short codes resolve to the patrol view so already-published videos are found too.
+  await expect(page).toHaveURL(/\/video\/patrol\?q=DK12345/)
 })
 
 test('IME selection does not run a command or dismiss the palette', async ({ page }) => {

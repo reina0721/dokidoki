@@ -24,7 +24,7 @@ func TestPaginationValidationAndRFC9562UUIDv7Contracts(t *testing.T) {
 		t.Fatalf("unexpected page meta: %+v", meta)
 	}
 
-	// 2. Pure-stdlib RFC 9562 UUIDv7 generates lowercase version-7 variant-2 time-ordered IDs (Decision D4).
+	// 2. Pure-stdlib RFC 9562 UUIDv7 generates lowercase version-7 variant-2 time-ordered IDs.
 	id1, err := entropy.UUIDv7(nil)
 	if err != nil {
 		t.Fatal(err)

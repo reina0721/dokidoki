@@ -98,8 +98,16 @@
       }
     },
     "error": {
-      "unexpected": "예기치 않은 콘솔 오류가 발생했습니다.",
-      "returnHome": "콘솔 개요로 돌아가기"
+      "unexpected": "예기치 않은 콘솔 오류가 발생했습니다",
+      "unexpectedHint": "화면을 불러오는 중 문제가 발생했습니다. 콘솔 개요로 돌아가거나 새로고침해 주세요.",
+      "notFoundTitle": "페이지를 찾을 수 없습니다",
+      "notFoundHint": "요청하신 콘솔 경로가 존재하지 않거나 이동되었습니다.",
+      "forbiddenTitle": "접근이 제한되어 있습니다",
+      "forbiddenHint": "현재 계정에는 이 리소스를 열 수 있는 권한이 없습니다.",
+      "unauthorizedTitle": "세션 재인증이 필요합니다",
+      "unauthorizedHint": "계속 작업하려면 다시 로그인해 주세요.",
+      "returnHome": "콘솔 개요로 돌아가기",
+      "requestId": "요청 ID"
     },
     "settings": {
       "title": "설정",

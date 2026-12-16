@@ -13,7 +13,7 @@ import (
 // Middleware resolves the ordered BCP-47 locale preference chain for each request:
 //  1. Explicit ?locale= query parameter (when valid BCP-47)
 //  2. Accept-Language header tags sorted by quality weight
-//  3. Canonical parent fallbacks and hard fallback to "en" (Decision D2)
+//  3. Canonical parent fallbacks and hard fallback to "en"
 //
 // This middleware is 100% stateless and performs zero DB or session lookups.
 func Middleware() func(http.Handler) http.Handler {

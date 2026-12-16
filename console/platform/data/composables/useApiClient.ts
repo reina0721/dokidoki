@@ -61,6 +61,9 @@ export function reportApiErrorToast(err: unknown, fallbackTitle = 'Request faile
   const toast = useToast()
   if (err && typeof err === 'object' && 'code' in err && 'status' in err) {
     const apiErr = err as ApiError
+    const openedHighSecPrompt
+      = apiErr.status === 401
+      && (apiErr.code === 'auth.bearer_required' || apiErr.highSecRequired === true)
     try {
       useBatchTasksStore().pushApiError({
         status: apiErr.status,
@@ -71,6 +74,7 @@ export function reportApiErrorToast(err: unknown, fallbackTitle = 'Request faile
     } catch {
       // Ignore outside Pinia
     }
+    if (openedHighSecPrompt) return
     toast.error(apiErr.message || fallbackTitle, apiErr.code, apiErr.requestId)
     return
   }

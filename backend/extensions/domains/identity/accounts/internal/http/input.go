@@ -18,6 +18,7 @@ type RegisterRequest struct {
 	Username          string  `json:"username"`
 	Nickname          *string `json:"nickname,omitempty"`
 	DeviceFingerprint string  `json:"deviceFingerprint,omitempty"`
+	TokenDelivery     string  `json:"tokenDelivery,omitempty"`
 }
 
 type LoginRequest struct {
@@ -28,6 +29,16 @@ type LoginRequest struct {
 	VerificationCode   string `json:"verificationCode,omitempty"`
 	CancelDeactivation bool   `json:"cancelDeactivation,omitempty"`
 	DeviceFingerprint  string `json:"deviceFingerprint,omitempty"`
+	TokenDelivery      string `json:"tokenDelivery,omitempty"`
+}
+
+type RefreshTokenRequest struct {
+	RefreshToken      string `json:"refreshToken"`
+	DeviceFingerprint string `json:"deviceFingerprint,omitempty"`
+}
+
+type LogoutRequest struct {
+	RefreshToken string `json:"refreshToken,omitempty"`
 }
 
 type ElevateSessionRequest struct {
@@ -38,9 +49,12 @@ type ElevateSessionRequest struct {
 }
 
 type MagicLinkVerifyRequest struct {
-	Token              string `json:"token"`
+	Token              string `json:"token,omitempty"`
+	Email              string `json:"email,omitempty"`
+	Code               string `json:"code,omitempty"`
 	CancelDeactivation bool   `json:"cancelDeactivation,omitempty"`
 	DeviceFingerprint  string `json:"deviceFingerprint,omitempty"`
+	TokenDelivery      string `json:"tokenDelivery,omitempty"`
 }
 
 type UpdateRegistrationPolicyRequest struct {
@@ -73,6 +87,7 @@ type CancelDeactivationRequest struct {
 	Identifier        string `json:"identifier,omitempty"`
 	Password          string `json:"password"`
 	DeviceFingerprint string `json:"deviceFingerprint,omitempty"`
+	TokenDelivery     string `json:"tokenDelivery,omitempty"`
 }
 
 type MemorializeRequest struct {

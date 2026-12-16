@@ -73,7 +73,7 @@ Cookie: dokidoki_session=<opaque-session>
 
   | 端点 | 接收邮箱来源 | 允许的 `purpose` 值 | 默认冷却 / 有效期 / 日发码上限 | 典型下游消费端点 |
   |---|---|---|---|---|
-  | `POST /api/v1/verification/email-codes` | 请求体显式传入 `email` | `registration`、`login`、`update-email`（别名 `change-email`）、`forgot-password`（别名 `reset-password`）、`general` | `55s` 冷却 · `30m` 有效 · 每日最多发 `3` 次 / 验 `5` 次 | `POST /api/v1/auth/register`、`POST /api/v1/auth/login`、`PATCH /api/v1/me/email`（`newVerificationCode`）、`POST /api/v1/auth/password-reset` |
+  | `POST /api/v1/verification/email-codes` | 请求体显式传入 `email` | `registration`、`login`、`update-email`（别名 `change-email`）、`forgot-password`（别名 `reset-password`）、`general` | `55s` 冷却 · `30m` 有效 · 每日最多发 `3` 次 / 验 `5` 次 | `POST /api/v1/auth/register`、`POST /api/v1/auth/login`、`POST /api/v1/auth/magic-link/verify`（`{email, code}` 6 位免密登录）、`PATCH /api/v1/me/email`（`newVerificationCode`）、`POST /api/v1/auth/password-reset` |
   | `POST /api/v1/me/2fa/email-codes` | 自动取当前会话账号已绑定原邮箱（不接受 `email` 参数） | `update-email`（别名 `change-email`）、`update-password`（别名 `change-password`）、`delete-email-2fa`（别名 `disable-email-2fa`）、`general` | `55s` 冷却 · `30m` 有效 · 每日最多发 `5` 次 / 验 `5` 次 | `PATCH /api/v1/me/email`（`oldVerificationCode`）、`PATCH /api/v1/me/password`、`POST /api/v1/me/2fa/email/disable` |
 
 - **邮件投递失败自动回滚配额**：发码采用预占配额加投递收据机制；若下游 SMTP 网关投递失败返回 `503 verification.delivery_failed`，服务端自动回滚本次预占计数与冷却时间窗，确保用户修复网络后可立即重发。
@@ -106,10 +106,11 @@ Cookie: dokidoki_session=<opaque-session>
 }
 ```
 
-### 免密登录魔法链接签发
+### 免密登录魔法链接与应用内 6 位验证码登录
 
-- 调用 `POST /api/v1/auth/magic-link` 提交 `{"email": "alice@example.com"}`：服务端生成 32 字节高熵 URL-safe 令牌（仅落库 SHA-256 摘要，默认有效期 `900` 秒即 `15` 分钟），拼接 `<SERVER_ROOT_URL>/auth/magic-link?token=<rawToken>` 并按 `Accept-Language` 渲染多语言邮件投递。
-- 该接口不校验目标邮箱是否已注册，统一执行投递并返回 `sent: true` 以阻断通过发信响应枚举注册邮箱；用户点击链接后交由 `domains.accounts` 的 `POST /api/v1/auth/magic-link/verify` 单次核销建连。
+- **魔法链接通道**：调用 `POST /api/v1/auth/magic-link` 提交 `{"email": "alice@example.com"}`，服务端生成 32 字节高熵 URL-safe 令牌（仅落库 SHA-256 摘要，默认有效期 `900` 秒即 `15` 分钟），拼接 `<SERVER_ROOT_URL>/auth/magic-link?token=<rawToken>` 并按 `Accept-Language` 渲染多语言邮件投递。
+- **应用内 6 位邮件验证码免密通道**：原生移动端、桌面客户端或 Web 端无需跳转外部浏览器链接时，可直接调用 `POST /api/v1/verification/email-codes` 提交 `{"email": "alice@example.com", "purpose": "login"}` 发送 6 位数字登录码，随后将 `{"email": "alice@example.com", "code": "123456"}` 提交至 `domains.accounts` 的 `POST /api/v1/auth/magic-link/verify` 通过 `verification.proof@2` 单次核销并签发会话（浏览器默认 `HttpOnly` Cookie，原生/桌面端按 `X-Client-Platform` 或 `tokenDelivery: "bearer"` 签发 `accessToken` + `refreshToken`）。
+- 两条发信接口均不暴露目标邮箱是否已注册，统一执行投递并返回 `sent: true` 以阻断通过发信响应枚举注册邮箱。
 
 ## 错误示范与排障
 

@@ -307,6 +307,22 @@ describe('@dokidoki/domain-moderation domain helpers & i18n integrity', () => {
     expect(copyrightSrc).toContain('sanitizePreviewHtml')
   })
 
+  it('wires clickable appeal evidence asset previews and authoritative risk KPI loading', () => {
+    const appealsSrc = fs.readFileSync(
+      path.join(domainDir, 'pages', 'moderation', 'appeals-jury.vue'),
+      'utf8',
+    )
+    expect(appealsSrc).toContain('/api/v1/media/assets/${encodeURIComponent(')
+    expect(appealsSrc).toContain('DkMediaThumb')
+
+    const riskSrc = fs.readFileSync(
+      path.join(domainDir, 'pages', 'moderation', 'risk-control.vue'),
+      'utf8',
+    )
+    expect(riskSrc).toContain('() => allowed(\'quarantined\')')
+    expect(riskSrc).toContain('moderation.risk.kpiPageScopeHint')
+  })
+
   it('ensures all 5 locale bundles match keys, placeholders, and cover every Vue translation key', () => {
     const loaded: Record<string, Record<string, string>> = {}
     for (const loc of SUPPORTED_LOCALES) {

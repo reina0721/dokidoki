@@ -109,7 +109,13 @@ func (s *Service) Probe(ctx context.Context, inputPath string) (mediaprocport.Me
 
 func (s *Service) TranscodeAdaptive(ctx context.Context, req mediaprocport.TranscodeRequest, progress mediaprocport.ProgressFunc) (mediaprocport.TranscodeResult, error) {
 	eng := s.activeEngines(ctx)
-	return eng.video.TranscodeAdaptive(ctx, req, progress)
+	var out mediaprocport.TranscodeResult
+	err := s.runGated(ctx, func(c context.Context) error {
+		var tErr error
+		out, tErr = eng.video.TranscodeAdaptive(c, req, progress)
+		return tErr
+	})
+	return out, err
 }
 
 func (s *Service) ExtractCandidateCovers(ctx context.Context, inputPath, outputDir string, count int) ([]string, error) {

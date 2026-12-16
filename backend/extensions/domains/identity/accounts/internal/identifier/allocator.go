@@ -10,7 +10,7 @@ import (
 // MaxUID is the largest positive integer UID safely representable in JSON numbers.
 const MaxUID int64 = 1<<53 - 1
 
-// NewAccountID generates a lowercase UUIDv7 immutable internal primary key (Decision D4).
+// NewAccountID generates a lowercase UUIDv7 immutable internal primary key.
 func NewAccountID() (string, error) {
 	return entropy.UUIDv7(nil)
 }
@@ -22,7 +22,7 @@ type Interval struct {
 }
 
 // IDJumpPolicy maps a candidate sequential ID to the next eligible public ID in O(1)/O(log K)
-// purely in memory, avoiding N-step database loops inside transactions (Decision D4).
+// purely in memory, avoiding N-step database loops inside transactions.
 type IDJumpPolicy interface {
 	NextEligible(candidate int64) int64
 }

@@ -2,7 +2,7 @@
 
 [← 上一篇：单叶自治与具名扩展协议](extension-autonomy.md) · [文档中心](../README.md)
 
-系统对持久化数据库、安全审计账本与十九类外部上游服务实行严格的**所有权封装与故障隔离**：公共契约层不泄露底层驱动类型或云厂商私有词汇，业务域不直接读取他叶集合，出站外部调用全部受独立预算、并发与熔断器管控。
+系统对持久化数据库、安全审计账本与十七类外部上游服务实行严格的**所有权封装与故障隔离**：公共契约层不泄露底层驱动类型或云厂商私有词汇，业务域不直接读取他叶集合，出站外部调用全部受独立预算、并发与熔断器管控。
 
 ---
 
@@ -65,7 +65,7 @@
 1. **媒体资产预留/引用双账本与多提供者盘点（`domains/library/assets` + `domains/library/mediaedge`）**：
    - 签发头像、头图、视频封面、动态多图/实况照片、长文插图、合集封面、评论配图、字幕或分片上传前，资产域先持久化 `reserved` 记录与稳定对象名，再调用 `storage.objects@1` 或传统直传端口签发并推进至 `issued`。
    - 业务提交引用时，`Attach` 严格核验预留记录归属当前 `accountId` 且用途匹配，阻断跨用户冒用；本地存储直传与字节 Range 下载由 `library/mediaedge` 标记 `Route.Streaming: true` 绕过通用 1 MiB 限制与请求超时层。
-   - 离线盘点采用反转贡献槽 `assets.uses@1`：`profiles`、`feedgroups`、`videos`、`collections`、`moments`、`articles`、`comments`、`subtitles` 各自贡献引用扫描器，由 `datamaintain` 汇总盘点。
+   - 离线盘点采用反转贡献槽 `assets.uses@1`：`profiles`、`feedgroups`、`videos`、`collections`、`moments`、`articles`、`comments`、`subtitles` 各自贡献引用扫描器，由 `dokidoki-ops maintenance` 汇总盘点。
 2. **持久异步任务队列与轻重分流（`system/jobs` + `cmd/media-worker`）**：
    - [`system/jobs`](../../extensions/system/jobs/extension.json) 支持 SQLite / PostgreSQL（`FOR UPDATE SKIP LOCKED`）与 MongoDB（服务端时钟 `$$NOW`）多引擎原子抢占租约、后台心跳续期、指数退避重试与 `manual` 死信归档，支持一次性投递（`jobs.enqueuer@1`）与多实例防重周期调度（`jobs.schedules@1`），关停 `Quiesce` 阶段先停止新领单再排空在途任务。
    - 轻量任务（账号冷静期匿名化、数据导出打包、定时上架、快拍到期归档、外链核验与心情过期清理）由在线服务内置的 `system.jobs.general-worker` 消费；重型 FFmpeg 转码、衍生图与 ASR 任务隔离至独立无 HTTP 进程 [`cmd/media-worker`](../../cmd/media-worker/main.go)（`system.jobs.media-worker`）。
@@ -73,16 +73,16 @@
    - [`system/hotcache`](../../extensions/system/hotcache/extension.json) 提供 `hotcache.factory@1`（通过 `HOTCACHE_ENABLED` 启停），在 `internal/store` 内封装自适应 **W-TinyLFU**（`otter/v2`）与 `golang.org/x/sync/singleflight`，对外保持纯标准库窄契约 [`contracts/infra/hotcache`](../../contracts/infra/hotcache/cache.go)。命名空间默认按条数上限（`Spec.MaxEntries > 0`、`GetOrLoad` / `GetOrLoadWithTTL` 免调用方手算字节）抗扫描限容，仅在显式配置 `Spec.MaxBytes > 0` 时启用字节加权限容并统计 `read_cache_evicted_bytes`；同时桥接宿主可控时钟、支持 `Delete`/`Purge` 世代防脏回填（`superseded`），并在停机 `Quiesce`/`Defer` 阶段取消在途回源、等待任务排空后清空缓存。
    - 当前承载 6 个热读模型命名空间（`accounts-session`、`rbac-permissions`、`profiles-card`、`blocking-policy`、`videos-detail` 30s TTL、`votes-summary` 5s TTL）及播放量去重命名空间 `videos-view-dedup`。
    - 缓存绝不保存跨用户混合的个人态；命中后按每次请求实时叠加调用者双向屏蔽、关注状态与个人赞踩视图。写入路径（如视频审核/编辑/驳回/删除、角色变更、禁言/封禁、改密/登出、资料更新、屏蔽规则增删）均立即触发对应键失效；极高敏 `RequireBearerOnly` 接口显式走绕缓存的直读主库端口。
-3. **异步攒批播放量计数（`domains/video/videos`）**：
+4. **异步攒批播放量计数（`domains/video/videos`）**：
    - 独立单元 `domains.videos.views`（[`videos/views.go`](../../extensions/domains/video/videos/views.go)、[`videos/internal/viewcount/buffer.go`](../../extensions/domains/video/videos/internal/viewcount/buffer.go) 与 [`videos/internal/store/views.go`](../../extensions/domains/video/videos/internal/store/views.go)）仅响应 `POST /api/v1/videos/{videoRef}/views`：优先消费可选 `hotcache.factory@1` 创建独立的 `videos-view-dedup` 有界 TTL 命名空间（`VIDEOS_VIEW_DEDUP_WINDOW`，默认 `6h`；未装配 `hotcache` 时回退至内部轻量有界集）在锁外完成观看判重，随后将差量入队并由后台定时攒批执行 `datastore` `BulkWrite` 递增播放量，停机 `Quiesce` 阶段完整排空。
-4. **预聚合非负计数与无锁评论抢楼（`relationships` · `votes` · `comments`）**：
-   - 关注/粉丝数（`relationship-counters`）、视频赞踩数（`video-vote-counters`）与评论赞踩数（`video-comments.{upvotes,downvotes}`）全部采用写时原子差量维护（并发唯一冲突重试与非负下界保护），读路径零全表计数，并由 `datamaintain` 的 `relationships.counters`、`votes.counters`、`comments.votecounters` 提供全量核对回填。
+5. **预聚合非负计数与无锁评论抢楼（`relationships` · `votes` · `comments`）**：
+   - 关注/粉丝数（`relationship-counters`）、视频赞踩数（`video-vote-counters`）与评论赞踩数（`video-comments.{upvotes,downvotes}`）全部采用写时原子差量维护（并发唯一冲突重试与非负下界保护），读路径零全表计数，并由 `dokidoki-ops maintenance` 的 `relationships.counters`、`votes.counters`、`comments.votecounters` 提供全量核对回填。
    - 视频评论楼层号通过 `datastore.Store.NextSequence` 原子递增在事务外预分配后再写评论，避免热门视频并发抢楼下的多文档事务写锁冲突（允许极小概率写失败产生空楼层号，由 `comments.uuidfloor` 对账修复）。
-5. **跨重启持久搜索索引恢复（`videos.index-intents@1`）**：
+6. **跨重启持久搜索索引恢复（`videos.index-intents@1`）**：
    - 视频过审发布、编辑或下架删除在同一 `datastore` 本地事务内写入带代际（Generation）的持久索引意图账本（[`indexrepair/ledger.go`](../../extensions/domains/video/videos/internal/store/indexrepair/ledger.go)）；在线同步写检索引擎若遇超时或进程重启，由后台守护进程 `async-worker`（装载 `domains.tags.repository` 水合标签多语词条）按租约领取未决意图对账重放，旧代际迟到写入会被代际锁安全拒收，超限异常转入 `manual` 由 `dokidoki-ops search-index` 人工核验重放。
-6. **观看历史分片合并缓冲（`domains/library/history`）**：
+7. **观看历史分片合并缓冲（`domains/library/history`）**：
    - 默认 `HISTORY_WATCH_MODE=coalesce` 将同一主体、同一目标在自然日内的并发高频观看进度上报合并并在持久化确认（`storage.confirm`）后返回，大幅削减热点视频下的重复写放大；关停时完整排空缓冲，亦可一键切回 `sync` 逐次直写。
-7. **编译期无环屏蔽过滤（`domains/community/blocking` + `domains.relationships.unfollow`）**：
+8. **编译期无环屏蔽过滤（`domains/community/blocking` + `domains.relationships.unfollow`）**：
    - `domains.blocking.cache` 缓存每个账号的屏蔽集合及预编译 `regexp2`（ECMAScript 语法，单次 5ms 超时）匹配器，供视频、评论、弹幕与动态流复用，后置文本过滤单页最多回补 1 页；拉黑用户时通过 `community/relationships` 拆出的薄写单元 `domains.relationships.unfollow`（`relationships.unfollow@1`）完成双向取关，保持依赖图严格无环。
 
 ---

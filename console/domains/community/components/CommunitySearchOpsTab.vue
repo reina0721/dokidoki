@@ -164,7 +164,9 @@ async function submitHotTermMutation() {
 }
 
 // 4. Document Upsert & Delete (POST /api/v1/admin/search/documents/upsert, DELETE /api/v1/admin/search/documents/{kind}/{id})
-const kindOptions: readonly DkSelectOption[] = SEARCH_DOCUMENT_KINDS.map(k => ({ label: k, value: k }))
+const kindOptions = computed<DkSelectOption[]>(() =>
+  SEARCH_DOCUMENT_KINDS.map(k => ({ value: k, label: t(`community.searchOps.docKind_${k}`) })),
+)
 
 const docUpsert = reactive({
   kind: 'video' as SearchDocumentKind,

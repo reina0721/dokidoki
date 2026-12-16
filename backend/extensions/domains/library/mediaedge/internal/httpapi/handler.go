@@ -56,8 +56,26 @@ type CompletedUpload = struct {
 	Size     int64
 }
 
+type UploadedPartInfo = struct {
+	PartNumber int32
+	ETag       string
+	Size       int64
+}
+
+type MultipartUploadStatus = struct {
+	UploadID      string
+	AssetKey      string
+	Purpose       string
+	ContentType   string
+	DeclaredBytes int64
+	Status        string
+	Parts         []UploadedPartInfo
+	ExpiresAt     int64
+}
+
 type MultipartManager interface {
 	InitMultipart(ctx context.Context, owner, purpose, contentType string, declaredBytes int64) (MultipartSession, error)
+	GetMultipartStatus(ctx context.Context, owner, uploadID string) (MultipartUploadStatus, error)
 	PresignPart(ctx context.Context, owner, uploadID string, partNumber int32) (PartGrant, error)
 	PresignPartsBatch(ctx context.Context, owner, uploadID string, partNumbers []int32) ([]PartGrant, error)
 	CompleteMultipart(ctx context.Context, owner, uploadID string, parts []CompletedPartInput) (CompletedUpload, error)
@@ -222,6 +240,25 @@ type completeResp struct {
 	AssetKey  string `json:"assetKey"`
 	ETag      string `json:"etag"`
 	SizeBytes int64  `json:"sizeBytes"`
+}
+
+type uploadedPartDTO struct {
+	PartNumber int32  `json:"partNumber"`
+	ETag       string `json:"etag"`
+	SizeBytes  int64  `json:"sizeBytes"`
+}
+
+type multipartStatusResp struct {
+	UploadID          string            `json:"uploadId"`
+	AssetKey          string            `json:"assetKey"`
+	Purpose           string            `json:"purpose"`
+	ContentType       string            `json:"contentType,omitempty"`
+	FileSizeBytes     int64             `json:"fileSizeBytes"`
+	PartSizeBytes     int64             `json:"partSizeBytes"`
+	MaxBatchSignParts int               `json:"maxBatchSignParts"`
+	Status            string            `json:"status"`
+	Parts             []uploadedPartDTO `json:"parts"`
+	ExpiresAt         string            `json:"expiresAt"`
 }
 
 type directUploadResp struct {
@@ -484,6 +521,55 @@ func (h *Handler) CompleteMultipart() http.HandlerFunc {
 			AssetKey:  res.AssetKey,
 			ETag:      res.ETag,
 			SizeBytes: res.Size,
+		})
+	})
+}
+
+func (h *Handler) GetMultipartStatus() http.HandlerFunc {
+	return h.auth.RequireActiveSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		uploadID := strings.TrimSpace(r.PathValue("uploadId"))
+		if uploadID == "" {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusBadRequest, "mediaedge.invalid_request", nil)
+			return
+		}
+		st, err := h.multipart.GetMultipartStatus(r.Context(), p.AccountID, uploadID)
+		if err != nil {
+			h.writeMultipartError(w, r, err)
+			return
+		}
+		pol := h.policy()
+		tier := h.resolveTier(r.Context(), &p)
+		partSize := pol.DefaultPartSizeBytes
+		if partSize <= 0 {
+			partSize = 8 * quota.MiB
+		}
+		if eff, ok := pol.ResolveForTier(st.Purpose, tier); ok && eff.PartSizeBytes > 0 {
+			partSize = eff.PartSizeBytes
+		}
+		maxBatch := pol.MaxBatchSignParts
+		if maxBatch <= 0 {
+			maxBatch = 50
+		}
+		parts := make([]uploadedPartDTO, 0, len(st.Parts))
+		for _, item := range st.Parts {
+			parts = append(parts, uploadedPartDTO{
+				PartNumber: item.PartNumber,
+				ETag:       item.ETag,
+				SizeBytes:  item.Size,
+			})
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		h.resp.OK(w, r, multipartStatusResp{
+			UploadID:          st.UploadID,
+			AssetKey:          st.AssetKey,
+			Purpose:           st.Purpose,
+			ContentType:       st.ContentType,
+			FileSizeBytes:     st.DeclaredBytes,
+			PartSizeBytes:     partSize,
+			MaxBatchSignParts: maxBatch,
+			Status:            st.Status,
+			Parts:             parts,
+			ExpiresAt:         time.UnixMilli(st.ExpiresAt).UTC().Format(time.RFC3339),
 		})
 	})
 }

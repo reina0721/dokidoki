@@ -176,7 +176,7 @@ func buildInboxFilter(q api.InboxQuery, now time.Time) datastore.Filter {
 
 // ListInbox retrieves write-fanout feed-inbox items sorted by (createdAt DESC, mergeId DESC, itemId DESC).
 func (s *FeedStore) ListInbox(ctx context.Context, q api.InboxQuery) ([]content.FeedItem, bool, error) {
-	if strings.TrimSpace(q.RecipientAccountID) == "" || len(q.AuthorAccountIDs) == 0 {
+	if strings.TrimSpace(q.RecipientAccountID) == "" {
 		return []content.FeedItem{}, false, nil
 	}
 	ds, err := s.store()
@@ -219,7 +219,7 @@ func (s *FeedStore) ListInbox(ctx context.Context, q api.InboxQuery) ([]content.
 
 // CountInboxUnread counts unexpired inbox entries strictly newer than afterCreatedAt, bounded by capLimit+1.
 func (s *FeedStore) CountInboxUnread(ctx context.Context, recipientAccountID string, authorAccountIDs []string, kind string, afterCreatedAt int64, capLimit int, nowMs int64) (int, bool, error) {
-	if strings.TrimSpace(recipientAccountID) == "" || len(authorAccountIDs) == 0 || capLimit <= 0 {
+	if strings.TrimSpace(recipientAccountID) == "" || capLimit <= 0 {
 		return 0, false, nil
 	}
 	ds, err := s.store()

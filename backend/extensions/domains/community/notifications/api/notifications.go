@@ -58,9 +58,10 @@ const (
 	DigestDaily  = "daily"
 	DigestWeekly = "weekly"
 
-	// Mobile push platforms.
+	// Native / desktop push platforms.
 	PlatformIOS     = "ios"
 	PlatformAndroid = "android"
+	PlatformDesktop = "desktop"
 
 	// Job queue kinds and schedule identifiers.
 	JobKindFanout        = "notifications.fanout"
@@ -96,6 +97,16 @@ func AllCategories() []string {
 func ValidCategory(c string) bool {
 	switch c {
 	case CategoryReply, CategoryMention, CategoryInteraction, CategoryFollow, CategorySubscription, CategorySystem:
+		return true
+	default:
+		return false
+	}
+}
+
+// ValidDevicePlatform reports whether p is a supported native/desktop push platform.
+func ValidDevicePlatform(p string) bool {
+	switch p {
+	case PlatformIOS, PlatformAndroid, PlatformDesktop:
 		return true
 	default:
 		return false

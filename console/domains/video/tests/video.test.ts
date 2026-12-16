@@ -162,14 +162,14 @@ describe('@dokidoki/domain-video manifest & cross-domain contributions', () => {
         videoUuid: '01900000-0000-7000-8000-000000000001',
         shortCode: 'DK1ABC123456',
       }),
-    ).toBe('/video/pending?q=DK1ABC123456')
+    ).toBe('/video/patrol?q=DK1ABC123456')
 
     expect(
       videoRoute!.resolve({
         kind: 'video',
         videoUuid: '01900000-0000-7000-8000-000000000001',
       }),
-    ).toBe('/video/pending?q=01900000-0000-7000-8000-000000000001')
+    ).toBe('/video/patrol?q=01900000-0000-7000-8000-000000000001')
 
     expect(videoRoute!.resolve({ kind: 'video', videoUuid: '' })).toBeNull()
     expect(videoRoute!.resolve({ kind: 'tag', tagId: 5 })).toBeNull()
@@ -208,11 +208,14 @@ describe('@dokidoki/domain-video disposeMediaElement & borderless UI guards', ()
       'utf8',
     )
 
-    // Verify hardware video decoder teardown via disposeMediaElement on switch & unmount
+    // Verify hardware video decoder teardown via disposeMediaElement on switch & unmount without spurious @error
     expect(playerSrc).toMatch(/import\s*\{[^}]*disposeMediaElement[^}]*\}\s*from\s*['"]~\/ui['"]/)
     expect(playerSrc).toContain('disposeMediaElement(videoElRef.value)')
+    expect(playerSrc).toContain('onVideoError')
+    expect(playerSrc).not.toContain('#0d1017')
     expect(playerSrc).toMatch(/watch\([\s\S]*teardownDecoder\(\)/)
     expect(playerSrc).toMatch(/onBeforeUnmount\([\s\S]*teardownDecoder\(\)/)
+    expect(patrolSrc).not.toContain('#858d9d')
 
     expect(pendingSrc).toMatch(/import\s*\{[^}]*disposeMediaElement[^}]*\}\s*from\s*['"]~\/ui['"]/)
     expect(pendingSrc).toContain('disposeMediaElement(')

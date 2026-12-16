@@ -61,6 +61,12 @@ const sortBy = computed<'uid' | 'updatedAt'>(() =>
   table.state.sort === 'updatedAt' ? 'updatedAt' : 'uid',
 )
 
+const searchQueryText = computed<string | undefined>(() => {
+  if (parsedSearchUid.value !== undefined) return undefined
+  const trimmed = table.state.q.trim()
+  return trimmed || undefined
+})
+
 const usersQuery = useAdminUsersPagedQuery({
   blocked: isBlockedView,
   page: () => table.state.page,
@@ -69,22 +75,12 @@ const usersQuery = useAdminUsersPagedQuery({
   sortOrder: () => table.state.dir,
   pendingOnly: () => pendingOnlyBool.value,
   uid: parsedSearchUid,
+  q: searchQueryText,
 })
 
-const displayedRows = computed<readonly AdminUserProfile[]>(() => {
-  const items = usersQuery.data.value?.items ?? []
-  const q = table.state.q.trim().toLowerCase()
-  if (!q || parsedSearchUid.value !== undefined) {
-    return items
-  }
-  return items.filter(
-    u =>
-      u.username.toLowerCase().includes(q) ||
-      (u.nickname?.toLowerCase().includes(q) ?? false) ||
-      (u.email?.toLowerCase().includes(q) ?? false) ||
-      u.accountId.toLowerCase().includes(q),
-  )
-})
+const displayedRows = computed<readonly AdminUserProfile[]>(
+  () => usersQuery.data.value?.items ?? [],
+)
 
 const pageMeta = computed(() => {
   const data = usersQuery.data.value
@@ -97,6 +93,14 @@ const pageMeta = computed(() => {
     nextCursor: data.nextCursor,
   }
 })
+
+const isTableFetching = computed(() => usersQuery.isFetching.value)
+const isTableStale = computed(() => usersQuery.isPlaceholderData.value)
+const isTableError = computed(() => usersQuery.isError.value)
+
+function refreshUsers() {
+  void usersQuery.refetch()
+}
 
 const hasTableFilters = computed(
   () =>
@@ -174,7 +178,7 @@ function onDrawerOpenChange(nextOpen: boolean) {
 }
 
 function handleMutated() {
-  void usersQuery.refetch()
+  refreshUsers()
 }
 </script>
 
@@ -193,10 +197,10 @@ function handleMutated() {
       :rows="displayedRows"
       :columns="columns"
       row-key="uid"
-      :loading="usersQuery.isFetching.value"
-      :stale="usersQuery.isPlaceholderData.value"
-      :failed="usersQuery.isError.value"
-      @retry="usersQuery.refetch()"
+      :loading="isTableFetching"
+      :stale="isTableStale"
+      :failed="isTableError"
+      @retry="refreshUsers()"
       :active-key="selectedUid !== null ? String(selectedUid) : null"
       :sort-key="sortBy"
       :sort-dir="table.state.dir"
@@ -216,11 +220,11 @@ function handleMutated() {
           v-model:search="table.state.q"
           :search-placeholder="t('identity.users.searchPlaceholder')"
           :show-reset="hasTableFilters"
-          :loading="usersQuery.isFetching.value"
+          :loading="isTableFetching"
           :reset-label="t('identity.common.reset')"
           :refresh-label="t('identity.common.refresh')"
           @reset="resetTableFilters"
-          @refresh="usersQuery.refetch()"
+          @refresh="refreshUsers()"
         >
           <DkSwitch
             v-model="pendingOnlyBool"

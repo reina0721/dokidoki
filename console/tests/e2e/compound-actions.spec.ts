@@ -64,6 +64,8 @@ test('a video upload row keeps its copy action independent of its primary naviga
     })
   })
   await page.goto('/identity/users?uid=42')
+  // Cross-domain drawer contributions mount lazily behind their own tab instead of under every tab.
+  await page.locator('.dk-user-drawer').getByRole('tab', { name: 'Extensions & Governance', exact: true }).click()
   const row = page.locator('.dk-user-uploads__list')
   const copy = row.getByRole('button', { name: 'UUID', exact: true })
   await copy.focus()
@@ -72,5 +74,6 @@ test('a video upload row keeps its copy action independent of its primary naviga
   await expect(page).toHaveURL(/\/identity\/users\?uid=42$/)
   await row.getByRole('button', { name: video.title, exact: true }).focus()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/video\/pending\?q=fixture-video$/)
+  // Published uploads open in the patrol view; the pending queue only holds unreviewed videos.
+  await expect(page).toHaveURL(/\/video\/patrol\?q=fixture-video$/)
 })

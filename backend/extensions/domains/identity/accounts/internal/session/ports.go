@@ -63,16 +63,16 @@ type ActiveRegionToucher interface {
 }
 
 type Accounts struct {
-	Clock          clock.Source
-	Random         entropy.Generator
-	Admission      admission.Policy
-	Passwords      *credentials.Passwords
-	Audit          audit.Recorder
-	Store          api.CredentialStore
-	Proofs         Proofs
-	UsernameLookup UsernameLookup
-	MagicLink      MagicLinkVerifier
-	SecurityAlert  SecurityAlerter
+	Clock           clock.Source
+	Random          entropy.Generator
+	Admission       admission.Policy
+	Passwords       *credentials.Passwords
+	Audit           audit.Recorder
+	Store           api.CredentialStore
+	Proofs          Proofs
+	UsernameLookup  UsernameLookup
+	MagicLink       MagicLinkVerifier
+	SecurityAlert   SecurityAlerter
 	ActiveRegion    ActiveRegionToucher
 	Enqueuer        jobs.Enqueuer
 	RevocationHooks []access.CredentialRevocationHook

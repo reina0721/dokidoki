@@ -905,11 +905,20 @@ func (h Handlers) adminListUsers(blockedOnly bool) func(http.ResponseWriter, *ht
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_pagination", errs...)
 			return
 		}
+		rawSearch := strings.TrimSpace(r.URL.Query().Get("q"))
+		if rawSearch == "" {
+			rawSearch = strings.TrimSpace(r.URL.Query().Get("query"))
+		}
+		if utf8.RuneCountInString(rawSearch) > 100 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
 		q := api.AdminUsersQuery{
 			Page:        pg.Page,
 			PageSize:    pg.PageSize,
 			SortBy:      pg.SortBy,
 			SortOrder:   pg.SortOrder,
+			Query:       rawSearch,
 			PendingOnly: r.URL.Query().Get("pendingOnly") == "true",
 			BlockedOnly: blockedOnly,
 		}

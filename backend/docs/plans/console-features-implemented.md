@@ -77,7 +77,7 @@
 - [x] **邀请码溯源反查与违规吊销界面**（[`identity/invitations.vue`](../../../console/domains/identity/pages/identity/invitations.vue)）
 - [x] **不可篡改安全审计日志 High-Sec 检索与 SHA-256 校验导出界面**（[`site/audit-logs.vue`](../../../console/domains/site/pages/site/audit-logs.vue)：浏览器端 Web Crypto 校验 `X-Export-SHA256` 摘要）
 - [x] **全站服务探针总览与 BI 数据驾驶舱**（[`overview/pages/index.vue`](../../../console/domains/overview/pages/index.vue) + [`overview/analytics.vue`](../../../console/domains/overview/pages/overview/analytics.vue)：浮雕 KPI 卡片、`/healthz` `/readyz` 探针卡与 7 个 `/api/v1/admin/bi/*` 洞察与汇总重算接口）
-- [x] **动态运行时配置（53 命名空间）与特性开关（Feature Flags）控制台**（[`site/runtime-config.vue`](../../../console/domains/site/pages/site/runtime-config.vue) + [`site/feature-flags.vue`](../../../console/domains/site/pages/site/feature-flags.vue)：`lockedLocal` 只读标记、High-Sec 变更保护、版本回滚、全局重载与秒级 Kill-Switch）
+- [x] **动态运行时配置（56 命名空间）与特性开关（Feature Flags）控制台**（[`site/runtime-config.vue`](../../../console/domains/site/pages/site/runtime-config.vue) + [`site/feature-flags.vue`](../../../console/domains/site/pages/site/feature-flags.vue)：`lockedLocal` 只读标记、High-Sec 变更保护、版本回滚、全局重载与秒级 Kill-Switch）
 - [x] **万能更新源多目标编排、白名单脚本钩子与 8 阶段实时 SSE 自更新控制中心及受控密钥只读检视面板**（[`site/system-update.vue`](../../../console/domains/site/pages/site/system-update.vue) + [`site/secrets.vue`](../../../console/domains/site/pages/site/secrets.vue)：支持 6 类角色中立更新驱动、默认升级前一致性备份门禁、零缓冲实时 SSE 进度面板、High-Sec 隔离通道、纯内存只读掩码显示与 `APPLY` 二次确认）
 - [x] **动态多存储拓扑、连通性探测、按域热切换与跨引擎在线迁移控制台**（[`site/storage-topology.vue`](../../../console/domains/site/pages/site/storage-topology.vue) + [`community/search-ops.vue`](../../../console/domains/community/pages/community/search-ops.vue)：8 逻辑角色拓扑编排、探测、热绑定、跨进程写冻结在线迁移、定时快照备份、软配额预警与搜索同义词/热词/文档索引重刷运维）
 

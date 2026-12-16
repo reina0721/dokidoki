@@ -32,6 +32,7 @@ type loginFinishRequest struct {
 	Credential         json.RawMessage `json:"credential"`
 	CancelDeactivation bool            `json:"cancelDeactivation,omitempty"`
 	DeviceFingerprint  string          `json:"deviceFingerprint,omitempty"`
+	TokenDelivery      string          `json:"tokenDelivery,omitempty"`
 }
 
 type elevateFinishRequest struct {
@@ -59,12 +60,15 @@ type passkeyListResponse struct {
 }
 
 type authSessionData struct {
-	AccountID    string `json:"accountId"`
-	UID          int64  `json:"uid"`
-	SessionID    string `json:"sessionId"`
-	Factor       string `json:"factor"`
-	ExpiresAt    string `json:"expiresAt"`
-	CredentialID string `json:"credentialId"`
+	AccountID        string `json:"accountId"`
+	UID              int64  `json:"uid"`
+	SessionID        string `json:"sessionId"`
+	Factor           string `json:"factor"`
+	AccessToken      string `json:"accessToken,omitempty"`
+	RefreshToken     string `json:"refreshToken,omitempty"`
+	ExpiresAt        string `json:"expiresAt"`
+	RefreshExpiresAt string `json:"refreshExpiresAt,omitempty"`
+	CredentialID     string `json:"credentialId"`
 }
 
 type elevatedSessionData struct {

@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -38,11 +41,102 @@ func (s sectionValues) Lookup(key string) (string, bool) {
 	return value, ok
 }
 
-// Never expose a panic payload from extension or configuration code. The
-// caller supplies the owning unit and stage when it reports the error.
-func invoke[T any](fn func() (T, error)) (value T, err error) {
+const maxDiagnosticErrorBytes = 512
+
+var (
+	uriUserinfoDiagnosticPattern = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)([^\s/@"'<>]+)@`)
+	dsnUserinfoDiagnosticPattern = regexp.MustCompile(`([^\s:/@"'<>=,]+:[^\s/@"'<>]+)@(tcp\(|unix\(|localhost\b|\[[0-9a-fA-F:]+\]|[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+|[0-9]+(?:\.[0-9]+){3})`)
+	bearerTokenDiagnosticPattern = regexp.MustCompile(`(?i)\b(authorization\s*[:=]\s*bearer\s+|bearer\s+)([^\s"',;]+)`)
+	secretKeyDiagnosticPattern   = regexp.MustCompile(`(?i)\b(password|passwd|pwd|secret|hmac_secret|client_secret|access_token|refresh_token|api_key|apikey|private_key)(\s*[=:]\s*)([^\s&"',;]+)`)
+)
+
+// SanitizeErrorText scrubs URI user:pass@ credentials, DSN userinfo, bearer tokens,
+// sensitive key-value parameters, stack traces, and control characters from raw text.
+func SanitizeErrorText(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	// Strip multi-line runtime stack dumps while preserving concise multi-error lines.
+	if idx := strings.Index(raw, "\ngoroutine "); idx >= 0 {
+		raw = raw[:idx]
+	}
+	var cleaned strings.Builder
+	cleaned.Grow(min(len(raw), maxDiagnosticErrorBytes*2))
+	prevSpace := false
+	for _, r := range raw {
+		if r == '\r' || r == '\n' || r == '\t' || unicode.IsControl(r) || unicode.IsSpace(r) {
+			if !prevSpace {
+				cleaned.WriteByte(' ')
+				prevSpace = true
+			}
+			continue
+		}
+		cleaned.WriteRune(r)
+		prevSpace = false
+	}
+	msg := strings.TrimSpace(cleaned.String())
+	if msg == "" {
+		return ""
+	}
+	msg = uriUserinfoDiagnosticPattern.ReplaceAllString(msg, "${1}[REDACTED]@")
+	msg = dsnUserinfoDiagnosticPattern.ReplaceAllString(msg, "[REDACTED]@$2")
+	msg = bearerTokenDiagnosticPattern.ReplaceAllString(msg, "${1}[REDACTED]")
+	msg = secretKeyDiagnosticPattern.ReplaceAllString(msg, "${1}${2}[REDACTED]")
+	return truncateUTF8(msg, maxDiagnosticErrorBytes)
+}
+
+func truncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	for maxBytes > 0 && !utf8.RuneStart(s[maxBytes]) {
+		maxBytes--
+	}
+	return strings.TrimSpace(s[:maxBytes])
+}
+
+// SanitizeError formats err while recovering from panicking Error() methods and
+// redacting embedded URI userinfo or credential tokens.
+func SanitizeError(err error) (sanitized string) {
+	if err == nil {
+		return ""
+	}
 	defer func() {
 		if recover() != nil {
+			sanitized = ""
+		}
+	}()
+	return SanitizeErrorText(err.Error())
+}
+
+func sanitizePanicPayload(recovered any) (sanitized string) {
+	if recovered == nil {
+		return ""
+	}
+	defer func() {
+		if recover() != nil {
+			sanitized = ""
+		}
+	}()
+	switch v := recovered.(type) {
+	case error:
+		return SanitizeError(v)
+	case string:
+		return SanitizeErrorText(v)
+	default:
+		return SanitizeErrorText(fmt.Sprint(v))
+	}
+}
+
+// Recover extension or configuration callback panics with a credential-sanitized
+// diagnostic payload so operators see the failure cause without secret leakage.
+func invoke[T any](fn func() (T, error)) (value T, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if detail := sanitizePanicPayload(r); detail != "" {
+				err = fmt.Errorf("extension callback panicked: %s", detail)
+				return
+			}
 			err = errors.New("extension callback panicked")
 		}
 	}()
@@ -126,7 +220,11 @@ func checkCatalog(c Catalog, r Resolution) (map[string]map[string]bind.Slot, err
 	return signatures, nil
 }
 
-type configurationError struct{ owner, field string }
+type configurationError struct {
+	owner  string
+	field  string
+	detail string
+}
 
 type profileFailure struct {
 	profile string
@@ -137,14 +235,17 @@ func (e profileFailure) Error() string { return fmt.Sprintf("profile %q: %v", e.
 func (e profileFailure) Unwrap() error { return e.cause }
 
 func (e configurationError) Error() string {
-	if e.field == "" {
-		return fmt.Sprintf("configuration %s could not be loaded", e.owner)
+	base := fmt.Sprintf("configuration %s could not be loaded", e.owner)
+	if e.field != "" {
+		base = fmt.Sprintf("configuration %s: invalid field %s", e.owner, e.field)
 	}
-	return fmt.Sprintf("configuration %s: invalid field %s", e.owner, e.field)
+	if e.detail == "" {
+		return base
+	}
+	return base + ": " + e.detail
 }
 
 // ConfigurationLocation exposes only the selected names checked by Build.
-// It never formats or inspects an extension's original error.
 func ConfigurationLocation(err error) (owner, field string, ok bool) {
 	if failure, scoped := err.(profileFailure); scoped {
 		err = failure.cause
@@ -153,8 +254,37 @@ func ConfigurationLocation(err error) (owner, field string, ok bool) {
 	return location.owner, location.field, ok
 }
 
-// configurationFailure exposes a declared field and owner, never a raw value.
-func configurationFailure(owner string, keys []string, err error) (safe error) {
+func scrubRawConfigValues(msg string, rawValues map[string]string) string {
+	if msg == "" || len(rawValues) == 0 {
+		return msg
+	}
+	candidates := make([]string, 0, len(rawValues))
+	for _, raw := range rawValues {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		msg = strings.ReplaceAll(msg, `"`+trimmed+`"`, "[REDACTED]")
+		msg = strings.ReplaceAll(msg, `'`+trimmed+`'`, "[REDACTED]")
+		if len(trimmed) >= 6 {
+			candidates = append(candidates, trimmed)
+		}
+	}
+	slices.SortFunc(candidates, func(a, b string) int {
+		if len(a) != len(b) {
+			return len(b) - len(a)
+		}
+		return strings.Compare(a, b)
+	})
+	for _, candidate := range candidates {
+		msg = strings.ReplaceAll(msg, candidate, "[REDACTED]")
+	}
+	return msg
+}
+
+// configurationFailure exposes a declared field, owner, and credential-sanitized
+// failure reason while scrubbing raw configured values.
+func configurationFailure(owner string, keys []string, rawValues map[string]string, err error) (safe error) {
 	// Is, As and Unwrap may be supplied by the extension that returned err.
 	defer func() {
 		if recover() != nil {
@@ -167,10 +297,40 @@ func configurationFailure(owner string, keys []string, err error) (safe error) {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("configuration %s: %w", owner, context.DeadlineExceeded)
 	}
-	if field, ok := errors.AsType[*configport.FieldError](err); ok && field != nil && slices.Contains(keys, field.Field) {
-		return configurationError{owner: owner, field: field.Field}
+	if loc, ok := err.(configurationError); ok && loc.owner == owner {
+		if loc.field != "" && !slices.Contains(keys, loc.field) {
+			loc.field = ""
+		}
+		loc.detail = SanitizeErrorText(scrubRawConfigValues(loc.detail, rawValues))
+		return loc
 	}
-	return configurationError{owner: owner}
+	var declaredField string
+	if fieldErr, ok := errors.AsType[*configport.FieldError](err); ok {
+		if fieldErr == nil {
+			return configurationError{owner: owner}
+		}
+		if slices.Contains(keys, fieldErr.Field) {
+			declaredField = fieldErr.Field
+		}
+		if err == fieldErr {
+			return configurationError{owner: owner, field: declaredField}
+		}
+		detail := scrubRawConfigValues(err.Error(), rawValues)
+		if fieldErr.Field != "" && declaredField == "" {
+			detail = strings.ReplaceAll(detail, fieldErr.Field, "[REDACTED]")
+		}
+		if declaredField != "" {
+			detail = strings.TrimSpace(strings.TrimPrefix(detail, fieldErr.Error()))
+			detail = strings.TrimSpace(strings.TrimPrefix(detail, ":"))
+		}
+		return configurationError{
+			owner:  owner,
+			field:  declaredField,
+			detail: SanitizeErrorText(detail),
+		}
+	}
+	detail := SanitizeErrorText(scrubRawConfigValues(err.Error(), rawValues))
+	return configurationError{owner: owner, detail: detail}
 }
 
 // Build validates all selected declarations and generated signatures, loads
@@ -272,7 +432,7 @@ func build(ctx context.Context, c Catalog, r Resolution, load LoadConfig) (host.
 		}
 		values, err = invoke(func() (map[string]string, error) { return load(ctx, slices.Clone(keys)) })
 		if err != nil {
-			return host.Plan{}, configurationFailure(c.Profile.ID, keys, err)
+			return host.Plan{}, configurationFailure(c.Profile.ID, keys, values, err)
 		}
 	}
 	bindings := make(map[string]Register, len(r.Order))
@@ -295,7 +455,7 @@ func build(ctx context.Context, c Catalog, r Resolution, load LoadConfig) (host.
 				return c.Loaders[id](ctx)
 			})
 			if err != nil {
-				return host.Plan{}, configurationFailure(id, d.Config, err)
+				return host.Plan{}, configurationFailure(id, d.Config, section, err)
 			}
 			if prepared == nil {
 				return host.Plan{}, fmt.Errorf("configuration %s returned a nil registration", id)
@@ -316,7 +476,17 @@ func build(ctx context.Context, c Catalog, r Resolution, load LoadConfig) (host.
 			if failure, ok := err.(configurationError); ok {
 				return host.Plan{}, failure
 			}
-			return host.Plan{}, fmt.Errorf("register unit %s: %w", id, err)
+			if errors.Is(err, context.Canceled) {
+				return host.Plan{}, fmt.Errorf("register unit %s: %w", id, context.Canceled)
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				return host.Plan{}, fmt.Errorf("register unit %s: %w", id, context.DeadlineExceeded)
+			}
+			sanitized := SanitizeErrorText(scrubRawConfigValues(SanitizeError(err), values))
+			if sanitized != "" {
+				return host.Plan{}, fmt.Errorf("register unit %s: %s", id, sanitized)
+			}
+			return host.Plan{}, fmt.Errorf("register unit %s", id)
 		}
 		unit, err := s.finish()
 		delete(views, id)

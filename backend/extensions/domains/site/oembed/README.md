@@ -8,6 +8,8 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
+| `GET /.well-known/assetlinks.json` | 匿名公开 | 只读 · `admission.Lookup` 限流 · `Cache-Control: public, max-age=300` | Android Digital Asset Links 关联文件（支撑分享深链 App Links 与安卓原生 Credential Manager 通行密钥域名绑定，顶层直出 JSON 数组） |
+| `GET /.well-known/apple-app-site-association` | 匿名公开 | 只读 · `admission.Lookup` 限流 · `Cache-Control: public, max-age=300` | Apple Universal Links 与 `webcredentials` 通行密钥域名关联文件（顶层直出 AASA JSON 对象） |
 | `GET /api/v1/embed/metadata` | 匿名公开 | 只读 · `admission.Lookup` 限流 · `Cache-Control: public, max-age=300` | 按 `url` 查询参数或 `kind` + `ref` 组合解析 OpenGraph、Twitter Card 与规范化发现链接（返回标准 `{"data": ...}` 信封） |
 | `GET /api/v1/embed/{kind}/{ref}` | 匿名公开 | 只读 · `admission.Lookup` 限流 · `Cache-Control: public, max-age=300` | 按路径类别 `{kind}` 与资源引用 `{ref}` 直接解析社交分享卡片元数据（返回标准 `{"data": ...}` 信封） |
 | `GET /api/v1/oembed` | 匿名公开 | 只读 · `admission.Lookup` 限流 · `Cache-Control: public, max-age=300` | 标准 oEmbed 1.0 发现端点，按 `maxwidth`/`maxheight` 等比缩放并生成转义后的 `<iframe>` 嵌入代码（顶层直出 oEmbed 1.0 JSON） |

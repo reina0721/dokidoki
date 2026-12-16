@@ -40,10 +40,12 @@ const (
 	BundleTypeStickerPack = "sticker_pack"
 	BundleTypeSingle      = "single"
 
+	MallOrderStatusPending      = "pending"
 	MallOrderStatusPaid         = "paid"
 	MallOrderStatusGranted      = "granted"
 	MallOrderStatusGrantPending = "grant_pending"
 	MallOrderStatusRefunded     = "refunded"
+	MallOrderStatusFailed       = "failed"
 
 	// Creator showcase product kinds and order statuses.
 	ShowcaseKindPhysicalMerch = "physical_merch"

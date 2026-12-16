@@ -175,6 +175,19 @@ type MultipartUploader interface {
 	UploadPartStream(ctx context.Context, key, uploadID string, partNumber int32, body io.Reader, size int64) (etag string, err error)
 }
 
+// UploadedPart describes a single persisted chunk of an open multipart upload session.
+type UploadedPart struct {
+	PartNumber int32
+	ETag       string
+	Size       int64
+}
+
+// MultipartPartLister is an optional capability reporting already-persisted parts of an open
+// multipart upload so interrupted web, desktop, and mobile clients can resume from the last chunk.
+type MultipartPartLister interface {
+	ListMultipartParts(ctx context.Context, key, uploadID string) ([]UploadedPart, error)
+}
+
 // TransportInspector is an optional capability reporting the store's configured upload transport mode
 // and endpoint URL so HTTP edges can proactively switch to same-origin relay when HTTPS->HTTP mixed
 // content or non-public internal endpoints would block browser direct uploads.

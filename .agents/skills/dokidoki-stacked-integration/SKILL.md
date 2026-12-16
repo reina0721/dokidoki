@@ -28,12 +28,14 @@ description: Use when syncing, rebasing, resolving generated-file conflicts, res
 变基过程中若以下文件发生冲突，**严禁手工拼接冲突标记**：
 - `backend/extensions/catalog/*/catalog_gen.go`
 - `backend/docs/specs/surface-lock.json`
+- `console/sdk/generated/openapi.d.ts`
 
 标准解法：
 1. 先正确合并声明真源（各叶 `extension.json`、`openapi.yaml`、`profile.json` 与 Go 源码）；
-2. 直接采用基线版本覆盖生成文件以消除冲突标记，随后在 `backend/` 下运行生成器重算：
+2. 直接采用基线版本覆盖生成文件以消除冲突标记，随后在 `backend/` 下运行生成器重算（若触碰 OpenAPI 同步在 `console/` 下运行 `pnpm run sync:openapi`）：
    ```sh
    ./tools/go run ./tools/extcatalog generate -profile serverfull
+   ./tools/go --fast run ./tools/extcatalog openapi -profile serverfull -out .cache/final-openapi.yaml
    ./tools/go --fast run ./tools/surfacecheck record
    ```
 3. 运行 `make check` 与 [dokidoki-scoped-gates](../dokidoki-scoped-gates/SKILL.md) 确认生成结果与源码 100% 一致。

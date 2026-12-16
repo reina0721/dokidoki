@@ -2,9 +2,14 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,10 +21,24 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"golang.org/x/sync/singleflight"
 )
+
+const (
+	coherenceChannel        = "hotcache:coherence"
+	coherencePublishTimeout = 1500 * time.Millisecond
+)
+
+type coherenceMessage struct {
+	OriginNode string `json:"originNode"`
+	Op         string `json:"op"` // "delete" | "purge" | "flush_all"
+	Namespace  string `json:"namespace,omitempty"`
+	Key        string `json:"key,omitempty"`
+}
 
 type Settings struct {
 	Enabled bool
@@ -41,6 +60,7 @@ func LoadSettings(ctx context.Context, section config.Section) (Settings, error)
 }
 
 type Factory struct {
+	nodeID     string
 	envEnabled atomic.Bool
 	polEnabled atomic.Bool
 	now        func() time.Time
@@ -50,11 +70,21 @@ type Factory struct {
 	rootCtx    context.Context
 	rootCancel context.CancelFunc
 
-	mu         sync.Mutex
-	closed     bool
-	policy     quota.CachePolicy
-	namespaces []*namespace
-	wg         sync.WaitGroup
+	mu            sync.Mutex
+	closed        bool
+	policy        quota.CachePolicy
+	namespaces    []*namespace
+	broker        realtime.Broker
+	brokerUnsub   func()
+	topologyUnsub func()
+	topologySig   string
+	wg            sync.WaitGroup
+}
+
+func newFactoryNodeID() string {
+	var raw [8]byte
+	_, _ = rand.Read(raw[:]) // crypto/rand.Read never fails on supported Go platforms.
+	return hex.EncodeToString(raw[:])
 }
 
 func NewFactory(cfg Settings, clk clock.Source, obs telemetry.Observer) *Factory {
@@ -74,6 +104,7 @@ func NewFactory(cfg Settings, clk clock.Source, obs telemetry.Observer) *Factory
 	}
 	rootCtx, rootCancel := context.WithCancel(context.Background())
 	f := &Factory{
+		nodeID:     newFactoryNodeID(),
 		now:        now,
 		observer:   obs,
 		counter:    counter,
@@ -85,6 +116,238 @@ func NewFactory(cfg Settings, clk clock.Source, obs telemetry.Observer) *Factory
 	f.envEnabled.Store(cfg.Enabled)
 	f.polEnabled.Store(true)
 	return f
+}
+
+// SetBroker wires an optional cross-process realtime.Broker for L1 cache coherence
+// across sibling binaries (server, realtime-gateway, dokidoki-ops).
+func (f *Factory) SetBroker(ctx context.Context, broker realtime.Broker) error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return nil
+	}
+	prevUnsub := f.brokerUnsub
+	f.brokerUnsub = nil
+	f.broker = broker
+	f.mu.Unlock()
+
+	if prevUnsub != nil {
+		prevUnsub()
+	}
+	if broker == nil {
+		return nil
+	}
+	subCtx := f.rootCtx
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	unsub, err := broker.Subscribe(subCtx, coherenceChannel, f.onCoherenceMessage)
+	if err != nil {
+		return err
+	}
+	if unsub != nil {
+		f.mu.Lock()
+		if f.closed || f.broker != broker {
+			f.mu.Unlock()
+			unsub()
+		} else {
+			f.brokerUnsub = unsub
+			f.mu.Unlock()
+		}
+	}
+	return nil
+}
+
+// WatchTopology subscribes to storage.Router updates and flushes all L1 namespaces
+// whenever underlying datastore or cache bindings/endpoints swap epochs.
+func (f *Factory) WatchTopology(router storage.Router) {
+	if router == nil {
+		return
+	}
+	initialSig := datastoreTopologySignature(router.Snapshot())
+
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return
+	}
+	prevUnsub := f.topologyUnsub
+	f.topologyUnsub = nil
+	f.topologySig = initialSig
+	f.mu.Unlock()
+
+	if prevUnsub != nil {
+		prevUnsub()
+	}
+
+	unsub := router.Subscribe(func(next storage.Topology) {
+		nextSig := datastoreTopologySignature(next)
+		f.mu.Lock()
+		if f.closed {
+			f.mu.Unlock()
+			return
+		}
+		changed := nextSig != f.topologySig
+		f.topologySig = nextSig
+		f.mu.Unlock()
+		if changed {
+			f.FlushAll()
+		}
+	})
+	if unsub != nil {
+		f.mu.Lock()
+		if f.closed {
+			f.mu.Unlock()
+			unsub()
+		} else {
+			f.topologyUnsub = unsub
+			f.mu.Unlock()
+		}
+	}
+}
+
+// FlushAll purges every registered L1 namespace locally and broadcasts a cluster-wide
+// invalidation across any attached realtime.Broker.
+func (f *Factory) FlushAll() {
+	f.flushAllLocal()
+	f.publishCoherence(coherenceMessage{
+		OriginNode: f.nodeID,
+		Op:         "flush_all",
+	})
+}
+
+func (f *Factory) flushAllLocal() {
+	f.mu.Lock()
+	list := append([]*namespace(nil), f.namespaces...)
+	f.mu.Unlock()
+	for _, ns := range list {
+		ns.purgeLocal()
+	}
+}
+
+func (f *Factory) publishCoherence(msg coherenceMessage) {
+	f.mu.Lock()
+	if f.closed || f.broker == nil {
+		f.mu.Unlock()
+		return
+	}
+	broker := f.broker
+	f.mu.Unlock()
+
+	raw, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+	pubCtx, cancel := context.WithTimeout(f.rootCtx, coherencePublishTimeout)
+	defer cancel()
+	if pubErr := broker.Publish(pubCtx, coherenceChannel, raw); pubErr != nil {
+		return
+	}
+}
+
+func (f *Factory) onCoherenceMessage(_ context.Context, payload []byte) {
+	var msg coherenceMessage
+	if err := json.Unmarshal(payload, &msg); err != nil {
+		return
+	}
+	if msg.OriginNode == f.nodeID {
+		return
+	}
+	switch msg.Op {
+	case "flush_all":
+		f.flushAllLocal()
+	case "purge":
+		if msg.Namespace == "" {
+			return
+		}
+		f.mu.Lock()
+		list := append([]*namespace(nil), f.namespaces...)
+		f.mu.Unlock()
+		for _, ns := range list {
+			if ns.name == msg.Namespace {
+				ns.purgeLocal()
+			}
+		}
+	case "delete":
+		if msg.Namespace == "" || msg.Key == "" {
+			return
+		}
+		f.mu.Lock()
+		list := append([]*namespace(nil), f.namespaces...)
+		f.mu.Unlock()
+		for _, ns := range list {
+			if ns.name == msg.Namespace {
+				ns.deleteLocal(msg.Key)
+			}
+		}
+	}
+}
+
+func datastoreTopologySignature(top storage.Topology) string {
+	var b strings.Builder
+	b.WriteString(string(top.ClusterMode))
+	b.WriteByte('|')
+	for _, pair := range [][2]string{
+		{"config", top.Bindings.Config},
+		{"audit", top.Bindings.Audit},
+		{"jobs", top.Bindings.Jobs},
+		{"cache", top.Bindings.Cache},
+		{"default", top.Bindings.Default},
+	} {
+		b.WriteString(pair[0])
+		b.WriteByte('=')
+		b.WriteString(pair[1])
+		b.WriteByte(';')
+	}
+	for _, g := range slices.Sorted(maps.Keys(top.Bindings.Groups)) {
+		b.WriteString("g.")
+		b.WriteString(g)
+		b.WriteByte('=')
+		b.WriteString(top.Bindings.Groups[g])
+		b.WriteByte(';')
+	}
+	for _, ext := range slices.Sorted(maps.Keys(top.Bindings.Extensions)) {
+		b.WriteString("e.")
+		b.WriteString(ext)
+		b.WriteByte('=')
+		b.WriteString(top.Bindings.Extensions[ext])
+		b.WriteByte(';')
+	}
+	cordoned := slices.Clone(top.CordonedStores)
+	slices.Sort(cordoned)
+	b.WriteString("cordoned=")
+	b.WriteString(strings.Join(cordoned, ","))
+	b.WriteByte('|')
+	for _, id := range slices.Sorted(maps.Keys(top.Stores)) {
+		ep := top.Stores[id]
+		if !storage.IsDataStoreKind(ep.Kind) && ep.Kind != storage.KindEphemeral {
+			continue
+		}
+		b.WriteString(id)
+		b.WriteByte(':')
+		b.WriteString(ep.Driver)
+		b.WriteByte(':')
+		b.WriteString(string(ep.Kind))
+		b.WriteByte(':')
+		b.WriteString(ep.URI)
+		b.WriteByte(':')
+		b.WriteString(ep.Path)
+		b.WriteByte(':')
+		b.WriteString(ep.Database)
+		b.WriteByte(';')
+	}
+	for _, pid := range slices.Sorted(maps.Keys(top.Pools)) {
+		pool := top.Pools[pid]
+		raw, err := json.Marshal(pool)
+		if err == nil {
+			b.WriteString("pool.")
+			b.WriteString(pid)
+			b.WriteByte('=')
+			b.Write(raw)
+			b.WriteByte(';')
+		}
+	}
+	return b.String()
 }
 
 // ApplyPolicy dynamically updates global and per-namespace cache budgets from system.cache.policy.
@@ -158,7 +421,7 @@ func (n *namespace) applyPolicy(p quota.CachePolicy) {
 		n.loadTimeoutNs.Store(int64(rule.LoadTimeout))
 	}
 	if !rule.Enabled {
-		n.Purge()
+		n.purgeLocal()
 		return
 	}
 	n.trimToMaxEntries(context.Background())
@@ -292,9 +555,19 @@ func (f *Factory) Close(ctx context.Context) error {
 	f.mu.Lock()
 	f.closed = true
 	cancel := f.rootCancel
+	bUnsub := f.brokerUnsub
+	f.brokerUnsub = nil
+	tUnsub := f.topologyUnsub
+	f.topologyUnsub = nil
 	namespaces := append([]*namespace(nil), f.namespaces...)
 	f.mu.Unlock()
 
+	if bUnsub != nil {
+		bUnsub()
+	}
+	if tUnsub != nil {
+		tUnsub()
+	}
 	cancel()
 	for _, ns := range namespaces {
 		ns.cache.StopAllGoroutines()
@@ -311,7 +584,7 @@ func (f *Factory) Close(ctx context.Context) error {
 		return ctx.Err()
 	}
 	for _, ns := range namespaces {
-		ns.Purge()
+		ns.purgeLocal()
 	}
 	return nil
 }
@@ -385,6 +658,9 @@ func (n *namespace) trimToMaxEntries(ctx context.Context) {
 }
 
 func (n *namespace) enforceEntryCapWhenWeighted(ctx context.Context) {
+	if !n.weighted {
+		return
+	}
 	n.trimToMaxEntries(ctx)
 }
 
@@ -425,7 +701,7 @@ func (n *namespace) Set(ctx context.Context, key string, entry hotcache.Entry) {
 	n.enforceEntryCapWhenWeighted(ctx)
 }
 
-func (n *namespace) Delete(key string) {
+func (n *namespace) deleteLocal(key string) {
 	n.genMu.Lock()
 	if n.inFlight[key] > 0 {
 		n.keyGen[key]++
@@ -435,12 +711,31 @@ func (n *namespace) Delete(key string) {
 	n.sf.Forget(key)
 }
 
-func (n *namespace) Purge() {
+func (n *namespace) Delete(key string) {
+	n.deleteLocal(key)
+	n.factory.publishCoherence(coherenceMessage{
+		OriginNode: n.factory.nodeID,
+		Op:         "delete",
+		Namespace:  n.name,
+		Key:        key,
+	})
+}
+
+func (n *namespace) purgeLocal() {
 	n.genMu.Lock()
 	n.purgeGen++
 	clear(n.keyGen)
 	n.cache.InvalidateAll()
 	n.genMu.Unlock()
+}
+
+func (n *namespace) Purge() {
+	n.purgeLocal()
+	n.factory.publishCoherence(coherenceMessage{
+		OriginNode: n.factory.nodeID,
+		Op:         "purge",
+		Namespace:  n.name,
+	})
 }
 
 func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context.Context) (hotcache.Entry, error)) (any, error) {

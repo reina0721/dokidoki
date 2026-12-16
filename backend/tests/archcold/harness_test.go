@@ -709,6 +709,8 @@ func assertSafeAssemblyFailure(t *testing.T, raw []byte, missingUnits []string) 
 		Time                       time.Time
 		Level, Msg, Profile, Phase string
 		MissingUnits               json.RawMessage `json:"missing_units"`
+		// Error is the credential-sanitized cause appended by assemble.DiagnosticSink.
+		Error string `json:"error"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
@@ -719,11 +721,17 @@ func assertSafeAssemblyFailure(t *testing.T, raw []byte, missingUnits []string) 
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		t.Fatal("unexpected output after the terminal event")
 	}
+	if len(record.Error) > 512 || strings.ContainsAny(record.Error, "\r\n") {
+		t.Fatal("terminal diagnostic error must stay a bounded single-line sanitized summary")
+	}
 	if len(missingUnits) == 0 {
 		if record.MissingUnits != nil {
 			t.Fatal("provider resolution incorrectly reported a physically missing declaration")
 		}
 		return
+	}
+	if !strings.Contains(record.Error, missingUnits[0]) {
+		t.Fatal("terminal diagnostic error must name the removed selected declaration")
 	}
 	var observed []string
 	if err := json.Unmarshal(record.MissingUnits, &observed); err != nil || !slices.Equal(observed, missingUnits) {

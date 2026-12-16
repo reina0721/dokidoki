@@ -184,7 +184,10 @@ func (s *StorefrontStore) CollectAnalyticsCounters(ctx context.Context, dayKey s
 	if err != nil {
 		return nil, err
 	}
-	mallOrdersDay, err := ds.Collection(colMallOrders).Count(ctx, dayFilter)
+	mallOrdersDay, err := ds.Collection(colMallOrders).Count(
+		ctx,
+		datastore.And(dayFilter, datastore.Nin("status", []string{api.MallOrderStatusPending, api.MallOrderStatusFailed})),
+	)
 	if err != nil {
 		return nil, err
 	}

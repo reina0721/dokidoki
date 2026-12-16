@@ -9,7 +9,7 @@ import (
 )
 
 // DefaultLocale is the hard fallback locale when a request omits language
-// preferences or requests untranslated locales (Decision D2).
+// preferences or requests untranslated locales.
 const DefaultLocale = expression.DefaultLocale
 
 // WithAcceptedLocales attaches an ordered preference list of canonical BCP-47

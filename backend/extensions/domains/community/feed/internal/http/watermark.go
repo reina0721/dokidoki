@@ -87,7 +87,8 @@ func (h Handlers) getUnreadCount(w http.ResponseWriter, r *http.Request, p acces
 		}
 	}
 
-	authors, resolved := h.resolveAuthors(w, r, p, strings.TrimSpace(q.Get("groupId")))
+	groupID := strings.TrimSpace(q.Get("groupId"))
+	authors, resolved := h.resolveAuthors(w, r, p, groupID)
 	if !resolved {
 		return
 	}
@@ -108,7 +109,7 @@ func (h Handlers) getUnreadCount(w http.ResponseWriter, r *http.Request, p acces
 		maxUnread = config.DefaultMaxUnreadCount
 	}
 
-	count, capped, err := h.countUnreadDelta(r.Context(), p.AccountID, authors, policy, normKind, lastReadAt, maxUnread)
+	count, capped, err := h.countUnreadDelta(r.Context(), p.AccountID, authors, groupID != "", policy, normKind, lastReadAt, maxUnread)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
 		return
@@ -173,6 +174,7 @@ func (h Handlers) countUnreadDelta(
 	ctx context.Context,
 	viewerAccountID string,
 	authors []string,
+	isGroupSubset bool,
 	policy resolvedBlockPolicy,
 	normKind string,
 	lastReadAt int64,
@@ -182,12 +184,23 @@ func (h Handlers) countUnreadDelta(
 	nowMs := clock.Now(h.Clock).UnixMilli()
 	excludedTags := policy.excludedTagIDs
 	textMatch := policy.textMatch
+	pullAuthors := h.resolvePullAuthors(ctx, authors)
+	hasVideoSource := h.sourceCoversKind(api.KindVideo)
+	hasMomentSource := h.sourceCoversKind(api.KindMoment)
+	allowedAuthors := make(map[string]struct{}, len(authors))
+	for _, a := range authors {
+		allowedAuthors[a] = struct{}{}
+	}
+	var inboxAuthors []string
+	if isGroupSubset {
+		inboxAuthors = authors
+	}
 	batchSize := min(maxUnread+1, unreadScanBatchSize)
 	if batchSize < 1 {
 		batchSize = 1
 	}
 
-	// 1. Scan write-fanout feed-inbox strictly newer than lastReadAt.
+	// 1. Scan write-fanout feed-inbox strictly newer than lastReadAt (recipient-only unless group subset).
 	if h.Store != nil {
 		var beforeT int64
 		var beforeMergeID string
@@ -195,7 +208,7 @@ func (h Handlers) countUnreadDelta(
 		for round := 0; round < maxUnreadScanRounds && !col.capped; round++ {
 			rows, hasMore, err := h.Store.ListInbox(ctx, api.InboxQuery{
 				RecipientAccountID: viewerAccountID,
-				AuthorAccountIDs:   authors,
+				AuthorAccountIDs:   inboxAuthors,
 				Kind:               normKind,
 				BeforeCreatedAt:    beforeT,
 				BeforeMergeID:      beforeMergeID,
@@ -216,7 +229,7 @@ func (h Handlers) countUnreadDelta(
 					stop = true
 					break
 				}
-				if feedItemBlocked(it, policy) {
+				if _, ok := allowedAuthors[it.AuthorAccountID]; !ok || feedItemBlocked(it, policy) {
 					continue
 				}
 				if !col.add(entryFromFeedItem(it)) && col.capped {
@@ -234,8 +247,8 @@ func (h Handlers) countUnreadDelta(
 		}
 	}
 
-	// 2. Scan registered feed.sources@1 streams.
-	if h.Sources != nil && !col.capped {
+	// 2. Scan registered feed.sources@1 streams ONLY for celebrity or unpushed legacy authors.
+	if h.Sources != nil && len(pullAuthors) > 0 && !col.capped {
 		var targets []content.FeedSource
 		if normKind == api.KindAll {
 			targets = h.Sources.All()
@@ -251,7 +264,7 @@ func (h Handlers) countUnreadDelta(
 			hasCursor := false
 			for round := 0; round < maxUnreadScanRounds && !col.capped; round++ {
 				rows, hasMore, err := src.ListFeed(ctx, content.FeedQuery{
-					AuthorAccountIDs: authors,
+					AuthorAccountIDs: pullAuthors,
 					ViewerAccountID:  viewerAccountID,
 					BeforeCreatedAt:  beforeT,
 					BeforeID:         beforeID,
@@ -297,12 +310,12 @@ func (h Handlers) countUnreadDelta(
 		}
 	}
 
-	// 3. Scan legacy videos.author-feed@1 stream when matching kind.
-	if h.Videos != nil && !col.capped && (normKind == api.KindAll || normKind == api.KindVideo) {
+	// 3. Scan legacy videos.author-feed@1 stream ONLY when feed.sources@1 does not already cover "video".
+	if h.Videos != nil && !hasVideoSource && len(pullAuthors) > 0 && !col.capped && (normKind == api.KindAll || normKind == api.KindVideo) {
 		var beforeU, beforeV int64
 		hasCursor := false
 		for round := 0; round < maxUnreadScanRounds && !col.capped; round++ {
-			rows, hasMore, err := h.Videos.CursorByAuthors(ctx, authors, excludedTags, beforeU, beforeV, hasCursor, batchSize)
+			rows, hasMore, err := h.Videos.CursorByAuthors(ctx, pullAuthors, excludedTags, beforeU, beforeV, hasCursor, batchSize)
 			if err != nil {
 				return 0, false, err
 			}
@@ -333,12 +346,12 @@ func (h Handlers) countUnreadDelta(
 		}
 	}
 
-	// 4. Scan legacy moments.author-feed@1 stream when matching kind.
-	if h.Moments != nil && !col.capped && (normKind == api.KindAll || normKind == api.KindMoment) {
+	// 4. Scan legacy moments.author-feed@1 stream ONLY when feed.sources@1 does not already cover "moment".
+	if h.Moments != nil && !hasMomentSource && len(pullAuthors) > 0 && !col.capped && (normKind == api.KindAll || normKind == api.KindMoment) {
 		var beforeT int64
 		var beforeID string
 		for round := 0; round < maxUnreadScanRounds && !col.capped; round++ {
-			rows, hasMore, err := h.Moments.CursorByAuthors(ctx, viewerAccountID, authors, beforeT, beforeID, batchSize)
+			rows, hasMore, err := h.Moments.CursorByAuthors(ctx, viewerAccountID, pullAuthors, beforeT, beforeID, batchSize)
 			if err != nil {
 				return 0, false, err
 			}

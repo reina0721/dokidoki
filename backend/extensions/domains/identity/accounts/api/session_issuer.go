@@ -4,6 +4,7 @@ import "context"
 
 const (
 	SessionDecisionAuthenticated       = "authenticated"
+	SessionDecisionInvalidInput        = "invalid_input"
 	SessionDecisionAccountMissing      = "account_missing"
 	SessionDecisionAccountBanned       = "account_banned"
 	SessionDecisionAccountMemorialized = "account_memorialized"
@@ -33,6 +34,8 @@ type SessionIssueInput = struct {
 	Factor             string
 	CancelDeactivation bool
 	Locale             string
+	TokenDelivery      string
+	ClientPlatform     string
 	Meta               SessionIssueMeta
 }
 
@@ -40,12 +43,14 @@ type SessionIssueInput = struct {
 // Declared as an unnamed struct alias so sibling leaves bind statically without
 // importing accounts/api.
 type SessionIssueResult = struct {
-	Decision            string // "authenticated", "account_missing", "account_banned", "account_memorialized", "account_deactivating", "session_create_failed"
+	Decision            string // "authenticated", "invalid_input", "account_missing", "account_banned", "account_memorialized", "account_deactivating", "session_create_failed"
 	AccountID           string
 	UID                 int64
 	SessionID           string
 	RawToken            string
 	ExpiresAt           int64
+	RefreshToken        string
+	RefreshExpiresAt    int64
 	BannedUntil         *int64
 	ScheduledDeletionAt *int64
 }

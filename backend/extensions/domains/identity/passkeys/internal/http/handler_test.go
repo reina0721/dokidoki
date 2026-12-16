@@ -872,6 +872,61 @@ func TestPasskeysHTTPFullCeremonyLifecycleCloneProtectionAndExport(t *testing.T)
 		}
 	}
 
+	// 10b. Native/Desktop Bearer passkey login (X-Client-Platform: android & tokenDelivery validation):
+	//      - Unknown tokenDelivery returns 422 BEFORE consuming the challenge!
+	//      - Valid bearer passkey login forwards TokenDelivery/ClientPlatform, suppresses Set-Cookie, and returns accessToken + refreshToken!
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/login/begin", nil))
+	var bearerBeginEnv struct {
+		Data beginCeremonyResponse `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &bearerBeginEnv)
+	assertBearer := auth.buildAssertionJSON(t, bearerBeginEnv.Data.PublicKey, 15, true)
+
+	badBearerBody, _ := json.Marshal(map[string]any{
+		"challengeId":   bearerBeginEnv.Data.ChallengeID,
+		"credential":    assertBearer,
+		"tokenDelivery": "unknown-mode",
+	})
+	wBadTD := httptest.NewRecorder()
+	mux.ServeHTTP(wBadTD, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/login/finish", bytes.NewReader(badBearerBody)))
+	if wBadTD.Code != http.StatusUnprocessableEntity || !strings.Contains(wBadTD.Body.String(), "passkeys.invalid_token_delivery") {
+		t.Fatalf("expected 422 passkeys.invalid_token_delivery, got %d %s", wBadTD.Code, wBadTD.Body.String())
+	}
+
+	prevCookieCount := len(cookies.tokens)
+	issuer.nextResult = api.SessionIssueResult{
+		Decision:         api.SessionDecisionAuthenticated,
+		AccountID:        "acct-1",
+		UID:              1001,
+		SessionID:        "sess-native-pk-1",
+		RawToken:         "pk-access-30m",
+		ExpiresAt:        clk.Now().Add(30 * time.Minute).UnixMilli(),
+		RefreshToken:     "pk-refresh-90d",
+		RefreshExpiresAt: clk.Now().Add(90 * 24 * time.Hour).UnixMilli(),
+	}
+	goodBearerBody, _ := json.Marshal(map[string]any{
+		"challengeId":   bearerBeginEnv.Data.ChallengeID,
+		"credential":    assertBearer,
+		"tokenDelivery": "bearer",
+	})
+	reqBearer := httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/login/finish", bytes.NewReader(goodBearerBody))
+	reqBearer.Header.Set("X-Client-Platform", "android")
+	wGoodTD := httptest.NewRecorder()
+	mux.ServeHTTP(wGoodTD, reqBearer)
+	if wGoodTD.Code != http.StatusOK {
+		t.Fatalf("bearer passkey login/finish failed: %d %s", wGoodTD.Code, wGoodTD.Body.String())
+	}
+	if len(cookies.tokens) != prevCookieCount {
+		t.Fatalf("bearer passkey login must NOT emit Set-Cookie, cookie count %d -> %d", prevCookieCount, len(cookies.tokens))
+	}
+	if issuer.lastInput.TokenDelivery != "bearer" || issuer.lastInput.ClientPlatform != "android" {
+		t.Fatalf("expected TokenDelivery/ClientPlatform forwarded, got %+v", issuer.lastInput)
+	}
+	if !strings.Contains(wGoodTD.Body.String(), `"accessToken":"pk-access-30m"`) || !strings.Contains(wGoodTD.Body.String(), `"refreshToken":"pk-refresh-90d"`) || !strings.Contains(wGoodTD.Body.String(), `"refreshExpiresAt":`) {
+		t.Fatalf("expected bearer tokens in passkey response, got %s", wGoodTD.Body.String())
+	}
+
 	// 11. Policies: discoverable disabled, PAT forbidden on writes, origin denied, rate limit, feature disabled
 	rtCfg.Set(`{"allowDiscoverableLogin":false}`)
 	w = httptest.NewRecorder()

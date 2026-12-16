@@ -98,8 +98,16 @@
       }
     },
     "error": {
-      "unexpected": "予期しないコンソールエラーが発生しました。",
-      "returnHome": "コンソール概要へ戻る"
+      "unexpected": "予期しないコンソールエラーが発生しました",
+      "unexpectedHint": "画面の読み込み中に問題が発生しました。コンソール概要へ戻るか再読み込みしてください。",
+      "notFoundTitle": "ページが見つかりません",
+      "notFoundHint": "指定されたコンソール画面は存在しないか移動されました。",
+      "forbiddenTitle": "アクセスが制限されています",
+      "forbiddenHint": "現在のアカウントにはこのリソースを開く権限がありません。",
+      "unauthorizedTitle": "再認証が必要です",
+      "unauthorizedHint": "作業を続けるにはもう一度サインインしてください。",
+      "returnHome": "コンソール概要へ戻る",
+      "requestId": "リクエスト ID"
     },
     "settings": {
       "title": "設定",

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/system/hotcache/internal/store"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
@@ -384,6 +386,207 @@ func TestWTinyLFUScanResistanceRetainsHotWorkingSet(t *testing.T) {
 	}
 	if retained <= 95 {
 		t.Fatalf("W-TinyLFU retained %d/%d hot keys (%.1f%%), want > 95%%", retained, hotCount, float64(retained))
+	}
+}
+
+type testCoherenceBroker struct {
+	mu       sync.RWMutex
+	handlers map[string]map[int]func(context.Context, []byte)
+	nextID   int
+}
+
+func newTestCoherenceBroker() *testCoherenceBroker {
+	return &testCoherenceBroker{handlers: map[string]map[int]func(context.Context, []byte){}}
+}
+
+func (b *testCoherenceBroker) Publish(ctx context.Context, channel string, payload []byte) error {
+	b.mu.RLock()
+	var list []func(context.Context, []byte)
+	for _, fn := range b.handlers[channel] {
+		list = append(list, fn)
+	}
+	b.mu.RUnlock()
+	for _, fn := range list {
+		cp := append([]byte(nil), payload...)
+		fn(ctx, cp)
+	}
+	return nil
+}
+
+func (b *testCoherenceBroker) Subscribe(_ context.Context, channel string, handler func(context.Context, []byte)) (func(), error) {
+	b.mu.Lock()
+	b.nextID++
+	id := b.nextID
+	if b.handlers[channel] == nil {
+		b.handlers[channel] = map[int]func(context.Context, []byte){}
+	}
+	b.handlers[channel][id] = handler
+	b.mu.Unlock()
+	return func() {
+		b.mu.Lock()
+		delete(b.handlers[channel], id)
+		b.mu.Unlock()
+	}, nil
+}
+
+var _ realtime.Broker = (*testCoherenceBroker)(nil)
+
+type testTopologyRouter struct {
+	mu   sync.RWMutex
+	top  storage.Topology
+	subs []func(storage.Topology)
+}
+
+func (r *testTopologyRouter) ClusterMode() storage.ClusterMode { return storage.ClusterSingleNode }
+func (r *testTopologyRouter) Snapshot() storage.Topology {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.top.Clone()
+}
+func (r *testTopologyRouter) Subscribe(fn func(storage.Topology)) func() {
+	r.mu.Lock()
+	r.subs = append(r.subs, fn)
+	r.mu.Unlock()
+	return func() {}
+}
+func (r *testTopologyRouter) ResolveRole(role string) (storage.Endpoint, bool) {
+	return r.Snapshot().ResolveRole(role)
+}
+func (r *testTopologyRouter) ResolveExtension(id, g string, s ...storage.EngineKind) (storage.Endpoint, error) {
+	return r.Snapshot().ResolveExtension(id, g, s...)
+}
+func (r *testTopologyRouter) StoresByKind(k storage.EngineKind) []storage.Endpoint {
+	return r.Snapshot().StoresByKind(k)
+}
+func (r *testTopologyRouter) RedactedView() storage.TopologyView { return r.Snapshot().RedactedView() }
+func (r *testTopologyRouter) publish(next storage.Topology) {
+	r.mu.Lock()
+	r.top = next.Clone()
+	var subs []func(storage.Topology)
+	subs = append(subs, r.subs...)
+	r.mu.Unlock()
+	for _, fn := range subs {
+		fn(next.Clone())
+	}
+}
+
+func TestCrossProcessBrokerCoherenceAndTopologySwapFlush(t *testing.T) {
+	ctx := context.Background()
+	clk := &fakeClock{now: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}
+	broker := newTestCoherenceBroker()
+
+	router := &testTopologyRouter{
+		top: storage.Topology{
+			ClusterMode: storage.ClusterSingleNode,
+			Stores: map[string]storage.Endpoint{
+				"db-a":   {ID: "db-a", Driver: "sqlite", Kind: storage.KindRelational, Locality: storage.LocalityEmbeddedLocal, Path: "/data/a.db"},
+				"db-b":   {ID: "db-b", Driver: "postgres", Kind: storage.KindRelational, Locality: storage.LocalityNetworkShared, URI: "postgres://db/b"},
+				"blob-1": {ID: "blob-1", Driver: "localfs", Kind: storage.KindBlob, Locality: storage.LocalityEmbeddedLocal, Path: "/data/blobs1"},
+				"blob-2": {ID: "blob-2", Driver: "localfs", Kind: storage.KindBlob, Locality: storage.LocalityEmbeddedLocal, Path: "/data/blobs2"},
+			},
+			Bindings: storage.Bindings{Default: "db-a", Blob: "blob-1"},
+		},
+	}
+
+	serverF := store.NewFactory(store.Settings{Enabled: true}, clk, nil)
+	t.Cleanup(func() { _ = serverF.Close(ctx) })
+	if err := serverF.SetBroker(ctx, broker); err != nil {
+		t.Fatalf("serverF.SetBroker: %v", err)
+	}
+	serverF.WatchTopology(router)
+
+	gatewayF := store.NewFactory(store.Settings{Enabled: true}, clk, nil)
+	t.Cleanup(func() { _ = gatewayF.Close(ctx) })
+	if err := gatewayF.SetBroker(ctx, broker); err != nil {
+		t.Fatalf("gatewayF.SetBroker: %v", err)
+	}
+
+	opsF := store.NewFactory(store.Settings{Enabled: true}, clk, nil)
+	if err := opsF.SetBroker(ctx, broker); err != nil {
+		t.Fatalf("opsF.SetBroker: %v", err)
+	}
+
+	specA := hotcache.Spec{Name: "rbac-roles", MaxEntries: 64, DefaultTTL: time.Minute}
+	specB := hotcache.Spec{Name: "profiles-summary", MaxEntries: 64, DefaultTTL: time.Minute}
+
+	srvA, err := serverF.Namespace(specA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srvB, err := serverF.Namespace(specB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gwA, err := gatewayF.Namespace(specA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gwB, err := gatewayF.Namespace(specB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opsA, err := opsF.Namespace(specA)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Delete(key) in dokidoki-ops invalidates that exact key across server and realtime-gateway.
+	srvA.Set(ctx, "u1", hotcache.Entry{Value: "admin-old"})
+	srvA.Set(ctx, "u2", hotcache.Entry{Value: "member"})
+	gwA.Set(ctx, "u1", hotcache.Entry{Value: "admin-old"})
+	opsA.Delete("u1")
+
+	if _, ok := srvA.Get(ctx, "u1"); ok {
+		t.Fatal("expected cross-process Delete(u1) to evict server cache entry")
+	}
+	if _, ok := gwA.Get(ctx, "u1"); ok {
+		t.Fatal("expected cross-process Delete(u1) to evict gateway cache entry")
+	}
+	if _, ok := srvA.Get(ctx, "u2"); !ok {
+		t.Fatal("expected unrelated key u2 to remain cached")
+	}
+
+	// 2. Closing dokidoki-ops must NOT broadcast a purge that wipes live server/gateway caches.
+	if err := opsF.Close(ctx); err != nil {
+		t.Fatalf("opsF.Close: %v", err)
+	}
+	if _, ok := srvA.Get(ctx, "u2"); !ok {
+		t.Fatal("closing one replica must not wipe sibling replicas' L1 caches")
+	}
+
+	// 3. Purge() on server namespace A wipes namespace A on gateway without touching namespace B.
+	gwA.Set(ctx, "u2", hotcache.Entry{Value: "member"})
+	srvB.Set(ctx, "p1", hotcache.Entry{Value: "profile-1"})
+	gwB.Set(ctx, "p1", hotcache.Entry{Value: "profile-1"})
+	srvA.Purge()
+
+	if _, ok := gwA.Get(ctx, "u2"); ok {
+		t.Fatal("expected cross-process Purge() to clear gateway namespace A")
+	}
+	if _, ok := gwB.Get(ctx, "p1"); !ok {
+		t.Fatal("expected Purge() on namespace A to preserve namespace B")
+	}
+
+	// 4. Unrelated blob topology swap must NOT flush datastore read caches.
+	blobSwap := router.Snapshot()
+	blobSwap.Version = 2
+	blobSwap.Bindings.Blob = "blob-2"
+	router.publish(blobSwap)
+	if _, ok := srvB.Get(ctx, "p1"); !ok {
+		t.Fatal("expected blob-only topology change not to flush L1 datastore caches")
+	}
+
+	// 5. Underlying datastore binding swap (db-a -> db-b) flushes all namespaces locally AND across broker peers!
+	dbSwap := router.Snapshot()
+	dbSwap.Version = 3
+	dbSwap.Bindings.Default = "db-b"
+	router.publish(dbSwap)
+
+	if _, ok := srvB.Get(ctx, "p1"); ok {
+		t.Fatal("expected datastore epoch swap to flush server L1 cache")
+	}
+	if _, ok := gwB.Get(ctx, "p1"); ok {
+		t.Fatal("expected datastore epoch swap FlushAll broadcast to flush gateway L1 cache")
 	}
 }
 

@@ -289,7 +289,11 @@ func (s Sweeper) Run(ctx context.Context, heartbeat func(context.Context, int, s
 				}
 				continue
 			}
-			if !obj.LastModified.IsZero() && now.Sub(obj.LastModified.UTC()) < minAge {
+			effectiveMinAge := minAge
+			if isDerivedMediaObjectKey(obj.Key) && effectiveMinAge < derivedMediaSafetyMinAge {
+				effectiveMinAge = derivedMediaSafetyMinAge
+			}
+			if !obj.LastModified.IsZero() && now.Sub(obj.LastModified.UTC()) < effectiveMinAge {
 				continue
 			}
 			if err := s.Repo.UpsertOrphanCandidate(ctx, Candidate{
@@ -487,19 +491,23 @@ func (s Sweeper) collectLiveFingerprints(ctx context.Context, now time.Time) (ma
 	return live, nil
 }
 
+const derivedMediaSafetyMinAge = 24 * time.Hour
+
 var protectedObjectPrefixes = []string{
 	"backups/",
 	"audit-archives/",
 	"data-exports/",
+}
+
+var derivedMediaPrefixes = []string{
 	"renditions/",
 	"sprites/",
 	"covers/",
 }
 
-// IsProtectedObjectKey reports whether objectKey belongs to a non-asset system archive or derived
-// media prefix (panoramic backups, cold audit archives, user data exports, transcoded HLS/DASH
-// renditions, timeline sprites, candidate covers, or internal dot/underscore metadata) that must
-// never be marked or deleted by orphan_gc.
+// IsProtectedObjectKey reports whether objectKey belongs to a non-asset system archive prefix
+// (panoramic backups, cold audit archives, user data exports, or internal dot/underscore metadata)
+// that must never be marked or deleted by orphan_gc.
 func IsProtectedObjectKey(objectKey string) bool {
 	cleaned := strings.TrimLeft(strings.TrimSpace(objectKey), "/")
 	if cleaned == "" {
@@ -509,6 +517,16 @@ func IsProtectedObjectKey(objectKey string) bool {
 		return true
 	}
 	for _, p := range protectedObjectPrefixes {
+		if strings.HasPrefix(cleaned, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func isDerivedMediaObjectKey(objectKey string) bool {
+	cleaned := strings.TrimLeft(strings.TrimSpace(objectKey), "/")
+	for _, p := range derivedMediaPrefixes {
 		if strings.HasPrefix(cleaned, p) {
 			return true
 		}

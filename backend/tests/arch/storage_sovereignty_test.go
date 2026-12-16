@@ -297,7 +297,7 @@ func TestCrossLeafTransactionDecouplingGuard(t *testing.T) {
 // TestPureSQLCoreControlPlaneResolvesWithoutDocstore proves that system.storage,
 // system.datastore, system.controlconfig, system.jobs, system.auditstore,
 // system.eventbus, and integrations.datastore-sqlite assemble cleanly with zero MongoDB
-// driver, and that both serverlite & serverfull assemble with completely empty config
+// driver, and that serverfull assembles with completely empty config
 // while DefaultLocalKeyPatterns keeps store.* and storage.* dynamically configurable.
 func TestPureSQLCoreControlPlaneResolvesWithoutDocstore(t *testing.T) {
 	root := projectRoot(t)

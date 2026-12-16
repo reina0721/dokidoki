@@ -188,7 +188,7 @@ paths:
     get:
       operationId: transcodeGetSprites
       tags: [video, transcode]
-      summary: Retrieve presigned WebVTT sprite manifest and tiled thumbnail sprite sheets for timeline scrubbing
+      summary: Retrieve prefix-signed WebVTT sprite manifest and tiled thumbnail sprite sheets for timeline scrubbing
       parameters:
         - name: videoRef
           in: path
@@ -210,7 +210,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Presigned WebVTT sprite manifest and tile sheet metadata
+          description: Prefix-signed WebVTT sprite manifest and tile sheet metadata
           content:
             application/json:
               schema:
@@ -220,6 +220,116 @@ paths:
         "404":
           $ref: '#/components/responses/Error'
         "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/videos/stream/{token}/{subpath...}:
+    get:
+      operationId: transcodeStreamMedia
+      tags: [video, transcode]
+      summary: Stream adaptive HLS/DASH manifests, CMAF fMP4 segments, or WebVTT sprite sheets under a prefix-scoped HMAC token
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: URL-safe HMAC-SHA256 signed token binding object prefix, VIP high-quality entitlement state, and Unix expiry.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 4096
+        - name: subpath
+          in: path
+          required: true
+          description: Relative manifest, child playlist, CMAF segment, or sprite path within the signed prefix (e.g. master.m3u8 or video_1080p/seg_000.m4s).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 384
+        - name: Range
+          in: header
+          required: false
+          description: Optional single byte range such as bytes=0-1048575 for partial segment or media streaming.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full manifest, child playlist, CMAF segment, or sprite stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            Cache-Control:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+            application/dash+xml:
+              schema:
+                type: string
+            video/iso.segment:
+              schema:
+                type: string
+                format: binary
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            text/vtt:
+              schema:
+                type: string
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial byte-range CMAF segment or media stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            Content-Range:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            video/iso.segment:
+              schema:
+                type: string
+                format: binary
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "416":
           $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'

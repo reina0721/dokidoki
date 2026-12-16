@@ -201,14 +201,16 @@ func (s *StreamServer) Start(ctx context.Context) error {
 			s.log.InfoContext(listenerOperation(ctx, streamOwner), "using a temporary localhost TLS certificate for stream listener")
 		}
 		if err := transporttls.Validate(cert); err != nil {
-			return err
+			s.log.ErrorContext(listenerOperation(ctx, streamOwner), "stream HTTP TLS certificate validation failed", "address", s.config.Address, "error", SanitizeError(err))
+			return fmt.Errorf("validate stream HTTP TLS certificate (%s): %w", s.config.Address, err)
 		}
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*cert}}
 	}
 	var lc net.ListenConfig
 	socket, err := lc.Listen(ctx, "tcp", s.config.Address)
 	if err != nil {
-		return err
+		s.log.ErrorContext(listenerOperation(ctx, streamOwner), "stream HTTP listener bind failed", "address", s.config.Address, "error", SanitizeError(err))
+		return fmt.Errorf("listen stream HTTP %s: %w", s.config.Address, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return errors.Join(err, socket.Close())
@@ -248,6 +250,7 @@ func (s *StreamServer) Start(ctx context.Context) error {
 		_ = socket.Close()
 		close(running.done)
 		if !errors.Is(serveErr, http.ErrServerClosed) {
+			s.log.ErrorContext(listenerOperation(runtime, streamOwner), "stream HTTP listener stopped unexpectedly", "error", SanitizeError(serveErr))
 			return fmt.Errorf("serve stream HTTP: %w", serveErr)
 		}
 		return nil

@@ -21,6 +21,7 @@
   "accounts.old_password_invalid": "目前密碼不正確。",
   "accounts.quiz_pass_unavailable": "入站答題通行證無效、已過期或已被使用。",
   "accounts.magic_link_invalid": "一次性登入連結無效或已過期。",
+  "accounts.invalid_refresh_token": "重新整理權杖無效、已過期或已被撤銷。",
   "accounts.account_memorialized": "此帳號已進入永久紀念保護狀態，無法存取或修改。",
   "accounts.account_deactivating": "此帳號目前處於註銷冷靜期凍結狀態。",
   "accounts.already_deactivating": "此帳號已有進行中的註銷申請。",

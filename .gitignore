@@ -59,7 +59,6 @@ npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-console/packages/api-sdk/src/generated/*.tmp
 console/sdk/generated/*.tmp
 
 # Local Go workspace, binaries, and profiling outputs

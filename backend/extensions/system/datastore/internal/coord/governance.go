@@ -119,31 +119,7 @@ func (c *Coordinator) ControlMigration(
 		return st, nil
 
 	case storageport.MigrationRollback:
-		if st.State != "completed" || !st.CanRollback || (st.RollbackDeadline > 0 && nowMs > st.RollbackDeadline) {
-			return st, fmt.Errorf("%w: migration %q rollback window has expired or is unavailable", storageport.ErrInvalidStorageState, trimmedID)
-		}
-		if onRollback == nil {
-			return st, fmt.Errorf("%w: rollback topology callback unavailable", storageport.ErrInvalidStorageState)
-		}
-		// Reverse-sync any post-cutover writes from TargetStoreID back into SourceStoreID before switching back.
-		revReq := storageport.MigrationRequest{
-			ScopeKind:      st.ScopeKind,
-			Target:         st.Target,
-			TargetStoreID:  st.SourceStoreID,
-			CopyOnly:       false,
-			ClusterFenceID: "rollback-" + trimmedID,
-		}
-		_, err := m.ExecuteMigration(ctx, revReq, st.TargetStoreID, actor, func(cutCtx context.Context) error {
-			return onRollback(cutCtx, st)
-		})
-		if err != nil {
-			return st, err
-		}
-		st.State = "rolled_back"
-		st.CanRollback = false
-		st.UpdatedAt = c.now().UnixMilli()
-		m.saveStatus(st)
-		return st, nil
+		return c.RollbackMigrationFenced(ctx, trimmedID, actor, "rollback-"+trimmedID, c.defaultRouterWriteFreezeHook(), onRollback)
 
 	default:
 		if throttleBps >= 0 && ctrl != nil {
@@ -153,6 +129,121 @@ func (c *Coordinator) ControlMigration(
 		}
 		return st, fmt.Errorf("%w: unsupported migration control action %q", storageport.ErrInvalidStorageState, action)
 	}
+}
+
+func (c *Coordinator) defaultRouterWriteFreezeHook() func(ctx context.Context, freeze storageport.WriteFreeze) (func(context.Context), error) {
+	return func(ctx context.Context, freeze storageport.WriteFreeze) (func(context.Context), error) {
+		if strings.TrimSpace(freeze.Token) == "" {
+			freeze.Token = "wfreeze-" + datastoreport.NewID()
+		}
+		if freeze.ExpiresAt <= 0 {
+			freeze.ExpiresAt = c.now().Add(2 * time.Minute).UnixMilli()
+		}
+		if err := c.AwaitWriteDrain(ctx, freeze); err != nil {
+			return nil, err
+		}
+		return func(unfreezeCtx context.Context) {
+			if unfreezeCtx == nil || unfreezeCtx.Err() != nil {
+				unfreezeCtx = context.Background()
+			}
+			_ = c.applyWriteFreeze(unfreezeCtx, storageport.WriteFreeze{})
+		}, nil
+	}
+}
+
+// AwaitWriteDrain synchronously enforces freeze on local scopes and waits for all in-flight
+// local writes and transactions bound to freeze.SourceStoreID to finish cleanly.
+func (c *Coordinator) AwaitWriteDrain(ctx context.Context, freeze storageport.WriteFreeze) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := c.applyWriteFreeze(ctx, freeze); err != nil {
+		return err
+	}
+	srcID := strings.TrimSpace(freeze.SourceStoreID)
+	if srcID == "" {
+		return nil
+	}
+	srcPrimaryID := srcID
+	if c.router != nil {
+		if rp, ok := c.router.Snapshot().ResolvePool(srcID); ok && rp.Primary.ID != "" {
+			srcPrimaryID = rp.Primary.ID
+		}
+	}
+	c.mu.RLock()
+	slots := make([]*scopeSlot, 0, len(c.slots))
+	for _, owner := range slices.Sorted(maps.Keys(c.slots)) {
+		slots = append(slots, c.slots[owner])
+	}
+	c.mu.RUnlock()
+
+	for _, slot := range slots {
+		if slot.freezeCount.Load() > 0 {
+			continue
+		}
+		for slot.inFlightW.Load() > 0 {
+			g := slot.active.Load()
+			if g == nil || (g.endpoint.ID != srcPrimaryID && g.poolSpec.PoolID != srcID) {
+				break
+			}
+			select {
+			case <-slot.writeZeroCh:
+			case <-time.After(5 * time.Millisecond):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+	return nil
+}
+
+// RollbackMigrationFenced executes a reverse-sync migration rollback guarded by an explicit
+// cluster migration fence ID and cross-process write-freeze hook supplied by system.storage.
+func (c *Coordinator) RollbackMigrationFenced(
+	ctx context.Context,
+	id, actor, clusterFenceID string,
+	onFreeze func(ctx context.Context, freeze storageport.WriteFreeze) (func(context.Context), error),
+	onRollback func(ctx context.Context, mig storageport.MigrationStatus) error,
+) (storageport.MigrationStatus, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	trimmedID := strings.TrimSpace(id)
+	m := c.migrator
+	m.mu.Lock()
+	st, exists := m.history[trimmedID]
+	m.mu.Unlock()
+	if !exists {
+		return storageport.MigrationStatus{}, fmt.Errorf("%w: migration %q not found", storageport.ErrInvalidStorageState, trimmedID)
+	}
+	nowMs := c.now().UnixMilli()
+	if st.State != "completed" || !st.CanRollback || (st.RollbackDeadline > 0 && nowMs > st.RollbackDeadline) {
+		return st, fmt.Errorf("%w: migration %q rollback window has expired or is unavailable", storageport.ErrInvalidStorageState, trimmedID)
+	}
+	if onRollback == nil {
+		return st, fmt.Errorf("%w: rollback topology callback unavailable", storageport.ErrInvalidStorageState)
+	}
+	if onFreeze == nil {
+		onFreeze = c.defaultRouterWriteFreezeHook()
+	}
+	revReq := storageport.MigrationRequest{
+		ScopeKind:      st.ScopeKind,
+		Target:         st.Target,
+		TargetStoreID:  st.SourceStoreID,
+		CopyOnly:       false,
+		ClusterFenceID: strings.TrimSpace(clusterFenceID),
+		OnFreeze:       onFreeze,
+	}
+	if _, err := m.ExecuteMigration(ctx, revReq, st.TargetStoreID, actor, func(cutCtx context.Context) error {
+		return onRollback(cutCtx, st)
+	}); err != nil {
+		return st, err
+	}
+	st.State = "rolled_back"
+	st.CanRollback = false
+	st.UpdatedAt = c.now().UnixMilli()
+	m.saveStatus(st)
+	return st, nil
 }
 
 type datastoreBackupManifest struct {
@@ -410,8 +501,9 @@ func (c *Coordinator) RestorePanoramicDatastores(ctx context.Context, srcDir str
 	}
 	for _, seq := range manifest.Sequences {
 		if slot := slotByOwner[seq.Owner]; slot != nil && seq.Value > 0 {
-			// Best-effort sequence high-water floor advance after document restore.
-			_, _ = slot.proxy.EnsureSequenceAtLeast(ctx, seq.Key, seq.Value)
+			if _, err := slot.proxy.EnsureSequenceAtLeast(ctx, seq.Key, seq.Value); err != nil {
+				return fmt.Errorf("restore sequence %q: %w", seq.Key, err)
+			}
 		}
 	}
 	return nil
@@ -428,6 +520,10 @@ func importCollectionZstd(ctx context.Context, st datastoreport.Store, collectio
 		return err
 	}
 	defer zr.Close()
+
+	if _, err := st.Collection(collection).DeleteMany(ctx, datastoreport.All()); err != nil {
+		return fmt.Errorf("clear target collection %q before restore: %w", collection, err)
+	}
 
 	sc := bufio.NewScanner(zr)
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)

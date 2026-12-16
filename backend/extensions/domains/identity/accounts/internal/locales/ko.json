@@ -21,6 +21,7 @@
   "accounts.old_password_invalid": "현재 비밀번호가 올바르지 않습니다.",
   "accounts.quiz_pass_unavailable": "가입 퀴즈 통과권이 유효하지 않거나 만료되었거나 이미 사용되었습니다.",
   "accounts.magic_link_invalid": "로그인 링크가 유효하지 않거나 만료되었습니다.",
+  "accounts.invalid_refresh_token": "리프레시 토큰이 유효하지 않거나 만료되었거나 폐기되었습니다.",
   "accounts.account_memorialized": "이 계정은 영구 추모 보호 상태로 전환되어 접근하거나 수정할 수 없습니다.",
   "accounts.account_deactivating": "이 계정은 탈퇴 유예 기간으로 현재 동결 상태입니다.",
   "accounts.already_deactivating": "이 계정은 이미 진행 중인 탈퇴 신청이 있습니다.",

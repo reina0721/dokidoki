@@ -106,6 +106,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/brand-deals/{dealId}/accept", Handle: h.Guard.RequireActiveSession(h.acceptDeliverable)},
 		{Method: http.MethodPost, Path: "/api/v1/brand-deals/{dealId}/dispute", Handle: h.Guard.RequireActiveSession(h.disputeDeal)},
 		{Method: http.MethodPost, Path: "/api/v1/brand-deals/{dealId}/cancel", Handle: h.Guard.RequireActiveSession(h.cancelDeal)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/brand-deals", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminListDeals)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/brand-deals/{dealId}", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminGetDeal)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/brand-deals/{dealId}/resolve", Permission: permPromotionsWrite, Handle: h.Guard.RequireBearerOnly(permPromotionsWrite, h.adminResolveDeal)},
 
 		// Self-Serve Native Feed Promotions & Negative Feedback

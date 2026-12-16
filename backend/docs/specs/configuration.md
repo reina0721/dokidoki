@@ -62,7 +62,7 @@
 | `SECURITY_HSTS_HEADER`、`SECURITY_FRAME_OPTIONS`、`SECURITY_REFERRER_POLICY`、`SECURITY_PERMISSIONS_POLICY` | `DENY` 等安全基线 | 全站 HTTP 安全响应头启动基线（支持在控制台通过 `site/runtimeconfig` 命名空间 `security.headers` 动态热覆盖）。 |
 | `ADMISSION_TRUSTED_PROXIES`、`ADMISSION_ALLOWED_ORIGINS`、`ADMISSION_ENFORCE_ORIGIN` | 空 | 可信反向代理 Socket CIDR 列表、允许的浏览器 Origin 列表，以及按类别启用强制来源检查的逗号列表（`login,register,mail,signing,credentials,guarded,interaction,lookup`）。 |
 | `ACCOUNTS_PASSWORD_MEMORY_KIB`、`ACCOUNTS_PASSWORD_TIME`、`ACCOUNTS_PASSWORD_THREADS` | `65536`、`3`、`2` | Argon2id 密码哈希内存成本（KiB）、迭代轮数与并行线程度。 |
-| `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` | 无上限 | 单实例并发 Argon2id 计算上限，防止突发登录耗尽容器内存或 CPU。 |
+| `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` | `max(4, GOMAXPROCS*2)` | 单实例并发 Argon2id 计算上限，防止突发登录耗尽容器内存或 CPU。 |
 | `VALIDATION_DTO_OBSERVE_BUDGET`、`TAG_SEARCH_QUERY_TIMEOUT` | 空 | DTO 校验耗时观测阈值与标签检索查询超时（Go `time.Duration` 格式，如 `500ms`）。 |
 | `TOTP_MAX_ADDITIONAL_WINDOWS` | 空 | 部署级 TOTP 时间漂移窗口上限保护。 |
 | `WEBAUTHN_RP_ID`、`WEBAUTHN_RP_ORIGINS`、`WEBAUTHN_RP_NAME` | 由 `SERVER_ROOT_URL` 推导 | Passkey / WebAuthn 依赖方域名（RP ID）、允许的前端 Origin 白名单及默认显示名（在 `SERVER_ENV=dev` 下支持本地回环回退）。 |
@@ -111,7 +111,7 @@
 | `REALTIME_LISTEN_HOST`、`REALTIME_LISTEN_PORT`、`REALTIME_TLS_MODE`、`REALTIME_SSL_CERT`、`REALTIME_SSL_KEY`、`REALTIME_DRAIN_GRACE_SECONDS` | `127.0.0.1`、`30001`、`proxy`、`15`（`realtime-gateway` / `server`） | 流式长连接监听地址、TLS 模式与反向 `Quiesce` 宽限排空秒数（`server` 下留空端口则保持静默）。 |
 | `HOTCACHE_ENABLED` | `true`（`server`） | `system/hotcache` 实例内有界 L1 缓存与单飞合并总开关；设为 `false` 可一键降级直读主源以便排障或回切。 |
 | `JOBS_GENERAL_WORKER_ENABLED`、`JOBS_GENERAL_CONCURRENCY`、`JOBS_GENERAL_POLL_INTERVAL` | `true`、`4`、`2s`（`server`） | 在线服务内置轻量异步队列工作器开关、并发数与轮询间隔。 |
-| `JOBS_MEDIA_CONCURRENCY`、`JOBS_MEDIA_POLL_INTERVAL` | `2`、`2s`（`media-worker`） | 独立媒体转码工作器的并发槽位与队列轮询间隔。 |
+| `JOBS_MEDIA_ENABLED`、`JOBS_MEDIA_CONCURRENCY`、`JOBS_MEDIA_POLL_INTERVAL` | `true`、`2`、`2s`（`media-worker` / `server`） | 媒体转码工作器开关、并发槽位与队列轮询间隔（当独立部署 `media-worker` 或使用不含 `ffmpeg` 的 `distroless` 在线镜像时设为 `false`）。 |
 | `JOBS_HEAVY_ENABLED`、`JOBS_HEAVY_CONCURRENCY`、`JOBS_HEAVY_POLL_INTERVAL` | `true`、`2`、`5s`（`async-worker` / `server`） | 重型定时聚合队列（孤儿回收、榜单、热搜、邮件摘要、报表、年度报告、反刷、BI）并发槽位与轮询间隔。 |
 | **动态控制台配置与基础设施编排面（`system/controlconfig` + `system/storage` + `site/runtimeconfig`）** | 默认 SQLite WAL / 集群 PG 或 MongoDB 副本集 / 分片集群 + 无锁热快照 | 通过 `/api/v1/admin/runtime-config*`（含 `/topology`、`/stores/*`、`/pools/*`、`/bindings`、`/control-store/migrate`、`/keyring*`、`/migrations*`、`/backups*`、`/clones`、`/explorer/*`、`/reload` 与乐观锁 `expectedVersion`）及 `/api/v1/admin/feature-flags*` 热调优全站 **56 个动态 Schema 命名空间**：基础设施与平台层（`system.topology`、`system.cache.policy`、`platform.upload.policy`、`system.async.policy`、`system.backup.policy`、`system.migrations`、`platform.webpolicy`、`security.headers`）、13 路外部集成（`integrations.{captcha,embedding,geoip,imageupload,maildelivery,mediaproc,realname,releasefeed,secretreader,speechasr,translate,videoupload,webpush}`）与 35 个业务域命名空间（`accounts`、`assets.gc`、`passkeys`、`pats`、`visualworks`、`qa`、`wiki`、`cocreate`、`tags`、`danmaku`、`monetization`、`storefront`、`promotions`、`circles`、`oembed`、`library`、`relationships`、`notifications`、`feed`、`discovery`、`search`、`topics`、`studio`、`growth`、`vanity`、`playgrounds`、`moderation`、`riskcontrol`、`translation`、`operations`、`openplatform`、`federation`、`auditquery`、`analytics`、`systemupdate`）。通知和本地提交均触发按序追赶，定时轮询补齐漏收事件，单个命名空间监听失败不阻塞无关命名空间与开关更新，收敛水位保留上一安全值。 |
 | `COMPLIANCE_HASH_PEPPER` | 空（`server`） | 实名证件号加盐摘要密钥（HMAC-SHA256），未配置时仅允许非生产默认测试盐值。 |

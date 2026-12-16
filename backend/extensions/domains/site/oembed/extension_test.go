@@ -41,10 +41,10 @@ func TestRegisterHTTPContributesRoutesAndRuntimeCfgSchema(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("RegisterHTTP failed: %v", err)
 	}
-	if len(routes.ids) != 3 {
-		t.Fatalf("expected 3 routes, got %v", routes.ids)
+	if len(routes.ids) != 5 {
+		t.Fatalf("expected 5 routes, got %v", routes.ids)
 	}
-	if len(schemas.items) != 1 || schemas.items[0].Namespace != "oembed" || len(schemas.items[0].Fields) != 5 {
+	if len(schemas.items) != 1 || schemas.items[0].Namespace != "oembed" || len(schemas.items[0].Fields) != 9 {
 		t.Fatalf("unexpected oembed schema contribution: %+v", schemas.items)
 	}
 }

@@ -374,6 +374,53 @@ func (h Handlers) cancelDeal(w http.ResponseWriter, r *http.Request, p access.Pr
 	})
 }
 
+func (h Handlers) adminListDeals(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	if !h.requireStore(w, r) {
+		return
+	}
+	page, pageSize, ok := parsePageParams(r)
+	if !ok {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "promotions.invalid_input")
+		return
+	}
+	q := r.URL.Query()
+	res, err := h.Store.ListDeals(r.Context(), api.ListDealsQuery{
+		BriefID:  strings.TrimSpace(q.Get("briefId")),
+		Status:   strings.TrimSpace(q.Get("status")),
+		Page:     page,
+		PageSize: pageSize,
+	})
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	ids := make([]string, 0, len(res.Items)*2)
+	for _, d := range res.Items {
+		ids = append(ids, d.BrandAccountID, d.CreatorAccountID)
+	}
+	cards := h.hydrateProfiles(r.Context(), ids)
+	out := make([]BrandDealData, 0, len(res.Items))
+	for _, d := range res.Items {
+		out = append(out, toBrandDealData(d, cards))
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	h.Responder.OK(w, r, out, buildPageMeta(page, pageSize, res.Total))
+}
+
+func (h Handlers) adminGetDeal(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	if !h.requireStore(w, r) {
+		return
+	}
+	deal, err := h.Store.GetDeal(r.Context(), strings.TrimSpace(r.PathValue("dealId")))
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	cards := h.hydrateProfiles(r.Context(), []string{deal.BrandAccountID, deal.CreatorAccountID})
+	w.Header().Set("Cache-Control", "no-store")
+	h.Responder.OK(w, r, toBrandDealData(deal, cards))
+}
+
 func (h Handlers) adminResolveDeal(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	if !h.requireStore(w, r) {
 		return

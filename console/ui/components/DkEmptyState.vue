@@ -26,6 +26,7 @@ defineEmits<{
     </div>
     <p class="dk-empty__title">{{ title }}</p>
     <p v-if="description" class="dk-empty__desc">{{ description }}</p>
+    <slot />
     <DkButton v-if="actionLabel" variant="tonal" size="sm" @click="$emit('action')">
       {{ actionLabel }}
     </DkButton>

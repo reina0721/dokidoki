@@ -44,6 +44,22 @@ func collections() []datastore.CollectionSpec {
 			},
 		},
 		{
+			Name:        "user_refresh_tokens",
+			RetentionAt: "expiresAtDate",
+			Indexes: []datastore.IndexSpec{
+				{Name: "tokenHash_1", Keys: []datastore.IndexKey{datastore.AscKey("tokenHash")}, Unique: true},
+				{Name: "familyId_1", Keys: []datastore.IndexKey{datastore.AscKey("familyId")}},
+				{Name: "sessionId_1", Keys: []datastore.IndexKey{datastore.AscKey("sessionId")}},
+				{
+					Name: "account_active_refresh_tokens",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("revokedAt"),
+					},
+				},
+			},
+		},
+		{
 			Name: "registration-policies",
 		},
 		{

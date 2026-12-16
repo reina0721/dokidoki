@@ -46,6 +46,7 @@ func (b Budget) effectiveAccountQuota() (float64, int) {
 }
 
 type Settings struct {
+	env         string
 	defaultMode string
 	budgets     map[admission.Class]Budget
 	proxies     []netip.Prefix
@@ -67,6 +68,12 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 	}
 	if section == nil {
 		return s, nil
+	}
+	if rawEnv, ok := section.Lookup("SERVER_ENV"); ok {
+		s.env = strings.ToLower(strings.TrimSpace(rawEnv))
+		if s.env == "" {
+			s.env = "dev"
+		}
 	}
 	defaultMode := "observe"
 	if rawMode, _ := section.Lookup("ADMISSION_DEFAULT_MODE"); strings.TrimSpace(rawMode) != "" {
@@ -170,17 +177,24 @@ func known(c admission.Class) bool {
 }
 
 // Only serialized origins are accepted. Empty queries/fragments, wildcard
-// suffixes and combined header values are not single browser origins.
+// suffixes, dangerous pseudo-schemes, and combined header values are rejected.
 func originKey(raw string) string {
-	if len(raw) > 512 || strings.ContainsAny(raw, "?#*@,\\ \t\r\n") {
+	if len(raw) == 0 || len(raw) > 512 || strings.ContainsAny(raw, "?#*@,\\ \t\r\n") {
+		return ""
+	}
+	rawScheme, rest, hasSep := strings.Cut(raw, "://")
+	if !hasSep || rest == "" || !validOriginScheme(strings.ToLower(rawScheme)) {
 		return ""
 	}
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.Hostname() == "" || u.Path != "" || strings.ContainsAny(u.Host, "*%\\,") || strings.ContainsAny(raw, "?#") {
+	if err != nil || u.Opaque != "" || u.User != nil || u.Hostname() == "" || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(u.Host, "*%\\,") || strings.ContainsAny(raw, "?#") {
 		return ""
 	}
 	host := strings.ToLower(u.Hostname())
 	if a, err := netip.ParseAddr(host); err == nil {
+		if a.Zone() != "" {
+			return ""
+		}
 		host = a.String()
 	} else {
 		for _, b := range []byte(host) {
@@ -194,10 +208,13 @@ func originKey(raw string) string {
 		if strings.HasSuffix(u.Host, ":") {
 			return ""
 		}
-		if u.Scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
+		switch u.Scheme {
+		case "https":
+			return u.Scheme + "\x00" + host + "\x00443"
+		case "http":
+			return u.Scheme + "\x00" + host + "\x0080"
+		default:
+			return u.Scheme + "\x00" + host + "\x00"
 		}
 	}
 	number, err := strconv.ParseUint(port, 10, 16)
@@ -205,4 +222,45 @@ func originKey(raw string) string {
 		return ""
 	}
 	return u.Scheme + "\x00" + host + "\x00" + strconv.FormatUint(number, 10)
+}
+
+func validOriginScheme(scheme string) bool {
+	if len(scheme) == 0 || scheme[0] < 'a' || scheme[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(scheme); i++ {
+		b := scheme[i]
+		if (b < 'a' || b > 'z') && (b < '0' || b > '9') && b != '+' && b != '.' && b != '-' {
+			return false
+		}
+	}
+	switch scheme {
+	case "javascript", "data", "blob", "file", "vbscript", "about":
+		return false
+	default:
+		return true
+	}
+}
+
+func isDevLocalOrigin(raw string) bool {
+	if originKey(raw) == "" {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	switch u.Scheme {
+	case "http", "https":
+		if host == "localhost" || host == "tauri.localhost" {
+			return true
+		}
+		a, err := netip.ParseAddr(host)
+		return err == nil && a.IsLoopback()
+	case "tauri", "capacitor":
+		return host == "localhost" && u.Port() == ""
+	default:
+		return false
+	}
 }

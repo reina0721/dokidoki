@@ -1,6 +1,7 @@
 package http
 
 import (
+	"errors"
 	stdhttp "net/http"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
@@ -25,24 +26,33 @@ func (e endpoints) register() stdhttp.HandlerFunc {
 			PasswordHint:     in.PasswordHint,
 			Nickname:         in.Nickname,
 			UserAgent:        r.UserAgent(),
+			TokenDelivery:    in.TokenDelivery,
+			ClientPlatform:   r.Header.Get("X-Client-Platform"),
 			SessionMeta:      meta,
 		})
 		switch res.State {
 		case api.AccountRegistered:
 			w.Header().Set("Cache-Control", "no-store")
-			if e.cookies != nil {
-				e.cookies.SetSession(w, res.Token, session.DefaultSessionTTL)
-			}
 			var uid int64
 			if res.UID != nil {
 				uid = *res.UID
 			}
-			e.responder.Created(w, r, AuthSessionData{
+			out := AuthSessionData{
 				AccountID: res.AccountID,
 				UID:       uid,
 				SessionID: res.SessionID,
 				ExpiresAt: formatRFC3339Millis(res.ExpiresAt),
-			})
+			}
+			if res.Bearer {
+				out.AccessToken = res.Token
+				out.RefreshToken = res.RefreshToken
+				if res.RefreshExpiresAt > 0 {
+					out.RefreshExpiresAt = formatRFC3339Millis(res.RefreshExpiresAt)
+				}
+			} else if e.cookies != nil {
+				e.cookies.SetSession(w, res.Token, session.DefaultSessionTTL)
+			}
+			e.responder.Created(w, r, out)
 		case api.RegistrationInvalid:
 			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invalid_input", nil)
 		case api.RegistrationPasswordTooLong:
@@ -51,6 +61,12 @@ func (e endpoints) register() stdhttp.HandlerFunc {
 			e.writeError(w, r, stdhttp.StatusForbidden, "accounts.origin_denied", nil)
 		case api.RegistrationBusy:
 			e.writeRateLimited(w, r, res.RetryAfterSeconds)
+		case api.HashReservationFailed:
+			if errors.Is(res.Cause, credentials.ErrPasswordBusy) {
+				e.writeRateLimited(w, r, res.RetryAfterSeconds)
+			} else {
+				e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
+			}
 		case api.InvitationUnavailable:
 			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invitation_unavailable", nil)
 		case api.QuizPassUnavailable:

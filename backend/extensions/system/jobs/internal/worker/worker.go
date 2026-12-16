@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/queue"
@@ -383,8 +384,18 @@ func (p *pool) executeClaim(workerCtx context.Context, claim queue.ClaimedJob) {
 		lease = p.cfg.DefaultLease
 	}
 	hbInterval := max(lease/3, time.Millisecond)
+	safetyMargin := min(max(lease/4, time.Millisecond), 5*time.Second)
 
 	startTime := clock.Now(p.clock)
+	initialDeadline := claim.LeaseUntil.UTC()
+	if initialDeadline.IsZero() {
+		initialDeadline = startTime.UTC().Add(lease)
+	}
+	leaseEpoch := claim.LeaseEpoch
+	if leaseEpoch < int64(claim.Attempt) {
+		leaseEpoch = int64(claim.Attempt)
+	}
+
 	if p.observer != nil {
 		p.observer.Active(context.Background(), "jobs."+claim.Queue, 1)
 		defer p.observer.Active(context.Background(), "jobs."+claim.Queue, -1)
@@ -398,53 +409,105 @@ func (p *pool) executeClaim(workerCtx context.Context, claim queue.ClaimedJob) {
 		jobCtx, spanEnd = p.observer.Start(jobCtx, "jobs."+claim.Queue+"."+claim.Kind)
 	}
 
+	var leaseUntilNano atomic.Int64
+	leaseUntilNano.Store(initialDeadline.UnixNano())
+
 	var leaseLost atomic.Bool
+	fenceLostLease := func() {
+		leaseLost.Store(true)
+		cancelJob(errLeaseLost)
+	}
+	isNotFoundLeaseErr := func(err error) bool {
+		return errors.Is(err, datastore.ErrNotFound) || errors.Is(err, jobs.ErrJobNotFound)
+	}
+
 	hbCtx, stopHB := context.WithCancel(workerCtx)
 	var hbWG sync.WaitGroup
 	hbWG.Add(1)
 	go func() {
 		defer hbWG.Done()
+		nextWait := hbInterval
 		for {
-			if err := clock.Wait(hbCtx, p.waiter, hbInterval); err != nil {
+			if err := clock.Wait(hbCtx, p.waiter, nextWait); err != nil {
 				return
 			}
-			extCtx, extCancel := context.WithTimeout(hbCtx, min(p.cfg.SettleTimeout, lease))
+			now := clock.Now(p.clock).UTC()
+			deadline := time.Unix(0, leaseUntilNano.Load()).UTC()
+			remaining := deadline.Sub(now)
+			if remaining <= 0 {
+				p.logWarn("job lease expired before heartbeat completed; canceling job", "jobId", claim.JobID, "kind", claim.Kind)
+				fenceLostLease()
+				return
+			}
+			safeCutoff := deadline.Add(-safetyMargin)
+			extTimeout := min(p.cfg.SettleTimeout, lease)
+			if untilSafe := safeCutoff.Sub(now); untilSafe > 0 {
+				if extTimeout > untilSafe {
+					extTimeout = untilSafe
+				}
+			} else {
+				halfRem := max(remaining/2, time.Millisecond)
+				if extTimeout > halfRem {
+					extTimeout = halfRem
+				}
+			}
+
+			extCtx, extCancel := context.WithTimeout(hbCtx, extTimeout)
 			extended, err := p.store.ExtendLease(extCtx, claim.JobID, claim.LeaseToken, lease, -1, "")
 			extCancel()
 			if err != nil {
 				if hbCtx.Err() != nil {
 					return
 				}
+				if isNotFoundLeaseErr(err) {
+					fenceLostLease()
+					return
+				}
+				afterNow := clock.Now(p.clock).UTC()
+				if !afterNow.Before(safeCutoff) {
+					p.logWarn("job lease heartbeat failed near lease expiry; canceling job to fence concurrent claim",
+						"jobId", claim.JobID, "kind", claim.Kind, "leaseUntil", deadline, "error", err)
+					fenceLostLease()
+					return
+				}
 				p.logWarn("job lease heartbeat failed", "jobId", claim.JobID, "kind", claim.Kind, "error", err)
+				nextWait = max(min(hbInterval/2, safeCutoff.Sub(afterNow)), time.Millisecond)
 				continue
 			}
 			if !extended {
-				leaseLost.Store(true)
-				cancelJob(errLeaseLost)
+				fenceLostLease()
 				return
 			}
+			leaseUntilNano.Store(clock.Now(p.clock).UTC().Add(lease).UnixNano())
+			nextWait = hbInterval
 		}
 	}()
 
 	jctx := jobs.JobContext{
-		JobID:   claim.JobID,
-		Queue:   claim.Queue,
-		Kind:    claim.Kind,
-		Attempt: claim.Attempt,
-		Payload: slices.Clone(claim.Payload),
+		JobID:      claim.JobID,
+		Queue:      claim.Queue,
+		Kind:       claim.Kind,
+		Attempt:    claim.Attempt,
+		LeaseEpoch: leaseEpoch,
+		LeaseUntil: initialDeadline,
+		Payload:    slices.Clone(claim.Payload),
 		Heartbeat: func(callCtx context.Context, progressPct int, stage string) error {
 			if callCtx == nil {
 				callCtx = jobCtx
 			}
 			extended, err := p.store.ExtendLease(callCtx, claim.JobID, claim.LeaseToken, lease, progressPct, stage)
 			if err != nil {
+				deadline := time.Unix(0, leaseUntilNano.Load()).UTC()
+				if isNotFoundLeaseErr(err) || !clock.Now(p.clock).UTC().Before(deadline.Add(-safetyMargin)) {
+					fenceLostLease()
+				}
 				return err
 			}
 			if !extended {
-				leaseLost.Store(true)
-				cancelJob(errLeaseLost)
+				fenceLostLease()
 				return errLeaseLost
 			}
+			leaseUntilNano.Store(clock.Now(p.clock).UTC().Add(lease).UnixNano())
 			return nil
 		},
 	}

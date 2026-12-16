@@ -25,6 +25,8 @@ import (
 const (
 	defaultMaxFileConns = 4
 	defaultScanBatch    = 256
+	ttlPurgeInterval    = 5 * time.Second
+	ttlPurgeBatchLimit  = 256
 )
 
 type sqlExecQuerier interface {
@@ -95,6 +97,9 @@ type sqliteBackend struct {
 	metaMu  sync.RWMutex
 	metas   map[string]*collectionMeta
 
+	ttlPurgeMu   sync.Mutex
+	lastTTLPurge map[string]int64
+
 	closed atomic.Bool
 }
 
@@ -137,10 +142,11 @@ func Open(ctx context.Context, ep storage.Endpoint) (datastore.Backend, error) {
 	}
 
 	b := &sqliteBackend{
-		endpointID: ep.ID,
-		isMemory:   isMemory,
-		db:         db,
-		metas:      map[string]*collectionMeta{},
+		endpointID:   ep.ID,
+		isMemory:     isMemory,
+		db:           db,
+		metas:        map[string]*collectionMeta{},
+		lastTTLPurge: map[string]int64{},
 	}
 	if err := b.loadMetadata(ctx); err != nil {
 		_ = db.Close() // best-effort handle cleanup on metadata load error
@@ -430,6 +436,50 @@ func (b *sqliteBackend) lookupMeta(name string, stx *sqliteTx) *collectionMeta {
 	return m.clone()
 }
 
+// resolveMeta returns cached collection metadata or queries _dokidoki_collections on cache miss
+// so collections created by sibling processes after Open() are discovered transparently.
+func (b *sqliteBackend) resolveMeta(ctx context.Context, q sqlExecQuerier, name string, stx *sqliteTx) (*collectionMeta, error) {
+	if m := b.lookupMeta(name, stx); m != nil {
+		return m, nil
+	}
+	if b.isMemory || q == nil {
+		return nil, nil
+	}
+	var tableName, specJSON string
+	err := q.QueryRowContext(ctx, `SELECT table_name, spec_json FROM _dokidoki_collections WHERE name = ?`, name).Scan(&tableName, &specJSON)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, mapSQLiteErr(err)
+	}
+	meta := &collectionMeta{
+		Name:       name,
+		TableName:  tableName,
+		PrimaryKey: "_id",
+	}
+	if specJSON != "" {
+		_ = json.Unmarshal([]byte(specJSON), meta)
+	}
+	if meta.Name == "" {
+		meta.Name = name
+	}
+	if meta.TableName == "" {
+		meta.TableName = tableName
+	}
+	if meta.PrimaryKey == "" {
+		meta.PrimaryKey = "_id"
+	}
+	b.metaMu.Lock()
+	if existing, ok := b.metas[name]; ok && existing != nil {
+		b.metaMu.Unlock()
+		return existing.clone(), nil
+	}
+	b.metas[name] = meta.clone()
+	b.metaMu.Unlock()
+	return meta, nil
+}
+
 func (b *sqliteBackend) withWriteTx(ctx context.Context, owner string, fn func(tx *sql.Tx, stx *sqliteTx) error) error {
 	return b.withWriteTxMode(ctx, owner, func(tx *sql.Tx, stx *sqliteTx) (bool, error) {
 		return false, fn(tx, stx)
@@ -613,7 +663,10 @@ func (b *sqliteBackend) ensureCollectionTx(ctx context.Context, tx *sql.Tx, stx 
 		return nil, err
 	}
 
-	meta := b.lookupMeta(spec.Name, stx)
+	meta, err := b.resolveMeta(ctx, tx, spec.Name, stx)
+	if err != nil {
+		return nil, err
+	}
 	if meta == nil {
 		meta = &collectionMeta{
 			Name:       spec.Name,
@@ -757,7 +810,11 @@ func saveCollectionMetaTx(ctx context.Context, tx *sql.Tx, stx *sqliteTx, meta *
 }
 
 func (b *sqliteBackend) ensureTableExistsTx(ctx context.Context, tx *sql.Tx, stx *sqliteTx, name string) (*collectionMeta, error) {
-	if meta := b.lookupMeta(name, stx); meta != nil {
+	meta, err := b.resolveMeta(ctx, tx, name, stx)
+	if err != nil {
+		return nil, err
+	}
+	if meta != nil {
 		return meta, nil
 	}
 	return b.ensureCollectionTx(ctx, tx, stx, datastore.CollectionSpec{Name: name})
@@ -856,7 +913,10 @@ func (b *sqliteBackend) Inspect(ctx context.Context, name string) (datastore.Col
 	}
 	stats := datastore.CollectionStats{Name: name}
 	err := b.withReadConn(ctx, "", func(q sqlExecQuerier, stx *sqliteTx) error {
-		meta := b.lookupMeta(name, stx)
+		meta, err := b.resolveMeta(ctx, q, name, stx)
+		if err != nil {
+			return err
+		}
 		if meta == nil {
 			return nil
 		}
@@ -962,9 +1022,10 @@ func (b *sqliteBackend) ScanCollection(ctx context.Context, name string, batchSi
 	}
 
 	var meta *collectionMeta
-	if err := b.withReadConn(ctx, "", func(_ sqlExecQuerier, stx *sqliteTx) error {
-		meta = b.lookupMeta(name, stx)
-		return nil
+	if err := b.withReadConn(ctx, "", func(q sqlExecQuerier, stx *sqliteTx) error {
+		var err error
+		meta, err = b.resolveMeta(ctx, q, name, stx)
+		return err
 	}); err != nil {
 		return err
 	}
@@ -1063,7 +1124,7 @@ func (b *sqliteBackend) UpsertRawBatch(ctx context.Context, name string, batch [
 		}
 
 		if meta.hasTTL() {
-			if err := purgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); err != nil {
+			if err := b.maybePurgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); err != nil {
 				return err
 			}
 		}
@@ -1092,7 +1153,17 @@ func (b *sqliteBackend) UpsertRawBatch(ctx context.Context, name string, batch [
 			}
 			args := buildSQLiteUpsertRawArgs(meta, id, string(rawJSON), exp, doc)
 			if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
-				return mapSQLiteErr(err)
+				mapped := mapSQLiteErr(err)
+				if errors.Is(mapped, datastore.ErrDuplicateKey) && meta.hasTTL() {
+					if pErr := purgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); pErr != nil {
+						return pErr
+					}
+					if _, retryErr := tx.ExecContext(ctx, stmt, args...); retryErr != nil {
+						return mapSQLiteErr(retryErr)
+					}
+					continue
+				}
+				return mapped
 			}
 		}
 		return nil
@@ -1120,6 +1191,32 @@ func (b *sqliteBackend) Close(_ context.Context) error {
 	b.writeMu.Lock()
 	defer b.writeMu.Unlock()
 	return b.db.Close()
+}
+
+func (b *sqliteBackend) shouldPurgeTTL(tableName string) bool {
+	nowNano := time.Now().UnixNano()
+	b.ttlPurgeMu.Lock()
+	last := b.lastTTLPurge[tableName]
+	if last != 0 && nowNano-last < int64(ttlPurgeInterval) {
+		b.ttlPurgeMu.Unlock()
+		return false
+	}
+	b.lastTTLPurge[tableName] = nowNano
+	b.ttlPurgeMu.Unlock()
+	return true
+}
+
+func (b *sqliteBackend) maybePurgeExpiredTx(ctx context.Context, tx *sql.Tx, tableName string, nowMs int64) error {
+	if !b.shouldPurgeTTL(tableName) {
+		return nil
+	}
+	qTable := quoteIdent(tableName)
+	stmt := fmt.Sprintf(
+		`DELETE FROM %s WHERE rowid IN (SELECT rowid FROM %s WHERE _expires_at IS NOT NULL AND _expires_at <= ? LIMIT %d)`,
+		qTable, qTable, ttlPurgeBatchLimit,
+	)
+	_, err := tx.ExecContext(ctx, stmt, nowMs)
+	return mapSQLiteErr(err)
 }
 
 func purgeExpiredTx(ctx context.Context, tx *sql.Tx, tableName string, nowMs int64) error {

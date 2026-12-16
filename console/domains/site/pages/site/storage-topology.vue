@@ -677,7 +677,12 @@ const migrationForm = reactive({
   includeBlobs: false,
   throttleMiBps: '',
 })
-const roleTargets = ['default', 'jobs', 'audit', 'blob'].map(value => ({ value, label: value }))
+const roleTargets = computed<DkSelectOption[]>(() => [
+  { value: 'default', label: t('site.topology.roleTarget_default') },
+  { value: 'jobs', label: t('site.topology.roleTarget_jobs') },
+  { value: 'audit', label: t('site.topology.roleTarget_audit') },
+  { value: 'blob', label: t('site.topology.roleTarget_blob') },
+])
 const isBlobMigrationScope = computed(() =>
   (migrationForm.scopeKind === 'role' && migrationForm.target === 'blob')
   || migrationForm.scopeKind === 'domain_blob',
@@ -818,12 +823,12 @@ const migrationColumns = computed<DkTableColumn<StorageMigrationStatus>[]>(() =>
   { key: 'startedAt', label: t('site.topology.colStartedAt'), width: '160px' },
 ])
 
-const scopeKindOptions: readonly DkSelectOption[] = [
-  { label: 'role', value: 'role' },
-  { label: 'group', value: 'group' },
-  { label: 'extension', value: 'extension' },
-  { label: 'domain_blob', value: 'domain_blob' },
-]
+const scopeKindOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.topology.scope_role'), value: 'role' },
+  { label: t('site.topology.scope_group'), value: 'group' },
+  { label: t('site.topology.scope_extension'), value: 'extension' },
+  { label: t('site.topology.scope_domain_blob'), value: 'domain_blob' },
+])
 </script>
 
 <template>

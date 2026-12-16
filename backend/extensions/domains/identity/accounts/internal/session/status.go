@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
@@ -34,6 +35,10 @@ func (s *Accounts) EmailExists(ctx context.Context, email string) security.Sessi
 }
 
 func (s *Accounts) Logout(ctx context.Context, principal access.Principal) security.SessionResult {
+	return s.LogoutWithRefresh(ctx, principal, "")
+}
+
+func (s *Accounts) LogoutWithRefresh(ctx context.Context, principal access.Principal, rawRefreshToken string) security.SessionResult {
 	event := audit.Event{
 		Action:  audit.Define("accounts.logout"),
 		Actor:   audit.UUID(principal.AccountID),
@@ -41,14 +46,26 @@ func (s *Accounts) Logout(ctx context.Context, principal access.Principal) secur
 		Outcome: audit.Unchanged,
 	}
 	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	at := clock.Now(s.Clock).UnixMilli()
 	if principal.SessionID != "" {
-		at := clock.Now(s.Clock).UnixMilli()
 		event.Outcome = audit.Unconfirmed
 		if err := s.Store.RevokeSession(ctx, principal.SessionID, at); err != nil {
 			event.Outcome = audit.WriteFailure(err)
 			return security.SessionResult{State: security.LogoutWriteFailed, Cause: err}
 		}
 		event.Outcome = audit.Succeeded
+	}
+	if trimmed := strings.TrimSpace(rawRefreshToken); trimmed != "" {
+		if rtStore, ok := s.Store.(api.RefreshTokenStore); ok {
+			if event.Outcome == audit.Unchanged {
+				event.Outcome = audit.Unconfirmed
+			}
+			if err := rtStore.RevokeRefreshToken(ctx, principal.AccountID, trimmed, at); err != nil {
+				event.Outcome = audit.WriteFailure(err)
+				return security.SessionResult{State: security.LogoutWriteFailed, Cause: err}
+			}
+			event.Outcome = audit.Succeeded
+		}
 	}
 	return security.SessionResult{State: security.LoggedOut}
 }

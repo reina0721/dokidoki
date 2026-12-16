@@ -13,15 +13,21 @@ type Input struct {
 	DeviceFingerprint  string          `json:"-"`
 	CancelDeactivation bool            `json:"-"`
 	Locale             string          `json:"-"`
+	TokenDelivery      string          `json:"-"`
+	ClientPlatform     string          `json:"-"`
 	SessionMeta        api.SessionMeta `json:"-"`
 }
 
 type MagicLinkInput struct {
 	Token              string          `json:"-"`
+	Email              string          `json:"-"`
+	Code               string          `json:"-"`
 	UserAgent          string          `json:"-"`
 	DeviceFingerprint  string          `json:"-"`
 	CancelDeactivation bool            `json:"-"`
 	Locale             string          `json:"-"`
+	TokenDelivery      string          `json:"-"`
+	ClientPlatform     string          `json:"-"`
 	SessionMeta        api.SessionMeta `json:"-"`
 }
 
@@ -32,6 +38,15 @@ type CancelDeactivationInput struct {
 	UserAgent         string          `json:"-"`
 	DeviceFingerprint string          `json:"-"`
 	Locale            string          `json:"-"`
+	TokenDelivery     string          `json:"-"`
+	ClientPlatform    string          `json:"-"`
+	SessionMeta       api.SessionMeta `json:"-"`
+}
+
+type RefreshInput struct {
+	RefreshToken      string          `json:"-"`
+	UserAgent         string          `json:"-"`
+	DeviceFingerprint string          `json:"-"`
 	SessionMeta       api.SessionMeta `json:"-"`
 }
 
@@ -70,6 +85,7 @@ const (
 	NotDeactivating
 	MagicLinkInvalid
 	MagicLinkUnavailable
+	InvalidRefreshToken
 	PasswordlessStepUpRequired
 	SessionCreateFailed
 )
@@ -86,6 +102,9 @@ type Result struct {
 	UID                 *int64
 	AccountID           string
 	SessionID           string
+	Bearer              bool   `json:"-"`
 	Token               string `json:"-"`
 	ExpiresAt           int64
+	RefreshToken        string `json:"-"`
+	RefreshExpiresAt    int64
 }

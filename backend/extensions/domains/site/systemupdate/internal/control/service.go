@@ -38,17 +38,18 @@ type PreUpdateBackuper interface {
 }
 
 type Service struct {
-	Store        Store
-	Feed         release.FeedClient
-	Host         release.HostAgent
-	Secrets      secretport.Reader
-	RuntimeCfg   runtimecfg.Reader
-	StorageGov   PreUpdateBackuper
-	OutboundPost HTTPPoster
-	OutboundGet  HTTPGetter
-	Audit        audit.Recorder
-	Clock        clock.Source
-	Random       io.Reader
+	Store             Store
+	Feed              release.FeedClient
+	Host              release.HostAgent
+	Secrets           secretport.Reader
+	RuntimeCfg        runtimecfg.Reader
+	StorageGov        PreUpdateBackuper
+	OutboundPost      HTTPPoster
+	OutboundGet       HTTPGetter
+	CloseOutboundHTTP func()
+	Audit             audit.Recorder
+	Clock             clock.Source
+	Random            io.Reader
 
 	mu            sync.Mutex
 	opMu          sync.Mutex
@@ -88,10 +89,21 @@ func currentPlatform() release.TargetPlatform {
 func (s *Service) HostUnit() host.Unit {
 	return host.Unit{
 		ID:         "domains.systemupdate.http",
+		Init:       s.initLifecycle,
 		Start:      s.startLifecycle,
 		Background: s.runBackgroundLoop,
 		Quiesce:    s.quiesceLifecycle,
 	}
+}
+
+func (s *Service) initLifecycle(_ context.Context, res host.ResourceScope, _ host.TaskScope) error {
+	if s.CloseOutboundHTTP != nil && res != nil {
+		return res.Defer("operator-outbound-http", func(context.Context) error {
+			s.CloseOutboundHTTP()
+			return nil
+		})
+	}
+	return nil
 }
 
 func (s *Service) startLifecycle(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
@@ -923,7 +935,7 @@ func (s *Service) ApplyRelease(ctx context.Context, actorAccountID string, in Ap
 	if err != nil {
 		return Result[OperationRecord]{Outcome: OutcomeServiceUnavailable, Err: err}
 	}
-	allTargets, err := s.effectiveTargets(ctx, hostSt)
+	allTargets, err := s.effectiveTargetsForExecution(ctx, hostSt)
 	if err != nil {
 		return Result[OperationRecord]{Outcome: OutcomeServiceUnavailable, Err: err}
 	}
@@ -1221,7 +1233,7 @@ func (s *Service) CancelOperation(ctx context.Context, actorAccountID, operation
 		return Result[OperationRecord]{Outcome: OutcomeOperationNotFound}
 	}
 	switch op.Status {
-	case "succeeded", "rolled_back", "failed", "cancelled", "handover_restarting", "switching":
+	case "succeeded", "rolled_back", "failed", "manual_intervention_required", "cancelled", "handover_restarting", "switching":
 		return Result[OperationRecord]{Outcome: OutcomeOperationNotCancellable}
 	}
 	op.CancelRequested = true

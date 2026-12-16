@@ -1,4 +1,4 @@
-// Package worker executes asynchronous baseline danmaku anti-occlusion mask generation jobs.
+// Package worker executes asynchronous danmaku anti-occlusion mask generation jobs.
 package worker
 
 import (
@@ -18,11 +18,13 @@ import (
 const maskJobLease = 5 * time.Minute
 
 type maskJobPayload struct {
-	VideoUUID          string
-	PartID             int
-	DurationMs         int64
-	Mode               string
-	RequestedByAccount string
+	VideoUUID          string `json:"videoUuid"`
+	PartID             int    `json:"partId"`
+	DurationMs         int64  `json:"durationMs"`
+	Mode               string `json:"mode"`
+	UseBaseline        bool   `json:"useBaseline,omitempty"`
+	Template           bool   `json:"template,omitempty"`
+	RequestedByAccount string `json:"requestedByAccount"`
 }
 
 // MaskHandler builds the jobs.HandlerSpec contributed to jobs.handlers@1 for "danmaku.generate-mask".
@@ -63,6 +65,14 @@ func runGenerateMask(ctx context.Context, st api.Store, clk clock.Source, job jo
 		}
 	}
 
+	// Honest boundary: without a real frame-by-frame video segmentation engine wired,
+	// do NOT silently overwrite or populate the video with fake static center-screen rectangles/ellipses
+	// unless the caller explicitly opted into a static geometric baseline/template mask.
+	if !payload.UseBaseline && !payload.Template {
+		heartbeat(100, "skipped_no_segmentation_source")
+		return nil
+	}
+
 	heartbeat(10, "generating_keyframes")
 	segments, err := masksvg.GenerateBaseline(payload.DurationMs, mode)
 	if err != nil {
@@ -76,7 +86,7 @@ func runGenerateMask(ctx context.Context, st api.Store, clk clock.Source, job jo
 	heartbeat(60, "persisting_segments")
 	actor := strings.TrimSpace(payload.RequestedByAccount)
 	if actor == "" {
-		actor = "system:mask-worker"
+		actor = "system:mask-template-worker"
 	}
 	if _, err := st.UpsertMaskSegments(ctx, api.UpsertMasksInput{
 		VideoRef:       payload.VideoUUID,

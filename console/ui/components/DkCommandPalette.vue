@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
+import { overlayPortalTarget, notifyOverlayPortalChanged } from '../overlays-adapter/portal-target.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
 import { vRipple } from '../motion-ripple/directive.ts'
-import { parseEntityQuickJump } from '../tokens/types.ts'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   DialogContent,
   DialogOverlay,
@@ -39,6 +38,7 @@ const props = withDefaults(
     syntaxLabel?: string
     syntaxExamples?: readonly { query: string; label: string }[]
     jumpLabel?: (query: string) => string
+    canQuickJump?: (query: string) => boolean
     highSecLabel?: string
     emptyText?: string
   }>(),
@@ -68,6 +68,7 @@ let composing = false
 let compositionEndedAt = -Infinity
 
 watch(() => props.open, (opened, wasOpen) => {
+  notifyOverlayPortalChanged()
   if (!opened) {
     if (wasOpen) markOverlayFocusRestorationWindow()
     return
@@ -80,11 +81,15 @@ watch(() => props.open, (opened, wasOpen) => {
   portal.value = overlayPortalTarget(document.activeElement)
 }, { immediate: true })
 
+onBeforeUnmount(() => {
+  notifyOverlayPortalChanged()
+})
+
 function focusSearch() {
   void inputRef.value?.focus()
 }
 
-const isEntityQuickJump = computed(() => Boolean(parseEntityQuickJump(query.value)))
+const isEntityQuickJump = computed(() => Boolean(props.canQuickJump?.(query.value)))
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()

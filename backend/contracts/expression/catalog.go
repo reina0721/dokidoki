@@ -14,7 +14,7 @@ import (
 )
 
 // DefaultLocale is the structural baseline and hard fallback locale for every
-// leaf-owned message catalog (Decision D2).
+// leaf-owned message catalog.
 const DefaultLocale = "en"
 
 type messageEntry struct {

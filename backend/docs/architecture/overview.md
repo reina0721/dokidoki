@@ -21,11 +21,11 @@ flowchart LR
 |---|---|---|---|
 | `.../backend/kernel` | [`backend/kernel/`](../../kernel/go.mod) | 有向无环图（DAG）拓扑排序与环诊断、按所有者隔离的短寿命绑定槽、单元与宿主状态机、资源逆序回收账本、受监督任务、不可变操作标识、实例级有界事件总线。 | **仅 Go 标准库**（且静态守卫显式禁止微内核引入 `net/http` 等传输类型）。 |
 | `.../backend/contracts` | [`backend/contracts/`](../../contracts/go.mod) | 扩展清单与版本协议（`spi`）、HTTP 路由/层/信封/语言槽协议（`transport`）、轻量纯标准库词条目录与富模板编译器（`expression`）、配置/时钟/熵/UUIDv7/事务/审计/维护/故障等窄协议（`infra`）。 | **仅 Go 标准库 + `kernel` 公开包**。共享协议包含内容摘要（`WorkSummary`）、播放权益（`PlaybackPolicy`）及计费意图（`PaymentIntent`）等跨域数据类型。 |
-| `.../backend` | [`backend/`](../../go.mod) | 十一个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、十二份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel` 及封装于叶内 `internal/` 或 `tools/` 的纯 Go 成熟开源库与驱动 SDK（生产二进制由 [`localrelease`](../../tools/localrelease/licenses.go) 锁死纯宽松 SPDX 许可证白名单）；**每个可执行文件仅链接自身选集闭包的依赖**。 |
+| `.../backend` | [`backend/`](../../go.mod) | 六个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、七份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel` 及封装于叶内 `internal/` 或 `tools/` 的纯 Go 成熟开源库与驱动 SDK（生产二进制由 [`localrelease`](../../tools/localrelease/licenses.go) 锁死纯宽松 SPDX 许可证白名单）；**每个可执行文件仅链接自身选集闭包的依赖**。 |
 
 ---
 
-## 二、四象限扩展矩阵（111 个自治叶）
+## 二、四象限扩展矩阵（108 个自治叶）
 
 所有扩展叶位于 `backend/extensions/` 下，按职责划分为四个正交象限。**任何两个扩展叶之间严禁手写 `import`（包括禁止导入他叶的 `api/` 包）**，跨叶协作一律通过本叶声明窄接口并由 `extensions/catalog/<profile>/catalog_gen.go` 在静态生成层完成编译期类型赋值校验。
 
@@ -60,7 +60,7 @@ backend/extensions/
 │   ├── realtimehub/     #   64 分片无全局锁动态房间中心、有界发送缓冲、慢消费者熔断踢出与跨节点背板桥接
 │   ├── cachecoord/      #   L1 + 可选远端 L2 缓存协调与跨节点失效广播器
 │   └── contentfilter/   #   Aho-Corasick + 简繁与 NFKC 归一化四级分级敏感词热更新引擎
-├── domains/             # 【象限 3：核心业务域层 · 7 大类 62 叶】全部业务状态机、路由、词条与仓储（100% 引擎无关）
+├── domains/             # 【象限 3：核心业务域层 · 7 大类 63 叶】全部业务状态机、路由、词条与仓储（100% 引擎无关）
 │   ├── identity/        #   accounts / verification / profiles / rbac / invitations / compliance / dataexport / badges / decorations / pats / passkeys（11 叶）
 │   ├── community/       #   blocking / relationships / feedgroups / feed / space / moments / articles / reactions / circles / notifications / discovery / search / topics / studio / growth / vanity / playgrounds / moderation / riskcontrol / translation / openplatform / federation / visualworks / qa / wiki / cocreate（26 叶）
 │   ├── library/         #   assets / favorites / history / mediaedge / bookmarks（5 叶）
@@ -91,7 +91,7 @@ backend/extensions/
     └── searchindex/         # 跨体裁联邦检索索引与 CJK/拼音分词适配（支持内置零配置索引与运行期热切换）
 ```
 
-> `extensions/domains/<大类>/<叶名>/` 中的业务大类目录仅用于组织源码，不构成共享代码层；每个叶目录独立持有 `extension.json`、`extension.go` 与私有 `internal/`。各业务叶的详细职责与对外端口见[七大业务域 64 叶全景目录](../specs/domain-catalog.md)。
+> `extensions/domains/<大类>/<叶名>/` 中的业务大类目录仅用于组织源码，不构成共享代码层；每个叶目录独立持有 `extension.json`、`extension.go` 与私有 `internal/`。各业务叶的详细职责与对外端口见[七大业务域 63 叶目录](../specs/domain-catalog.md)。
 
 ---
 

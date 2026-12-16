@@ -98,8 +98,16 @@
       }
     },
     "error": {
-      "unexpected": "控制台發生未預期的錯誤。",
-      "returnHome": "返回控制台總覽"
+      "unexpected": "控制台發生未預期的錯誤",
+      "unexpectedHint": "目前檢視在載入或執行時發生異常，請嘗試返回控制台總覽或重新整理頁面。",
+      "notFoundTitle": "找不到該工作區頁面",
+      "notFoundHint": "您造訪的控制台路徑不存在或已變更。",
+      "forbiddenTitle": "存取受限",
+      "forbiddenHint": "目前登入的帳號暫無存取此資源的權限。",
+      "unauthorizedTitle": "登入狀態需重新驗證",
+      "unauthorizedHint": "目前工作階段已過期，請重新登入以繼續操作。",
+      "returnHome": "返回控制台總覽",
+      "requestId": "請求追蹤 ID"
     },
     "settings": {
       "title": "設定",

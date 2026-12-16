@@ -8,7 +8,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 )
 
-// SessionCookieName is the single opaque HttpOnly session cookie (Decision D3).
+// SessionCookieName is the single opaque HttpOnly session cookie.
 const SessionCookieName = "dokidoki_session"
 
 // SetSession issues the single opaque session cookie with Secure, HttpOnly, SameSite=Lax.

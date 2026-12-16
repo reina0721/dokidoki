@@ -271,8 +271,9 @@ type RejectInput struct {
 }
 
 type ListQuery struct {
-	AuthorUID      *int64
-	TagIDs         []int64
+	AuthorUID       *int64
+	AuthorAccountID string
+	TagIDs          []int64
 	CandidateIDs   []int64
 	BlockedAuthors []string
 	BlockedTags    []int64
@@ -300,8 +301,9 @@ type ShortsCursorQuery struct {
 }
 
 type StoriesQuery struct {
-	AuthorUID      *int64
-	IncludePrivate bool
+	AuthorUID       *int64
+	AuthorAccountID string
+	IncludePrivate  bool
 	IncludeFollow  bool
 	BlockedAuthors []string
 	BlockedTags    []int64

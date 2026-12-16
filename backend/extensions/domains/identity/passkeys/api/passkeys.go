@@ -19,6 +19,7 @@ const (
 
 	// SessionDecision values matching accounts.session-issuer@1.0.0.
 	SessionDecisionAuthenticated       = "authenticated"
+	SessionDecisionInvalidInput        = "invalid_input"
 	SessionDecisionAccountMissing      = "account_missing"
 	SessionDecisionAccountBanned       = "account_banned"
 	SessionDecisionAccountMemorialized = "account_memorialized"
@@ -101,6 +102,8 @@ type SessionIssueInput = struct {
 	Factor             string
 	CancelDeactivation bool
 	Locale             string
+	TokenDelivery      string
+	ClientPlatform     string
 	Meta               SessionIssueMeta
 }
 
@@ -112,6 +115,8 @@ type SessionIssueResult = struct {
 	SessionID           string
 	RawToken            string
 	ExpiresAt           int64
+	RefreshToken        string
+	RefreshExpiresAt    int64
 	BannedUntil         *int64
 	ScheduledDeletionAt *int64
 }

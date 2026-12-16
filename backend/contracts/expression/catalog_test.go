@@ -29,7 +29,7 @@ func TestCatalogRendersUTF8PluralAndFallback(t *testing.T) {
 	if loc != "zh-Hans" || msg != "你好 A&B & 朋友 <ok>" {
 		t.Fatalf("zh-CN render = (%q, %q)", loc, msg)
 	}
-	// Hard fallback to English when locale is untranslated or empty (Decision D2).
+	// Hard fallback to English when locale is untranslated or empty.
 	loc, msg = cat.Render([]string{"ja"}, "sample.items", map[string]any{"count": 1})
 	if loc != "en" || msg != "1 item" {
 		t.Fatalf("fallback singular = (%q, %q)", loc, msg)

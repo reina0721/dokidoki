@@ -77,6 +77,8 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
+            "GET /.well-known/apple-app-site-association",
+            "GET /.well-known/assetlinks.json",
             "GET /api/v1/embed/metadata",
             "GET /api/v1/embed/{kind}/{ref}",
             "GET /api/v1/oembed"

@@ -119,6 +119,18 @@ func (t Topology) resolveStoreOrPoolPrimary(id string) (Endpoint, bool) {
 		return Endpoint{}, false
 	}
 	if pool, isPool := t.Pools[trimmed]; isPool {
+		if !t.IsCordoned(pool.Primary) {
+			if ep, ok := t.Stores[pool.Primary]; ok {
+				return ep.Clone(), true
+			}
+		}
+		for _, sid := range pool.Standbys {
+			if !t.IsCordoned(sid) {
+				if ep, ok := t.Stores[sid]; ok {
+					return ep.Clone(), true
+				}
+			}
+		}
 		ep, ok := t.Stores[pool.Primary]
 		if !ok {
 			return Endpoint{}, false
@@ -133,6 +145,8 @@ func (t Topology) resolveStoreOrPoolPrimary(id string) (Endpoint, bool) {
 }
 
 // ResolvePool resolves either a StoragePool or a single-endpoint synthetic pool for a binding target ID.
+// When a pool's Primary is cordoned and a healthy non-cordoned Standby exists, ResolvePool automatically
+// promotes that Standby as Primary while filtering cordoned ReadReplicas out of active read routing.
 func (t Topology) ResolvePool(targetID string) (ResolvedPool, bool) {
 	trimmed := strings.TrimSpace(targetID)
 	if trimmed == "" {
@@ -143,27 +157,46 @@ func (t Topology) ResolvePool(targetID string) (ResolvedPool, bool) {
 		if !ok {
 			return ResolvedPool{}, false
 		}
+		activePrimary := prim.Clone()
+		promotedID := ""
+		if t.IsCordoned(pool.Primary) {
+			for _, sid := range pool.Standbys {
+				if !t.IsCordoned(sid) {
+					if sb, exists := t.Stores[sid]; exists {
+						activePrimary = sb.Clone()
+						promotedID = sid
+						break
+					}
+				}
+			}
+		}
 		res := ResolvedPool{
 			PoolID:  pool.ID,
-			Primary: prim.Clone(),
+			Primary: activePrimary,
 		}
 		for _, rid := range pool.ReadReplicas {
+			if t.IsCordoned(rid) || rid == activePrimary.ID {
+				continue
+			}
 			if ep, exists := t.Stores[rid]; exists {
 				res.ReadReplicas = append(res.ReadReplicas, ep.Clone())
 			}
 		}
 		for _, sid := range pool.Standbys {
+			if sid == promotedID {
+				continue
+			}
 			if ep, exists := t.Stores[sid]; exists {
 				res.Standbys = append(res.Standbys, ep.Clone())
 			}
 		}
-		if pool.ColdStoreID != "" {
+		if pool.ColdStoreID != "" && !t.IsCordoned(pool.ColdStoreID) {
 			if ep, exists := t.Stores[pool.ColdStoreID]; exists {
 				cp := ep.Clone()
 				res.ColdStore = &cp
 			}
 		}
-		if pool.FallbackReadStoreID != "" {
+		if pool.FallbackReadStoreID != "" && !t.IsCordoned(pool.FallbackReadStoreID) {
 			if ep, exists := t.Stores[pool.FallbackReadStoreID]; exists {
 				cp := ep.Clone()
 				res.FallbackRead = &cp

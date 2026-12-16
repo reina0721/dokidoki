@@ -215,7 +215,14 @@ paths:
     post:
       operationId: passkeysLoginFinish
       tags: [identity, passkeys]
-      summary: Verify a WebAuthn assertion response, check authenticator clone state, and issue a verified login session
+      summary: Verify a WebAuthn assertion response, check authenticator clone state, and issue a verified cookie or bearer login session
+      parameters:
+        - name: X-Client-Platform
+          in: header
+          required: false
+          description: Optional client platform hint (android, desktop, ios, or native selects Bearer delivery without Set-Cookie).
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -224,7 +231,7 @@ paths:
               $ref: '#/components/schemas/PasskeyLoginFinishRequest'
       responses:
         "200":
-          description: Authenticated session metadata and Set-Cookie session header
+          description: Authenticated session metadata (Set-Cookie in default cookie mode, or accessToken + refreshToken in bearer mode)
           content:
             application/json:
               schema:
@@ -238,6 +245,8 @@ paths:
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "422":
           $ref: '#/components/responses/Error'
         "429":
           $ref: '#/components/responses/Error'
@@ -393,6 +402,10 @@ components:
         deviceFingerprint:
           type: string
           description: Optional client device fingerprint forwarded to session anomaly detection.
+        tokenDelivery:
+          type: string
+          enum: [cookie, bearer]
+          description: Session credential delivery mode (cookie default, or bearer for 30-minute accessToken + 90-day rotating refreshToken without Set-Cookie).
 
     PasskeyItemData:
       type: object
@@ -459,9 +472,19 @@ components:
         factor:
           type: string
           enum: [passkey]
+        accessToken:
+          type: string
+          description: Short-lived 30-minute non-elevated Bearer access token (present only in Bearer delivery mode).
+        refreshToken:
+          type: string
+          description: Rotating 90-day single-use refresh token (present only in Bearer delivery mode).
         expiresAt:
           type: string
           format: date-time
+        refreshExpiresAt:
+          type: string
+          format: date-time
+          description: RFC3339 expiration timestamp of refreshToken (present only in Bearer delivery mode).
         credentialId:
           type: string
           description: Base64url identifier of the passkey credential used to authenticate.

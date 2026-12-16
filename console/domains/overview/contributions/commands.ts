@@ -1,4 +1,3 @@
-import { biRead } from '../access.ts'
 import type { CommandContribution } from '~/sdk'
 
 export const overviewCommandContributions: readonly CommandContribution[] = [
@@ -17,6 +16,6 @@ export const overviewCommandContributions: readonly CommandContribution[] = [
     keywords: ['bi', 'analytics', 'retention', 'dau', 'mau', 'rollup', '报表'],
     icon: 'trending-up',
     to: '/overview/analytics',
-    permissions: biRead,
+    permissions: { allOf: ['admin.bi.read'] },
   },
 ]

@@ -74,6 +74,7 @@ func NewDynamicRouterWithDataDir(initial storageport.Topology, dataDir string) *
 	if cp.Stores == nil {
 		cp.Stores = map[string]storageport.Endpoint{}
 	}
+	cp.CordonedStores = normalizeCordonedStores(cp.CordonedStores, cp.Stores)
 	trimmedDir := strings.TrimSpace(dataDir)
 	if trimmedDir == "" {
 		trimmedDir = DefaultDataDir
@@ -333,6 +334,7 @@ func (r *DynamicRouter) PersistAndApply(ctx context.Context, next storageport.To
 	defer r.applyMu.Unlock()
 	candidate := next.Clone()
 	candidate.Bindings = normalizeBindings(candidate.Bindings)
+	candidate.CordonedStores = normalizeCordonedStores(candidate.CordonedStores, candidate.Stores)
 	if candidate.ClusterMode == "" {
 		candidate.ClusterMode = r.bootstrapClusterMode
 	}
@@ -503,6 +505,9 @@ func topologiesEqual(a, b storageport.Topology) bool {
 		return false
 	}
 	if !bindingsEqual(a.Bindings, b.Bindings) || !poolsEqual(a.Pools, b.Pools) {
+		return false
+	}
+	if !slices.Equal(normalizeCordonedStores(a.CordonedStores, a.Stores), normalizeCordonedStores(b.CordonedStores, b.Stores)) {
 		return false
 	}
 	for id, epA := range a.Stores {

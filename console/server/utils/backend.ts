@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
+import net from 'node:net'
 import { parsePreferenceCookie } from '~/sdk'
 import type { H3Event } from 'h3'
 import {
@@ -8,7 +9,6 @@ import {
   getCookie,
   getHeader,
   getQuery,
-  readRawBody,
   send,
   setCookie,
   setResponseHeader,
@@ -17,6 +17,17 @@ import {
 
 export const HIGHSEC_COOKIE_NAME = 'dk_console_hs'
 export const PREFS_COOKIE_NAME = 'dk_console_prefs'
+export const MAX_AUTH_JSON_BODY_BYTES = 64 * 1024
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+const DEFAULT_TRUSTED_PROXY_CIDRS = [
+  '127.0.0.0/8',
+  '::1/128',
+  '10.0.0.0/8',
+  '172.16.0.0/12',
+  '192.168.0.0/16',
+] as const
 
 export interface SealedHighSecPayload {
   token: string
@@ -30,42 +41,113 @@ export interface UpstreamResponse {
   body: Buffer
 }
 
+export class HighSecConfigError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'HighSecConfigError'
+  }
+}
+
+export class BackendPathTraversalError extends Error {
+  readonly status: 400 | 403
+  readonly code: string
+
+  constructor(status: 400 | 403, code: string, message: string) {
+    super(message)
+    this.name = 'BackendPathTraversalError'
+    this.status = status
+    this.code = code
+  }
+}
+
+interface RuntimeConfigLike {
+  backendOrigin?: unknown
+  allowInsecureBackendTls?: unknown
+  allowInsecureNonLoopbackTls?: unknown
+  highSecSessionSecret?: unknown
+  highSecTtlSeconds?: unknown
+}
+
+function tryUseRuntimeConfig(event?: H3Event): RuntimeConfigLike | undefined {
+  const fn = (globalThis as unknown as { useRuntimeConfig?: (e?: H3Event) => RuntimeConfigLike })
+    .useRuntimeConfig
+  if (typeof fn === 'function') {
+    try {
+      return fn(event)
+    } catch {
+      return undefined
+    }
+  }
+  return undefined
+}
+
 const derivedAesKeyCache = new Map<string, Buffer>()
 let ephemeralProcessSecret: string | null = null
-let warnedMissingProdSecret = false
+
+let cachedTrustedProxyKey: string | null = null
+let cachedTrustedProxyList: net.BlockList | null = null
 
 /**
  * Resolves the High-Security cookie encryption secret without any hardcoded static string:
- * - Explicit `DOKIDOKI_HIGHSEC_SECRET` / `config.highSecSessionSecret` (>= 16 chars) wins.
- * - `CLUSTER_MODE=stateless_ha` or `DOKIDOKI_REQUIRE_HIGHSEC_SECRET=1` fails fast when unset.
- * - Single-node / local dev generates a per-process 256-bit random secret once at boot.
+ * - Explicit `configuredSecret` or `DOKIDOKI_HIGHSEC_SECRET` (>= 16 chars) wins.
+ * - `CLUSTER_MODE=stateless_ha` or `DOKIDOKI_REQUIRE_HIGHSEC_SECRET=1` always fails fast when unset.
+ * - `NODE_ENV=production` refuses ephemeral per-process secrets unless `DOKIDOKI_ALLOW_EPHEMERAL_HIGHSEC=1`
+ *   or `CLUSTER_MODE=single_node` is explicitly set.
+ * - Local dev / test / explicit single-node generates a per-process 256-bit random secret once at boot.
  */
 export function resolveHighSecSecret(configuredSecret?: string | null): string {
-  const candidate = (configuredSecret || process.env.DOKIDOKI_HIGHSEC_SECRET || '').trim()
+  const explicit = typeof configuredSecret === 'string' ? configuredSecret.trim() : ''
+  const envSecret = (process.env.DOKIDOKI_HIGHSEC_SECRET || '').trim()
+  const candidate = explicit || envSecret
+
   if (candidate.length >= 16) {
     return candidate
   }
   if (candidate.length > 0) {
-    throw new Error('DOKIDOKI_HIGHSEC_SECRET must be at least 16 characters when configured')
+    throw new HighSecConfigError(
+      'DOKIDOKI_HIGHSEC_SECRET must be at least 16 characters when configured',
+    )
   }
   if (
     process.env.CLUSTER_MODE === 'stateless_ha'
     || process.env.DOKIDOKI_REQUIRE_HIGHSEC_SECRET === '1'
   ) {
-    throw new Error(
+    throw new HighSecConfigError(
       'DOKIDOKI_HIGHSEC_SECRET (>= 16 chars) is required when CLUSTER_MODE=stateless_ha or DOKIDOKI_REQUIRE_HIGHSEC_SECRET=1',
+    )
+  }
+  if (
+    process.env.NODE_ENV === 'production'
+    && process.env.DOKIDOKI_ALLOW_EPHEMERAL_HIGHSEC !== '1'
+    && process.env.CLUSTER_MODE !== 'single_node'
+  ) {
+    throw new HighSecConfigError(
+      'DOKIDOKI_HIGHSEC_SECRET (>= 16 chars) must be set in production for multi-replica High-Security session safety (or explicitly set CLUSTER_MODE=single_node / DOKIDOKI_ALLOW_EPHEMERAL_HIGHSEC=1 for single-instance deployments)',
     )
   }
   if (!ephemeralProcessSecret) {
     ephemeralProcessSecret = crypto.randomBytes(32).toString('base64url')
-    if (process.env.NODE_ENV === 'production' && !warnedMissingProdSecret) {
-      warnedMissingProdSecret = true
-      console.warn(
-        '[dokidoki-console] DOKIDOKI_HIGHSEC_SECRET is unset in production; generated an ephemeral per-process High-Sec secret.',
-      )
-    }
   }
   return ephemeralProcessSecret
+}
+
+export function resolveRuntimeHighSecSecret(event?: H3Event): string {
+  const envSecret = (process.env.DOKIDOKI_HIGHSEC_SECRET || '').trim()
+  if (envSecret) {
+    return resolveHighSecSecret(envSecret)
+  }
+  const cfg = tryUseRuntimeConfig(event)
+  return resolveHighSecSecret(String(cfg?.highSecSessionSecret || ''))
+}
+
+export function resolveRuntimeHighSecTtlSeconds(event?: H3Event): number {
+  const envTtl = Number.parseInt(process.env.DOKIDOKI_HIGHSEC_TTL_SECONDS || '', 10)
+  if (Number.isFinite(envTtl) && envTtl > 0) {
+    return envTtl
+  }
+  const cfg = tryUseRuntimeConfig(event)
+  const cfgTtl = Number(cfg?.highSecTtlSeconds || 0)
+  return Number.isFinite(cfgTtl) && cfgTtl > 0 ? cfgTtl : 900
 }
 
 export function deriveAesKey(secret?: string | null): Buffer {
@@ -83,7 +165,8 @@ export function deriveAesKey(secret?: string | null): Buffer {
 export function resetHighSecSecretStateForTest(): void {
   derivedAesKeyCache.clear()
   ephemeralProcessSecret = null
-  warnedMissingProdSecret = false
+  cachedTrustedProxyKey = null
+  cachedTrustedProxyList = null
 }
 
 export function sealHighSecCookie(payload: SealedHighSecPayload, secret?: string | null): string {
@@ -96,7 +179,11 @@ export function sealHighSecCookie(payload: SealedHighSecPayload, secret?: string
   return Buffer.concat([iv, tag, ciphertext]).toString('base64url')
 }
 
-export function unsealHighSecCookie(raw: string | undefined, secret?: string | null): SealedHighSecPayload | null {
+export function unsealHighSecCookie(
+  raw: string | undefined,
+  secret?: string | null,
+): SealedHighSecPayload | null {
+  const key = deriveAesKey(secret)
   if (!raw) return null
   try {
     const buf = Buffer.from(raw, 'base64url')
@@ -104,7 +191,6 @@ export function unsealHighSecCookie(raw: string | undefined, secret?: string | n
     const iv = buf.subarray(0, 12)
     const tag = buf.subarray(12, 28)
     const ciphertext = buf.subarray(28)
-    const key = deriveAesKey(secret)
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
     decipher.setAuthTag(tag)
     const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8')
@@ -139,33 +225,434 @@ export function clearSealedHighSecCookie(event: H3Event): void {
   })
 }
 
-export function readSealedHighSec(event: H3Event, secret?: string | null): SealedHighSecPayload | null {
+export function readSealedHighSec(
+  event: H3Event,
+  secret?: string | null,
+): SealedHighSecPayload | null {
   const raw = getCookie(event, HIGHSEC_COOKIE_NAME)
   return unsealHighSecCookie(raw, secret)
 }
 
+function maskIpv4Network(ip: string, prefix: number): string {
+  const parts = ip.split('.').map(n => Number.parseInt(n, 10))
+  const num =
+    (((parts[0] ?? 0) << 24)
+      | ((parts[1] ?? 0) << 16)
+      | ((parts[2] ?? 0) << 8)
+      | (parts[3] ?? 0))
+    >>> 0
+  const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0
+  const netNum = (num & mask) >>> 0
+  return [
+    (netNum >>> 24) & 255,
+    (netNum >>> 16) & 255,
+    (netNum >>> 8) & 255,
+    netNum & 255,
+  ].join('.')
+}
+
+export function normalizeIpAddress(raw?: string | null): string | null {
+  if (!raw) return null
+  let trimmed = raw.trim()
+  if (!trimmed || trimmed.includes('%')) return null
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    trimmed = trimmed.slice(1, -1)
+  }
+  if (trimmed.toLowerCase().startsWith('::ffff:')) {
+    const v4Candidate = trimmed.slice(7)
+    if (net.isIPv4(v4Candidate)) {
+      return v4Candidate
+    }
+  }
+  return net.isIP(trimmed) !== 0 ? trimmed : null
+}
+
+function addEntryToBlockList(list: net.BlockList, rawEntry: string): void {
+  const entry = rawEntry.trim()
+  if (!entry) return
+  const slashIdx = entry.indexOf('/')
+  if (slashIdx === -1) {
+    const ip = normalizeIpAddress(entry)
+    if (!ip) return
+    const family = net.isIP(ip)
+    if (family === 4) list.addAddress(ip, 'ipv4')
+    else if (family === 6) list.addAddress(ip, 'ipv6')
+    return
+  }
+
+  const ipPart = normalizeIpAddress(entry.slice(0, slashIdx))
+  const prefix = Number.parseInt(entry.slice(slashIdx + 1), 10)
+  if (!ipPart || !Number.isInteger(prefix)) return
+  const family = net.isIP(ipPart)
+  try {
+    if (family === 4 && prefix >= 0 && prefix <= 32) {
+      list.addSubnet(maskIpv4Network(ipPart, prefix), prefix, 'ipv4')
+    } else if (family === 6 && prefix >= 0 && prefix <= 128) {
+      list.addSubnet(ipPart, prefix, 'ipv6')
+    }
+  } catch {
+    // Ignore malformed custom CIDR token
+  }
+}
+
+function getTrustedProxyBlockList(): net.BlockList {
+  const rawEnv = (process.env.DOKIDOKI_TRUSTED_PROXIES || '').trim()
+  const cacheKey = rawEnv || '__default__'
+  if (cachedTrustedProxyKey === cacheKey && cachedTrustedProxyList) {
+    return cachedTrustedProxyList
+  }
+
+  const list = new net.BlockList()
+  if (!rawEnv) {
+    for (const cidr of DEFAULT_TRUSTED_PROXY_CIDRS) {
+      addEntryToBlockList(list, cidr)
+    }
+  } else if (!['none', 'off', 'false', '0'].includes(rawEnv.toLowerCase())) {
+    for (const token of rawEnv.split(',')) {
+      addEntryToBlockList(list, token)
+    }
+  }
+
+  cachedTrustedProxyKey = cacheKey
+  cachedTrustedProxyList = list
+  return list
+}
+
+export function isTrustedProxyPeer(remoteAddress?: string | null): boolean {
+  const ip = normalizeIpAddress(remoteAddress)
+  if (!ip) return false
+  const family = net.isIP(ip)
+  if (family !== 4 && family !== 6) return false
+  return getTrustedProxyBlockList().check(ip, family === 4 ? 'ipv4' : 'ipv6')
+}
+
+function firstHeaderHop(raw?: string | null): string | null {
+  if (!raw) return null
+  const first = raw.split(',')[0]?.trim() || ''
+  return first.length > 0 ? first : null
+}
+
+function hasAsciiControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) {
+      return true
+    }
+  }
+  return false
+}
+
+function isSafeHostHeaderValue(host: string): boolean {
+  return host.length > 0 && !hasAsciiControlChar(host) && !/[/?#@\\\s]/.test(host)
+}
+
+export function resolveEffectiveRequestHost(event: H3Event): string | null {
+  const trustedPeer = isTrustedProxyPeer(event.node.req.socket?.remoteAddress)
+  if (trustedPeer) {
+    const forwardedHost = firstHeaderHop(getHeader(event, 'x-forwarded-host'))
+    if (forwardedHost && isSafeHostHeaderValue(forwardedHost)) {
+      return forwardedHost
+    }
+  }
+  const directHost = getHeader(event, 'host')?.trim() || ''
+  return isSafeHostHeaderValue(directHost) ? directHost : null
+}
+
 export function assertSameOriginHighSec(event: H3Event): string | null {
-  const secFetchSite = getHeader(event, 'sec-fetch-site')
+  const method = (event.method || 'GET').toUpperCase()
+  const isMutating = MUTATING_METHODS.has(method)
+
+  const rawSecFetchSite = getHeader(event, 'sec-fetch-site')
+  const secFetchSite = rawSecFetchSite ? rawSecFetchSite.trim().toLowerCase() : ''
   if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
     return 'Cross-site request rejected for High-Security route'
   }
-  const host = getHeader(event, 'host')
-  const origin = getHeader(event, 'origin')
-  if (origin && host) {
+
+  const origin = getHeader(event, 'origin')?.trim() || ''
+  const effectiveHost = resolveEffectiveRequestHost(event)
+  let hasMatchingOrigin = false
+
+  if (origin) {
+    if (!effectiveHost) {
+      return 'Missing Host header for Origin verification'
+    }
     try {
-      const parsed = new URL(origin)
-      if (parsed.host !== host) {
+      const parsedOrigin = new URL(origin)
+      if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:') {
+        return 'Invalid Origin header'
+      }
+      const parsedExpected = new URL(`${parsedOrigin.protocol}//${effectiveHost}`)
+      if (
+        parsedExpected.pathname !== '/'
+        || parsedExpected.username !== ''
+        || parsedExpected.password !== ''
+      ) {
+        return 'Invalid Host header'
+      }
+      if (parsedOrigin.host !== parsedExpected.host) {
         return 'Origin mismatch on High-Security route'
       }
+      hasMatchingOrigin = true
     } catch {
       return 'Invalid Origin header'
     }
   }
+
+  if (isMutating && !hasMatchingOrigin && secFetchSite !== 'same-origin') {
+    return 'Cross-site request rejected: mutating request requires matching Origin or Sec-Fetch-Site: same-origin'
+  }
+
   return null
+}
+
+const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00)|%25(?:2e|2f|5c|00)/i
+
+function assertSafeRawPathname(rawPathname: string): void {
+  if (
+    !rawPathname.startsWith('/')
+    || rawPathname.startsWith('//')
+    || rawPathname.includes('\\')
+    || rawPathname.includes('#')
+    || hasAsciiControlChar(rawPathname)
+    || ENCODED_TRAVERSAL_RE.test(rawPathname)
+  ) {
+    throw new BackendPathTraversalError(
+      400,
+      'proxy.invalid_path',
+      'Unsafe path traversal or encoded separator rejected',
+    )
+  }
+}
+
+export interface BuildBackendTargetUrlOptions {
+  allowedPathPrefix?: string
+  rawRequestUrl?: string
+  scopeDeniedCode?: string
+  scopeDeniedMessage?: string
+}
+
+export function buildBackendTargetUrl(
+  rawTargetPath: string,
+  backendOrigin: string,
+  opts?: BuildBackendTargetUrlOptions,
+): URL {
+  if (!rawTargetPath || rawTargetPath.includes('#')) {
+    throw new BackendPathTraversalError(400, 'proxy.invalid_path', 'Invalid proxy target path')
+  }
+  const qIdx = rawTargetPath.indexOf('?')
+  const rawPathname = qIdx === -1 ? rawTargetPath : rawTargetPath.slice(0, qIdx)
+  assertSafeRawPathname(rawPathname)
+
+  if (opts?.rawRequestUrl) {
+    const reqQIdx = opts.rawRequestUrl.indexOf('?')
+    const rawReqPathname =
+      reqQIdx === -1 ? opts.rawRequestUrl : opts.rawRequestUrl.slice(0, reqQIdx)
+    assertSafeRawPathname(rawReqPathname)
+  }
+
+  let expectedBase: URL
+  try {
+    expectedBase = new URL(backendOrigin)
+  } catch {
+    throw new BackendPathTraversalError(
+      400,
+      'proxy.invalid_backend_origin',
+      'Configured backend origin is not a valid URL',
+    )
+  }
+  const expectedOrigin = expectedBase.origin
+
+  let targetUrl: URL
+  try {
+    targetUrl = new URL(rawTargetPath, expectedOrigin)
+  } catch {
+    throw new BackendPathTraversalError(400, 'proxy.invalid_path', 'Invalid proxy target path')
+  }
+
+  if (
+    targetUrl.origin !== expectedOrigin
+    || targetUrl.username !== ''
+    || targetUrl.password !== ''
+  ) {
+    throw new BackendPathTraversalError(
+      403,
+      'proxy.origin_escape_denied',
+      'Target URL escaped configured backend origin',
+    )
+  }
+
+  if (opts?.allowedPathPrefix && !targetUrl.pathname.startsWith(opts.allowedPathPrefix)) {
+    throw new BackendPathTraversalError(
+      403,
+      opts.scopeDeniedCode || 'proxy.scope_denied',
+      opts.scopeDeniedMessage || `Proxy allows only ${opts.allowedPathPrefix}* paths`,
+    )
+  }
+
+  return targetUrl
+}
+
+export type BoundedJsonBodyResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: 400 | 413; code: string; message: string }
+
+function discardRemainingRequestBytesBounded(event: H3Event, maxDrainBytes = 256 * 1024): void {
+  const req = event.node.req
+  const res = event.node.res
+  setResponseHeader(event, 'connection', 'close')
+  if (req.readableEnded || req.destroyed) return
+
+  let drained = 0
+  const onData = (chunk: Buffer | string) => {
+    drained += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk)
+    if (drained > maxDrainBytes) {
+      cleanup()
+      req.pause()
+      res.once('finish', () => {
+        if (!req.destroyed) req.destroy()
+      })
+    }
+  }
+  const cleanup = () => {
+    req.off('data', onData)
+    req.off('end', cleanup)
+    req.off('error', cleanup)
+    res.off('close', cleanup)
+  }
+  req.on('data', onData)
+  req.once('end', cleanup)
+  req.once('error', cleanup)
+  res.once('close', cleanup)
+}
+
+export async function readBoundedJsonBody<T = Record<string, unknown>>(
+  event: H3Event,
+  maxBytes = MAX_AUTH_JSON_BODY_BYTES,
+): Promise<BoundedJsonBodyResult<T>> {
+  const declaredLenHeader = getHeader(event, 'content-length')
+  if (declaredLenHeader) {
+    const declaredLen = Number.parseInt(declaredLenHeader, 10)
+    if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+      discardRemainingRequestBytesBounded(event)
+      return {
+        ok: false,
+        status: 413,
+        code: 'request.payload_too_large',
+        message: `JSON request body exceeds ${maxBytes} bytes limit`,
+      }
+    }
+  }
+
+  const req = event.node.req
+  if (req.readableEnded) {
+    return { ok: true, data: {} as T }
+  }
+
+  const readResult = await new Promise<
+    { ok: true; raw: Buffer } | { ok: false; status: 400 | 413; code: string; message: string }
+  >((resolve) => {
+    const chunks: Buffer[] = []
+    let totalBytes = 0
+    let done = false
+
+    const cleanup = () => {
+      req.off('data', onData)
+      req.off('end', onEnd)
+      req.off('error', onError)
+      req.off('aborted', onAborted)
+    }
+
+    const finish = (
+      val:
+        | { ok: true; raw: Buffer }
+        | { ok: false; status: 400 | 413; code: string; message: string },
+    ) => {
+      if (done) return
+      done = true
+      cleanup()
+      resolve(val)
+    }
+
+    const onData = (chunk: Buffer | string) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      totalBytes += buf.length
+      if (totalBytes > maxBytes) {
+        chunks.length = 0
+        finish({
+          ok: false,
+          status: 413,
+          code: 'request.payload_too_large',
+          message: `JSON request body exceeds ${maxBytes} bytes limit`,
+        })
+        discardRemainingRequestBytesBounded(event)
+        return
+      }
+      chunks.push(buf)
+    }
+
+    const onEnd = () => {
+      finish({ ok: true, raw: Buffer.concat(chunks) })
+    }
+
+    const onError = () => {
+      chunks.length = 0
+      finish({
+        ok: false,
+        status: 400,
+        code: 'request.read_failed',
+        message: 'Failed to read request body',
+      })
+    }
+
+    const onAborted = () => {
+      chunks.length = 0
+      finish({
+        ok: false,
+        status: 400,
+        code: 'request.aborted',
+        message: 'Client aborted request body upload',
+      })
+    }
+
+    req.on('data', onData)
+    req.once('end', onEnd)
+    req.once('error', onError)
+    req.once('aborted', onAborted)
+  })
+
+  if (!readResult.ok) {
+    return readResult
+  }
+
+  if (readResult.raw.length === 0) {
+    return { ok: true, data: {} as T }
+  }
+
+  try {
+    const parsed = JSON.parse(readResult.raw.toString('utf8')) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'request.invalid_json',
+        message: 'JSON request body must be a JSON object',
+      }
+    }
+    return { ok: true, data: parsed as T }
+  } catch {
+    return {
+      ok: false,
+      status: 400,
+      code: 'request.invalid_json',
+      message: 'Malformed JSON request body',
+    }
+  }
 }
 
 export interface BackendCallOptions {
   targetPath: string
+  targetUrl?: URL
+  allowedPathPrefix?: string
   method?: string
   body?: Buffer | string
   extraHeaders?: Record<string, string>
@@ -174,6 +661,7 @@ export interface BackendCallOptions {
   backendOrigin?: string
   allowInsecureBackendTls?: boolean
   allowInsecureNonLoopbackTls?: boolean
+  timeoutMs?: number
 }
 
 interface PreparedBackendRequest {
@@ -182,33 +670,75 @@ interface PreparedBackendRequest {
   method: string
   headers: Record<string, string>
   bodyBuf?: Buffer
+  streamRequestBody: boolean
   isHttps: boolean
   allowInsecure: boolean
 }
 
-function resolveBackendRuntimeConfig(event: H3Event, opts: BackendCallOptions) {
-  if (opts.backendOrigin) {
-    return {
-      backendOrigin: opts.backendOrigin,
-      allowInsecureBackendTls: Boolean(opts.allowInsecureBackendTls),
-      allowInsecureNonLoopbackTls: Boolean(opts.allowInsecureNonLoopbackTls),
-    }
-  }
-  const config = useRuntimeConfig(event)
+export function resolveBackendRuntimeConfig(event?: H3Event, opts: Partial<BackendCallOptions> = {}) {
+  const envOrigin = (process.env.DOKIDOKI_BACKEND_ORIGIN || '').trim()
+  const envInsecureRaw = process.env.DOKIDOKI_BACKEND_INSECURE_TLS?.trim()
+  const config = tryUseRuntimeConfig(event)
+
+  const backendOrigin =
+    opts.backendOrigin
+    || envOrigin
+    || String(config?.backendOrigin || 'https://127.0.0.1:30000')
+
+  const allowInsecureBackendTls =
+    opts.allowInsecureBackendTls !== undefined
+      ? Boolean(opts.allowInsecureBackendTls)
+      : envInsecureRaw !== undefined && envInsecureRaw !== ''
+        ? process.env.NODE_ENV !== 'production'
+          && envInsecureRaw !== '0'
+          && envInsecureRaw.toLowerCase() !== 'false'
+        : config?.allowInsecureBackendTls !== undefined
+          ? Boolean(config.allowInsecureBackendTls)
+          : process.env.NODE_ENV !== 'production'
+
+  const allowInsecureNonLoopbackTls =
+    opts.allowInsecureNonLoopbackTls !== undefined
+      ? Boolean(opts.allowInsecureNonLoopbackTls)
+      : envInsecureRaw !== undefined && envInsecureRaw !== ''
+        ? envInsecureRaw === '1' || envInsecureRaw.toLowerCase() === 'true'
+        : Boolean(config?.allowInsecureNonLoopbackTls)
+
   return {
-    backendOrigin: String(config.backendOrigin || 'https://127.0.0.1:30000'),
-    allowInsecureBackendTls: Boolean(config.allowInsecureBackendTls),
-    allowInsecureNonLoopbackTls: Boolean(config.allowInsecureNonLoopbackTls),
+    backendOrigin,
+    allowInsecureBackendTls,
+    allowInsecureNonLoopbackTls,
   }
 }
 
-async function prepareBackendRequest(
+function prepareBackendRequest(
   event: H3Event,
   opts: BackendCallOptions,
-): Promise<PreparedBackendRequest> {
+): PreparedBackendRequest {
   const cfg = resolveBackendRuntimeConfig(event, opts)
   const origin = cfg.backendOrigin
-  const targetUrl = new URL(opts.targetPath, origin)
+  const targetUrl = opts.targetUrl
+    ? new URL(opts.targetUrl.toString())
+    : buildBackendTargetUrl(opts.targetPath, origin, {
+        rawRequestUrl: event.node.req.url,
+        allowedPathPrefix: opts.allowedPathPrefix,
+      })
+
+  const expectedOrigin = new URL(origin).origin
+  if (targetUrl.origin !== expectedOrigin) {
+    throw new BackendPathTraversalError(
+      403,
+      'proxy.origin_escape_denied',
+      'Target URL escaped configured backend origin',
+    )
+  }
+  if (opts.allowedPathPrefix && !targetUrl.pathname.startsWith(opts.allowedPathPrefix)) {
+    throw new BackendPathTraversalError(
+      403,
+      'proxy.scope_denied',
+      `Proxy allows only ${opts.allowedPathPrefix}* paths`,
+    )
+  }
+
   const isLoopback =
     targetUrl.hostname === '127.0.0.1'
     || targetUrl.hostname === 'localhost'
@@ -218,13 +748,19 @@ async function prepareBackendRequest(
     process.env.NODE_ENV !== 'production'
     && ((cfg.allowInsecureBackendTls && isLoopback) || cfg.allowInsecureNonLoopbackTls)
 
-  if (opts.includeQuery !== false) {
-    const query = getQuery(event)
-    for (const [k, v] of Object.entries(query)) {
-      if (Array.isArray(v)) {
-        for (const item of v) targetUrl.searchParams.append(k, String(item))
-      } else if (v !== undefined && v !== null) {
-        targetUrl.searchParams.set(k, String(v))
+  if (opts.includeQuery !== false && !targetUrl.search) {
+    const reqUrl = event.node.req.url || ''
+    const qIdx = reqUrl.indexOf('?')
+    if (qIdx !== -1) {
+      targetUrl.search = reqUrl.slice(qIdx)
+    } else {
+      const query = getQuery(event)
+      for (const [k, v] of Object.entries(query)) {
+        if (Array.isArray(v)) {
+          for (const item of v) targetUrl.searchParams.append(k, String(item))
+        } else if (v !== undefined && v !== null) {
+          targetUrl.searchParams.set(k, String(v))
+        }
       }
     }
   }
@@ -250,14 +786,49 @@ async function prepareBackendRequest(
     if (val) headers[name] = val
   }
 
-  const remoteAddr = event.node.req.socket?.remoteAddress
-  const priorForwardedFor = getHeader(event, 'x-forwarded-for')
-  if (remoteAddr) {
-    headers['x-forwarded-for'] = priorForwardedFor
-      ? `${priorForwardedFor}, ${remoteAddr}`
-      : remoteAddr
-  } else if (priorForwardedFor) {
-    headers['x-forwarded-for'] = priorForwardedFor
+  const rawRemoteAddr = event.node.req.socket?.remoteAddress
+  const cleanRemoteAddr = normalizeIpAddress(rawRemoteAddr)
+  const trustedPeer = isTrustedProxyPeer(rawRemoteAddr)
+  const socketProto = (event.node.req.socket as { encrypted?: boolean } | undefined)?.encrypted
+    ? 'https'
+    : 'http'
+  const directHost = getHeader(event, 'host')?.trim() || ''
+
+  if (trustedPeer) {
+    const priorForwardedFor = getHeader(event, 'x-forwarded-for')?.trim()
+    if (cleanRemoteAddr) {
+      headers['x-forwarded-for'] = priorForwardedFor
+        ? `${priorForwardedFor}, ${cleanRemoteAddr}`
+        : cleanRemoteAddr
+    } else if (priorForwardedFor) {
+      headers['x-forwarded-for'] = priorForwardedFor
+    }
+
+    const priorForwardedHost = firstHeaderHop(getHeader(event, 'x-forwarded-host'))
+    const effectiveForwardedHost =
+      priorForwardedHost && isSafeHostHeaderValue(priorForwardedHost)
+        ? priorForwardedHost
+        : isSafeHostHeaderValue(directHost)
+          ? directHost
+          : ''
+    if (effectiveForwardedHost) {
+      headers['x-forwarded-host'] = effectiveForwardedHost
+    }
+
+    const priorForwardedProto = firstHeaderHop(getHeader(event, 'x-forwarded-proto'))?.toLowerCase()
+    headers['x-forwarded-proto'] =
+      priorForwardedProto === 'http' || priorForwardedProto === 'https'
+        ? priorForwardedProto
+        : socketProto
+  } else {
+    // Discard untrusted client-spoofed X-Forwarded-* headers
+    if (cleanRemoteAddr) {
+      headers['x-forwarded-for'] = cleanRemoteAddr
+    }
+    if (isSafeHostHeaderValue(directHost)) {
+      headers['x-forwarded-host'] = directHost
+    }
+    headers['x-forwarded-proto'] = socketProto
   }
 
   const rawCookie = getHeader(event, 'cookie')
@@ -282,24 +853,31 @@ async function prepareBackendRequest(
     if (filtered) headers.cookie = filtered
   }
 
+  let bodyBuf: Buffer | undefined
+  let streamRequestBody = false
+
+  if (opts.body !== undefined) {
+    bodyBuf = Buffer.isBuffer(opts.body) ? opts.body : Buffer.from(opts.body, 'utf8')
+    headers['content-length'] = String(bodyBuf.length)
+  } else if (method !== 'GET' && method !== 'HEAD') {
+    streamRequestBody = true
+    const contentEncoding = getHeader(event, 'content-encoding')
+    if (contentEncoding) {
+      headers['content-encoding'] = contentEncoding
+    }
+    const transferEncoding = getHeader(event, 'transfer-encoding')
+    const contentLength = getHeader(event, 'content-length')
+    if (transferEncoding) {
+      headers['transfer-encoding'] = transferEncoding
+    } else if (contentLength) {
+      headers['content-length'] = contentLength
+    }
+  }
+
   if (opts.extraHeaders) {
     for (const [k, v] of Object.entries(opts.extraHeaders)) {
       headers[k.toLowerCase()] = v
     }
-  }
-
-  let bodyBuf: Buffer | undefined
-  if (opts.body !== undefined) {
-    bodyBuf = Buffer.isBuffer(opts.body) ? opts.body : Buffer.from(opts.body, 'utf8')
-  } else if (method !== 'GET' && method !== 'HEAD') {
-    const raw = await readRawBody(event, false)
-    if (raw && raw.length > 0) {
-      bodyBuf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw)
-    }
-  }
-
-  if (bodyBuf && bodyBuf.length > 0) {
-    headers['content-length'] = String(bodyBuf.length)
   }
 
   return {
@@ -308,39 +886,130 @@ async function prepareBackendRequest(
     method,
     headers,
     bodyBuf,
+    streamRequestBody,
     isHttps: targetUrl.protocol === 'https:',
     allowInsecure,
   }
+}
+
+const NOOP_CLEANUP = () => {}
+
+function pipeClientBodyToUpstream(
+  clientReq: http.IncomingMessage,
+  upstreamReq: http.ClientRequest,
+  onActivity?: () => void,
+): () => void {
+  if (clientReq.destroyed) {
+    upstreamReq.destroy()
+    return NOOP_CLEANUP
+  }
+  if (clientReq.readableEnded) {
+    upstreamReq.end()
+    return NOOP_CLEANUP
+  }
+
+  upstreamReq.flushHeaders()
+
+  const onUpstreamDrain = () => {
+    if (!clientReq.destroyed) {
+      clientReq.resume()
+    }
+  }
+
+  const onClientData = (chunk: Buffer | string) => {
+    if (upstreamReq.destroyed || upstreamReq.writableEnded) return
+    onActivity?.()
+    const ok = upstreamReq.write(chunk)
+    if (!ok) {
+      clientReq.pause()
+      upstreamReq.once('drain', onUpstreamDrain)
+    }
+  }
+
+  const onClientEnd = () => {
+    cleanup()
+    if (!upstreamReq.destroyed && !upstreamReq.writableEnded) {
+      upstreamReq.end()
+    }
+  }
+
+  const onClientError = (err: Error) => {
+    cleanup()
+    if (!upstreamReq.destroyed) {
+      upstreamReq.destroy(err)
+    }
+  }
+
+  const cleanup = () => {
+    clientReq.off('data', onClientData)
+    clientReq.off('end', onClientEnd)
+    clientReq.off('error', onClientError)
+    upstreamReq.off('drain', onUpstreamDrain)
+  }
+
+  clientReq.on('data', onClientData)
+  clientReq.once('end', onClientEnd)
+  clientReq.once('error', onClientError)
+
+  return cleanup
 }
 
 export async function callBackendRaw(
   event: H3Event,
   opts: BackendCallOptions,
 ): Promise<UpstreamResponse> {
-  const prepared = await prepareBackendRequest(event, opts)
+  const prepared = prepareBackendRequest(event, opts)
   const transport = prepared.isHttps ? https : http
+  const timeoutMs = opts.timeoutMs ?? 30_000
 
   return await new Promise<UpstreamResponse>((resolve) => {
+    let settled = false
+    let cleanupBodyPipe: (() => void) | undefined
+
+    const finish = (response: UpstreamResponse) => {
+      if (settled) return
+      settled = true
+      clearTimeout(wallTimer)
+      cleanupBodyPipe?.()
+      resolve(response)
+    }
+
     const req = transport.request(
       prepared.targetUrl,
       {
         method: prepared.method,
         headers: prepared.headers,
         rejectUnauthorized: prepared.isHttps ? !prepared.allowInsecure : undefined,
-        timeout: 30_000,
       },
       (res) => {
         const chunks: Buffer[] = []
         res.on('data', chunk => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)))
         res.on('end', () => {
-          resolve({
+          finish({
             status: res.statusCode ?? 502,
             headers: res.headers,
             body: Buffer.concat(chunks),
           })
         })
+        res.on('error', (err: Error) => {
+          const payload = JSON.stringify({
+            error: {
+              code: 'proxy.upstream_unreachable',
+              message: `Upstream read failed from ${prepared.origin}: ${err.message}`,
+            },
+          })
+          finish({
+            status: 502,
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+            body: Buffer.from(payload, 'utf8'),
+          })
+        })
       },
     )
+
+    const wallTimer = setTimeout(() => {
+      req.destroy(new Error(`Upstream backend request timed out after ${timeoutMs}ms`))
+    }, timeoutMs)
 
     req.on('error', (err: Error) => {
       const payload = JSON.stringify({
@@ -349,19 +1018,21 @@ export async function callBackendRaw(
           message: `Cannot reach backend at ${prepared.origin}: ${err.message}`,
         },
       })
-      resolve({
+      finish({
         status: 502,
         headers: { 'content-type': 'application/json; charset=utf-8' },
         body: Buffer.from(payload, 'utf8'),
       })
     })
-    req.on('timeout', () => {
-      req.destroy(new Error('Upstream backend request timed out'))
-    })
-    if (prepared.bodyBuf && prepared.bodyBuf.length > 0) {
-      req.write(prepared.bodyBuf)
+
+    if (prepared.streamRequestBody) {
+      cleanupBodyPipe = pipeClientBodyToUpstream(event.node.req, req)
+    } else {
+      if (prepared.bodyBuf && prepared.bodyBuf.length > 0) {
+        req.write(prepared.bodyBuf)
+      }
+      req.end()
     }
-    req.end()
   })
 }
 
@@ -445,15 +1116,27 @@ export interface ProxyBackendStreamOptions extends BackendCallOptions {
 }
 
 /**
- * Proxies an HTTP request to the Go backend with automatic zero-buffering streaming
- * for SSE (`text/event-stream`) and attachment/export downloads (`content-disposition: attachment`,
- * `x-export-sha256`, NDJSON, CSV, ZIP), while buffering ordinary short JSON responses cleanly.
+ * Proxies an HTTP request to the Go backend with zero-buffering request body piping
+ * and automatic zero-buffering response streaming for SSE (`text/event-stream`) and
+ * attachment/export downloads (`content-disposition: attachment`, `x-export-sha256`,
+ * NDJSON, CSV, ZIP), while relaying ordinary short JSON responses cleanly.
  */
 export async function proxyBackendStream(
   event: H3Event,
   opts: ProxyBackendStreamOptions,
 ): Promise<unknown> {
-  const prepared = await prepareBackendRequest(event, opts)
+  let prepared: PreparedBackendRequest
+  try {
+    prepared = prepareBackendRequest(event, opts)
+  } catch (err) {
+    if (err instanceof BackendPathTraversalError) {
+      setResponseStatus(event, err.status)
+      setResponseHeader(event, 'cache-control', 'no-store')
+      return { error: { code: err.code, message: err.message } }
+    }
+    throw err
+  }
+
   const transport = prepared.isHttps ? https : http
   const forwardSetCookie = opts.forwardSetCookie ?? true
   const connectTimeoutMs = opts.connectTimeoutMs ?? 30_000
@@ -463,11 +1146,13 @@ export async function proxyBackendStream(
     let settled = false
     let streamingStarted = false
     let upstreamEnded = false
+    let cleanupBodyPipe: (() => void) | undefined
 
     const finish = (val?: unknown) => {
       if (settled) return
       settled = true
       cleanupClientListeners()
+      cleanupBodyPipe?.()
       resolve(val)
     }
 
@@ -589,27 +1274,39 @@ export async function proxyBackendStream(
       req.destroy(new Error('Upstream backend connect/header timed out'))
     }, connectTimeoutMs)
 
-    const onClientClose = () => {
-      if (!upstreamEnded) {
+    const onClientAbort = () => {
+      if (!upstreamEnded && !req.destroyed) {
         req.destroy()
       }
-      if (streamingStarted) {
-        finish()
+      finish()
+    }
+
+    const onClientReqClose = () => {
+      if (!event.node.req.complete) {
+        onClientAbort()
+      }
+    }
+
+    const onClientResClose = () => {
+      if (!event.node.res.writableFinished) {
+        onClientAbort()
       }
     }
 
     const cleanupClientListeners = () => {
       clearTimeout(headerTimer)
-      event.node.req.off('aborted', onClientClose)
-      event.node.res.off('close', onClientClose)
+      event.node.req.off('aborted', onClientAbort)
+      event.node.req.off('close', onClientReqClose)
+      event.node.res.off('close', onClientResClose)
     }
 
-    event.node.req.on('aborted', onClientClose)
-    event.node.res.on('close', onClientClose)
+    event.node.req.on('aborted', onClientAbort)
+    event.node.req.on('close', onClientReqClose)
+    event.node.res.on('close', onClientResClose)
 
     req.on('error', (err: Error) => {
       clearTimeout(headerTimer)
-      if (streamingStarted || event.node.res.headersSent) {
+      if (streamingStarted || event.node.res.headersSent || event.node.res.destroyed) {
         if (!event.node.res.destroyed) {
           event.node.res.destroy()
         }
@@ -635,10 +1332,16 @@ export async function proxyBackendStream(
       )
     })
 
-    if (prepared.bodyBuf && prepared.bodyBuf.length > 0) {
-      req.write(prepared.bodyBuf)
+    if (prepared.streamRequestBody) {
+      cleanupBodyPipe = pipeClientBodyToUpstream(event.node.req, req, () => {
+        headerTimer.refresh()
+      })
+    } else {
+      if (prepared.bodyBuf && prepared.bodyBuf.length > 0) {
+        req.write(prepared.bodyBuf)
+      }
+      req.end()
     }
-    req.end()
   })
 }
 

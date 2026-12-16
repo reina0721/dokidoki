@@ -143,4 +143,24 @@ func TestNextUIDHonorsInjectedJumpPolicyAndSwapUIDAtomic(t *testing.T) {
 	if err != nil || !ok || pAfter.UID != 888 || pAfter.AccountID != "acc-swap-1" {
 		t.Fatalf("ResolveSession after swap = (%+v, %v, %v)", pAfter, ok, err)
 	}
+
+	// FoundingUID preserves original birth UID (101) even across multiple swaps (101 -> 888 -> 77),
+	// while an unswapped account (acc-swap-2) reports its birth UID (202) with swapped=false.
+	originView, ok := s.Directory().(interface {
+		FoundingUID(context.Context, string) (int64, bool, bool, error)
+	})
+	if !ok {
+		t.Fatal("Directory() must implement FoundingUID")
+	}
+	if _, err := s.SwapUID(ctx, "acc-swap-1", 77); err != nil {
+		t.Fatalf("second SwapUID: %v", err)
+	}
+	orig1, swapped1, found1, err := originView.FoundingUID(ctx, "acc-swap-1")
+	if err != nil || !found1 || !swapped1 || orig1 != 101 {
+		t.Fatalf("FoundingUID(acc-swap-1) = (%d, swapped=%v, found=%v, err=%v), want (101, true, true, nil)", orig1, swapped1, found1, err)
+	}
+	orig2, swapped2, found2, err := originView.FoundingUID(ctx, "acc-swap-2")
+	if err != nil || !found2 || swapped2 || orig2 != 202 {
+		t.Fatalf("FoundingUID(acc-swap-2) = (%d, swapped=%v, found=%v, err=%v), want (202, false, true, nil)", orig2, swapped2, found2, err)
+	}
 }

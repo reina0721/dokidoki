@@ -8,6 +8,7 @@ import {
   DkBadge,
   DkButton,
   DkDataTable,
+  DkDialog,
   DkDrawer,
   DkElevatedCard,
   DkEmptyState,
@@ -15,6 +16,7 @@ import {
   DkFilterBar,
   DkGrid,
   DkIcon,
+  DkMediaThumb,
   DkSection,
   DkSelect,
   DkStack,
@@ -76,6 +78,19 @@ const selectedAppeal = ref<ModerationAppeal | null>(null)
 const appealDrawerOpen = ref(false)
 const appealDecision = ref('approve')
 const appealResolutionNote = ref('')
+const previewAssetKey = ref<string | null>(null)
+const evidencePreviewOpen = ref(false)
+const previewImageFailed = ref(false)
+
+function resolveEvidenceAssetUrl(assetKey: string): string {
+  return `/api/v1/media/assets/${encodeURIComponent(assetKey)}`
+}
+
+function openEvidencePreview(assetKey: string) {
+  previewAssetKey.value = assetKey
+  previewImageFailed.value = false
+  evidencePreviewOpen.value = true
+}
 
 function openAppealDrawer(row: ModerationAppeal) {
   selectedAppeal.value = row
@@ -506,16 +521,45 @@ const tabs = computed<DkTabItem[]>(() => [
         <DkSection :title="t('moderation.appeals.statementHeading')" surface="low">
           <DkText as="p" variant="body" class="dk-prewrap">{{ selectedAppeal.statement }}</DkText>
 
-          <DkStack v-if="selectedAppeal.evidenceAssetKeys.length > 0" direction="row" gap="xs" wrap>
-            <DkBadge
+          <DkStack v-if="selectedAppeal.evidenceAssetKeys.length > 0" gap="xs" class="dk-appeal-evidence-list">
+            <DkTonalRow
               v-for="asset in selectedAppeal.evidenceAssetKeys"
               :key="asset"
-              tone="neutral"
-              size="sm"
-              icon="image"
+              padding="sm"
             >
-              {{ asset }}
-            </DkBadge>
+              <div class="dk-appeal-evidence-row">
+                <DkStack direction="row" gap="sm" align="center" class="dk-appeal-evidence-meta">
+                  <DkMediaThumb
+                    :src="resolveEvidenceAssetUrl(asset)"
+                    :alt="asset"
+                    :width="64"
+                    :height="48"
+                    rounded="sm"
+                  />
+                  <DkText variant="mono" class="dk-appeal-evidence-key">{{ asset }}</DkText>
+                </DkStack>
+                <DkStack direction="row" gap="xs" align="center">
+                  <DkButton
+                    variant="text"
+                    size="sm"
+                    icon="eye"
+                    @click="openEvidencePreview(asset)"
+                  >
+                    {{ t('moderation.appeals.previewEvidence') }}
+                  </DkButton>
+                  <DkButton
+                    variant="tonal"
+                    size="sm"
+                    icon="external-link"
+                    :href="resolveEvidenceAssetUrl(asset)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {{ t('moderation.appeals.openEvidence') }}
+                  </DkButton>
+                </DkStack>
+              </div>
+            </DkTonalRow>
           </DkStack>
         </DkSection>
 
@@ -554,6 +598,45 @@ const tabs = computed<DkTabItem[]>(() => [
         </DkSection>
       </DkStack>
     </DkDrawer>
+
+    <!-- Appeal Evidence Lightbox Dialog -->
+    <DkDialog
+      v-model:open="evidencePreviewOpen"
+      :title="t('moderation.appeals.previewEvidence')"
+      :description="previewAssetKey ?? undefined"
+      size="lg"
+    >
+      <div v-if="previewAssetKey" class="dk-appeal-evidence-preview">
+        <img
+          v-if="!previewImageFailed"
+          :src="resolveEvidenceAssetUrl(previewAssetKey)"
+          :alt="previewAssetKey"
+          class="dk-appeal-evidence-img"
+          @error="previewImageFailed = true"
+        />
+        <DkEmptyState
+          v-else
+          icon="file-text"
+          :title="t('moderation.appeals.evidenceNonImageTitle')"
+          :description="t('moderation.appeals.evidenceNonImageDesc')"
+        />
+      </div>
+      <template #footer>
+        <DkButton variant="text" @click="evidencePreviewOpen = false">
+          {{ t('moderation.common.cancel') }}
+        </DkButton>
+        <DkButton
+          v-if="previewAssetKey"
+          variant="filled"
+          icon="external-link"
+          :href="resolveEvidenceAssetUrl(previewAssetKey)"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {{ t('moderation.appeals.openEvidence') }}
+        </DkButton>
+      </template>
+    </DkDialog>
   </DkWorkPage>
 </template>
 
@@ -580,5 +663,43 @@ const tabs = computed<DkTabItem[]>(() => [
   .dk-gov-lookup-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.dk-appeal-evidence-list {
+  margin-top: 12px;
+}
+
+.dk-appeal-evidence-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dk-appeal-evidence-meta {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.dk-appeal-evidence-key {
+  word-break: break-all;
+}
+
+.dk-appeal-evidence-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 12px;
+  border-radius: var(--dk-radius-md);
+  background-color: var(--dk-surface-inset, var(--md-sys-color-surface-container));
+}
+
+.dk-appeal-evidence-img {
+  max-width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: var(--dk-radius-sm);
 }
 </style>

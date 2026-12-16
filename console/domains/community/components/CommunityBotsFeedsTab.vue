@@ -147,12 +147,12 @@ async function confirmDeleteBot() {
 }
 
 // 2. Syndication Feed Item Seeding (POST /api/v1/admin/feeds/items)
-const scopeOptions: readonly DkSelectOption[] = [
-  { value: 'user', label: 'user' },
-  { value: 'anthology', label: 'anthology' },
-  { value: 'circle', label: 'circle' },
-  { value: 'tag', label: 'tag' },
-]
+const scopeOptions = computed<DkSelectOption[]>(() => [
+  { value: 'user', label: t('community.bots.scope_user') },
+  { value: 'anthology', label: t('community.bots.scope_anthology') },
+  { value: 'circle', label: t('community.bots.scope_circle') },
+  { value: 'tag', label: t('community.bots.scope_tag') },
+])
 
 const feedForm = reactive({
   scope: 'user' as OpenPlatformFeedScope,

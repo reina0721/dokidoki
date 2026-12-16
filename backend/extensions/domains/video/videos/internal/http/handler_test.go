@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
@@ -694,5 +696,81 @@ func TestVideosPhase4EntitlementsDisclosuresAndTagHooks(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"locked":true`) || !strings.Contains(rec.Body.String(), `"brandDealId":"deal-99"`) || !strings.Contains(rec.Body.String(), `"containsCommercialPromotion":true`) {
 		t.Fatalf("locked brand-deal disclosure must override author clear on patch response: %s", rec.Body.String())
+	}
+}
+
+type stubPeerExtractor struct{}
+
+func (stubPeerExtractor) ClientIP(r *http.Request) (netip.Addr, bool) {
+	if raw := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); raw != "" {
+		if addr, err := netip.ParseAddr(raw); err == nil {
+			return addr, true
+		}
+	}
+	return netip.Addr{}, false
+}
+
+func (stubPeerExtractor) SanitizeIP(addr netip.Addr) string {
+	return geoip.SanitizeAddr(addr)
+}
+
+type stubAccountDir struct {
+	byUID map[int64]AccountSummary
+}
+
+func (d stubAccountDir) ByAccountID(context.Context, string) (AccountSummary, bool, error) {
+	return AccountSummary{}, false, nil
+}
+func (d stubAccountDir) ByUID(_ context.Context, uid int64) (AccountSummary, bool, error) {
+	acc, ok := d.byUID[uid]
+	return acc, ok, nil
+}
+func (d stubAccountDir) BatchByAccountIDs(context.Context, []string) (map[string]AccountSummary, error) {
+	return nil, nil
+}
+func (d stubAccountDir) BatchByUIDs(context.Context, []int64) (map[int64]AccountSummary, error) {
+	return nil, nil
+}
+
+func TestAnonymousViewerKeyUsesPeerExtractorAndListVideosResolvesPrettyAuthorUID(t *testing.T) {
+	h := Handlers{PeerExtractor: stubPeerExtractor{}}
+
+	// Two distinct reverse-proxy visitors sharing the proxy's RemoteAddr must NOT collapse into 1 anonymous viewer!
+	r1 := httptest.NewRequest(http.MethodPost, "/api/v1/videos/1/views", nil)
+	r1.RemoteAddr = "10.0.0.1:43210"
+	r1.Header.Set("User-Agent", "Mozilla/5.0")
+	r1.Header.Set("X-Forwarded-For", "203.0.113.10")
+
+	r2 := httptest.NewRequest(http.MethodPost, "/api/v1/videos/1/views", nil)
+	r2.RemoteAddr = "10.0.0.1:43211"
+	r2.Header.Set("User-Agent", "Mozilla/5.0")
+	r2.Header.Set("X-Forwarded-For", "198.51.100.22")
+
+	k1 := h.anonymousViewerKey(r1)
+	k2 := h.anonymousViewerKey(r2)
+	if k1 == k2 {
+		t.Fatalf("expected distinct viewer keys for distinct client IPs behind reverse proxy, both got %q", k1)
+	}
+
+	// Verify GET /api/v1/videos?authorUid=888 resolves immutable AccountID via Accounts directory.
+	st := &fakeVideoStore{
+		published: []api.Video{{VideoUUID: "v-hist-1", VideoID: 1, Status: api.StatusPublished, AuthorAccountID: "acc-alice", AuthorUID: 10042}},
+	}
+	routes := fakeRoutes{}
+	if err := (Handlers{
+		Store:     st,
+		Accounts:  stubAccountDir{byUID: map[int64]AccountSummary{888: {AccountID: "acc-alice", UID: 888}}},
+		Guard:     fakeGuard{p: access.Principal{AccountID: "viewer-1", UID: 2}},
+		Responder: stubResponder{},
+	}).Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	routes["GET /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos?authorUid=888", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/videos?authorUid=888 failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if st.lastListReq.AuthorAccountID != "acc-alice" || st.lastListReq.AuthorUID == nil || *st.lastListReq.AuthorUID != 888 {
+		t.Fatalf("expected AuthorAccountID=acc-alice and AuthorUID=888, got %+v", st.lastListReq)
 	}
 }

@@ -1,5 +1,4 @@
 <script setup lang="ts" generic="T extends Record<string, unknown>">
-import { DEFAULT_MAX_OFFSET_WINDOW, type PageMeta } from '../tokens/types.ts'
 import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue'
 import { vRipple } from '../motion-ripple/directive.ts'
 import { isNestedAction } from '../motion-ripple/press.ts'
@@ -11,7 +10,7 @@ import {
   useVirtualizer,
   useVueTable,
   type ColumnDef,
-} from '../overlays-adapter/index.ts'
+} from '../overlays-adapter/table.ts'
 import DkButton from './DkButton.vue'
 import DkCheckbox from './DkCheckbox.vue'
 import DkEmptyState from './DkEmptyState.vue'
@@ -23,6 +22,15 @@ import DkPagination from './DkPagination.vue'
 import DkLinearProgress from '../feedback/DkLinearProgress.vue'
 import DkSkeleton from '../feedback/DkSkeleton.vue'
 import DkSkeletonCell, { type DkColumnSkeletonKind } from '../skeleton/DkSkeletonCell.vue'
+
+export interface DkTablePageMeta {
+  readonly page?: number
+  readonly pageSize?: number
+  readonly total?: number
+  readonly hasMore: boolean
+  readonly nextCursor?: string
+  readonly hasNext?: boolean
+}
 
 export interface DkTableColumn<TRow = Record<string, unknown>> {
   key: string
@@ -53,8 +61,11 @@ const props = withDefaults(
     columns: readonly DkTableColumn<T>[]
     rowKey?: string | ((row: T) => string)
     failed?: boolean
+    error?: unknown
     loading?: boolean
     stale?: boolean
+    filtered?: boolean
+    clearFiltersLabel?: string
     rowActionLabel?: string
     selectable?: boolean
     selectAllLabel?: string
@@ -63,7 +74,8 @@ const props = withDefaults(
     activeKey?: string | null
     sortKey?: string
     sortDir?: 'asc' | 'desc'
-    pageMeta?: PageMeta | null
+    pageMeta?: DkTablePageMeta | null
+    maxOffsetWindow?: number
     page?: number
     pageSize?: number
     pageSizeOptions?: readonly number[]
@@ -75,12 +87,16 @@ const props = withDefaults(
   }>(),
   {
     rowKey: 'id',
+    error: undefined,
     loading: false,
     stale: false,
+    filtered: false,
+    clearFiltersLabel: undefined,
     selectable: false,
     selectedKeys: () => [],
     activeKey: null,
     sortDir: 'desc',
+    maxOffsetWindow: 10_000,
     page: 1,
     pageSize: 20,
     pageSizeOptions: () => [20, 50, 100],
@@ -97,24 +113,25 @@ const emit = defineEmits<{
   'row-click': [row: T]
   'sort-change': [payload: { key: string; dir: 'asc' | 'desc' }]
   retry: []
+  'clear-filters': []
   'next-cursor': [cursor: string]
 }>()
 
 const labels = useTableLabels()
+const isFailed = computed(() => Boolean(props.failed) || (props.error !== undefined && props.error !== null && props.error !== false))
 const asyncState = useAsyncVisualState({
   loading: () => props.loading,
-  failed: () => Boolean(props.failed),
+  failed: () => isFailed.value,
   hasData: () => props.rows.length > 0,
   resolvedHint: () => props.pageMeta !== undefined && props.pageMeta !== null,
 })
-const isColdLoading = asyncState.isColdLoading
 const isWarmRefreshing = asyncState.isWarmRefreshing
 const showSkeleton = asyncState.showSkeleton
 const isVeiled = asyncState.isVeiled
 const showRefreshBar = computed(
   () => isWarmRefreshing.value && asyncState.effectiveStyle.value !== 'skeleton',
 )
-const showColumns = computed(() => showSkeleton.value || (!props.failed && props.rows.length > 0))
+const showColumns = computed(() => showSkeleton.value || (!isFailed.value && props.rows.length > 0))
 const refreshSettling = ref(false)
 let settleTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -203,12 +220,17 @@ const focusedIndex = computed(() => focusedRowId.value === null
   : table.getRowModel().rowsById[focusedRowId.value]?.index)
 const virtualizer = useVirtualizer(
   computed(() => {
-    const retained = focusedIndex.value
+    const rows = table.getRowModel().rows
+    const count = rows.length
+    const rawRetained = focusedIndex.value
+    const retained = rawRetained !== undefined && rawRetained >= 0 && rawRetained < count
+      ? rawRetained
+      : undefined
     return {
-      count: table.getRowModel().rows.length,
+      count,
       getScrollElement: () => scrollContainerRef.value,
       estimateSize: () => props.rowHeight,
-      getItemKey: index => table.getRowModel().rows[index]!.id,
+      getItemKey: index => table.getRowModel().rows[index]?.id ?? index,
       overscan: 8,
       // Preserve the actual focused DOM node when it would leave the rendered range.
       rangeExtractor(range) {
@@ -269,9 +291,108 @@ watch(totalSize, (size, previous) => {
 })
 const modelRows = computed(() => table.getRowModel().rows)
 
+const renderedRows = computed(() => {
+  const rows = modelRows.value
+  const selected = selectedSet.value
+  const active = props.activeKey
+  return virtualRows.value.flatMap((vRow) => {
+    const modelRow = rows[vRow.index]
+    if (!modelRow) return []
+    const visibleCells = modelRow.getVisibleCells()
+    const cellValues = props.columns.map((_, colIdx) => visibleCells[colIdx]?.getValue())
+    return [{
+      vRow,
+      id: modelRow.id,
+      original: modelRow.original,
+      selected: selected.has(modelRow.id),
+      active: active === modelRow.id,
+      cellValues,
+    }]
+  })
+})
+
+const firstRenderedIndex = computed(() => renderedRows.value[0]?.vRow.index ?? 0)
+
+function isEditableKeyTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true
+  if (target instanceof HTMLInputElement) {
+    return target.type !== 'checkbox' && target.type !== 'radio'
+  }
+  return false
+}
+
+function focusRowElement(rowEl: HTMLElement, sourceTarget: EventTarget | null) {
+  const srcEl = sourceTarget instanceof HTMLElement ? sourceTarget : null
+  let focusTarget: HTMLElement | null = null
+  if (srcEl?.classList.contains('dk-table__primary-action') || srcEl?.closest('.dk-table__primary-action')) {
+    focusTarget = rowEl.querySelector<HTMLElement>('.dk-table__primary-action')
+  } else if (srcEl?.closest('.dk-table__td--check')) {
+    focusTarget = rowEl.querySelector<HTMLElement>('.dk-table__td--check input[type="checkbox"]')
+  }
+  const resolved = focusTarget ?? rowEl
+  resolved.focus({ preventScroll: true })
+  rowEl.scrollIntoView?.({ block: 'nearest' })
+}
+
+async function onViewportKeyDown(ev: KeyboardEvent) {
+  if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey) return
+  if (ev.key === 'Enter') {
+    if (
+      props.rowActionLabel
+      && ev.target instanceof HTMLElement
+      && ev.target.classList.contains('dk-table__row')
+    ) {
+      const idx = Number.parseInt(ev.target.dataset.index ?? '', 10)
+      const row = Number.isInteger(idx) ? modelRows.value[idx] : undefined
+      if (row) {
+        ev.preventDefault()
+        emit('row-click', row.original)
+      }
+    }
+    return
+  }
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return
+  if (isEditableKeyTarget(ev.target)) return
+  const viewport = scrollContainerRef.value
+  if (!viewport || renderedRows.value.length === 0) return
+
+  const domRows = Array.from(viewport.querySelectorAll<HTMLElement>('.dk-table__row[data-index]'))
+    .sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index))
+  if (domRows.length === 0) return
+
+  const currentRowEl = ev.target instanceof Element
+    ? ev.target.closest<HTMLElement>('.dk-table__row[data-index]')
+    : null
+  const currentPos = currentRowEl
+    ? domRows.indexOf(currentRowEl)
+    : focusedRowId.value !== null
+      ? domRows.findIndex(el => modelRows.value[Number(el.dataset.index)]?.id === focusedRowId.value)
+      : -1
+
+  const delta = ev.key === 'ArrowDown' ? 1 : -1
+  let targetRowEl: HTMLElement | undefined
+  if (currentPos === -1) {
+    targetRowEl = delta > 0 ? domRows[0] : domRows[domRows.length - 1]
+  } else {
+    const nextPos = Math.max(0, Math.min(domRows.length - 1, currentPos + delta))
+    targetRowEl = domRows[nextPos]
+  }
+  if (!targetRowEl) return
+
+  ev.preventDefault()
+  const targetIdx = Number.parseInt(targetRowEl.dataset.index ?? '', 10)
+  const targetModelRow = Number.isInteger(targetIdx) ? modelRows.value[targetIdx] : undefined
+  if (targetModelRow) {
+    focusedRowId.value = targetModelRow.id
+  }
+  focusRowElement(targetRowEl, ev.target)
+}
+
 const nextOffsetExceedsLimit = computed(() => {
   if (props.pageMeta?.nextCursor) return false
-  return (props.page + 1) * props.pageSize > DEFAULT_MAX_OFFSET_WINDOW
+  return (props.page + 1) * props.pageSize > props.maxOffsetWindow
 })
 
 const canGoNext = computed(() => {
@@ -309,10 +430,11 @@ function formatCellValue(val: unknown): string {
       ref="scrollContainerRef"
       class="dk-table__viewport"
       :role="showColumns ? 'table' : 'region'"
-      :aria-label="showColumns ? undefined : failed ? labels.error : (emptyTitle ?? labels.empty)"
+      :aria-label="showColumns ? undefined : isFailed ? labels.error : (emptyTitle ?? labels.empty)"
       tabindex="-1"
       :aria-rowcount="showColumns ? rows.length + 1 : undefined"
       :style="{ maxHeight: `${maxHeight}px` }"
+      @keydown="onViewportKeyDown"
     >
       <DkLinearProgress :active="showRefreshBar && !showColumns" attached="top" />
 
@@ -320,7 +442,7 @@ function formatCellValue(val: unknown): string {
         <div v-if="rowActionLabel" class="dk-table__th dk-table__action-cell" role="columnheader" :aria-label="rowActionLabel" />
         <div v-if="selectable" class="dk-table__th dk-table__th--check" role="columnheader">
           <DkCheckbox
-            :disabled="!rows.length || failed"
+            :disabled="!rows.length || isFailed"
             :aria-label="selectAllLabel ?? labels.selectAll"
             :model-value="allSelected"
             :indeterminate="someSelected"
@@ -360,7 +482,12 @@ function formatCellValue(val: unknown): string {
       </div>
 
       <DkStateTransition @after-enter="() => virtualizer.measure()">
-        <DkQueryError v-if="failed && !loading && rows.length === 0 && !showSkeleton" key="error" @retry="emit('retry')" />
+        <DkQueryError
+          v-if="isFailed && !loading && rows.length === 0 && !showSkeleton"
+          key="error"
+          :error="error"
+          @retry="emit('retry')"
+        />
         <div v-else-if="showSkeleton" key="skeleton" class="dk-table__skeletons" aria-hidden="true">
           <div
             v-for="rowIdx in 6"
@@ -406,6 +533,8 @@ function formatCellValue(val: unknown): string {
           <DkEmptyState
             :title="emptyTitle ?? labels.empty"
             :description="emptyDescription"
+            :action-label="filtered ? (clearFiltersLabel ?? labels.clearFilters) : undefined"
+            @action="emit('clear-filters')"
           />
         </div>
 
@@ -423,32 +552,33 @@ function formatCellValue(val: unknown): string {
           role="rowgroup"
         >
           <div
-            v-for="vRow in virtualRows"
-            :key="modelRows[vRow.index]!.id"
+            v-for="entry in renderedRows"
+            :key="entry.id"
             :ref="measureRow"
-            :data-index="vRow.index"
+            :data-index="entry.vRow.index"
+            :tabindex="focusedRowId === entry.id || (focusedRowId === null && entry.vRow.index === firstRenderedIndex) ? 0 : -1"
             v-ripple="Boolean(rowActionLabel)"
             class="dk-table__row"
             :class="{
               'dk-press-row': rowActionLabel,
-              'dk-table__row--selected': selectedSet.has(modelRows[vRow.index]!.id),
-              'dk-table__row--active': activeKey === modelRows[vRow.index]!.id,
+              'dk-table__row--selected': entry.selected,
+              'dk-table__row--active': entry.active,
             }"
             :style="{
               minHeight: `${rowHeight}px`,
-              transform: `translateY(${vRow.start}px)`,
+              transform: `translateY(${entry.vRow.start}px)`,
             }"
             role="row"
-            :aria-rowindex="vRow.index + 2"
-            @focusin="focusedRowId = modelRows[vRow.index]!.id"
-            @click="clickRow($event, modelRows[vRow.index]!.original)"
+            :aria-rowindex="entry.vRow.index + 2"
+            @focusin="focusedRowId = entry.id"
+            @click="clickRow($event, entry.original)"
           >
             <div v-if="rowActionLabel" class="dk-table__td dk-table__action-cell" role="cell">
               <DkIconButton
                 class="dk-table__primary-action"
                 icon="chevron-right"
-                :label="rowActionLabel + ' ' + modelRows[vRow.index]!.id"
-                @click.stop="emit('row-click', modelRows[vRow.index]!.original)"
+                :label="rowActionLabel + ' ' + entry.id"
+                @click.stop="emit('row-click', entry.original)"
               />
             </div>
             <div
@@ -458,9 +588,9 @@ function formatCellValue(val: unknown): string {
               @click.stop
             >
               <DkCheckbox
-                :aria-label="(selectRowLabel ?? labels.selectRow) + ' ' + modelRows[vRow.index]!.id"
-                :model-value="selectedSet.has(modelRows[vRow.index]!.id)"
-                @update:model-value="checked => toggleRow(modelRows[vRow.index]!.id, checked)"
+                :aria-label="(selectRowLabel ?? labels.selectRow) + ' ' + entry.id"
+                :model-value="entry.selected"
+                @update:model-value="checked => toggleRow(entry.id, checked)"
               />
             </div>
 
@@ -478,12 +608,12 @@ function formatCellValue(val: unknown): string {
             >
               <slot
                 :name="`cell-${col.key}`"
-                :row="modelRows[vRow.index]!.original"
-                :value="modelRows[vRow.index]!.getVisibleCells()[colIdx]?.getValue()"
-                :index="vRow.index"
+                :row="entry.original"
+                :value="entry.cellValues[colIdx]"
+                :index="entry.vRow.index"
               >
                 <span class="dk-table__cell-text">
-                  {{ formatCellValue(modelRows[vRow.index]!.getVisibleCells()[colIdx]?.getValue()) }}
+                  {{ formatCellValue(entry.cellValues[colIdx]) }}
                 </span>
               </slot>
             </div>
@@ -629,6 +759,11 @@ function formatCellValue(val: unknown): string {
 
 .dk-table__row--active {
   background: color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent);
+}
+
+.dk-table__row:focus-visible:not([data-dk-pointer-restored]) {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
 }
 
 .dk-table__td {

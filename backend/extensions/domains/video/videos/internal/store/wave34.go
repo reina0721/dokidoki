@@ -507,11 +507,12 @@ func (s *VideoStore) ListActiveStories(ctx context.Context, q api.StoriesQuery) 
 			clauses = append(clauses, publicVisibilityFilter())
 		}
 	}
-	if q.AuthorUID != nil {
-		clauses = append(clauses, datastore.Or(
-			datastore.Eq("uploaderId", *q.AuthorUID),
-			datastore.Eq("acceptedParticipantUids", *q.AuthorUID),
-		))
+	authorAccountID := strings.TrimSpace(q.AuthorAccountID)
+	if authorAccountID == "" && q.AuthorUID != nil {
+		authorAccountID = s.ResolveAccountIDByUID(ctx, *q.AuthorUID)
+	}
+	if authorAccountID != "" || q.AuthorUID != nil {
+		clauses = append(clauses, authorIdentityFilter(authorAccountID, q.AuthorUID))
 	}
 	if q.YouthOnly {
 		clauses = append(clauses, datastore.Eq("youthPoolApproved", true))

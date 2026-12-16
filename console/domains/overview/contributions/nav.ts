@@ -1,4 +1,3 @@
-import { biRead } from '../access.ts'
 import type { NavContribution } from '~/sdk'
 
 export const overviewNavContributions: readonly NavContribution[] = [
@@ -16,7 +15,7 @@ export const overviewNavContributions: readonly NavContribution[] = [
     labelKey: 'overview.nav.analytics',
     icon: 'trending-up',
     to: '/overview/analytics',
-    permissions: biRead,
+    permissions: { allOf: ['admin.bi.read'] },
     order: 20,
   },
 ]

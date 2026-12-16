@@ -28,9 +28,10 @@ func (p *Passwords) Compare(ctx context.Context, stored, value string) error {
 
 func LoadPasswords(ctx context.Context, s config.Section) (PasswordSettings, error) {
 	cfg := PasswordSettings{
-		MemoryKiB: credentials.DefaultArgonMemory,
-		Time:      credentials.DefaultArgonTime,
-		Threads:   credentials.DefaultArgonThreads,
+		MemoryKiB:   credentials.DefaultArgonMemory,
+		Time:        credentials.DefaultArgonTime,
+		Threads:     credentials.DefaultArgonThreads,
+		MaxInFlight: credentials.DefaultPasswordMaxInFlight(),
 	}
 	if s == nil {
 		return cfg, ctx.Err()

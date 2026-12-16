@@ -20,6 +20,7 @@ const (
 
 type sessionDoc struct {
 	SessionID         string    `store:"sessionId"`
+	FamilyID          string    `store:"familyId,omitempty"`
 	AccountID         string    `store:"accountId"`
 	UID               int64     `store:"uid"`
 	SessionKind       string    `store:"sessionKind,omitempty"`
@@ -342,7 +343,8 @@ func (s *Store) SetSessionTrusted(ctx context.Context, accountID, sessionID stri
 	return res.Matched == 1, nil
 }
 
-// RevokeSession marks one device session revoked and invalidates its L1 cache entry.
+// RevokeSession marks one device session revoked, revokes any bound refresh token family,
+// and invalidates its L1 cache entry.
 func (s *Store) RevokeSession(ctx context.Context, sessionID string, now int64) error {
 	if sessionID == "" {
 		return nil
@@ -352,22 +354,20 @@ func (s *Store) RevokeSession(ctx context.Context, sessionID string, now int64) 
 		ctx,
 		datastore.And(datastore.Eq("sessionId", sessionID), datastore.Eq("revokedAt", nil)),
 		datastore.NewMutation().Set("revokedAt", now),
-		datastore.FindOneAndUpdateOptions{ReturnAfter: false, Projection: []string{"tokenHash"}},
+		datastore.FindOneAndUpdateOptions{ReturnAfter: false, Projection: []string{"tokenHash", "familyId"}},
 		&prev,
 	)
-	if errors.Is(err, datastore.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return err
 	}
 	if s.sessionCache != nil && prev.TokenHash != "" {
 		s.sessionCache.Delete(prev.TokenHash)
 	}
-	return nil
+	return s.revokeRefreshTokensForSession(ctx, "", sessionID, prev.FamilyID, now)
 }
 
-// RevokeOwnedSession revokes a specific session belonging to accountID and reports whether it matched.
+// RevokeOwnedSession revokes a specific session belonging to accountID, revokes any bound
+// refresh token family, and reports whether it matched.
 func (s *Store) RevokeOwnedSession(ctx context.Context, accountID, sessionID string, now int64) (bool, error) {
 	if accountID == "" || sessionID == "" {
 		return false, nil
@@ -381,7 +381,7 @@ func (s *Store) RevokeOwnedSession(ctx context.Context, accountID, sessionID str
 			datastore.Eq("revokedAt", nil),
 		),
 		datastore.NewMutation().Set("revokedAt", now),
-		datastore.FindOneAndUpdateOptions{ReturnAfter: false, Projection: []string{"tokenHash"}},
+		datastore.FindOneAndUpdateOptions{ReturnAfter: false, Projection: []string{"tokenHash", "familyId"}},
 		&prev,
 	)
 	if errors.Is(err, datastore.ErrNotFound) {
@@ -393,11 +393,14 @@ func (s *Store) RevokeOwnedSession(ctx context.Context, accountID, sessionID str
 	if s.sessionCache != nil && prev.TokenHash != "" {
 		s.sessionCache.Delete(prev.TokenHash)
 	}
+	if err := s.revokeRefreshTokensForSession(ctx, accountID, sessionID, prev.FamilyID, now); err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
-// RevokeAllSessions revokes every active session for accountID except optional exceptSessionID,
-// and immediately invalidates all affected session cache entries.
+// RevokeAllSessions revokes every active session and refresh token family for accountID
+// except optional exceptSessionID, and immediately invalidates all affected session cache entries.
 func (s *Store) RevokeAllSessions(ctx context.Context, accountID, exceptSessionID string, now int64) error {
 	if accountID == "" {
 		return nil
@@ -416,6 +419,9 @@ func (s *Store) RevokeAllSessions(ctx context.Context, accountID, exceptSessionI
 		hashes, purgeAll = s.collectTokenHashes(ctx, filter)
 	}
 	if _, err := s.sessions().UpdateMany(ctx, filter, datastore.NewMutation().Set("revokedAt", now)); err != nil {
+		return err
+	}
+	if err := s.RevokeAllRefreshTokens(ctx, accountID, exceptSessionID, now); err != nil {
 		return err
 	}
 	if s.sessionCache != nil {

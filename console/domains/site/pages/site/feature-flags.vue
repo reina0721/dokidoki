@@ -30,30 +30,79 @@ const api = useSiteApi()
 const { has } = usePermission()
 const canWrite = computed(() => has('admin.featureflags.write'))
 
+const FLAG_SCAN_PAGE_SIZE = 100
+const FLAG_MAX_SCAN_PAGES = 5
+
 const { state: tableState } = useUrlTableState({
-  pageSize: 20,
+  pageSize: 100,
   filters: {},
 })
 const page = toRef(tableState, 'page')
 const pageSize = toRef(tableState, 'pageSize')
 const searchQuery = toRef(tableState, 'q')
+const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
 
 const flagsQ = useQuery({
   queryKey: ['site', 'feature-flags', page, pageSize],
+  enabled: () => !isSearchActive.value,
   placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listFeatureFlags({ page: page.value, pageSize: pageSize.value }, signal),
 })
 
-const filteredRows = computed<readonly RuntimeConfigFeatureFlag[]>(() => {
-  const rows = flagsQ.data.value?.items ?? []
+const flagsSearchScanQ = useQuery({
+  queryKey: ['site', 'feature-flags-scan'],
+  enabled: () => isSearchActive.value,
+  placeholderData: keepPreviousData,
+  queryFn: async ({ signal }) => {
+    const items: RuntimeConfigFeatureFlag[] = []
+    for (let p = 1; p <= FLAG_MAX_SCAN_PAGES; p += 1) {
+      const res = await api.listFeatureFlags({ page: p, pageSize: FLAG_SCAN_PAGE_SIZE }, signal)
+      items.push(...res.items)
+      if (!res.hasMore || items.length >= res.total) break
+    }
+    return items
+  },
+})
+
+const activeFlagsQuery = computed(() => (isSearchActive.value ? flagsSearchScanQ : flagsQ))
+
+const allMatchedFlags = computed<readonly RuntimeConfigFeatureFlag[]>(() => {
+  const pool = isSearchActive.value ? (flagsSearchScanQ.data.value ?? []) : (flagsQ.data.value?.items ?? [])
   const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return rows
-  return rows.filter(
+  if (!q) return pool
+  return pool.filter(
     r =>
       r.key.toLowerCase().includes(q) ||
       (r.description ?? '').toLowerCase().includes(q) ||
       (r.variant ?? '').toLowerCase().includes(q),
   )
+})
+
+const filteredRows = computed<readonly RuntimeConfigFeatureFlag[]>(() => {
+  if (!isSearchActive.value) return flagsQ.data.value?.items ?? []
+  const start = (page.value - 1) * pageSize.value
+  return allMatchedFlags.value.slice(start, start + pageSize.value)
+})
+
+const tablePageMeta = computed(() => {
+  if (isSearchActive.value) {
+    if (!flagsSearchScanQ.data.value) return null
+    const total = allMatchedFlags.value.length
+    return {
+      page: page.value,
+      pageSize: pageSize.value,
+      total,
+      hasMore: page.value * pageSize.value < total,
+    }
+  }
+  return flagsQ.data.value
+    ? {
+      page: flagsQ.data.value.page,
+      pageSize: flagsQ.data.value.pageSize,
+      total: flagsQ.data.value.total,
+      hasMore: flagsQ.data.value.hasMore,
+    }
+    : null
 })
 
 const columns = computed<DkTableColumn<RuntimeConfigFeatureFlag>[]>(() => [
@@ -159,7 +208,7 @@ async function submitFlag() {
       toast.success(t('site.featureFlags.createSuccess', { key: form.key.trim() }))
     }
     editorOpen.value = false
-    await flagsQ.refetch()
+    await Promise.all([flagsQ.refetch(), flagsSearchScanQ.refetch()])
   } catch (err) {
     reportApiErrorToast(err, t('site.featureFlags.saveFailed'))
   } finally {
@@ -194,7 +243,7 @@ async function confirmKillSwitch(payload: { reason: string }) {
     )
     killSwitchOpen.value = false
     killSwitchTarget.value = null
-    await flagsQ.refetch()
+    await Promise.all([flagsQ.refetch(), flagsSearchScanQ.refetch()])
   } catch (err) {
     reportApiErrorToast(err, t('site.featureFlags.killSwitchFailed'))
   } finally {
@@ -221,7 +270,7 @@ async function confirmDelete() {
     toast.success(t('site.featureFlags.deleteSuccess', { key: deleteTarget.value.key }))
     deleteOpen.value = false
     deleteTarget.value = null
-    await flagsQ.refetch()
+    await Promise.all([flagsQ.refetch(), flagsSearchScanQ.refetch()])
   } catch (err) {
     reportApiErrorToast(err, t('site.featureFlags.deleteFailed'))
   } finally {
@@ -242,22 +291,13 @@ async function confirmDelete() {
       :rows="filteredRows"
       :columns="columns"
       row-key="key"
-      :loading="flagsQ.isFetching.value"
-      :stale="flagsQ.isPlaceholderData.value"
-      :failed="flagsQ.isError.value"
-      @retry="flagsQ.refetch()"
+      :loading="activeFlagsQuery.isFetching.value"
+      :stale="activeFlagsQuery.isPlaceholderData.value"
+      :failed="activeFlagsQuery.isError.value"
+      @retry="activeFlagsQuery.refetch()"
       :page="page"
       :page-size="pageSize"
-      :page-meta="
-        flagsQ.data.value
-          ? {
-            page: flagsQ.data.value.page,
-            pageSize: flagsQ.data.value.pageSize,
-            total: flagsQ.data.value.total,
-            hasMore: flagsQ.data.value.hasMore,
-          }
-          : null
-      "
+      :page-meta="tablePageMeta"
       :empty-title="t('site.featureFlags.empty')"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -269,11 +309,11 @@ async function confirmDelete() {
           v-model:search="searchQuery"
           :search-placeholder="t('site.featureFlags.searchPlaceholder')"
           :show-reset="Boolean(searchQuery)"
-          :loading="flagsQ.isFetching.value"
+          :loading="activeFlagsQuery.isFetching.value"
           :reset-label="t('site.common.reset')"
           :refresh-label="t('site.common.refresh')"
           @reset="searchQuery = ''"
-          @refresh="flagsQ.refetch()"
+          @refresh="activeFlagsQuery.refetch()"
         />
       </template>
       <template #cell-key="{ row }">

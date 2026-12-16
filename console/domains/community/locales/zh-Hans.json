@@ -274,6 +274,7 @@
       "editNote": "编辑推荐语",
       "pickBadge": "徽标",
       "noteTooLong": "最多可输入 {max} 个字符。",
+      "statusArchived": "已归档",
       "kindLabels": {
         "video": "视频",
         "article": "文章",
@@ -376,7 +377,25 @@
       "deleteDocBtn": "删除索引文档",
       "docDeleteImpact": "从搜索索引删除文档 {kind}/{id}。",
       "docDeleteSuccess": "已从搜索索引移除文档",
-      "docDeleteFailed": "删除索引文档失败"
+      "docDeleteFailed": "删除索引文档失败",
+      "docKind_video": "视频",
+      "docKind_moment": "动态",
+      "docKind_article": "专栏文章",
+      "docKind_qa": "问答",
+      "docKind_post": "圈子帖子",
+      "docKind_user": "用户",
+      "docKind_favorite": "收藏夹",
+      "docKind_live": "直播间",
+      "docKind_entry": "百科词条",
+      "docKind_topic": "话题",
+      "docKind_subtitle": "字幕",
+      "docKind_illustration": "插画",
+      "docKind_manga": "漫画",
+      "docKind_photo": "摄影",
+      "docKind_poll": "投票",
+      "docKind_debate": "辩论",
+      "docKind_form": "表单",
+      "docKind_tag": "标签"
     },
     "translation": {
       "totalEntries": "缓存总条目",
@@ -411,7 +430,14 @@
       "sendFailed": "发送系统通知失败",
       "lastReceipt": "最近一次投递回执",
       "modeBroadcast": "全站广播",
-      "modeTargeted": "定向投递"
+      "modeTargeted": "定向投递",
+      "event_system_notice": "系统通知",
+      "event_security_alert": "安全警报",
+      "event_review_result": "审核结果通知",
+      "event_badge_grant": "徽章授予通知",
+      "event_report_receipt": "举报处理回执",
+      "event_penalty": "处罚通知",
+      "event_appeal_result": "申诉结果通知"
     },
     "culture": {
       "title": "社区文化、成长与游乐场",
@@ -528,7 +554,22 @@
       "expiresDays": "有效天数",
       "issueVoucherBtn": "签发兑换券",
       "voucherIssued": "靓号兑换券已签发",
-      "voucherFailed": "签发兑换券失败"
+      "voucherFailed": "签发兑换券失败",
+      "kind_uid": "用户 UID",
+      "kind_video_id": "视频号 ID",
+      "tier_legendary": "传说级",
+      "tier_epic": "史诗级",
+      "tier_rare": "稀有级",
+      "tier_memorial": "纪念号",
+      "tier_standard": "标准级",
+      "pattern_range": "号段区间",
+      "pattern_repeating": "连号重复（豹子号）",
+      "pattern_sequential": "顺子递增/递减",
+      "pattern_palindrome": "回文对称号",
+      "pattern_suffix": "指定尾号后缀",
+      "pattern_memorial": "特定纪念号码",
+      "status_reserved": "已预留",
+      "status_available": "可认领"
     },
     "achievements": {
       "searchPlaceholder": "按成就名称或 ID 筛选...",
@@ -553,7 +594,12 @@
       "deleteTitle": "删除成就",
       "deleteImpact": "删除成就定义“{title}”。",
       "deleteSuccess": "成就已删除",
-      "deleteFailed": "删除成就失败"
+      "deleteFailed": "删除成就失败",
+      "criteria_open": "公开自由领取",
+      "criteria_manual": "管理员手动颁发",
+      "criteria_account_age_days": "注册账龄达标（天）",
+      "criteria_uid_range": "UID 号段区间",
+      "criteria_claim_code": "专属领取口令"
     },
     "campaigns": {
       "airdropsTitle": "限时口令空投",
@@ -638,7 +684,11 @@
       "videoRefOptional": "关联视频标识（可选）",
       "feedSeedBtn": "写入订阅源条目",
       "feedSeedSuccess": "订阅源条目已保存（{id}）",
-      "feedSeedFailed": "保存订阅源条目失败"
+      "feedSeedFailed": "保存订阅源条目失败",
+      "scope_user": "用户动态源",
+      "scope_anthology": "文集连载源",
+      "scope_circle": "兴趣圈子源",
+      "scope_tag": "话题标签源"
     },
     "federation": {
       "searchPlaceholder": "按远程域名或原因筛选...",

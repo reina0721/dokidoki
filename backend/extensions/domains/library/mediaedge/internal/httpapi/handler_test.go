@@ -60,6 +60,26 @@ type stubMultipart struct{}
 func (stubMultipart) InitMultipart(_ context.Context, _, purpose, _ string, _ int64) (MultipartSession, error) {
 	return MultipartSession{UploadID: "up-1", AssetKey: "k-1", Purpose: purpose, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()}, nil
 }
+func (stubMultipart) GetMultipartStatus(_ context.Context, owner, uploadID string) (MultipartUploadStatus, error) {
+	if uploadID == "up-forbidden" || owner != "acc-1" {
+		return MultipartUploadStatus{}, objectstore.ErrOwnershipMismatch
+	}
+	if uploadID != "up-1" {
+		return MultipartUploadStatus{}, objectstore.ErrNotFound
+	}
+	return MultipartUploadStatus{
+		UploadID:      uploadID,
+		AssetKey:      "k-1",
+		Purpose:       "video-stream",
+		ContentType:   "video/mp4",
+		DeclaredBytes: 16777216,
+		Status:        "open",
+		Parts: []UploadedPartInfo{
+			{PartNumber: 1, ETag: "etag-p1", Size: 8388608},
+		},
+		ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
+	}, nil
+}
 func (stubMultipart) PresignPart(_ context.Context, _, _ string, partNumber int32) (PartGrant, error) {
 	return PartGrant{PartNumber: partNumber, UploadURL: "https://example.test/part", Method: http.MethodPut, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()}, nil
 }
@@ -125,6 +145,7 @@ func TestMediaEdgeEndpoints(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/media/upload-policy", h.GetUploadPolicy())
 	mux.HandleFunc("POST /api/v1/media/multipart-uploads", h.InitMultipart())
+	mux.HandleFunc("GET /api/v1/media/multipart-uploads/{uploadId}", h.GetMultipartStatus())
 	mux.HandleFunc("POST /api/v1/media/multipart-uploads/{uploadId}/parts", h.PresignPart())
 	mux.HandleFunc("POST /api/v1/media/multipart-uploads/{uploadId}/parts/batch", h.PresignPartsBatch())
 	mux.HandleFunc("POST /api/v1/media/multipart-uploads/{uploadId}/complete", h.CompleteMultipart())
@@ -193,5 +214,20 @@ func TestMediaEdgeEndpoints(t *testing.T) {
 	r.ServeHTTP(recBadMime, reqBadMime)
 	if recBadMime.Code != http.StatusUnprocessableEntity || !strings.Contains(recBadMime.Body.String(), "mediaedge.unsupported_media_type") {
 		t.Fatalf("expected 422 unsupported_media_type, got status=%d body=%s", recBadMime.Code, recBadMime.Body.String())
+	}
+
+	// Verify multipart resume inspection returns persisted parts for owner and 403 on ownership mismatch.
+	reqStatus := httptest.NewRequest(http.MethodGet, "/api/v1/media/multipart-uploads/up-1", nil)
+	recStatus := httptest.NewRecorder()
+	r.ServeHTTP(recStatus, reqStatus)
+	if recStatus.Code != http.StatusOK || !strings.Contains(recStatus.Body.String(), `"etag":"etag-p1"`) || !strings.Contains(recStatus.Body.String(), `"sizeBytes":8388608`) {
+		t.Fatalf("multipart status=%d body=%s", recStatus.Code, recStatus.Body.String())
+	}
+
+	reqForbidden := httptest.NewRequest(http.MethodGet, "/api/v1/media/multipart-uploads/up-forbidden", nil)
+	recForbidden := httptest.NewRecorder()
+	r.ServeHTTP(recForbidden, reqForbidden)
+	if recForbidden.Code != http.StatusForbidden || !strings.Contains(recForbidden.Body.String(), "mediaedge.forbidden") {
+		t.Fatalf("expected 403 forbidden on cross-account multipart status, got status=%d body=%s", recForbidden.Code, recForbidden.Body.String())
 	}
 }

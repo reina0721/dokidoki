@@ -5,13 +5,22 @@ import (
 	"crypto/tls"
 	"net"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+)
+
+const (
+	DefaultProdPreStopDelay = 2 * time.Second
+	DefaultDrainTimeout     = 15 * time.Second
 )
 
 type Settings struct {
 	Address, TLSMode string
 	Certificate      *tls.Certificate
+	PreStopDelay     time.Duration
+	DrainTimeout     time.Duration
 }
 
 func Load(ctx context.Context, section config.Section) (Settings, error) {
@@ -30,7 +39,19 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 	if err != nil || port < 1 || port > 65535 {
 		return Settings{}, &config.FieldError{Field: "SERVER_PORT"}
 	}
-	settings := Settings{Address: net.JoinHostPort(value("SERVER_HOST", ""), strconv.FormatInt(port, 10)), TLSMode: mode}
+	var preStopDelay time.Duration
+	switch strings.ToLower(strings.TrimSpace(environment)) {
+	case "", "dev", "development", "test", "testing":
+		preStopDelay = 0
+	default:
+		preStopDelay = DefaultProdPreStopDelay
+	}
+	settings := Settings{
+		Address:      net.JoinHostPort(value("SERVER_HOST", ""), strconv.FormatInt(port, 10)),
+		TLSMode:      mode,
+		PreStopDelay: preStopDelay,
+		DrainTimeout: DefaultDrainTimeout,
+	}
 	if mode != "direct" && mode != "proxy" {
 		return Settings{}, &config.FieldError{Field: "SERVER_TLS_MODE"}
 	}

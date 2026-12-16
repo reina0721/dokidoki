@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,6 +25,9 @@ const (
 	consecutiveReadyProbes = 3
 	maxCrashRestarts       = 5
 	crashRestartWindow     = 2 * time.Minute
+	defaultStopTimeout     = 30 * time.Second
+	defaultSidecarBackoff  = 5 * time.Second
+	maxSidecarBackoff      = 5 * time.Minute
 )
 
 type managedProc struct {
@@ -31,12 +36,17 @@ type managedProc struct {
 	cmd          *exec.Cmd
 	doneCh       chan error
 	restartTimes []time.Time
+	degraded     bool
+	backoffStep  int
+	nextRetryAt  time.Time
 }
 
 type Supervisor struct {
-	settings    SupervisorSettings
-	clock       clock.Source
-	probeClient *http.Client
+	settings           SupervisorSettings
+	clock              clock.Source
+	probeClient        *http.Client
+	logger             *slog.Logger
+	sidecarBackoffBase time.Duration
 
 	mu       sync.Mutex
 	state    PersistedState
@@ -71,6 +81,42 @@ func (s *Supervisor) now() time.Time {
 		return s.clock.Now().UTC()
 	}
 	return time.Now().UTC()
+}
+
+func (s *Supervisor) log() *slog.Logger {
+	if s.logger != nil {
+		return s.logger
+	}
+	return slog.New(slog.NewJSONHandler(os.Stderr, nil))
+}
+
+func (s *Supervisor) effectiveStopTimeout() time.Duration {
+	if s.settings.DrainTimeout > 0 {
+		return s.settings.DrainTimeout
+	}
+	return defaultStopTimeout
+}
+
+func (s *Supervisor) sidecarBackoffDuration(step int) time.Duration {
+	base := s.sidecarBackoffBase
+	if base <= 0 {
+		base = defaultSidecarBackoff
+	}
+	shift := min(max(step, 0), 10)
+	d := base * time.Duration(1<<shift)
+	if d > maxSidecarBackoff {
+		return maxSidecarBackoff
+	}
+	return d
+}
+
+func isWorkerSidecarDaemon(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "server", "realtime-gateway":
+		return false
+	default:
+		return true
+	}
 }
 
 func (s *Supervisor) prepare(ctx context.Context, res host.ResourceScope, _ host.TaskScope) error {
@@ -136,7 +182,9 @@ func (s *Supervisor) start(_ context.Context, _ host.ResourceScope, tasks host.T
 }
 
 func (s *Supervisor) quiesce(ctx context.Context) error {
-	s.stopCurrentChildren(ctx)
+	stopCtx, cancel := withBoundedStopTimeout(ctx, s.effectiveStopTimeout())
+	defer cancel()
+	s.stopCurrentChildren(stopCtx)
 	return nil
 }
 
@@ -145,7 +193,9 @@ func (s *Supervisor) loop(ctx context.Context) error {
 		return err
 	}
 	if _, err := s.waitUntilHealthy(ctx, s.settings.HealthTimeout, nil); err != nil {
-		s.stopCurrentChildren(context.Background())
+		stopCtx, cancel := context.WithTimeout(context.Background(), s.effectiveStopTimeout())
+		s.stopCurrentChildren(stopCtx)
+		cancel()
 		return err
 	}
 	_ = s.persistState(func(st *PersistedState) {
@@ -169,7 +219,9 @@ func (s *Supervisor) loop(ctx context.Context) error {
 				continue
 			}
 			if exited := s.healExitedChildren(ctx); exited != nil {
-				s.stopCurrentChildren(context.Background())
+				stopCtx, cancel := context.WithTimeout(context.Background(), s.effectiveStopTimeout())
+				s.stopCurrentChildren(stopCtx)
+				cancel()
 				return exited
 			}
 		}
@@ -519,18 +571,23 @@ func (s *Supervisor) bootGeneration(version string, managedDaemons []string) (re
 	}
 
 	var spawned []*managedProc
+	stopSpawned := func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), s.effectiveStopTimeout())
+		defer cancel()
+		stopProcs(stopCtx, spawned)
+	}
 	for _, cmdName := range daemons {
 		binFile, ok := byCommand[cmdName]
 		if !ok {
 			if cmdName == "server" {
-				stopProcs(context.Background(), spawned)
+				stopSpawned()
 				return release.GenerationRecord{}, errors.New("server binary missing in generation")
 			}
 			continue
 		}
 		proc, err := spawnChild(cmdName, filepath.Join(genDir, binFile))
 		if err != nil {
-			stopProcs(context.Background(), spawned)
+			stopSpawned()
 			return release.GenerationRecord{}, err
 		}
 		spawned = append(spawned, proc)
@@ -621,6 +678,9 @@ func (s *Supervisor) anyChildExited() error {
 	children := s.children
 	s.mu.Unlock()
 	for _, ch := range children {
+		if ch == nil || ch.doneCh == nil {
+			continue
+		}
 		select {
 		case err := <-ch.doneCh:
 			if err != nil {
@@ -634,8 +694,9 @@ func (s *Supervisor) anyChildExited() error {
 }
 
 // healExitedChildren respawns individual crashed managed daemons in place without
-// killing healthy sibling processes, escalating only when a daemon exceeds maxCrashRestarts
-// within crashRestartWindow.
+// killing healthy sibling processes. Non-critical worker sidecars (media-worker, async-worker)
+// that exceed maxCrashRestarts within crashRestartWindow enter isolated exponential backoff
+// and log a high-priority error instead of taking down healthy server or realtime-gateway daemons.
 func (s *Supervisor) healExitedChildren(ctx context.Context) error {
 	s.mu.Lock()
 	snapshot := make([]*managedProc, len(s.children))
@@ -645,6 +706,50 @@ func (s *Supervisor) healExitedChildren(ctx context.Context) error {
 	now := s.now()
 	serverRespawned := false
 	for idx, ch := range snapshot {
+		if ch == nil {
+			continue
+		}
+		// 1. Handle degraded sidecars waiting on exponential backoff before retry.
+		if ch.doneCh == nil {
+			if !ch.degraded || now.Before(ch.nextRetryAt) {
+				continue
+			}
+			var recent []time.Time
+			for _, ts := range ch.restartTimes {
+				if now.Sub(ts) <= crashRestartWindow {
+					recent = append(recent, ts)
+				}
+			}
+			replacement, err := spawnChild(ch.name, ch.exePath)
+			if err != nil {
+				backoff := s.sidecarBackoffDuration(ch.backoffStep)
+				nextProc := &managedProc{
+					name:         ch.name,
+					exePath:      ch.exePath,
+					restartTimes: recent,
+					degraded:     true,
+					backoffStep:  ch.backoffStep + 1,
+					nextRetryAt:  now.Add(backoff),
+				}
+				s.replaceChildAt(idx, ch, nextProc)
+				s.log().ErrorContext(ctx, "degraded worker sidecar respawn failed; extending backoff",
+					slog.String("daemon", ch.name),
+					slog.String("backoff", backoff.String()),
+					slog.Time("next_retry_at", nextProc.nextRetryAt),
+				)
+				continue
+			}
+			replacement.restartTimes = append(recent, now)
+			replacement.degraded = true
+			replacement.backoffStep = ch.backoffStep
+			if !s.replaceChildAt(idx, ch, replacement) {
+				stopCtx, cancel := context.WithTimeout(context.Background(), s.effectiveStopTimeout())
+				stopProcs(stopCtx, []*managedProc{replacement})
+				cancel()
+			}
+			continue
+		}
+
 		select {
 		case exitErr := <-ch.doneCh:
 			var recent []time.Time
@@ -654,6 +759,30 @@ func (s *Supervisor) healExitedChildren(ctx context.Context) error {
 				}
 			}
 			if len(recent) >= maxCrashRestarts {
+				if isWorkerSidecarDaemon(ch.name) {
+					backoff := s.sidecarBackoffDuration(ch.backoffStep)
+					degradedProc := &managedProc{
+						name:         ch.name,
+						exePath:      ch.exePath,
+						restartTimes: recent,
+						degraded:     true,
+						backoffStep:  ch.backoffStep + 1,
+						nextRetryAt:  now.Add(backoff),
+					}
+					s.replaceChildAt(idx, ch, degradedProc)
+					attrs := []any{
+						slog.String("daemon", ch.name),
+						slog.Int("crashes_in_window", len(recent)),
+						slog.Int("max_crashes", maxCrashRestarts),
+						slog.String("backoff", backoff.String()),
+						slog.Time("next_retry_at", degradedProc.nextRetryAt),
+					}
+					if exitErr != nil {
+						attrs = append(attrs, slog.String("exit_error", exitErr.Error()))
+					}
+					s.log().ErrorContext(ctx, "worker sidecar exceeded crash budget; entering isolated exponential backoff without stopping primary daemons", attrs...)
+					continue
+				}
 				if exitErr != nil {
 					return fmt.Errorf("managed daemon %q exceeded crash loop budget (%d/%d): %w", ch.name, len(recent), maxCrashRestarts, exitErr)
 				}
@@ -661,22 +790,46 @@ func (s *Supervisor) healExitedChildren(ctx context.Context) error {
 			}
 			replacement, err := spawnChild(ch.name, ch.exePath)
 			if err != nil {
+				if isWorkerSidecarDaemon(ch.name) {
+					backoff := s.sidecarBackoffDuration(ch.backoffStep)
+					degradedProc := &managedProc{
+						name:         ch.name,
+						exePath:      ch.exePath,
+						restartTimes: recent,
+						degraded:     true,
+						backoffStep:  ch.backoffStep + 1,
+						nextRetryAt:  now.Add(backoff),
+					}
+					s.replaceChildAt(idx, ch, degradedProc)
+					s.log().ErrorContext(ctx, "worker sidecar respawn failed; entering isolated exponential backoff",
+						slog.String("daemon", ch.name),
+						slog.String("backoff", backoff.String()),
+						slog.String("error", err.Error()),
+					)
+					continue
+				}
 				return fmt.Errorf("respawn managed daemon %q: %w", ch.name, err)
 			}
 			replacement.restartTimes = append(recent, now)
-			s.mu.Lock()
-			if idx < len(s.children) && s.children[idx] == ch {
-				s.children[idx] = replacement
-			} else {
-				s.mu.Unlock()
-				stopProcs(context.Background(), []*managedProc{replacement})
+			if !s.replaceChildAt(idx, ch, replacement) {
+				stopCtx, cancel := context.WithTimeout(context.Background(), s.effectiveStopTimeout())
+				stopProcs(stopCtx, []*managedProc{replacement})
+				cancel()
 				continue
 			}
-			s.mu.Unlock()
 			if ch.name == "server" {
 				serverRespawned = true
 			}
 		default:
+			if ch.degraded && len(ch.restartTimes) > 0 && now.Sub(ch.restartTimes[len(ch.restartTimes)-1]) > crashRestartWindow {
+				s.mu.Lock()
+				if idx < len(s.children) && s.children[idx] == ch {
+					ch.degraded = false
+					ch.backoffStep = 0
+					ch.restartTimes = nil
+				}
+				s.mu.Unlock()
+			}
 		}
 	}
 	if serverRespawned {
@@ -687,25 +840,59 @@ func (s *Supervisor) healExitedChildren(ctx context.Context) error {
 	return nil
 }
 
+func (s *Supervisor) replaceChildAt(idx int, expected, replacement *managedProc) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if idx < len(s.children) && s.children[idx] == expected {
+		s.children[idx] = replacement
+		return true
+	}
+	return false
+}
+
+func withBoundedStopTimeout(ctx context.Context, fallback time.Duration) (context.Context, context.CancelFunc) {
+	if fallback <= 0 {
+		fallback = defaultStopTimeout
+	}
+	if ctx == nil {
+		return context.WithTimeout(context.Background(), fallback)
+	}
+	if _, hasDeadline := ctx.Deadline(); hasDeadline {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, fallback)
+}
+
 func (s *Supervisor) stopCurrentChildren(ctx context.Context) {
 	s.mu.Lock()
 	children := s.children
 	s.children = nil
 	s.mu.Unlock()
-	stopProcs(ctx, children)
+	stopCtx, cancel := withBoundedStopTimeout(ctx, s.effectiveStopTimeout())
+	defer cancel()
+	stopProcs(stopCtx, children)
 }
 
 func stopProcs(ctx context.Context, children []*managedProc) {
+	if len(children) == 0 {
+		return
+	}
+	stopCtx, cancel := withBoundedStopTimeout(ctx, defaultStopTimeout)
+	defer cancel()
+
 	for _, ch := range children {
-		if ch.cmd != nil && ch.cmd.Process != nil {
+		if ch != nil && ch.cmd != nil && ch.cmd.Process != nil {
 			// Best-effort graceful signal before waiting or escalating to Kill on drain deadline.
 			_ = sendGracefulStop(ch.cmd.Process)
 		}
 	}
 	for _, ch := range children {
+		if ch == nil || ch.doneCh == nil {
+			continue
+		}
 		select {
 		case <-ch.doneCh:
-		case <-ctx.Done():
+		case <-stopCtx.Done():
 			if ch.cmd != nil && ch.cmd.Process != nil {
 				// Drain deadline expired; force-kill remaining child process before awaiting Wait() reap.
 				_ = ch.cmd.Process.Kill()

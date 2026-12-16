@@ -45,7 +45,7 @@
 | **主键与时间精度** | 字符串主键 `_id`（默认小写 UUIDv7），`time.Time` 统一归口 UTC 毫秒精度 | 保证 SQLite JSON 文本、PostgreSQL JSONB 与 MongoDB 文档三端排序、游标比较和迁移 SHA-256 摘要逐字节一致。 |
 | **声明式索引（`IndexSpec`）** | `Keys`（`Asc`/`Desc`）、`Unique`、`PartialGTZeroFields`、`MultikeyField`、`ExpireAfter`、`RetentionAt` | 唯一冲突在三路驱动中统一映射为 `datastore.ErrDuplicateKey`；`PartialGTZeroFields` 支撑草稿态 `videoId == 0` 免占号与正式号唯一约束；`Inspect` 在三端返回一致的逻辑索引视图。 |
 | **过滤、变更与聚合** | `Filter`（比较、逻辑、数组包含、前缀/子串匹配）、`Mutation`（`Set`/`Inc`/`Max`/`AddToSet`/`Pull` 等）、`FindOneAndUpdate` CAS、`BulkWrite`、`AggregateGroup` | 字段路径在编译期与执行前经 `ValidateFieldPath` 白名单校验，阻断操作符注入与原始 SQL 拼接。 |
-| **单调序列** | `NextSequence(ctx, key, step)`、`EnsureSequenceAtLeast(ctx, key, floor)` | 序列命名空间按扩展 `owner` 隔离；当 `floor <= 0` 时，三路驱动均执行纯只读查询（未初始化返回 `0`），不触发写操作或隐式建表，供只读运维身份执行 `datamaintain plan/verify`。 |
+| **单调序列** | `NextSequence(ctx, key, step)`、`EnsureSequenceAtLeast(ctx, key, floor)` | 序列命名空间按扩展 `owner` 隔离；当 `floor <= 0` 时，三路驱动均执行纯只读查询（未初始化返回 `0`），不触发写操作或隐式建表，供只读运维身份执行 `dokidoki-ops maintenance --mode plan|verify`。 |
 
 ---
 
@@ -59,7 +59,7 @@
 - `bootstrap.master_key`
 - `bootstrap.cluster_mode`
 
-控制面以 `system.topology` 保存实例与绑定。`serverfull` 装配 49 个动态配置命名空间，包括平台、外部集成及业务域配置。管理端通过 `expectedVersion` 检查并发修改，并保留版本历史。
+控制面以 `system.topology` 保存实例与绑定。`serverfull` 装配 56 个动态配置命名空间，包括平台、外部集成及业务域配置。管理端通过 `expectedVersion` 检查并发修改，并保留版本历史。
 
 ### 2. 凭据信封加密与多副本无缺口同步
 

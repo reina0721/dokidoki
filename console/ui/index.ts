@@ -128,7 +128,7 @@ export { default as DkNavFlyout } from './components/DkNavFlyout.vue'
 export { default as DkNavGroupButton } from './components/DkNavGroupButton.vue'
 
 // Layer 9: Virtual Tables, Matrix Tables & Data Visualization Primitives
-export { default as DkDataTable, type DkTableColumn } from './components/DkDataTable.vue'
+export { default as DkDataTable, type DkTableColumn, type DkTablePageMeta } from './components/DkDataTable.vue'
 export { default as DkSimpleTable } from './components/DkSimpleTable.vue'
 export { default as DkStatCard } from './components/DkStatCard.vue'
 export { default as DkMeter } from './components/DkMeter.vue'
@@ -148,8 +148,8 @@ export {
   captureActiveElement,
   markOverlayFocusRestorationWindow,
   restoreOverlayFocus,
-  sanitizePreviewHtml,
 } from './overlays-adapter/index.ts'
+export { sanitizePreviewHtml } from './overlays-adapter/sanitize.ts'
 
 /**
  * Explicitly tear down an HTMLMediaElement decoder buffer when switching or unmounting review items

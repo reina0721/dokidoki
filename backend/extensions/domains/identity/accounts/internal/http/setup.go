@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	stdhttp "net/http"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
@@ -77,6 +78,12 @@ func (e endpoints) initializeSetup() stdhttp.HandlerFunc {
 			e.writeError(w, r, stdhttp.StatusForbidden, "accounts.origin_denied", nil)
 		case api.RegistrationBusy:
 			e.writeRateLimited(w, r, res.RetryAfterSeconds)
+		case api.HashReservationFailed:
+			if errors.Is(res.Cause, credentials.ErrPasswordBusy) {
+				e.writeRateLimited(w, r, res.RetryAfterSeconds)
+			} else {
+				e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
+			}
 		default:
 			e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 		}

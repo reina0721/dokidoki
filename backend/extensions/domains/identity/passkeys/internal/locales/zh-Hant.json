@@ -17,6 +17,7 @@
   "passkeys.duplicate_credential": "此通行金鑰憑證已經註冊。",
   "passkeys.invalid_input": "提交的通行金鑰請求參數不合法。",
   "passkeys.invalid_label": "通行金鑰備註名稱長度須為 1 至 64 個字元。",
+  "passkeys.invalid_token_delivery": "不支援的權杖核發模式。",
   "passkeys.limit_reached": "目前帳號綁定的通行金鑰數量已達上限。",
   "passkeys.no_credentials": "此帳號沒有可用的通行金鑰。",
   "passkeys.not_found": "找不到指定的通行金鑰。",

@@ -784,30 +784,31 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 }
 
 func (s *CommentStore) incrementRootReplyState(ctx context.Context, commentsCol datastore.Collection, rootCommentID string, isTargetAuthor bool) error {
-	var root commentDoc
-	if err := commentsCol.FindOne(ctx, datastore.Eq("commentId", rootCommentID), datastore.FindOneOptions{}, &root); err != nil {
+	incMut := datastore.NewMutation().Inc("replyCount", int64(1))
+	if isTargetAuthor {
+		incMut = incMut.Set("authorReplied", true)
+	}
+	var updated commentDoc
+	if err := commentsCol.FindOneAndUpdate(
+		ctx,
+		datastore.Eq("commentId", rootCommentID),
+		incMut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	); err != nil {
 		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrParentNotFound
 		}
 		return err
 	}
-	nextReplies := root.ReplyCount + 1
-	authorReplied := root.AuthorReplied || isTargetAuthor
-	hotScore := richparse.ComputeHotScore(root.Upvotes, root.Downvotes, nextReplies, root.AuthorLiked, authorReplied, root.CreatedAt)
-	mut := datastore.NewMutation().
-		Set("replyCount", nextReplies).
-		Set("hotScore", hotScore)
-	if isTargetAuthor {
-		mut = mut.Set("authorReplied", true)
-	}
-	res, err := commentsCol.UpdateOne(ctx, datastore.Eq("commentId", rootCommentID), mut, false)
-	if err != nil {
-		return err
-	}
-	if res.Matched == 0 {
-		return api.ErrParentNotFound
-	}
-	return nil
+	hotScore := richparse.ComputeHotScore(updated.Upvotes, updated.Downvotes, updated.ReplyCount, updated.AuthorLiked, updated.AuthorReplied, updated.CreatedAt)
+	_, err := commentsCol.UpdateOne(
+		ctx,
+		datastore.Eq("commentId", rootCommentID),
+		datastore.NewMutation().Set("hotScore", hotScore),
+		false,
+	)
+	return err
 }
 
 func (s *CommentStore) viewerBlockingRules(ctx context.Context, viewerAccountID string) ([]string, func(string) bool) {
@@ -949,10 +950,12 @@ func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment
 
 	out := make([]api.Comment, 0, len(kept))
 	rootIDsWithReplies := make([]string, 0, len(kept))
+	rootReplyCounts := make(map[string]int64, len(kept))
 	for _, d := range kept {
 		out = append(out, toAPIComment(d))
 		if d.ReplyCount > 0 {
 			rootIDsWithReplies = append(rootIDsWithReplies, d.CommentID)
+			rootReplyCounts[d.CommentID] = d.ReplyCount
 		}
 	}
 
@@ -961,7 +964,7 @@ func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment
 		previewLimit = maxPreviewReplies
 	}
 	if previewLimit > 0 && len(rootIDsWithReplies) > 0 {
-		previewMap, pErr := s.fetchPreviewReplies(ctx, col, rootIDsWithReplies, q.ViewerAccountID, blockedAuthors, textMatch, previewLimit)
+		previewMap, pErr := s.fetchPreviewReplies(ctx, col, rootIDsWithReplies, rootReplyCounts, q.ViewerAccountID, blockedAuthors, textMatch, previewLimit)
 		if pErr == nil {
 			for i := range out {
 				if replies := previewMap[out[i].CommentID]; len(replies) > 0 {
@@ -975,48 +978,100 @@ func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment
 	return out, total, nil
 }
 
+const maxBatchedPreviewRepliesScan int64 = 512
+
 func (s *CommentStore) fetchPreviewReplies(
 	ctx context.Context,
 	col datastore.Collection,
 	rootIDs []string,
+	rootReplyCounts map[string]int64,
 	viewerAccountID string,
 	blockedAuthors []string,
 	textMatch func(string) bool,
 	previewLimit int,
 ) (map[string][]api.Comment, error) {
+	if len(rootIDs) == 0 || previewLimit <= 0 {
+		return nil, nil
+	}
 	fetchN := previewLimit
 	if textMatch != nil {
 		fetchN = previewLimit * 2
 	}
 	modFilter := publicModerationFilter(viewerAccountID)
+	clauses := []datastore.Filter{
+		datastore.In("rootCommentId", rootIDs),
+		modFilter,
+	}
+	if len(blockedAuthors) > 0 {
+		clauses = append(clauses, datastore.Nin("accountId", blockedAuthors))
+	}
+
+	var totalExpected int64
+	for _, id := range rootIDs {
+		totalExpected += rootReplyCounts[id]
+	}
+	batchLimit := maxBatchedPreviewRepliesScan
+	if totalExpected > 0 && totalExpected < batchLimit {
+		batchLimit = totalExpected
+	}
+	if minBatch := int64(len(rootIDs) * fetchN); batchLimit < minBatch && minBatch <= maxBatchedPreviewRepliesScan {
+		batchLimit = minBatch
+	}
+
+	var batchReplies []commentDoc
+	if err := col.Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("commentId")},
+		Limit: batchLimit,
+	}, &batchReplies); err != nil {
+		return nil, err
+	}
+
 	out := make(map[string][]api.Comment, len(rootIDs))
-	for _, rootID := range rootIDs {
-		clauses := []datastore.Filter{
-			datastore.Eq("rootCommentId", rootID),
-			modFilter,
+	for _, r := range batchReplies {
+		if len(out[r.RootCommentID]) >= previewLimit {
+			continue
 		}
-		if len(blockedAuthors) > 0 {
-			clauses = append(clauses, datastore.Nin("accountId", blockedAuthors))
+		if textMatch != nil && textMatch(r.Text) {
+			continue
 		}
-		var replies []commentDoc
-		if err := col.Find(ctx, datastore.And(clauses...), datastore.FindOptions{
-			Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("commentId")},
-			Limit: int64(fetchN),
-		}, &replies); err != nil {
-			return nil, err
-		}
-		items := make([]api.Comment, 0, min(len(replies), previewLimit))
-		for _, r := range replies {
-			if textMatch != nil && textMatch(r.Text) {
+		out[r.RootCommentID] = append(out[r.RootCommentID], toAPIComment(r))
+	}
+
+	// Only if a mega-thread saturated maxBatchedPreviewRepliesScan and starved another root on the same page,
+	// fill solely the under-collected root(s).
+	if int64(len(batchReplies)) == batchLimit && batchLimit == maxBatchedPreviewRepliesScan {
+		for _, rootID := range rootIDs {
+			want := min(int(rootReplyCounts[rootID]), previewLimit)
+			if len(out[rootID]) >= want {
 				continue
 			}
-			items = append(items, toAPIComment(r))
-			if len(items) >= previewLimit {
-				break
+			perRootClauses := []datastore.Filter{
+				datastore.Eq("rootCommentId", rootID),
+				modFilter,
 			}
-		}
-		if len(items) > 0 {
-			out[rootID] = items
+			if len(blockedAuthors) > 0 {
+				perRootClauses = append(perRootClauses, datastore.Nin("accountId", blockedAuthors))
+			}
+			var replies []commentDoc
+			if err := col.Find(ctx, datastore.And(perRootClauses...), datastore.FindOptions{
+				Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("commentId")},
+				Limit: int64(fetchN),
+			}, &replies); err != nil {
+				return nil, err
+			}
+			items := make([]api.Comment, 0, min(len(replies), previewLimit))
+			for _, r := range replies {
+				if textMatch != nil && textMatch(r.Text) {
+					continue
+				}
+				items = append(items, toAPIComment(r))
+				if len(items) >= previewLimit {
+					break
+				}
+			}
+			if len(items) > 0 {
+				out[rootID] = items
+			}
 		}
 	}
 	return out, nil
@@ -1317,34 +1372,59 @@ func (s *CommentStore) applyVoteDelta(ctx context.Context, comments datastore.Co
 	var up, down int64
 	var authorLiked bool
 	err := s.withTx(ctx, func(tx context.Context) error {
-		var cur commentDoc
-		if err := comments.FindOne(tx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
-			if errors.Is(err, datastore.ErrNotFound) {
-				return api.ErrNotFound
+		mut := datastore.NewMutation()
+		hasMut := false
+		if deltaUp != 0 {
+			mut = mut.Inc("upvotes", deltaUp)
+			hasMut = true
+		}
+		if deltaDown != 0 {
+			mut = mut.Inc("downvotes", deltaDown)
+			hasMut = true
+		}
+		if setAuthorLiked != nil {
+			mut = mut.Set("authorLiked", *setAuthorLiked)
+			hasMut = true
+		}
+
+		var updated commentDoc
+		if hasMut {
+			if err := comments.FindOneAndUpdate(
+				tx,
+				datastore.Eq("commentId", commentID),
+				mut,
+				datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+				&updated,
+			); err != nil {
+				if errors.Is(err, datastore.ErrNotFound) {
+					return api.ErrNotFound
+				}
+				return err
 			}
-			return err
+		} else {
+			if err := comments.FindOne(tx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &updated); err != nil {
+				if errors.Is(err, datastore.ErrNotFound) {
+					return api.ErrNotFound
+				}
+				return err
+			}
 		}
-		up = cur.Upvotes + deltaUp
-		if up < 0 {
-			up = 0
+
+		scoreMut := datastore.NewMutation()
+		if updated.Upvotes < 0 {
+			updated.Upvotes = 0
+			scoreMut = scoreMut.Max("upvotes", int64(0))
 		}
-		down = cur.Downvotes + deltaDown
-		if down < 0 {
-			down = 0
+		if updated.Downvotes < 0 {
+			updated.Downvotes = 0
+			scoreMut = scoreMut.Max("downvotes", int64(0))
 		}
-		authorLiked = cur.AuthorLiked
-		if setAuthorLiked != nil {
-			authorLiked = *setAuthorLiked
-		}
-		hotScore := richparse.ComputeHotScore(up, down, cur.ReplyCount, authorLiked, cur.AuthorReplied, cur.CreatedAt)
-		mut := datastore.NewMutation().
-			Set("upvotes", up).
-			Set("downvotes", down).
-			Set("hotScore", hotScore)
-		if setAuthorLiked != nil {
-			mut = mut.Set("authorLiked", authorLiked)
-		}
-		_, err := comments.UpdateOne(tx, datastore.Eq("commentId", commentID), mut, false)
+		up = updated.Upvotes
+		down = updated.Downvotes
+		authorLiked = updated.AuthorLiked
+		hotScore := richparse.ComputeHotScore(up, down, updated.ReplyCount, authorLiked, updated.AuthorReplied, updated.CreatedAt)
+		scoreMut = scoreMut.Set("hotScore", hotScore)
+		_, err := comments.UpdateOne(tx, datastore.Eq("commentId", commentID), scoreMut, false)
 		return err
 	})
 	return up, down, authorLiked, err

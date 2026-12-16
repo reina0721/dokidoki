@@ -87,8 +87,8 @@ func TestSchemaDeclaresRequiredCollectionAndIndexes(t *testing.T) {
 		t.Fatalf("collections len = %d, want 1", len(sc.Collections))
 	}
 	col := sc.Collections[0]
-	if EventsCollection != "audit-events" || col.Name != EventsCollection || col.RetentionAt != "expiresAt" {
-		t.Fatalf("unexpected collection spec: %+v", col)
+	if EventsCollection != "audit-events" || col.Name != EventsCollection || col.RetentionAt != "" {
+		t.Fatalf("unexpected collection spec (RetentionAt must be empty so cold archiver archives before deleting): %+v", col)
 	}
 	wantKeys := [][]datastore.IndexKey{
 		{datastore.AscKey("eventId")},
@@ -96,6 +96,7 @@ func TestSchemaDeclaresRequiredCollectionAndIndexes(t *testing.T) {
 		{datastore.AscKey("actorAccountId"), datastore.DescKey("occurredAt")},
 		{datastore.AscKey("action"), datastore.DescKey("occurredAt")},
 		{datastore.AscKey("object"), datastore.DescKey("occurredAt")},
+		{datastore.AscKey("expiresAt")},
 	}
 	if len(col.Indexes) != len(wantKeys) {
 		t.Fatalf("indexes len = %d, want %d", len(col.Indexes), len(wantKeys))

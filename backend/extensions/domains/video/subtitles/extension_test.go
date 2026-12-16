@@ -320,6 +320,7 @@ func TestSubtitlesEndToEndCrowdsourceASRAndAssetUses(t *testing.T) {
 				AgeRating:         access.RatingAll,
 				YouthPoolApproved: true,
 				PartIDs:           []string{"1"},
+				PartLinks:         map[string]string{"1": "uploads/" + vidUUID + "/part1.mp4"},
 			},
 			"DK2002": {
 				VideoUUID:         vidUUID,
@@ -332,6 +333,7 @@ func TestSubtitlesEndToEndCrowdsourceASRAndAssetUses(t *testing.T) {
 				AgeRating:         access.RatingAll,
 				YouthPoolApproved: true,
 				PartIDs:           []string{"1"},
+				PartLinks:         map[string]string{"1": "uploads/" + vidUUID + "/part1.mp4"},
 			},
 		},
 	}
@@ -478,7 +480,9 @@ func TestSubtitlesEndToEndCrowdsourceASRAndAssetUses(t *testing.T) {
 	}
 
 	audioKey := "renditions/" + vidUUID + "/1/v1/audio_only.m3u8"
+	sourceMediaKey := "uploads/" + vidUUID + "/part1.mp4"
 	objects.objects[audioKey] = []byte("#EXTM3U\n#EXT-X-VERSION:7\n")
+	objects.objects[sourceMediaKey] = []byte("ftypisom-real-binary-media-payload")
 	asrEngine := &stubASR{
 		result: asr.Result{
 			Language: "en",
@@ -509,8 +513,8 @@ func TestSubtitlesEndToEndCrowdsourceASRAndAssetUses(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ASR worker Handle failed: %v", err)
 	}
-	if asrEngine.gotLangHint != "en" || !strings.HasSuffix(asrEngine.gotAudioPath, "audio_only.m3u8") {
-		t.Fatalf("unexpected ASR invocation: path=%q lang=%q", asrEngine.gotAudioPath, asrEngine.gotLangHint)
+	if asrEngine.gotLangHint != "en" || strings.HasSuffix(asrEngine.gotAudioPath, ".m3u8") || !strings.HasSuffix(asrEngine.gotAudioPath, "part1.mp4") {
+		t.Fatalf("ASR must skip .m3u8 playlist and use binary source media, got path=%q lang=%q", asrEngine.gotAudioPath, asrEngine.gotLangHint)
 	}
 
 	// 6. Anonymous viewer lists all 3 active tracks (author ASS + crowd SRT + ASR VTT) with signed URLs!

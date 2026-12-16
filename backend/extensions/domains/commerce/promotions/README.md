@@ -20,6 +20,8 @@
 | `POST /api/v1/brand-deals/{dealId}/accept` | `RequireActiveSession`（仅品牌方） | 强幂等（按 `dealId` 幂等放款）· 写审计 | 验收交付作品，调用 `ReleaseEscrow` 扣除平台抽成并结算给创作者（联动分账账本） |
 | `POST /api/v1/brand-deals/{dealId}/dispute` | `RequireActiveSession`（商单双方） | 状态机保护 · `admission.Guarded` 限流 | 对托管中或已交付商单发起争议仲裁，暂停到期自动验收 |
 | `POST /api/v1/brand-deals/{dealId}/cancel` | `RequireActiveSession`（仅品牌方，交付前） | 强幂等 · 写审计 | 交付前取消商单；若已冻结托管资金，调用 `RefundEscrow` 全额退回品牌钱包 |
+| `GET /api/v1/admin/brand-deals` | `RequirePermission` + `admin.commerce.promotions.write` | 只读 · `Cache-Control: no-store` | 管理端按 `status`（如 `disputed`）与 `briefId` 分页检索全站商单队列 |
+| `GET /api/v1/admin/brand-deals/{dealId}` | `RequirePermission` + `admin.commerce.promotions.write` | 只读 · `Cache-Control: no-store` | 管理端在二次提权裁决前核对商单品牌方、创作者、托管金额与争议详情 |
 | `POST /api/v1/admin/brand-deals/{dealId}/resolve` | `RequireBearerOnly` + `admin.commerce.promotions.write`（`Bearer-Only` 提权会话直查主库） | 状态机保护 · 写审计 | 管理员对 `disputed` 商单执行 `release`（放款创作者）或 `refund`（退款品牌方） |
 | `POST /api/v1/promotions/creative-upload-sessions` | `RequireActiveSession`（校验签发来源） | 非幂等 · `admission.Signing` 限流 | 签发 `promo-creative` 推广素材封面直传授权会话 |
 | `POST /api/v1/promotions/campaigns` | `RequireActiveSession` | 非幂等 · 写审计 | 创建原生信息流推广计划并全额冻结预算托管（开启审核时进入 `pending_review`） |

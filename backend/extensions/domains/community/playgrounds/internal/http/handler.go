@@ -74,6 +74,12 @@ type AccountDirectory interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
 }
 
+// AccountUIDOriginReader is an optional extension interface implemented by
+// accounts.directory@1 providers to expose an account's immutable pre-swap birth UID.
+type AccountUIDOriginReader interface {
+	FoundingUID(ctx context.Context, accountID string) (originalUID int64, swapped bool, found bool, err error)
+}
+
 // ProfileCard structurally matches profiles.cards@1.
 type ProfileCard = domain.ProfileCard
 
@@ -395,7 +401,7 @@ func (h Handlers) satisfiesCriteria(ctx context.Context, def api.AchievementDefi
 	case api.CriteriaManual:
 		return false
 	case api.CriteriaUIDRange:
-		return def.MaxUID > 0 && principal.UID > 0 && principal.UID <= def.MaxUID
+		return h.satisfiesUIDRangeCriteria(ctx, def, principal, now)
 	case api.CriteriaClaimCode:
 		provided := api.HashPassphrase(claimCode)
 		if provided == "" || def.ClaimCodeHash == "" {
@@ -417,6 +423,44 @@ func (h Handlers) satisfiesCriteria(ctx context.Context, def api.AchievementDefi
 	default:
 		return false
 	}
+}
+
+func (h Handlers) satisfiesUIDRangeCriteria(ctx context.Context, def api.AchievementDefinition, principal access.Principal, now int64) bool {
+	if def.MaxUID <= 0 {
+		return false
+	}
+	effectiveUID := principal.UID
+	if h.Accounts != nil {
+		acct, ok, err := h.Accounts.ByAccountID(ctx, principal.AccountID)
+		if err != nil || !ok {
+			return false
+		}
+		effectiveUID = acct.UID
+		if def.MinAccountAgeDays > 0 {
+			if acct.CreatedAt <= 0 || now-acct.CreatedAt < int64(def.MinAccountAgeDays)*millisPerDay {
+				return false
+			}
+		}
+		if originReader, ok := h.Accounts.(AccountUIDOriginReader); ok {
+			origUID, swapped, found, oErr := originReader.FoundingUID(ctx, principal.AccountID)
+			if oErr != nil || !found {
+				return false
+			}
+			if swapped && origUID <= 0 {
+				return false
+			}
+			if origUID > 0 {
+				effectiveUID = origUID
+			}
+		} else if acct.CreatedAt > 0 {
+			// Sequential UIDs are allocated monotonically in time: an account registered after
+			// UID (MaxUID + 1) already existed can only hold UID <= MaxUID via a later vanity UID swap.
+			if boundary, found, bErr := h.Accounts.ByUID(ctx, def.MaxUID+1); bErr == nil && found && boundary.CreatedAt > 0 && acct.CreatedAt > boundary.CreatedAt {
+				return false
+			}
+		}
+	}
+	return effectiveUID > 0 && effectiveUID <= def.MaxUID
 }
 
 func (h Handlers) adminCreateAchievement(w http.ResponseWriter, r *http.Request, principal access.Principal) {
@@ -753,14 +797,27 @@ func (h Handlers) isAdminAccount(ctx context.Context, accountID string) bool {
 
 // --- 3. Festival Themes (hotcache + ETag/304 + Kill-Switch) ---
 
+func hasFestivalAuthHeaders(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	return strings.TrimSpace(r.Header.Get("Cookie")) != "" || strings.TrimSpace(r.Header.Get("Authorization")) != ""
+}
+
 func (h Handlers) getActiveFestivalTheme(w http.ResponseWriter, r *http.Request, principal *access.Principal) {
 	cfg := h.settings(r.Context())
 	ttlSeconds := cfg.FestivalCacheTTLSeconds
+	transport.MergeVary(w.Header(), "Cookie", "Authorization")
+	credentialed := principal != nil || hasFestivalAuthHeaders(r)
 
 	if cfg.FestivalKillSwitch {
 		etag := `"festival:killswitch"`
 		w.Header().Set("ETag", etag)
-		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", ttlSeconds))
+		if credentialed {
+			w.Header().Set("Cache-Control", "private, no-store")
+		} else {
+			w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", ttlSeconds))
+		}
 		if ifNoneMatchSatisfied(r.Header.Get("If-None-Match"), etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
@@ -787,6 +844,15 @@ func (h Handlers) getActiveFestivalTheme(w http.ResponseWriter, r *http.Request,
 		viewerUID = principal.UID
 	}
 
+	var hasActivePreview bool
+	for i := range themes {
+		t := themes[i]
+		if t.Enabled && !t.KillSwitch && now >= t.StartAt && now < t.EndAt && t.PreviewOnly {
+			hasActivePreview = true
+			break
+		}
+	}
+
 	var chosen *api.FestivalTheme
 	for i := range themes {
 		t := themes[i]
@@ -803,10 +869,15 @@ func (h Handlers) getActiveFestivalTheme(w http.ResponseWriter, r *http.Request,
 		break
 	}
 
+	privateCache := hasActivePreview || credentialed
 	if chosen == nil {
 		etag := `"festival:none"`
 		w.Header().Set("ETag", etag)
-		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", ttlSeconds))
+		if privateCache {
+			w.Header().Set("Cache-Control", "private, no-store")
+		} else {
+			w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", ttlSeconds))
+		}
 		if ifNoneMatchSatisfied(r.Header.Get("If-None-Match"), etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
@@ -818,7 +889,7 @@ func (h Handlers) getActiveFestivalTheme(w http.ResponseWriter, r *http.Request,
 	dto := toFestivalThemeDTO(*chosen)
 	etag := festivalThemeETag(*chosen)
 	w.Header().Set("ETag", etag)
-	if chosen.PreviewOnly {
+	if privateCache || chosen.PreviewOnly {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
 		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", ttlSeconds))

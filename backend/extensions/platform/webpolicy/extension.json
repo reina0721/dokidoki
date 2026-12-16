@@ -104,6 +104,7 @@
       "register": "BindAdmissionClock",
       "load": "LoadAdmission",
       "config": [
+        "SERVER_ENV",
         "ADMISSION_DEFAULT_MODE",
         "ADMISSION_LOGIN_POLICY",
         "ADMISSION_REGISTER_POLICY",

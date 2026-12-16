@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
@@ -302,5 +304,133 @@ func TestProxySoftQuotaTrackingEmitsWarningsAndReportsStatus(t *testing.T) {
 	statuses = reporter.BlobQuotaStatuses()
 	if statuses[0].UsedBytes != 150 || statuses[0].Exceeded || statuses[0].FreeBytes != 850 {
 		t.Fatalf("expected usage to drop to 150B after delete, got %+v", statuses[0])
+	}
+}
+
+type headSpyStore struct {
+	objectstore.Store
+	headCalls        atomic.Int64
+	zeroCompleteSize bool
+}
+
+func (s *headSpyStore) HeadObject(ctx context.Context, key string) (objectstore.ObjectInfo, error) {
+	s.headCalls.Add(1)
+	return s.Store.HeadObject(ctx, key)
+}
+
+func (s *headSpyStore) CompleteMultipart(ctx context.Context, key, uploadID string, parts []objectstore.CompletedPart) (objectstore.ObjectInfo, error) {
+	info, err := s.Store.CompleteMultipart(ctx, key, uploadID, parts)
+	if err == nil && s.zeroCompleteSize {
+		info.Size = 0
+	}
+	return info, err
+}
+
+func (s *headSpyStore) UploadPartStream(ctx context.Context, key, uploadID string, partNumber int32, body io.Reader, size int64) (string, error) {
+	if up, ok := s.Store.(objectstore.MultipartUploader); ok {
+		return up.UploadPartStream(ctx, key, uploadID, partNumber, body, size)
+	}
+	return "", objectstore.ErrUnavailable
+}
+
+func TestQuotaTrackedStoreZeroHeadObjectOnWritesAndPeriodicCalibration(t *testing.T) {
+	ctx := t.Context()
+	root := filepath.Join(t.TempDir(), "fast-quota")
+	rawBundle := factory.Build(config.Settings{
+		Driver:        config.DriverLocal,
+		LocalRoot:     root,
+		SigningSecret: "0123456789abcdef0123456789abcdef",
+	}, nil, nil, nil, nil)
+	if err := rawBundle.Open(ctx); err != nil {
+		t.Fatalf("rawBundle.Open: %v", err)
+	}
+	rawStore := rawBundle.Store
+	spy := &headSpyStore{Store: rawStore, zeroCompleteSize: true}
+
+	trackedBundle := &factory.Bundle{
+		Store:       spy,
+		LocalTokens: rawBundle.LocalTokens,
+	}
+	trackedBundle.AttachQuotaTracker("fast_blob", 5000, nil)
+	if err := trackedBundle.Open(ctx); err != nil {
+		t.Fatalf("trackedBundle.Open: %v", err)
+	}
+	defer func() {
+		_ = trackedBundle.Close()
+		_ = rawBundle.Close()
+	}()
+
+	// 1. PutObject (new key + overwrite existing key) must trigger ZERO HeadObject RTTs!
+	p400 := bytes.Repeat([]byte("x"), 400)
+	if _, err := trackedBundle.Store.PutObject(ctx, objectstore.PutInput{
+		Key:  "video-cover/v1.jpg",
+		Body: bytes.NewReader(p400),
+		Size: int64(len(p400)),
+	}); err != nil {
+		t.Fatalf("PutObject 400B: %v", err)
+	}
+	p600 := bytes.Repeat([]byte("y"), 600)
+	if _, err := trackedBundle.Store.PutObject(ctx, objectstore.PutInput{
+		Key:  "video-cover/v1.jpg",
+		Body: bytes.NewReader(p600),
+		Size: int64(len(p600)),
+	}); err != nil {
+		t.Fatalf("PutObject overwrite 600B: %v", err)
+	}
+	if gotHeads := spy.headCalls.Load(); gotHeads != 0 {
+		t.Fatalf("expected 0 synchronous HeadObject calls during PutObject writes, got %d", gotHeads)
+	}
+	st, ok := trackedBundle.QuotaStatus()
+	if !ok || st.UsedBytes != 600 {
+		t.Fatalf("expected exact 600B usage after overwrite without HeadObject, got %+v", st)
+	}
+
+	// 2. Multipart upload + CompleteMultipart must also trigger ZERO HeadObject RTTs!
+	mpInit, err := trackedBundle.Store.InitMultipart(ctx, "video-stream/clip.mp4", "video/mp4")
+	if err != nil {
+		t.Fatalf("InitMultipart: %v", err)
+	}
+	partData := bytes.Repeat([]byte("m"), 1024)
+	etag, err := trackedBundle.LocalTokens.PutMultipartPart(ctx, "video-stream/clip.mp4", mpInit.UploadID, 1, bytes.NewReader(partData))
+	if err != nil {
+		t.Fatalf("PutMultipartPart: %v", err)
+	}
+	if _, err := trackedBundle.Store.CompleteMultipart(ctx, "video-stream/clip.mp4", mpInit.UploadID, []objectstore.CompletedPart{
+		{PartNumber: 1, ETag: etag},
+	}); err != nil {
+		t.Fatalf("CompleteMultipart: %v", err)
+	}
+	if gotHeads := spy.headCalls.Load(); gotHeads != 0 {
+		t.Fatalf("expected 0 synchronous HeadObject calls during CompleteMultipart, got %d", gotHeads)
+	}
+	st, _ = trackedBundle.QuotaStatus()
+	if st.UsedBytes != 1624 {
+		t.Fatalf("expected 1624B usage after CompleteMultipart, got %+v", st)
+	}
+
+	// 3. Out-of-band write directly to rawStore is reconciled by bounded calibration!
+	oob := bytes.Repeat([]byte("z"), 376)
+	if _, err := rawStore.PutObject(ctx, objectstore.PutInput{
+		Key:  "avatar/oob.png",
+		Body: bytes.NewReader(oob),
+		Size: int64(len(oob)),
+	}); err != nil {
+		t.Fatalf("rawStore PutObject: %v", err)
+	}
+	// Trigger fast periodic background calibration (configured via SetQuotaCalibrationInterval) and verify convergence to 2000B!
+	trackedBundle.SetQuotaCalibrationInterval(15 * time.Millisecond)
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if cur, has := trackedBundle.QuotaStatus(); has && cur.UsedBytes == 2000 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	st, _ = trackedBundle.QuotaStatus()
+	if st.UsedBytes != 2000 {
+		t.Fatalf("expected periodic background calibration to converge UsedBytes to 2000, got %+v", st)
+	}
+	if gotHeads := spy.headCalls.Load(); gotHeads != 0 {
+		t.Fatalf("expected 0 HeadObject calls even across background calibration, got %d", gotHeads)
 	}
 }

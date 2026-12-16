@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -26,12 +29,21 @@ import (
 )
 
 const (
-	helperAddrEnv         = "DOKIDOKI_TEST_RELEASEHOST_ADDR"
-	companionCountFileEnv = "DOKIDOKI_TEST_COMPANION_COUNT_FILE"
-	companionCrashOnceEnv = "DOKIDOKI_TEST_COMPANION_CRASH_ONCE"
+	helperAddrEnv          = "DOKIDOKI_TEST_RELEASEHOST_ADDR"
+	companionCountFileEnv  = "DOKIDOKI_TEST_COMPANION_COUNT_FILE"
+	companionCrashOnceEnv  = "DOKIDOKI_TEST_COMPANION_CRASH_ONCE"
+	companionCrashLoopEnv  = "DOKIDOKI_TEST_COMPANION_CRASH_LOOP_FILE"
+	wedgedIgnoreSigtermEnv = "DOKIDOKI_TEST_WEDGED_IGNORE_SIGTERM"
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv(wedgedIgnoreSigtermEnv) == "1" {
+		sigCh := make(chan os.Signal, 4)
+		signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+		for range sigCh {
+			// Intentionally ignore SIGTERM/SIGINT to simulate a wedged child process.
+		}
+	}
 	if addr := os.Getenv(helperAddrEnv); addr != "" {
 		exe, err := os.Executable()
 		if err != nil {
@@ -57,16 +69,22 @@ func runCompanionHelper() int {
 			_ = f.Close()
 		}
 	}
+	crashLoopFile := os.Getenv(companionCrashLoopEnv)
 	crashOnce := os.Getenv(companionCrashOnceEnv)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ticker := time.NewTicker(20 * time.Millisecond)
+	ticker := time.NewTicker(15 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return 0
 		case <-ticker.C:
+			if crashLoopFile != "" {
+				if _, err := os.Stat(crashLoopFile); err == nil {
+					return 1
+				}
+			}
 			if crashOnce != "" {
 				if err := os.Remove(crashOnce); err == nil {
 					return 1
@@ -217,9 +235,31 @@ func makeZstdDirectoryBundle(t *testing.T, indexContent string) (release.Resourc
 	}, raw
 }
 
+func posixTempScriptsDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		return dir
+	}
+	probe := filepath.Join(dir, ".perm-probe")
+	if err := os.WriteFile(probe, []byte("ok"), 0755); err == nil {
+		info, statErr := os.Lstat(probe)
+		_ = os.Remove(probe)
+		if statErr == nil && info.Mode().Perm()&0002 == 0 {
+			return dir
+		}
+	}
+	nativeDir, err := os.MkdirTemp("/tmp", "dokidoki-scripts-test-*")
+	if err != nil {
+		return dir
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(nativeDir) })
+	return nativeDir
+}
+
 func TestAdvisoryHostedBundleHotSwapAndCustomScriptPhaseReporting(t *testing.T) {
 	bundleRoot := t.TempDir()
-	scriptsDir := t.TempDir()
+	scriptsDir := posixTempScriptsDir(t)
 
 	// Write a cross-platform allowlisted custom update script that streams NDJSON progress via DD_REPORT_FILE.
 	var scriptFile, scriptContent string
@@ -673,6 +713,259 @@ func TestSupervisorRespawnsCrashedCompanionWithoutKillingHealthyServer(t *testin
 	}
 	// Primary server must remain reachable throughout companion crash & respawn.
 	waitForVersion(t, addr, "1.0.0")
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestSupervisorIsolatesSidecarCrashLoopIntoExponentialBackoffWithoutKillingServer(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+	addr := "127.0.0.1:" + strconv.Itoa(port)
+	t.Setenv(helperAddrEnv, addr)
+
+	rootDir := t.TempDir()
+	countFile := filepath.Join(t.TempDir(), "media-worker-boots.log")
+	crashLoopFlag := filepath.Join(t.TempDir(), "media-crash-loop.flag")
+	t.Setenv(companionCountFileEnv, countFile)
+	t.Setenv(companionCrashLoopEnv, crashLoopFlag)
+
+	pub, priv, err := release.GenerateSigningKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusted := []release.PublicKey{pub}
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binContent, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg := hostTarget()
+	srvBin := "dokidoki-" + tg.Name()
+	compBin := "companion-media-" + tg.Name()
+	if tg.OS == "windows" {
+		srvBin += ".exe"
+		compBin += ".exe"
+	}
+	binSum := sha256.Sum256(binContent)
+	binHash := hex.EncodeToString(binSum[:])
+
+	var archiveBuf bytes.Buffer
+	zw, err := zstd.NewWriter(&archiveBuf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(zw)
+	for _, name := range []string{srvBin, compBin} {
+		if err := tw.WriteHeader(&tar.Header{
+			Name:   "bin/" + name,
+			Mode:   0755,
+			Size:   int64(len(binContent)),
+			Format: tar.FormatPAX,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(binContent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archiveBytes := archiveBuf.Bytes()
+	arcSum := sha256.Sum256(archiveBytes)
+
+	resSpec := release.ResourceSpec{
+		ID:        "server-" + tg.Name(),
+		Component: "server",
+		Kind:      "executable",
+		Match:     release.ResourceSelector{Profile: "serverfull", OS: tg.OS, Arch: tg.Arch},
+		URL:       "pkgs/server-" + tg.Name() + ".tar.zst",
+		Size:      int64(len(archiveBytes)),
+		Digest:    "sha256:" + hex.EncodeToString(arcSum[:]),
+		Format:    "tar.zst",
+		Extract: release.ExtractSpec{
+			Mode: "multi_binary",
+			Binaries: []release.BinarySpec{
+				{Command: "server", Profile: "serverfull", File: srvBin, Entry: "bin/" + srvBin, Role: "daemon", SHA256: binHash, Bytes: int64(len(binContent))},
+				{Command: "media-worker", Profile: "mediaworker", File: compBin, Entry: "bin/" + compBin, Role: "daemon", SHA256: binHash, Bytes: int64(len(binContent))},
+			},
+		},
+	}
+
+	agent := NewAgent(AgentSettings{
+		Mode:              "managed",
+		RootDir:           rootDir,
+		TrustedKeys:       trusted,
+		RetainGenerations: 2,
+	}, nil)
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	idx := release.UpdateIndex{
+		SchemaVersion: release.FeedSchemaVersion,
+		Sequence:      1,
+		GeneratedAt:   now,
+		Channels: map[string]release.ChannelEntry{
+			"stable": {
+				LatestVersion: "1.0.0",
+				Releases: []release.ReleaseEntry{{
+					Version:     "1.0.0",
+					PublishedAt: now,
+					Resources:   []release.ResourceSpec{resSpec},
+				}},
+			},
+		},
+	}
+	if err := release.SignUpdateIndex([]ed25519.PrivateKey{priv}, &idx); err != nil {
+		t.Fatal(err)
+	}
+	rawIdx, _ := json.Marshal(idx)
+	if _, err := agent.StageGeneration(t.Context(), release.StageGenerationCommit{
+		Version:            "1.0.0",
+		Channel:            "stable",
+		PublishedAt:        now,
+		MinRollbackVersion: "1.0.0",
+		Resource:           resSpec,
+		SignedIndexRaw:     rawIdx,
+	}, func(dst io.Writer) error {
+		_, wErr := dst.Write(archiveBytes)
+		return wErr
+	}); err != nil {
+		t.Fatalf("StageGeneration: %v", err)
+	}
+
+	var logBuf syncBuffer
+	sup := &Supervisor{
+		settings: SupervisorSettings{
+			RootDir:           rootDir,
+			TrustedKeys:       trusted,
+			ReadyURL:          "http://" + addr + "/readyz",
+			HealthTimeout:     2 * time.Second,
+			DrainTimeout:      3 * time.Second,
+			PollInterval:      30 * time.Millisecond,
+			RetainGenerations: 2,
+			ManagedDaemons:    []string{"server", "media-worker"},
+		},
+		probeClient:        &http.Client{Timeout: 2 * time.Second},
+		logger:             slog.New(slog.NewJSONHandler(&logBuf, nil)),
+		sidecarBackoffBase: 250 * time.Millisecond,
+	}
+	supUnit := host.Unit{
+		ID:      "system.releasehost.supervisor",
+		Init:    sup.prepare,
+		Start:   sup.start,
+		Quiesce: sup.quiesce,
+	}
+
+	app, err := host.New(host.Plan{Units: []host.Unit{supUnit}}, host.Options{ShutdownTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(t.Context()); err != nil {
+		t.Fatalf("supervisor Start: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = app.Stop(stopCtx)
+	}()
+
+	waitForVersion(t, addr, "1.0.0")
+	time.Sleep(380 * time.Millisecond)
+
+	// Activate persistent crash-loop on media-worker AFTER healthy startup!
+	if err := os.WriteFile(crashLoopFlag, []byte("poison-ffmpeg"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(6 * time.Second)
+	enteredBackoff := false
+	for time.Now().Before(deadline) {
+		logs := logBuf.String()
+		if strings.Contains(logs, `"daemon":"media-worker"`) && strings.Contains(logs, "exponential backoff") {
+			enteredBackoff = true
+			break
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if !enteredBackoff {
+		t.Fatalf("expected media-worker to enter isolated exponential backoff with ERROR log, got logs:\n%s", logBuf.String())
+	}
+
+	// Primary server MUST still be alive and serving 1.0.0!
+	waitForVersion(t, addr, "1.0.0")
+
+	// Clear poison flag and verify media-worker eventually recovers after backoff expires while server remains up!
+	bootsBeforeClear := 0
+	if raw, rErr := os.ReadFile(countFile); rErr == nil {
+		bootsBeforeClear = bytes.Count(raw, []byte("boot\n"))
+	}
+	_ = os.Remove(crashLoopFlag)
+	recovered := false
+	deadline = time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		if raw, rErr := os.ReadFile(countFile); rErr == nil && bytes.Count(raw, []byte("boot\n")) > bootsBeforeClear {
+			recovered = true
+			break
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if !recovered {
+		t.Fatal("expected degraded media-worker sidecar to respawn once backoff timer elapsed")
+	}
+	waitForVersion(t, addr, "1.0.0")
+}
+
+func TestStopProcsForcesKillWhenWedgedChildIgnoresGracefulSignal(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(wedgedIgnoreSigtermEnv, "1")
+	proc, err := spawnChild("async-worker", exe)
+	if err != nil {
+		t.Fatalf("spawn wedged child: %v", err)
+	}
+	// Give child TestMain a brief moment to install signal.Notify ignore handler.
+	time.Sleep(60 * time.Millisecond)
+
+	start := time.Now()
+	stopCtx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
+	defer cancel()
+	stopProcs(stopCtx, []*managedProc{proc})
+	elapsed := time.Since(start)
+	if elapsed > 3*time.Second {
+		t.Fatalf("stopProcs took %v on wedged child; expected bounded SIGKILL fallback", elapsed)
+	}
+	select {
+	case <-proc.doneCh:
+	default:
+		t.Fatal("expected wedged child doneCh to be closed after bounded stopProcs")
+	}
 }
 
 func waitForVersion(t *testing.T, addr, want string) {

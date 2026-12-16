@@ -84,6 +84,48 @@
           "to": "in.Sink"
         }
       ]
+    },
+    {
+      "id": "integrations.pubsub.eventbus-wakeup",
+      "register": "RegisterEventBusWakeup",
+      "requires": [
+        {
+          "name": "realtime.broker",
+          "range": "1.0",
+          "to": "in.Broker"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "eventbus.wakeup-broker",
+          "major": 1,
+          "ids": [
+            "pubsub"
+          ],
+          "to": "in.Sink"
+        }
+      ]
+    },
+    {
+      "id": "integrations.pubsub.hotcache-wakeup",
+      "register": "RegisterHotCacheWakeup",
+      "requires": [
+        {
+          "name": "realtime.broker",
+          "range": "1.0",
+          "to": "in.Broker"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "hotcache.wakeup-broker",
+          "major": 1,
+          "ids": [
+            "pubsub"
+          ],
+          "to": "in.Sink"
+        }
+      ]
     }
   ]
 }

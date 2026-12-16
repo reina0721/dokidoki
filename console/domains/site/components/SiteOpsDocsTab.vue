@@ -52,18 +52,16 @@ const docsQ = useQuery({
     ),
 })
 
-const docTypeFilterOptions = computed<DkSelectOption[]>(() => [
-  { label: t('site.common.all'), value: '' },
-  { label: 'announcement', value: 'announcement' },
-  { label: 'changelog', value: 'changelog' },
-  { label: 'help_doc', value: 'help_doc' },
+const docTypeFormOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.ops.docs.type_announcement'), value: 'announcement' },
+  { label: t('site.ops.docs.type_changelog'), value: 'changelog' },
+  { label: t('site.ops.docs.type_help_doc'), value: 'help_doc' },
 ])
 
-const docTypeFormOptions: readonly DkSelectOption[] = [
-  { label: 'announcement', value: 'announcement' },
-  { label: 'changelog', value: 'changelog' },
-  { label: 'help_doc', value: 'help_doc' },
-]
+const docTypeFilterOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.common.all'), value: '' },
+  ...docTypeFormOptions.value,
+])
 
 const publishedFilterOptions = computed<DkSelectOption[]>(() => [
   { label: t('site.common.all'), value: '' },

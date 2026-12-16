@@ -1,7 +1,11 @@
 package http
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	stdhttp "net/http"
 	"strconv"
 	"strings"
@@ -22,6 +26,7 @@ type RegistrationAction = api.Registration
 
 type Sessions interface {
 	Login(context.Context, signin.Input) signin.Result
+	RefreshSession(context.Context, signin.RefreshInput) signin.Result
 	ElevateSession(context.Context, signin.ElevateInput) signin.Result
 	EmailExists(context.Context, string) security.SessionResult
 	Logout(context.Context, access.Principal) security.SessionResult
@@ -30,6 +35,10 @@ type Sessions interface {
 	LogoutAll(context.Context, access.Principal, bool) error
 	SetRestriction(context.Context, access.Principal, int64, string, *int64, string) (api.RestrictedAccount, error)
 	ClearRestriction(context.Context, access.Principal, int64) (api.RestrictedAccount, error)
+}
+
+type refreshLogout interface {
+	LogoutWithRefresh(context.Context, access.Principal, string) security.SessionResult
 }
 
 type Changes interface {
@@ -63,6 +72,7 @@ func Register(routes transport.Routes, s Actions, guard Guard, cookies CookiePol
 		{"POST", "/api/v1/auth/setup", "", e.initializeSetup()},
 		{"POST", "/api/v1/auth/register", "", e.register()},
 		{"POST", "/api/v1/auth/login", "", e.login()},
+		{"POST", "/api/v1/auth/refresh", "", e.refresh()},
 		{"POST", "/api/v1/auth/elevate", "", guard.RequireSession(e.elevateSession)},
 		{"POST", "/api/v1/auth/logout", "", guard.RequireSession(e.logout)},
 		{"POST", "/api/v1/auth/logout-all", "", guard.RequireSession(e.logoutAll)},
@@ -109,7 +119,27 @@ func (e endpoints) login() stdhttp.HandlerFunc {
 			DeviceFingerprint:  in.DeviceFingerprint,
 			CancelDeactivation: in.CancelDeactivation,
 			Locale:             preferredLocale(r),
+			TokenDelivery:      in.TokenDelivery,
+			ClientPlatform:     r.Header.Get("X-Client-Platform"),
 			SessionMeta:        meta,
+		})
+		e.writeSignInResult(w, r, res)
+	}
+}
+
+func (e endpoints) refresh() stdhttp.HandlerFunc {
+	return func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		var in RefreshTokenRequest
+		if !e.responder.Decode(w, r, &in) {
+			return
+		}
+		meta := extractSessionMeta(r, e.actions.PeerExtractor, e.actions.GeoIP, in.DeviceFingerprint)
+		res := e.actions.RefreshSession(r.Context(), signin.RefreshInput{
+			RefreshToken:      in.RefreshToken,
+			UserAgent:         r.UserAgent(),
+			DeviceFingerprint: in.DeviceFingerprint,
+			SessionMeta:       meta,
 		})
 		e.writeSignInResult(w, r, res)
 	}
@@ -154,20 +184,27 @@ func (e endpoints) writeSignInResult(w stdhttp.ResponseWriter, r *stdhttp.Reques
 	switch res.Decision {
 	case signin.Authenticated:
 		w.Header().Set("Cache-Control", "no-store")
-		if e.cookies != nil {
-			e.cookies.SetSession(w, res.Token, session.DefaultSessionTTL)
-		}
 		var uid int64
 		if res.UID != nil {
 			uid = *res.UID
 		}
-		e.responder.OK(w, r, AuthSessionData{
+		out := AuthSessionData{
 			AccountID: res.AccountID,
 			UID:       uid,
 			SessionID: res.SessionID,
 			Factor:    res.Factor,
 			ExpiresAt: formatRFC3339Millis(res.ExpiresAt),
-		})
+		}
+		if res.Bearer {
+			out.AccessToken = res.Token
+			out.RefreshToken = res.RefreshToken
+			if res.RefreshExpiresAt > 0 {
+				out.RefreshExpiresAt = formatRFC3339Millis(res.RefreshExpiresAt)
+			}
+		} else if e.cookies != nil {
+			e.cookies.SetSession(w, res.Token, session.DefaultSessionTTL)
+		}
+		e.responder.OK(w, r, out)
 	case signin.InvalidInput:
 		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invalid_input", nil)
 	case signin.PasswordTooLong:
@@ -190,6 +227,8 @@ func (e endpoints) writeSignInResult(w stdhttp.ResponseWriter, r *stdhttp.Reques
 		e.writeError(w, r, stdhttp.StatusConflict, "accounts.not_deactivating", nil)
 	case signin.MagicLinkInvalid:
 		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.magic_link_invalid", nil)
+	case signin.InvalidRefreshToken:
+		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.invalid_refresh_token", nil)
 	case signin.AccountMissing, signin.PasswordMismatch:
 		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.invalid_credentials", nil)
 	case signin.TOTPRequired:
@@ -243,13 +282,38 @@ func (e endpoints) sessionStatus(w stdhttp.ResponseWriter, r *stdhttp.Request, p
 }
 
 func (e endpoints) logout(w stdhttp.ResponseWriter, r *stdhttp.Request, principal access.Principal) {
-	res := e.actions.Logout(r.Context(), principal)
+	var optional LogoutRequest
+	if r.Body != nil {
+		raw, err := io.ReadAll(io.LimitReader(r.Body, (8<<10)+1))
+		if err != nil || len(raw) > (8<<10) {
+			e.writeError(w, r, stdhttp.StatusBadRequest, "accounts.invalid_input", nil)
+			return
+		}
+		if len(bytes.TrimSpace(raw)) > 0 {
+			dec := json.NewDecoder(bytes.NewReader(raw))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&optional); err != nil {
+				e.writeError(w, r, stdhttp.StatusBadRequest, "accounts.invalid_input", nil)
+				return
+			}
+			if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+				e.writeError(w, r, stdhttp.StatusBadRequest, "accounts.invalid_input", nil)
+				return
+			}
+		}
+	}
+	var res security.SessionResult
+	if rl, ok := e.actions.Sessions.(refreshLogout); ok && strings.TrimSpace(optional.RefreshToken) != "" {
+		res = rl.LogoutWithRefresh(r.Context(), principal, optional.RefreshToken)
+	} else {
+		res = e.actions.Logout(r.Context(), principal)
+	}
 	if res.State != security.LoggedOut {
 		e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if e.cookies != nil {
+	if principal.AuthMethod != access.AuthBearer && e.cookies != nil {
 		e.cookies.ClearSession(w)
 	}
 	e.responder.NoContent(w, r)

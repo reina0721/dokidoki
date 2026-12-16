@@ -109,7 +109,62 @@ func TestSecurityHeadersStaticAndDynamicProviderOverride(t *testing.T) {
 		w.Header().Get("Strict-Transport-Security") != "max-age=31536000" ||
 		w.Header().Get("Referrer-Policy") != "same-origin" ||
 		w.Header().Get("X-Frame-Options") != "SAMEORIGIN" ||
-		w.Header().Get("Permissions-Policy") != "microphone=()" {
+		w.Header().Get("Permissions-Policy") != "microphone=()" ||
+		w.Header().Get("Content-Security-Policy") != "default-src 'none'; frame-ancestors 'self'" {
 		t.Fatalf("unexpected merged security headers: %+v", w.Header())
+	}
+}
+
+func TestSecurityHeadersTrustXForwardedProtoOnlyFromConfiguredTrustedProxies(t *testing.T) {
+	admCfg, err := LoadAdmission(t.Context(), policySection{
+		"ADMISSION_TRUSTED_PROXIES": "10.10.0.0/16",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admOut, err := BindAdmissionClock(AdmissionInputs{Settings: admCfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(t.Context(), policySection{"SERVER_ENV": "prod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var layers recorder
+	if err := BindAdmission(LayerInputs{
+		Settings:      cfg,
+		Layers:        &layers,
+		RequestSource: admOut.RequestSource,
+		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mux := chi.NewRouter()
+	for _, l := range layers {
+		mux.Use(l.Wrap)
+	}
+	mux.Get("/api/v1/ping", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+
+	// Negative control: forged X-Forwarded-Proto from untrusted public peer does NOT emit HSTS.
+	forgedReq := httptest.NewRequest(http.MethodGet, "http://api.example.test/api/v1/ping", nil)
+	forgedReq.RemoteAddr = "198.51.100.77:51000"
+	forgedReq.Header.Set("X-Forwarded-Proto", "https")
+	forgedRec := httptest.NewRecorder()
+	mux.ServeHTTP(forgedRec, forgedReq)
+	if got := forgedRec.Header().Get("Strict-Transport-Security"); got != "" {
+		t.Fatalf("forged X-Forwarded-Proto from untrusted peer emitted HSTS=%q", got)
+	}
+	if got := forgedRec.Header().Get("Content-Security-Policy"); got != "default-src 'none'; frame-ancestors 'none'" {
+		t.Fatalf("expected baseline CSP, got %q", got)
+	}
+
+	// Positive control: X-Forwarded-Proto from configured trusted proxy emits default HSTS.
+	proxyReq := httptest.NewRequest(http.MethodGet, "http://api.example.test/api/v1/ping", nil)
+	proxyReq.RemoteAddr = "10.10.2.9:8080"
+	proxyReq.Header.Set("X-Forwarded-Proto", "https")
+	proxyRec := httptest.NewRecorder()
+	mux.ServeHTTP(proxyRec, proxyReq)
+	if got := proxyRec.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains" {
+		t.Fatalf("trusted proxy X-Forwarded-Proto missed HSTS, got %q", got)
 	}
 }

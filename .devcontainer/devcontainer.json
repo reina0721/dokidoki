@@ -5,11 +5,13 @@
   ],
   "service": "devcontainer",
   "workspaceFolder": "/workspace",
-  "postCreateCommand": "cd backend && make prepare",
+  "postCreateCommand": "cd backend && make prepare && cd ../console && pnpm install --frozen-lockfile --ignore-scripts && pnpm run prepare",
+  "forwardPorts": [30000, 3100, 30001],
   "customizations": {
     "vscode": {
       "extensions": [
         "golang.go",
+        "Vue.volar",
         "redhat.vscode-yaml",
         "editorconfig.editorconfig"
       ],

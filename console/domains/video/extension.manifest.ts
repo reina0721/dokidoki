@@ -16,7 +16,7 @@ const manifest: ExtensionManifest = {
           || (typeof ref.videoId === 'number' && Number.isInteger(ref.videoId) && ref.videoId > 0 ? String(ref.videoId) : '')
         ).trim()
         if (!token) return null
-        return `/video/pending?q=${encodeURIComponent(token)}`
+        return `/video/patrol?q=${encodeURIComponent(token)}`
       },
     },
     {

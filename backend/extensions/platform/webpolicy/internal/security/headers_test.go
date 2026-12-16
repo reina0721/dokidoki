@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/security"
@@ -13,12 +14,13 @@ import (
 func TestMiddlewareStaticDefaultsAndHTTPS(t *testing.T) {
 	mw := security.Middleware(security.Config{
 		PermissionsPolicy: "camera=(), microphone=()",
+		TrustedProxies:    []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")},
 	}, nil)
 	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	// Plain HTTP: default headers set, HSTS omitted unless configured or HTTPS.
+	// Plain HTTP: default headers set (including baseline CSP), HSTS omitted unless configured or HTTPS.
 	reqHTTP := httptest.NewRequest(http.MethodGet, "http://example.test/api", nil)
 	wHTTP := httptest.NewRecorder()
 	handler.ServeHTTP(wHTTP, reqHTTP)
@@ -34,11 +36,14 @@ func TestMiddlewareStaticDefaultsAndHTTPS(t *testing.T) {
 	if got := wHTTP.Header().Get("Permissions-Policy"); got != "camera=(), microphone=()" {
 		t.Fatalf("Permissions-Policy = %q", got)
 	}
+	if got := wHTTP.Header().Get("Content-Security-Policy"); got != security.DefaultContentSecurityPolicy {
+		t.Fatalf("Content-Security-Policy = %q, want %q", got, security.DefaultContentSecurityPolicy)
+	}
 	if got := wHTTP.Header().Get("Strict-Transport-Security"); got != "" {
 		t.Fatalf("plain HTTP should not emit default HSTS, got %q", got)
 	}
 
-	// HTTPS request: default HSTS emitted automatically.
+	//HTTPS request over direct TLS: default HSTS emitted automatically.
 	reqTLS := httptest.NewRequest(http.MethodGet, "https://example.test/api", nil)
 	reqTLS.TLS = &tls.ConnectionState{}
 	wTLS := httptest.NewRecorder()
@@ -47,13 +52,24 @@ func TestMiddlewareStaticDefaultsAndHTTPS(t *testing.T) {
 		t.Fatalf("HTTPS Strict-Transport-Security = %q, want %q", got, security.DefaultHSTS)
 	}
 
-	// Reverse-proxied HTTPS via X-Forwarded-Proto.
+	// Client-forged X-Forwarded-Proto from untrusted peer MUST NOT be trusted.
+	reqForged := httptest.NewRequest(http.MethodGet, "http://example.test/api", nil)
+	reqForged.RemoteAddr = "203.0.113.42:54321"
+	reqForged.Header.Set("X-Forwarded-Proto", "https")
+	wForged := httptest.NewRecorder()
+	handler.ServeHTTP(wForged, reqForged)
+	if got := wForged.Header().Get("Strict-Transport-Security"); got != "" {
+		t.Fatalf("untrusted peer forged X-Forwarded-Proto must not emit HSTS, got %q", got)
+	}
+
+	// Reverse-proxied HTTPS via X-Forwarded-Proto from an immediate peer inside TrustedProxies.
 	reqProxied := httptest.NewRequest(http.MethodGet, "http://example.test/api", nil)
+	reqProxied.RemoteAddr = "10.1.2.3:8080"
 	reqProxied.Header.Set("X-Forwarded-Proto", "https")
 	wProxied := httptest.NewRecorder()
 	handler.ServeHTTP(wProxied, reqProxied)
 	if got := wProxied.Header().Get("Strict-Transport-Security"); got != security.DefaultHSTS {
-		t.Fatalf("proxied HTTPS Strict-Transport-Security = %q", got)
+		t.Fatalf("trusted proxied HTTPS Strict-Transport-Security = %q, want %q", got, security.DefaultHSTS)
 	}
 }
 

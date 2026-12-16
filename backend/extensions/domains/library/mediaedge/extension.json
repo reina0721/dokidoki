@@ -78,6 +78,7 @@
           "ids": [
             "GET /api/v1/media/upload-policy",
             "POST /api/v1/media/multipart-uploads",
+            "GET /api/v1/media/multipart-uploads/{uploadId}",
             "POST /api/v1/media/multipart-uploads/{uploadId}/parts",
             "POST /api/v1/media/multipart-uploads/{uploadId}/parts/batch",
             "POST /api/v1/media/multipart-uploads/{uploadId}/complete",

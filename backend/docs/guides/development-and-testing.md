@@ -70,7 +70,7 @@ make prepare
 ```sh
 # 按需验证 PostgreSQL 适配器与跨引擎迁移
 make dev-postgres-up
-export DOKIDOKI_TEST_POSTGRES_URI="postgres://dokidoki:dokidoki_test_password@127.0.0.1:5432/dokidoki_test?sslmode=disable"
+export DOKIDOKI_TEST_POSTGRES_URI="postgres://dokidoki:dokidoki@127.0.0.1:5432/dokidoki_test?sslmode=disable"
 make verify-postgres
 
 # 按需验证 MongoDB 适配器与跨引擎迁移
