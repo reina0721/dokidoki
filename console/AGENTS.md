@@ -1,17 +1,17 @@
 # console/AGENTS.md — DokiDoki Admin Console Workspace Guide
 
-本文件仅定义 `console/` 管理控制台工作区的边界约定与验证入口。思考与破壁准则遵循 [`autonomous-thinking-and-breakthrough`](../.agents/skills/autonomous-thinking-and-breakthrough/SKILL.md)；组件性能、同构渲染、界面构图与微交互手感按需加载 `master-vue-evan-you`、`master-fullstack-web-antfu-roe`、`master-monolith-dhh-linsley`、`master-design-karri-jobs`、`master-craft-rauno-emil` 及 [`frontend-design-mindset`](../.agents/skills/frontend-design-mindset/SKILL.md)。
+本文件仅定义 `console/` 管理控制台工作区的自有边界约定与验证入口（其局部外观矩阵与框架约定专属于本管理台，**不外溢约束未来 `frontend/` 等独立客户端工作区**）。顶层思考与破壁准则遵循 [`autonomous-thinking-and-breakthrough`](../.agents/skills/autonomous-thinking-and-breakthrough/SKILL.md)；组件性能、同构渲染、效率工具构图与微交互手感按需加载 `master-vue-evan-you`、`master-web-roe-harris`、`master-monolith-dhh-linsley`、`master-design-karri-jobs`、`master-craft-rauno-emil` 及 [`frontend-design-mindset`](../.agents/skills/frontend-design-mindset/SKILL.md)。
 
-> **专职定位与动效守护原则**：`console/` 为专职单包 Nuxt 4 管理控制台工程，完整保留参考 `kirakira.moe` 构建的视觉、双平面多波水波纹、昼夜非对称圆形 View Transition、弹性滑块与中心展开焦点线交互体系。所有变更严格遵守单向分层边界与 OpenAPI 强类型派生契约，不删减既有 UI/UX 与动效质感。
+> **专职定位与本工作区动效守护**：`console/` 为专职单包 Nuxt 4 + Vue 3 管理控制台工程（`Operate` 精密工具场），完整保留本工作区既有视觉体系、零色度五层实心表面明度阶梯、4D 工作台外观偏好矩阵（`light/dark × seed × sharp/soft × flat/elevated`）、双平面单轨水波纹（`vRipple` / `.dk-press-*`）、昼夜非对称圆形 View Transition、弹性滑块与中心展开焦点线交互。所有日常增量变更遵守单向分层边界与 OpenAPI 强类型派生契约，不退化既有 UI/UX 质感。
 
 ## 一、当前工作区核心边界
 
 1. **单包分层单向依赖**：
    - `ui/`（纯设计系统与动效原语，零网络/业务依赖）← `sdk/`（纯 TS OpenAPI 契约、传输客户端与配置校验，零 Vue/Nuxt/UI 依赖）← `platform/{auth,data,i18n,shell}` ← `domains/{overview,identity,site,moderation,video,community,commerce}` ← `app/` 与 `server/`。
    - 业务域 `domains/<A>` 不直接导入 `domains/<B>`（含测试）；根级 `nuxt.config.ts` 显式关闭全局组件与自动导入扫描（`components: []`、`imports.scan: false`），跨域协作仅经 `~/sdk` 语义契约或 `~/platform/shell` 版本化扩展槽解耦。
-2. **设计系统真源与交互一致性**：
-   - 全部受管 UI 原语、OKLab/零色度语义表面令牌与动效封装以 [`ui/index.ts`](ui/index.ts) 实际导出及 `tests/arch/design-system-layers.test.ts` 为唯一真源（禁止保留零消费空壳导出，不引入 `@material/web` Shadow DOM 元素）。
-   - `app/`、`platform/` 与 `domains/` 统一消费 `~/ui` 语义原语与 `--dk-*` 令牌，不裸写野生原生交互/结构标签、硬编码色值或底层按压/涟漪私有类名；异步数据区保持单一反馈焦点，默认以无边框表面明度差塑造层次。
+2. **本工作区设计系统真源与 4D 外观一致性**：
+   - 全部受管 UI 原语、OKLab/零色度实心语义表面令牌与动效封装以 [`ui/index.ts`](ui/index.ts) 实际导出及 `tests/arch/design-system-layers.test.ts` 为唯一真源（禁止保留零消费空壳导出，不引入 `@material/web` Shadow DOM 元素）。
+   - `app/`、`platform/` 与 `domains/` 统一消费 `~/ui` 语义原语与 `--dk-*` 令牌，在亮/暗色板、种子色、直角（`sharp`）/圆角与扁平（`flat`）/海拔组合下保持自洽，不裸写野生原生交互/结构标签、硬编码色值或底层按压/涟漪私有类名；异步数据区保持单一反馈焦点，默认以无边框表面明度差塑造层次。
 3. **OpenAPI 强类型派生、服务端数据缓存与本地临时态分治**：
    - 各业务域接口类型统一从 `~/sdk`（`sdk/generated/openapi.d.ts` `components['schemas']`）编译期派生，禁止维护脱节的手抄影子 DTO（由 `tests/arch/openapi-contract-derivation.test.ts` 强制守护）。
    - 服务端权威数据统一经 `~/sdk` + `@tanstack/vue-query` 管理；`stores/` 仅存放纯客户端临时交互状态；高敏 `RequireBearerOnly` 写读路由统一走 Nitro BFF High-Sec 加密通道与自动提权弹窗。

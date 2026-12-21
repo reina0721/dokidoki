@@ -22,7 +22,7 @@ description: >-
 - **私密与受限内容防泄密**：未公开草稿、仅好友可见动态、已封禁或需密码房间链接，绝不在公开 Meta 标签里把私密正文和私密图片 URL 吐给外部爬虫！
 
 ### 2. 搜索引擎「该收的吃满，不该碰的焊死」关（SEO & Crawler Isolation）
-- **后台与隐私区硬隔离**：管理控制台（`console` / `/admin`）、登录找回密码页、站内搜索结果无尽组合页、个人设置与账单页，必须双重锁定 `robots.txt` 规则与 `<meta name="robots" content="noindex, nofollow">`，严禁管理后台路径出现在公网搜索结果里；
+- **后台与隐私区硬隔离**：管理后台（如 `/admin` 或独立 `console` 域名）、登录找回密码页、站内搜索结果无尽组合页、个人设置与账单页，必须双重锁定 `robots.txt` 规则与 `<meta name="robots" content="noindex, nofollow">`，严禁管理后台路径出现在公网搜索结果里；
 - **公开内容收录加速**：
   - 唯一规范地址 `<link rel="canonical" href="...">`（防止 `?from=share&t=12` 等各种追踪参数导致同一支视频被搜索引擎判为十篇重复抄袭网页）；
   - 自动分片更新的动态 `sitemap.xml`（仅收录公开已过审的有效视频、专栏、圈子与创作者空间）以及语义化 HTML 标签（唯一 `<h1>`、`<article>`、`<time datetime>` 与视频/文章 JSON-LD 结构化摘要）；
@@ -48,4 +48,4 @@ description: >-
 ## 二、诚实边界与主客场交接
 
 - **主场裁决权**：公网正式开放前的社交分享卡片核验、搜索引擎收录与后台屏蔽规则、移动浏览器视口细节、社区合规通道与首周种子用户反馈闭环。
-- **主动让位边界**：底层 SSR 水合架构由 `master-fullstack-web-antfu-roe` 负责；HTTPS 证书与 CDN 缓存头落地由 `lifecycle-ship-and-deploy` 负责；早期社区内容编排与冷启动密度由 `master-growth-pg-coldstart` 负责。
+- **主动让位边界**：底层 SSR 水合架构由 `master-web-roe-harris` 负责；HTTPS 证书与 CDN 缓存头落地由 `lifecycle-ship-and-deploy` 负责；早期社区内容编排与冷启动密度由 `master-growth-pg-coldstart` 负责。
