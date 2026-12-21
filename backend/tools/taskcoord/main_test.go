@@ -247,6 +247,7 @@ func TestWorktreeLifecycleAndSharedBoardIntegration(t *testing.T) {
 	}
 
 	runGit(repo, "init", "--quiet")
+	runGit(repo, "config", "core.filemode", "false")
 	if err := os.WriteFile(filepath.Join(repo, ".gitignore"), []byte("/AGENTS.md\n/.agents/worktrees/\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -297,6 +298,10 @@ func TestWorktreeLifecycleAndSharedBoardIntegration(t *testing.T) {
 	rerereVal, err := gitTrim(wtPath, "config", "--get", "rerere.enabled")
 	if err != nil || rerereVal != "true" {
 		t.Fatalf("expected rerere.enabled=true in worktree, got %q (%v)", rerereVal, err)
+	}
+	fileModeVal, err := gitTrim(wtPath, "config", "--get", "core.filemode")
+	if err != nil || !strings.EqualFold(fileModeVal, "false") {
+		t.Fatalf("expected core.filemode=false in worktree, got %q (%v)", fileModeVal, err)
 	}
 	porcelain, err := gitTrim(wtPath, "status", "--porcelain")
 	if err != nil || porcelain != "" {

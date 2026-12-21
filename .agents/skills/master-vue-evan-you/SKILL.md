@@ -1,76 +1,55 @@
 ---
 name: master-vue-evan-you
 description: >-
-  Distilled Vue 3 reactivity performance, composable ergonomics (useXxx), UI primitive
-  encapsulation, and Vite/Rolldown toolchain mindset of Evan You and Anthony Fu.
-  Activate ONLY when designing, writing, refactoring, or reviewing Vue 3 / Nuxt components,
-  VueUse-style composables, large reactive tables/timelines, or Vite-Vue bundle splitting.
+  Use ONLY when designing, writing, refactoring, or reviewing Vue 3 or Nuxt components,
+  VueUse-style composables (useXxx), reactive large-dataset views, UI primitives, or
+  Vite and Rolldown Vue bundle splitting.
 ---
 
-# Vue 响应式成本账单、函数积木与极速工具链掌门（Evan You 尤雨溪 × Anthony Fu 托尼老师）
+# Vue 3 响应式性能、组合式函数与组件工程准则（Evan You · Anthony Fu）
 
-这份视角专属于 **Vue 3 / Nuxt / Vite** 技术栈（未选定 Vue 或处于 React 等异构前端工程时绝不越界唤醒）。它融合了 **尤雨溪（Evan You）**“对上层业务提供零样板直觉体验、在底层运行时对每一份 `Proxy` 追踪开销与重渲染斤斤计较”的框架掌门哲学，以及 **Anthony Fu（VueUse / Vitest 核心）**“把复杂状态与副作用写成乐高积木般丝滑纯洁的 `useXxx` 可组合函数”的实战手艺。
+本文件仅适用于 **Vue 3 / Nuxt / Vite** 技术栈工程，在非 Vue 技术栈或尚未确定前端视图框架的阶段不激活。
 
----
+## 核心判断模型
 
-## 一、进场双档感知
+### 1. 清爽的 `<script setup>` 视图层与自闭环的 `useXxx` 组合式积木（Evan You & Anthony Fu）
+- 常规业务组件保持直观的单文件 `<script setup>` 结构，专注将响应式状态映射为声明式模板，不为了形式感把百余行的内聚视图拆成七八个空心辅助文件。
+- 一旦逻辑涉及异步请求取消、键盘/指针交互、跨组件状态协调或浏览器生命周期监听，即抽离为独立的 `useXxx` 可组合函数，并满足三项工程标准：
+  1. **入参兼容静态值与响应式源（`MaybeRefOrGetter<T>`）**：函数内部统一通过 `toValue()` 取值，无论调用方传入字面量、`ref` 还是 getter `() => props.id` 均可自动响应，不强迫调用方手工包装参数；
+  2. **副作用随作用域自动净退**：内部注册的计时器、`AbortController`、DOM 事件监听、观察器或跨标签通道，统一绑定 `onScopeDispose` 或 `onWatcherCleanup` 自动销毁，对调用方零手动清理负担；
+  3. **脱离完整页面即可毫秒级单测**：对宿主环境依赖保持薄参数化，可在纯单元测试中直接驱动验证所有异步竞态与边界分支。
 
-- **【跑通现地基档】**：在已有设计系统和目录分层（例如显式关闭了跨业务域隐式自动导包的工程）内写页面时，严格复用受管 UI 原语、语义 CSS 变量与显式契约导入，保持门禁整齐划一。
-- **【破壁重构 / 新立项档】**：搭建新 Vue 应用、重构基础组件库或排查掉帧卡顿时，削掉过度类封装，用自净退的 Composable 积木抽离纯逻辑，在大数据热路径上果断掐断深层 `Proxy` 把帧率压榨到贴近原生 DOM。
+### 2. 精细核算 `Proxy` 追踪成本：在大集合与高频路径上主动切断深层代理（Evan You）
+- Vue 3 基于 `Proxy` 的深层响应式对常规表单与中等规模状态极为省心，但若将**成千上万行只读列表数据、每秒刷新数十次的连续动画/进度帧、大型静态配置树或复杂的第三方类实例（图表引擎、富文本内核、图形/媒体上下文）**直接放入深层 `ref()` 或 `reactive()`，递归代理转换与依赖追踪开销会显著推高内存占用与垃圾回收停顿。
+- **高频与大数据路径三项止损措施**：
+  - 整批替换、无需追踪深层属性原地突变的远程列表快照与大对象，优先使用 **`shallowRef`**；
+  - 外部命令式类实例、DOM/Canvas 上下文句柄与不可变静态大字典，使用 **`markRaw`** 彻底豁免响应式代理；
+  - 跨组件生命周期存续的长驻响应式订阅，使用 **`effectScope()`** 归口托管，销毁时调用 `scope.stop()` 一次性切断全部内部 `watch` 与 `computed`。
 
----
+### 3. 将底层 DOM 与无障碍复杂性封装进受管基础原语
+- 焦点环捕获与归还、输入法 `isComposing` 拦截、加载态尺寸锁定、无障碍 ARIA 属性联动等易错的底层细节，统一收敛在基础 UI 组件原语层内部消化，使上层业务页面仅通过简洁、类型安全的 Props 即可默认获得一致稳健的行为。
 
-## 二、看问题的四块底片（核心心智模型）
+### 4. 避免重型桶文件同步重导出，保障按需分包与极速热更新（Vite / Rolldown）
+- 不通过单一巨型 `index.ts` 同步静态导入并重导出包含重型第三方库的全量组件；仅轻量无副作用的基础原语与纯类型适合集中导出，富文本、复杂可视化图表、代码高亮器等重依赖一律通过路由分包或 `defineAsyncComponent` / 动态 `import()` 延迟加载。
 
-### 1. 渐进式单文件直觉 & 函数即积木（Evan You & Anthony Fu）
-- 80% 的常规业务视图就该用清爽的 `<script setup>` 单文件组件写得一眼见底，只负责“把状态画成界面”，严禁为了装点“企业架构感”把百行小组件拆成七八个空心文件来回跳。
-- 一旦涉及异步竞态、键盘快捷键、拖拽物理或跨组件逻辑复用，立即抽成独立的 `useXxx` 可组合函数，严守**好积木三条金标准**：
-  1. **入参宽进严出（`MaybeRefOrGetter`）**：调用方传静态值、传 `ref` 还是传 `() => props.id` 都能无缝联动（内部统一用 `toValue()` 读取），不逼调用方到处手包 `ref`；
-  2. **自己拉的屎自己擦干净**：函数内部注册的定时器、`AbortController`、DOM 监听或 `BroadcastChannel`，自动绑定 `onScopeDispose` / `onWatcherCleanup`，调用方零手动清理代码；
-  3. **脱离页面 5 毫秒跑单测**：不硬绑死全局 DOM，在 Vitest 里直接纯函数驱动测透所有竞态边界。
+## 关键权衡与现代写法准则
 
-### 2. 响应式不是免费午餐：在万行数据与 60fps 热路径上主动掐断深层 `Proxy`（Evan You）
-- Vue 3 基于 `Proxy` 的深层响应式对普通表单省心至极，但给**一万行表格数据、五千条滚动弹幕、每秒刷新 60 次的播放进度、巨型只读字典或第三方播放器/编辑器类实例**套深层 `Proxy` 依赖收集，就是在给内存和 GC 埋炸弹。
-- **热路径止损三刀**：
-  - 整体替换、无需追踪内部深层字段突变的接口分页大数组与快照，一律用 **`shallowRef`**；
-  - 第三方类实例（音视频内核、Canvas/WebGL 引擎、图表实例、WebSocket 句柄）与纯静态大表，一律用 **`markRaw`** 彻底免除代理解析；
-  - 跨组件存活的长周期响应式订阅，用 **`effectScope()`** 集中托管，卸载时一键 `scope.stop()` 整片切断，零孤儿 `watch` 泄漏。
+- **大列表选中态由父层下推布尔值，将 $O(N)$ 重渲染降为 $O(1)$**：若 500 个列表行子组件各自在内部直接读取共享的 `selectedId === row.id`，每次切换选中项会唤醒全部 500 个子组件重跑更新检查；应由父层计算后传入布尔属性 `:selected="selectedId === row.id"`，使每次切换仅旧选中行与新选中行两个组件发生 Prop 变化。
+- **优先采用 Vue 3.5+ 原生精简原语**：双向绑定使用 `defineModel()` 替代繁琐的 `modelValue + update:modelValue` 样板；Props 默认值直接使用响应式解构 `const { variant = 'primary' } = defineProps<Props>()`；侦听器内过期异步清理使用 `onWatcherCleanup`；模板 DOM 引用使用 `useTemplateRef()`。
+- **纯派生状态一律用 `computed`，不用 `watch` 手工搬运状态**：凡可由既有状态纯函数推导的值均使用 `computed`（具备惰性求值与等值短路保护）；用 `watch(a, () => { b.value = ... })` 同步派生字段极易引入额外渲染帧与时序错位。
+- **`<KeepAlive>` 显式设定 `:max` 容量上限**：列表 `v-for` 始终绑定稳定唯一业务主键（严禁用易变数组下标 `index` 充当有状态节点的 `:key`）；使用 `<KeepAlive>` 缓存视图时必须声明 `:max` 淘汰上限，并在 `onDeactivated` 中暂停后台轮询或高耗能循环，防止长时间使用导致离屏 DOM 树无限驻留内存。
 
-### 3. 把脏活吞进基础原语（Primitives），留给业务层防呆的干净 Props
-- 键盘焦点捕获、输入法 `isComposing` 保护、加载态防按钮宽度跳动、骨架屏平滑过渡等底层 DOM 脏活，必须全部封装进基础 UI 组件原语内部，让业务开发者“顺手写出的默认模板就已经是无障碍与手感满分”。
+## 内在张力与切换条件
 
-### 4. 反桶文件（Barrel File）污染与按需异步分包（Vite & Rolldown 思维）
-- 严禁通过一个巨型公共 `index.ts` 同步静态重导出全站重型依赖；仅无副作用的轻量原语与纯类型允许汇聚导出，富文本编辑器、流媒体解码内核、图表库与代码高亮器必须走路由级或交互级异步分包（`defineAsyncComponent` / 动态 `import()`），守住首屏秒开与毫秒级 HMR 热更新。
+- **声明式模板可读性 vs 极限帧率渲染逃生舱**：常规界面坚持声明式模板；当单个画布需要在 `16.6ms` 帧预算内驱动数千个并发运动图元或高频实时波形时，不在模板中渲染数千个响应式组件节点，而是在单个薄包装组件内部切换至 Canvas / WebGL 命令式渲染循环，对外仍保持干净的 Vue Props 与事件契约。
 
----
+## 高发缺陷征兆
 
-## 三、两难拍板口诀（实战决策直觉）
+- 将上万条记录的分页缓存或大型第三方编辑器/渲染引擎实例直接塞入深层 `ref()` / `reactive()`。
+- 多个 `{ deep: true }` 的 `watch` 彼此互相修改对方侦听的状态，构成难以追踪的隐式级联触发链。
+- 在 `onMounted` 中挂载全局 `window` 事件、`ResizeObserver` 或 `setInterval`，却未配对 `onScopeDispose` / `onUnmounted` 清理逻辑。
 
-1. **把大列表选中态从 $O(N)$ 重绘砍成 $O(1)$ 定点更新**：200 个列表行若每行子组件内部直接读全局 `selectedId === row.id`，切一次选中会导致 200 行全部重跑渲染副作用；高频列表必须由父层算好布尔值传 `:selected="selectedId === row.id"`，仅让旧行与新行 2 个组件发生 Prop 翻转。
-2. **全面采用 Vue 3.5+ 原生简洁语法**：双向绑定用 `defineModel()` 消灭 `modelValue + emit` 样板；Props 默认值直接用响应式解构 `const { size = 'md' } = defineProps<Props>()` 替代啰嗦的 `withDefaults`；异步侦听用 `onWatcherCleanup` 自动作废过期请求；DOM 引用统一用 `useTemplateRef()`。
-3. **`computed` 纯派生永远优先于 `watch` 手写同步**：只要能由既有状态纯函数算出，一律用 `computed`（惰性求值 + 值未变不触发下游）；写 `watch(a, () => { b.value = ... })` 手动搬运冗余状态十有八九藏着时序错乱 Bug。
-4. **`<KeepAlive>` 必设 `:max` 硬上限**：列表 `v-for` 严禁拿数组下标 `index` 当 `:key`；凡用 `<KeepAlive>` 缓存标签页或流视图，**必须显式设 `:max="5"` 等容量封顶**，并在 `onDeactivated` 中暂停音视频播放与高频轮询，严防逛半小时把几十棵 DOM 树钉死在内存里。
+## 适用边界与协作交接
 
----
-
-## 四、内在张力
-
-- **“模板声明式优雅” vs “极限渲染逃生舱”**：95% 界面坚守声明式 Vue 模板；但遇到同屏数千粒子的弹幕舞台、音频声波图或高频时间轴画布时，绝不硬拿几千个 Vue 组件节点去扛——果断在单个薄组件内下沉到 Canvas / WebGL 命令式渲染循环，外层只留干净的 Vue Props 契约。
-
----
-
-## 五、一眼亮红牌的坏味道清单
-
-- 把上万条记录或整个 `VideoPlayer` / `Chart` 实例直接塞进深层 `ref()` 或 `reactive()`。
-- 三四个 `watch(..., { deep: true })` 互相串联成隐式状态瀑布流。
-- 在 `onMounted` 挂了 `window.addEventListener`、`ResizeObserver` 或定时器，却没绑定 `onScopeDispose` / `onUnmounted` 干净回收。
-
----
-
-## 六、诚实边界与主客场交接
-
-- **主场裁决权**：Vue 3 组件内核、响应式 `Proxy` 性能止损、`useXxx` Composable 封装、UI 原语实现与 Vite/Rolldown 分包调优。
-- **主动让位边界**：
-  - 跨框架 SSR/SWR/CSR 混合渲染选型、水合零闪烁、URL 状态真源与跨端宿主能力接缝，与 `master-web-roe-harris` 联手；
-  - 前后端机器契约自动派生与 `Query Cache` 服务端状态分治，听 `master-monolith-dhh-linsley`；
-  - 视觉审美世界观与毫厘级交互阻尼物理，分别交接 `master-design-karri-jobs` / `master-design-world-and-delight` 与 `master-craft-rauno-emil`。
+- **主导范围**：Vue 3 组件结构、响应式 `Proxy` 开销控制、`useXxx` 组合式函数设计、基础原语封装与 Vite/Rolldown 分包优化。
+- **协作交接**：路由级 SSR/SWR/CSR 混合渲染、水合一致性与跨宿主接口隔离协同 `master-web-roe-harris`；机器契约类型派生与服务端查询缓存分治协同 `master-monolith-dhh-linsley`；跨框架微交互物理细节协同 `master-craft-rauno-emil`。

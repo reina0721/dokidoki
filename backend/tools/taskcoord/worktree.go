@@ -159,6 +159,11 @@ func CreateWorktree(layout RepoLayout, id, fromRef, branch string) (WorktreeResu
 	if _, err := gitTrim(wtPath, "config", "rerere.enabled", "true"); err != nil {
 		return WorktreeResult{}, codedf("WORKTREE_CONFIG_FAILED", "%v", err)
 	}
+	if mainFileMode, fmErr := gitTrim(layout.MainRoot, "config", "--get", "core.filemode"); fmErr == nil && strings.EqualFold(mainFileMode, "false") {
+		if _, err := gitTrim(wtPath, "config", "core.filemode", "false"); err != nil {
+			return WorktreeResult{}, codedf("WORKTREE_CONFIG_FAILED", "%v", err)
+		}
+	}
 
 	src, agentsErr := MaterializeAgentsFile(layout.MainRoot, wtPath, false)
 	if agentsErr != nil {
