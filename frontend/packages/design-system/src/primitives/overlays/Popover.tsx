@@ -1,0 +1,64 @@
+import { Popover as BasePopover } from '@base-ui/react/popover'
+import type { ReactElement, ReactNode } from 'react'
+
+export interface PopoverProps {
+  readonly trigger: ReactElement
+  readonly children: ReactNode
+  readonly side?: 'top' | 'bottom' | 'left' | 'right'
+  readonly align?: 'start' | 'center' | 'end'
+  readonly sideOffset?: number
+  readonly noPadding?: boolean
+  readonly open?: boolean
+  readonly onOpenChange?: (open: boolean) => void
+  readonly testId?: string
+}
+
+/**
+ * Borderless Tier 1 specular acrylic anchored Popover (`Flyout`).
+ */
+export function Popover({
+  trigger,
+  children,
+  side = 'bottom',
+  align = 'center',
+  sideOffset = 10,
+  noPadding = false,
+  open,
+  onOpenChange,
+  testId,
+}: PopoverProps) {
+  return (
+    <BasePopover.Root open={open} onOpenChange={onOpenChange}>
+      <BasePopover.Trigger render={trigger} />
+      <BasePopover.Portal>
+        <BasePopover.Positioner
+          side={side}
+          align={align}
+          sideOffset={sideOffset}
+          collisionPadding={16}
+          style={{ zIndex: 'var(--dkf-z-popover)' }}
+        >
+          <BasePopover.Popup
+            data-testid={testId}
+            className={[
+              'dkf-acrylic',
+              'dkf-acrylic--radius-md',
+              'dkf-popover-popup',
+              noPadding ? 'dkf-popover-popup--flush' : null,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            style={{
+              transition:
+                'opacity 180ms var(--dkf-ease-out-max), transform 200ms var(--dkf-ease-out-damped)',
+            }}
+          >
+            {children}
+          </BasePopover.Popup>
+        </BasePopover.Positioner>
+      </BasePopover.Portal>
+    </BasePopover.Root>
+  )
+}
+
+export const Flyout = Popover

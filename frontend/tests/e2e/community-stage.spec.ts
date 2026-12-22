@@ -181,6 +181,110 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
   })
 
+  test('executes 4 consecutive Light <-> Dark circular ViewTransitions without zombie 0px clip-path, dead-zone stall, or lost modal origin', async ({
+    page,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+
+    const toggleBtn = page.getByTestId('theme-toggle-btn')
+    const btnBox = await toggleBtn.boundingBox()
+    expect(btnBox).not.toBeNull()
+
+    const inspectDarkToLightMidFlight = async () => {
+      await toggleBtn.click()
+      await page.waitForTimeout(100)
+      const midFlight = await page.evaluate(() => {
+        const root = document.documentElement
+        const oldClip = getComputedStyle(root, '::view-transition-old(root)').clipPath
+        const newClip = getComputedStyle(root, '::view-transition-new(root)').clipPath
+        const match = /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(newClip)
+        return {
+          theme: root.dataset.theme,
+          inlineStyleCount: root.style.length,
+          oldClip,
+          newClip,
+          radiusPx: match ? Number(match[1]) : null,
+          originX: match ? Number(match[2]) : null,
+          originY: match ? Number(match[3]) : null,
+        }
+      })
+
+      expect(midFlight.theme).toBe('light')
+      expect(midFlight.inlineStyleCount).toBe(0)
+
+      if (browserName === 'chromium') {
+        // Must NEVER regress to zombie circle(0px) from the preceding Light -> Dark toggle
+        expect(midFlight.oldClip).toBe('none')
+        // Immediate-launch curve must already open well past the old 50px dead-zone by 100ms
+        expect(midFlight.radiusPx).not.toBeNull()
+        expect(midFlight.radiusPx ?? 0).toBeGreaterThanOrEqual(220)
+        if (btnBox) {
+          expect(Math.abs((midFlight.originX ?? 0) - (btnBox.x + btnBox.width / 2))).toBeLessThanOrEqual(30)
+          expect(Math.abs((midFlight.originY ?? 0) - (btnBox.y + btnBox.height / 2))).toBeLessThanOrEqual(30)
+        }
+      }
+
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+      const settled = await page.evaluate(() => ({
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        liveRootAnimations: document.documentElement.getAnimations().length,
+      }))
+      expect(settled.bodyBg).toBe('rgb(255, 255, 255)')
+      expect(settled.liveRootAnimations).toBe(0)
+    }
+
+    // Toggle #1: Light -> Dark
+    await toggleBtn.click()
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+    expect(await page.evaluate(() => document.documentElement.style.length)).toBe(0)
+
+    // Toggle #2: Dark -> Light (exact scenario previously broken by zombie fill:'forwards')
+    await inspectDarkToLightMidFlight()
+
+    // Toggle #3: Light -> Dark
+    await toggleBtn.click()
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+
+    // Toggle #4: Dark -> Light (confirms unlimited round-trip stability)
+    await inspectDarkToLightMidFlight()
+
+    // Appearance modal ThemeSchemeCard click must originate from the clicked card, not viewport center
+    await page.getByTestId('open-appearance-btn').click()
+    await expect(page.getByTestId('appearance-modal-body')).toBeVisible()
+
+    const darkCard = page.getByTestId('scheme-card-dark')
+    const darkCardBox = await darkCard.boundingBox()
+    expect(darkCardBox).not.toBeNull()
+    await darkCard.click()
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+
+    const lightCard = page.getByTestId('scheme-card-light')
+    const lightCardBox = await lightCard.boundingBox()
+    expect(lightCardBox).not.toBeNull()
+    await lightCard.click()
+    await page.waitForTimeout(100)
+    if (browserName === 'chromium' && lightCardBox) {
+      const modalSpread = await page.evaluate(() => ({
+        oldClip: getComputedStyle(document.documentElement, '::view-transition-old(root)').clipPath,
+        newClip: getComputedStyle(document.documentElement, '::view-transition-new(root)').clipPath,
+      }))
+      expect(modalSpread.oldClip).toBe('none')
+      const m = /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(modalSpread.newClip)
+      expect(m).not.toBeNull()
+      const cx = lightCardBox.x + lightCardBox.width / 2
+      const cy = lightCardBox.y + lightCardBox.height / 2
+      expect(Math.abs(Number(m?.[2] ?? 0) - cx)).toBeLessThanOrEqual(45)
+      expect(Math.abs(Number(m?.[3] ?? 0) - cy)).toBeLessThanOrEqual(45)
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+  })
+
   test('keeps 390x844 mobile viewport overflow-free with centered floating safe-area bottom Dock', async ({
     page,
   }) => {

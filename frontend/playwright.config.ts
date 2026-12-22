@@ -27,7 +27,7 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        command: `HOST=127.0.0.1 PORT=${PORT} node apps/web/.output/server/index.mjs`,
+        command: `HOST=127.0.0.1 PORT=${PORT} DOKIDOKI_ENABLE_DEV_COMPONENTS=true node apps/web/.output/server/index.mjs`,
         url: `${BASE_URL}/_web/healthz`,
         reuseExistingServer: !process.env.CI,
         timeout: 60_000,

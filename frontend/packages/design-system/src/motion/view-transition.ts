@@ -5,59 +5,107 @@ export interface ThemeTransitionOrigin {
   readonly y: number
 }
 
-const TRANSITION_LOCK_CSS = `
-*,
-*::before,
-*::after {
-  -webkit-transition: none !important;
-  transition: none !important;
+export interface TransitionOriginEventLike {
+  readonly clientX: number
+  readonly clientY: number
+  readonly detail?: number
+  readonly currentTarget?: EventTarget | null
 }
 
-::view-transition {
-  pointer-events: none !important;
+interface ViewTransitionHandle {
+  readonly ready: Promise<void>
+  readonly finished: Promise<void>
+  skipTransition?: () => void
 }
 
-::view-transition-group(root),
-::view-transition-old(root),
-::view-transition-new(root),
-::view-transition-old(*),
-::view-transition-new(*) {
-  animation: none !important;
-  transition: none !important;
-  mix-blend-mode: normal !important;
-}
-`
+const SPREAD_DURATION_MS = 420
+const SHRINK_DURATION_MS = 400
+const SPREAD_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const SHRINK_EASING = 'cubic-bezier(0.32, 0.08, 0.24, 1)'
 
-function lockAllCssTransitions(doc: Document): () => void {
-  if (typeof CSSStyleSheet !== 'undefined' && Array.isArray(doc.adoptedStyleSheets)) {
-    try {
-      const sheet = new CSSStyleSheet()
-      sheet.replaceSync(TRANSITION_LOCK_CSS)
-      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]
-      return () => {
-        doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(s => s !== sheet)
+let lastPointerOrigin: ThemeTransitionOrigin | undefined
+let pointerTrackerInstalled = false
+let activeTransition: ViewTransitionHandle | null = null
+let transitionEpoch = 0
+
+function ensurePointerOriginTracker(doc: Document): void {
+  if (pointerTrackerInstalled || typeof window === 'undefined') return
+  pointerTrackerInstalled = true
+  doc.addEventListener(
+    'pointerdown',
+    event => {
+      if (event.clientX !== 0 || event.clientY !== 0) {
+        lastPointerOrigin = { x: event.clientX, y: event.clientY }
       }
-    } catch {
-      // Fallback to <style> injection below
-    }
-  }
+    },
+    { capture: true, passive: true },
+  )
+}
 
-  const styleEl = doc.createElement('style')
-  styleEl.setAttribute('data-dkf-vt-lock', 'true')
-  styleEl.textContent = TRANSITION_LOCK_CSS
-  doc.head.appendChild(styleEl)
-  return () => {
-    styleEl.remove()
+function getElementCenter(el: Element | null | undefined): ThemeTransitionOrigin | undefined {
+  if (!el || typeof el.getBoundingClientRect !== 'function') return undefined
+  const rect = el.getBoundingClientRect()
+  if (rect.width <= 0 && rect.height <= 0) return undefined
+  return {
+    x: rect.left + rect.width / 2,
+    y: rect.top + rect.height / 2,
   }
 }
 
 /**
- * KIRAKIRA-Cerasus asymmetric circular Day/Night ViewTransition with dual anti-flash locks:
- * 1. Injects a global `transition: none !important` stylesheet prior to `startViewTransition`
- *    and forces synchronous style/layout flush inside `update` so buttons, tabs, and inputs
- *    never lag in bright white inside the dark circle.
- * 2. Uses `fill: 'forwards'` on pseudo-element `clipPath` + `zIndex` WAAPI animations and waits
- *    for `vt.finished` + 1 rAF before releasing the transition lock, eliminating end-frame secondary flash.
+ * Resolves exact circular transition origin from pointer click coordinates,
+ * falling back cleanly to the activated button center on keyboard Enter/Space (`detail === 0`).
+ */
+export function resolveTransitionOriginFromEvent(
+  event?: TransitionOriginEventLike | null,
+): ThemeTransitionOrigin | undefined {
+  if (!event) return undefined
+  const isKeyboardActivation = event.detail === 0 && event.clientX === 0 && event.clientY === 0
+  if (!isKeyboardActivation && (event.clientX !== 0 || event.clientY !== 0)) {
+    return { x: event.clientX, y: event.clientY }
+  }
+  if (event.currentTarget instanceof Element) {
+    return getElementCenter(event.currentTarget)
+  }
+  return undefined
+}
+
+function resolveEffectiveOrigin(
+  doc: Document,
+  explicitOrigin?: ThemeTransitionOrigin,
+): ThemeTransitionOrigin {
+  if (
+    explicitOrigin &&
+    Number.isFinite(explicitOrigin.x) &&
+    Number.isFinite(explicitOrigin.y) &&
+    (explicitOrigin.x !== 0 || explicitOrigin.y !== 0)
+  ) {
+    return explicitOrigin
+  }
+  const activeCenter = getElementCenter(doc.activeElement)
+  if (lastPointerOrigin) {
+    return lastPointerOrigin
+  }
+  if (activeCenter) {
+    return activeCenter
+  }
+  return {
+    x: window.innerWidth / 2,
+    y: window.innerHeight / 2,
+  }
+}
+
+/**
+ * Zero-residue, zero-dead-zone circular Day/Night ViewTransition (KIRAKIRA-Cerasus inspired):
+ * 1. Uses precompiled static `[data-vt-running='true']` CSS rules instead of dynamically mutating
+ *    `adoptedStyleSheets`, eliminating pre/post full-tree stylesheet cascade stalls and pausing
+ *    background infinite `@keyframes` during the sweep.
+ * 2. Never uses `fill: 'forwards'` on `::view-transition-*(root)` pseudo-elements and explicitly
+ *    pins `bottomPseudo` to `clipPath: ['none', 'none']` + cancels all WAAPI instances in `finally`,
+ *    preventing Click #1 (`Light -> Dark`) from leaving a zombie `circle(0px)` clip on
+ *    `::view-transition-old(root)` that would blank the screen on Click #2 (`Dark -> Light`).
+ * 3. Uses immediate-launch asymmetric deceleration curves (`420ms` spread / `400ms` shrink) with
+ *    zero perceptual dead-zone and full concurrency safety via `transitionEpoch` + `skipTransition()`.
  */
 export async function runThemeCircleViewTransition(
   toDark: boolean,
@@ -71,45 +119,70 @@ export async function runThemeCircleViewTransition(
 
   const doc = document
   const root = doc.documentElement
+  ensurePointerOriginTracker(doc)
+
+  const epoch = ++transitionEpoch
+  if (activeTransition) {
+    try {
+      activeTransition.skipTransition?.()
+    } catch {
+      // Ignore already-finished transition skip errors
+    }
+    activeTransition = null
+  }
+
+  let applied = false
+  const applyOnce = () => {
+    if (applied) return
+    applied = true
+    applyDomChange()
+    // Force synchronous style resolution before the browser snapshots ::view-transition-new(root)
+    void root.offsetHeight
+  }
+
+  const releaseLock = () => {
+    if (transitionEpoch !== epoch) return
+    requestAnimationFrame(() => {
+      if (transitionEpoch === epoch) {
+        delete root.dataset.vtRunning
+      }
+    })
+  }
+
   const startVT = (doc as Document & {
-    startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> }
+    startViewTransition?: (cb: () => void) => ViewTransitionHandle
   }).startViewTransition
 
-  if (!startVT || isReducedMotionPreferred(doc)) {
-    const unlock = lockAllCssTransitions(doc)
-    applyDomChange()
-    void root.offsetHeight
-    requestAnimationFrame(() => unlock())
+  if (!startVT || isReducedMotionPreferred(doc) || doc.visibilityState === 'hidden') {
+    root.dataset.vtRunning = 'true'
+    applyOnce()
+    releaseLock()
     return
   }
 
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const x = origin?.x ?? vw / 2
-  const y = origin?.y ?? vh / 2
+  const { x, y } = resolveEffectiveOrigin(doc, origin)
   const endRadius = Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y))
 
-  const unlock = lockAllCssTransitions(doc)
-  let released = false
-  const safeRelease = () => {
-    if (released) return
-    released = true
-    requestAnimationFrame(() => {
-      unlock()
-    })
-  }
+  root.dataset.vtRunning = 'true'
+
+  let vt: ViewTransitionHandle | null = null
+  let bottomPin: Animation | null = null
+  let clipAnim: Animation | null = null
 
   try {
-    const vt = startVT.call(doc, () => {
-      applyDomChange()
-      // Force synchronous style resolution before the browser snapshots ::view-transition-new(root)
-      void root.offsetHeight
-      void getComputedStyle(root).backgroundColor
-    })
+    vt = startVT.call(doc, applyOnce)
+    activeTransition = vt
 
     await vt.ready
+    if (transitionEpoch !== epoch) {
+      return
+    }
 
     const isSpread = !toDark
+    const duration = isSpread ? SPREAD_DURATION_MS : SHRINK_DURATION_MS
+    const easing = isSpread ? SPREAD_EASING : SHRINK_EASING
     const circleFrames = isSpread
       ? [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`]
       : [`circle(${endRadius}px at ${x}px ${y}px)`, `circle(0px at ${x}px ${y}px)`]
@@ -117,27 +190,45 @@ export async function runThemeCircleViewTransition(
     const topPseudo = isSpread ? '::view-transition-new(root)' : '::view-transition-old(root)'
     const bottomPseudo = isSpread ? '::view-transition-old(root)' : '::view-transition-new(root)'
 
-    const bottomPin = root.animate(
-      { zIndex: ['1', '1'] },
-      { duration: 340, fill: 'forwards', pseudoElement: bottomPseudo },
+    bottomPin = root.animate(
+      {
+        clipPath: ['none', 'none'],
+        zIndex: ['1', '1'],
+      },
+      {
+        duration,
+        pseudoElement: bottomPseudo,
+      },
     )
-    const clipAnim = root.animate(
+
+    clipAnim = root.animate(
       {
         clipPath: circleFrames,
         zIndex: ['2147483647', '2147483647'],
       },
       {
-        duration: 340,
-        easing: 'cubic-bezier(0.75, 0, 0, 1)',
-        fill: 'forwards',
+        duration,
+        easing,
         pseudoElement: topPseudo,
       },
     )
 
-    await Promise.all([clipAnim.finished, bottomPin.finished, vt.finished])
+    await Promise.allSettled([clipAnim.finished, bottomPin.finished, vt.finished])
   } catch {
-    // Gracefully absorb aborted transition on rapid double-click
+    // Gracefully absorb aborted transition on rapid multi-click or hidden tab
   } finally {
-    safeRelease()
+    if (transitionEpoch === epoch) {
+      applyOnce()
+    }
+    try {
+      clipAnim?.cancel()
+      bottomPin?.cancel()
+    } catch {
+      // Ignore already-cancelled animations
+    }
+    if (activeTransition === vt) {
+      activeTransition = null
+    }
+    releaseLock()
   }
 }

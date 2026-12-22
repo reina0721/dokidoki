@@ -18,6 +18,7 @@ import {
   TextField,
   Upload,
   User,
+  resolveTransitionOriginFromEvent,
 } from '@dokidoki/design-system'
 import { SUPPORTED_LOCALES, type SupportedLocale, type TranslationKey } from '@dokidoki/i18n'
 import { useState, type MouseEvent, type ReactNode } from 'react'
@@ -91,7 +92,7 @@ export function CommunityAppShell({
   }
 
   const handleToggleDark = (event: MouseEvent<HTMLButtonElement>) => {
-    void toggleDarkMode({ x: event.clientX, y: event.clientY })
+    void toggleDarkMode(resolveTransitionOriginFromEvent(event))
   }
 
   return (

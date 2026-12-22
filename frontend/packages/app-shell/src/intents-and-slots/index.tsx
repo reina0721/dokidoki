@@ -15,12 +15,15 @@ import {
   TextField,
   ThemeSchemeCard,
   ToastStack,
+  TooltipProvider,
   applyDerivedThemeToElement,
   normalizeHexColor,
   resolveEffectiveSeedHex,
+  resolveTransitionOriginFromEvent,
   runThemeCircleViewTransition,
   useToastQueue,
   type ThemeTransitionOrigin,
+  type ToastPushOptions,
   type ToastTone,
   type VisualPreferencesSnapshot,
 } from '@dokidoki/design-system'
@@ -39,10 +42,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
 } from 'react'
+import { flushSync } from 'react-dom'
 
 export interface AppShellSession {
   readonly authenticated: boolean
@@ -76,7 +81,11 @@ export interface AppShellContextValue {
   readonly signInWithDisplayName: (displayName: string) => Promise<void>
   readonly signOut: () => void
   readonly requireAuthThen: (intentLabel: string, action: () => void | Promise<void>) => void
-  readonly pushToast: (message: string, tone?: ToastTone) => void
+  readonly pushToast: (
+    message: string,
+    tone?: ToastTone,
+    durationOrOptions?: number | ToastPushOptions,
+  ) => string
 }
 
 const AppShellContext = createContext<AppShellContextValue | null>(null)
@@ -116,6 +125,9 @@ export function AppShellProvider({
   const [locale, setLocaleState] = useState<SupportedLocale>(() => normalizeLocale(initialLocale))
   const [visualPrefs, setVisualPrefs] = useState<VisualPreferencesSnapshot>(DEFAULT_VISUAL_PREFERENCES)
   const [isDark, setIsDark] = useState<boolean>(() => resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType))
+  const prefsRef = useRef<VisualPreferencesSnapshot>(DEFAULT_VISUAL_PREFERENCES)
+  const isDarkRef = useRef<boolean>(resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType))
+  const hasUserMutatedPrefsRef = useRef(false)
   const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [session, setSession] = useState<AppShellSession>(initialSession)
   const [loginOpen, setLoginOpen] = useState(false)
@@ -135,9 +147,12 @@ export function AppShellProvider({
   useEffect(() => {
     let cancelled = false
     void ports.storage.getJSON<Partial<VisualPreferencesSnapshot>>(THEME_PREF_STORAGE_KEY).then(saved => {
-      if (cancelled) return
+      if (cancelled || hasUserMutatedPrefsRef.current) return
       if (!saved) {
-        syncDocumentVisualState(DEFAULT_VISUAL_PREFERENCES, resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType))
+        const defaultDark = resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType)
+        prefsRef.current = DEFAULT_VISUAL_PREFERENCES
+        isDarkRef.current = defaultDark
+        syncDocumentVisualState(DEFAULT_VISUAL_PREFERENCES, defaultDark)
         return
       }
       const hydrated: VisualPreferencesSnapshot = {
@@ -152,6 +167,8 @@ export function AppShellProvider({
         reducedMotion: saved.reducedMotion ?? DEFAULT_VISUAL_PREFERENCES.reducedMotion,
       }
       const nextDark = resolveIsDark(hydrated.themeType)
+      prefsRef.current = hydrated
+      isDarkRef.current = nextDark
       setVisualPrefs(hydrated)
       setIsDark(nextDark)
       syncDocumentVisualState(hydrated, nextDark)
@@ -161,50 +178,93 @@ export function AppShellProvider({
     }
   }, [ports])
 
-  const commitPrefs = useCallback(
-    (updater: (prev: VisualPreferencesSnapshot) => VisualPreferencesSnapshot, explicitDark?: boolean) => {
-      setVisualPrefs(prev => {
-        const next = updater(prev)
-        const nextDark = explicitDark ?? resolveIsDark(next.themeType)
+  const applyVisualPrefs = useCallback(
+    (
+      next: VisualPreferencesSnapshot,
+      nextDark: boolean,
+      options?: { readonly syncReact?: boolean; readonly deferPersist?: boolean },
+    ) => {
+      hasUserMutatedPrefsRef.current = true
+      prefsRef.current = next
+      isDarkRef.current = nextDark
+      syncDocumentVisualState(next, nextDark)
+
+      const commitState = () => {
+        setVisualPrefs(next)
         setIsDark(nextDark)
-        syncDocumentVisualState(next, nextDark)
+      }
+
+      if (options?.syncReact && typeof document !== 'undefined') {
+        flushSync(commitState)
+      } else {
+        commitState()
+      }
+
+      if (!options?.deferPersist) {
         void ports.storage.setJSON(THEME_PREF_STORAGE_KEY, next)
-        return next
-      })
+      }
     },
     [ports],
+  )
+
+  const commitPrefs = useCallback(
+    (updater: (prev: VisualPreferencesSnapshot) => VisualPreferencesSnapshot, explicitDark?: boolean) => {
+      const next = updater(prefsRef.current)
+      const nextDark = explicitDark ?? resolveIsDark(next.themeType)
+      applyVisualPrefs(next, nextDark)
+    },
+    [applyVisualPrefs],
   )
 
   const setThemeType = useCallback(
     async (mode: VisualPreferencesSnapshot['themeType'], origin?: ThemeTransitionOrigin) => {
       const targetDark = resolveIsDark(mode)
-      if (targetDark !== isDark) {
+      const nextPrefs: VisualPreferencesSnapshot = {
+        ...prefsRef.current,
+        themeType: mode,
+      }
+      const needsTransition = targetDark !== isDarkRef.current
+      hasUserMutatedPrefsRef.current = true
+      prefsRef.current = nextPrefs
+      isDarkRef.current = targetDark
+
+      if (needsTransition) {
         await runThemeCircleViewTransition(
           targetDark,
           () => {
-            commitPrefs(prev => ({ ...prev, themeType: mode }), targetDark)
+            applyVisualPrefs(nextPrefs, targetDark, { syncReact: true, deferPersist: true })
           },
           origin,
         )
+        void ports.storage.setJSON(THEME_PREF_STORAGE_KEY, prefsRef.current)
       } else {
-        commitPrefs(prev => ({ ...prev, themeType: mode }), targetDark)
+        applyVisualPrefs(nextPrefs, targetDark)
       }
     },
-    [commitPrefs, isDark],
+    [applyVisualPrefs, ports],
   )
 
   const toggleDarkMode = useCallback(
     async (origin?: ThemeTransitionOrigin) => {
-      const nextDark = !isDark
+      const nextDark = !isDarkRef.current
+      const nextPrefs: VisualPreferencesSnapshot = {
+        ...prefsRef.current,
+        themeType: nextDark ? 'dark' : 'light',
+      }
+      hasUserMutatedPrefsRef.current = true
+      prefsRef.current = nextPrefs
+      isDarkRef.current = nextDark
+
       await runThemeCircleViewTransition(
         nextDark,
         () => {
-          commitPrefs(prev => ({ ...prev, themeType: nextDark ? 'dark' : 'light' }), nextDark)
+          applyVisualPrefs(nextPrefs, nextDark, { syncReact: true, deferPersist: true })
         },
         origin,
       )
+      void ports.storage.setJSON(THEME_PREF_STORAGE_KEY, prefsRef.current)
     },
-    [commitPrefs, isDark],
+    [applyVisualPrefs, ports],
   )
 
   const selectPalette = useCallback(
@@ -339,16 +399,17 @@ export function AppShellProvider({
     ],
   )
 
-  const handleSchemeClick = (mode: VisualPreferencesSnapshot['themeType']) => (e?: MouseEvent) => {
-    const origin = e ? { x: e.clientX, y: e.clientY } : undefined
-    void setThemeType(mode, origin)
-  }
+  const handleSchemeClick =
+    (mode: VisualPreferencesSnapshot['themeType']) => (e: MouseEvent<HTMLButtonElement>) => {
+      void setThemeType(mode, resolveTransitionOriginFromEvent(e))
+    }
 
   return (
     <AppShellContext.Provider value={value}>
-      {children}
+      <TooltipProvider>
+        {children}
 
-      {/* KIRAKIRA-Cerasus-inspired Appearance & Accent Personalization Modal */}
+        {/* KIRAKIRA-Cerasus-inspired Appearance & Accent Personalization Modal */}
       <Dialog
         open={appearanceOpen}
         onOpenChange={setAppearanceOpen}
@@ -368,21 +429,21 @@ export function AppShellProvider({
                 label={t('appearance.light')}
                 selected={visualPrefs.themeType === 'light'}
                 testId="scheme-card-light"
-                onSelect={() => handleSchemeClick('light')()}
+                onSelect={handleSchemeClick('light')}
               />
               <ThemeSchemeCard
                 mode="dark"
                 label={t('appearance.dark')}
                 selected={visualPrefs.themeType === 'dark'}
                 testId="scheme-card-dark"
-                onSelect={() => handleSchemeClick('dark')()}
+                onSelect={handleSchemeClick('dark')}
               />
               <ThemeSchemeCard
                 mode="system"
                 label={t('appearance.system')}
                 selected={visualPrefs.themeType === 'system'}
                 testId="scheme-card-system"
-                onSelect={() => handleSchemeClick('system')()}
+                onSelect={handleSchemeClick('system')}
               />
             </div>
           </section>
@@ -513,6 +574,7 @@ export function AppShellProvider({
       </Dialog>
 
       <ToastStack items={toasts} onDismiss={dismissToast} closeLabel={t('common.close')} />
+      </TooltipProvider>
     </AppShellContext.Provider>
   )
 }

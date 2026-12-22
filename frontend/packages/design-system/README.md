@@ -1,10 +1,16 @@
 # @dokidoki/design-system
 
-DokiDoki 社区跨端光学与触觉交互底座，封装净白/曜黑高明度 OKLab 色彩体系、无框高透亚克力表面、触屏防误触柔边水波纹、零闪烁昼夜圆切过渡、内聚 2D 光谱拾色器、3 层阻尼叠卡通知及无头可访问原语。
+DokiDoki 社区跨端光学与触觉交互底座，封装净白/曜黑高明度 OKLab 色彩与语义色体系、无框高透亚克力表面、触屏防误触柔边水波纹、零依赖五彩纸屑、零闪烁昼夜圆切过渡及七大通用无障碍组件族。
 
-## 模块分工
+## 模块结构
 
-- `src/tokens/`：7 组清透角色主题色与高明度 OKLab 派生（`deriveThemePalette`、HSV/HEX 色彩转换）及 `<head>` 首帧防闪白脚本。
-- `src/motion/`：带触屏 `70ms` 滚动防误触与子控件隔离的柔边水波纹（`attachRipple`），以及带 `adoptedStyleSheets` 全局锁与 `fill: 'forwards'` 防二次闪白的昼夜圆切（`runThemeCircleViewTransition`）。
-- `src/primitives/`：`AcrylicSurface`、`Button`（保宽异步加载态）、`SoftIconButton`、`TextField`（无框内凹 + 中心展开底线 + IME 保护）、`Switch`（无框悬浮滑球）、`TabBar`、`Segmented`、`ThumbCard`、`PaletteCard`、`ThemeSchemeCard`、`ColorPicker`、`Dialog`、`Popover`、`ToastStack`、`StageTransition`。
-- `src/styles/theme.css`：全部块级表面零外描边（`border: 0`）、静态圆角毛玻璃与阻尼物理曲线。
+- `src/tokens/`：7 组清透角色主题色、四级语义色（`success` / `warning` / `danger`）、OKLab/HSV/HEX/Alpha 转换与 `<head>` 首帧防闪白引导脚本。
+- `src/motion/`：触屏防误触柔边水波纹（`attachRipple`）、零闪烁昼夜圆形视图过渡（`runThemeCircleViewTransition`）与遵循 `reducedMotion` 的五彩纸屑引擎（`fireConfetti`）。
+- `src/primitives/actions/`：`Button`（主/次/从 × 四级语义 × 保宽异步加载）、`SoftIconButton`、`Fab`、`ToggleButton` / `ToggleGroup`、`CopyButton`。
+- `src/primitives/forms/`：`Field` / `Fieldset`、`TextField`（密码眼、错误底条、IME 保护）、`Textarea`（自动长高与字数统计）、`OtpInput` / `CountdownCodeButton`、`NumberField`、`TagInput`、`FileDropzone`。
+- `src/primitives/selection/`：`Switch`、`Checkbox` / `CheckboxGroup`（全选/半选联动） / `CheckCard`、`RadioGroup`、`Select`、`Combobox`、`Slider`（缓冲段/双滑块/悬浮气泡/中键复位）、`CapsuleSlider`（双层裁切反白胶囊滑条）。
+- `src/primitives/navigation/`：`TabBar`（水平/垂直 + 角标）、`Segmented`、`Pagination`（滑动页码块 + 直输跳页）、`Breadcrumb`、`SortControl`、`Accordion` / `Collapsible`、`ScrollArea`。
+- `src/primitives/overlays/`：`AcrylicSurface`、`Dialog`、`AlertDialog`、`Drawer`（侧边与跟手阻尼底部抽屉）、`Popover` / `Flyout`、`EmojiKaomojiPicker`、`DropdownMenu` / `ContextMenu`、`Tooltip` / `TooltipProvider`、`HoverCard`。
+- `src/primitives/feedback/`：`ToastStack`（四级语义 + 3 层叠卡 + 撤销动作）、`InlineAlert`、`ProgressBar` / `ProgressRing`（定值与不定态）、`Skeleton`、`EmptyState` / `ErrorState`。
+- `src/primitives/display/`：`Avatar` / `AvatarGroup`、`Badge` / `SectionHeader`、`Tag`、`Spoiler`、`Kbd` / `Divider`、`Lightbox`、`ThumbCard`、`PaletteCard`、`ThemeSchemeCard`、`ColorPicker`（支持 Alpha）、`StageTransition`、`CoverSceneArt`。
+- `src/styles/`：全部块级表面零外描边（`border: 0`）、静态圆角毛玻璃与阻尼物理样式表。

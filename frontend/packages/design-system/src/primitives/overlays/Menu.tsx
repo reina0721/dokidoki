@@ -1,0 +1,206 @@
+import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu'
+import { Menu as BaseMenu } from '@base-ui/react/menu'
+import { Check, ChevronRight } from 'lucide-react'
+import type { ReactElement, ReactNode } from 'react'
+import { Kbd } from '../display/Kbd.tsx'
+
+export type MenuEntry =
+  | {
+      readonly type?: 'action'
+      readonly id: string
+      readonly label: ReactNode
+      readonly icon?: ReactNode
+      readonly shortcut?: string
+      readonly danger?: boolean
+      readonly disabled?: boolean
+      readonly onSelect?: () => void
+    }
+  | {
+      readonly type: 'checkbox'
+      readonly id: string
+      readonly label: ReactNode
+      readonly icon?: ReactNode
+      readonly checked: boolean
+      readonly onCheckedChange: (checked: boolean) => void
+      readonly disabled?: boolean
+    }
+  | {
+      readonly type: 'separator'
+      readonly id: string
+    }
+  | {
+      readonly type: 'submenu'
+      readonly id: string
+      readonly label: ReactNode
+      readonly icon?: ReactNode
+      readonly items: readonly MenuEntry[]
+    }
+
+function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string): ReactNode {
+  return entries.map(entry => {
+    if (entry.type === 'separator') {
+      return <BaseMenu.Separator key={entry.id} className="dkf-menu-sep" />
+    }
+    if (entry.type === 'checkbox') {
+      return (
+        <BaseMenu.CheckboxItem
+          key={entry.id}
+          checked={entry.checked}
+          onCheckedChange={next => entry.onCheckedChange(next)}
+          disabled={entry.disabled}
+          data-testid={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
+          className="dkf-menu-item"
+        >
+          <span className="dkf-menu-item__lead">
+            {entry.icon}
+            <span>{entry.label}</span>
+          </span>
+          <BaseMenu.CheckboxItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)' }}>
+            <Check size={14} strokeWidth={2.6} />
+          </BaseMenu.CheckboxItemIndicator>
+        </BaseMenu.CheckboxItem>
+      )
+    }
+    if (entry.type === 'submenu') {
+      return (
+        <BaseMenu.SubmenuRoot key={entry.id}>
+          <BaseMenu.SubmenuTrigger
+            data-testid={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
+            className="dkf-menu-item"
+          >
+            <span className="dkf-menu-item__lead">
+              {entry.icon}
+              <span>{entry.label}</span>
+            </span>
+            <ChevronRight size={14} style={{ color: 'var(--dkf-text-3)' }} />
+          </BaseMenu.SubmenuTrigger>
+          <BaseMenu.Portal>
+            <BaseMenu.Positioner sideOffset={6} collisionPadding={16} style={{ zIndex: 'var(--dkf-z-popover)' }}>
+              <BaseMenu.Popup
+                className="dkf-acrylic dkf-acrylic--radius-md dkf-menu-popup"
+                style={{
+                  transition:
+                    'opacity 140ms var(--dkf-ease-out-max), transform 150ms var(--dkf-ease-out-damped)',
+                }}
+              >
+                {renderMenuEntries(entry.items, testIdPrefix)}
+              </BaseMenu.Popup>
+            </BaseMenu.Positioner>
+          </BaseMenu.Portal>
+        </BaseMenu.SubmenuRoot>
+      )
+    }
+
+    return (
+      <BaseMenu.Item
+        key={entry.id}
+        disabled={entry.disabled}
+        onClick={entry.onSelect}
+        data-testid={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
+        className={['dkf-menu-item', entry.danger ? 'dkf-menu-item--danger' : null]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <span className="dkf-menu-item__lead">
+          {entry.icon}
+          <span>{entry.label}</span>
+        </span>
+        {entry.shortcut ? <Kbd>{entry.shortcut}</Kbd> : null}
+      </BaseMenu.Item>
+    )
+  })
+}
+
+export interface DropdownMenuProps {
+  readonly trigger: ReactElement
+  readonly items: readonly MenuEntry[]
+  readonly side?: 'top' | 'bottom' | 'left' | 'right'
+  readonly align?: 'start' | 'center' | 'end'
+  readonly open?: boolean
+  readonly onOpenChange?: (open: boolean) => void
+  readonly testId?: string
+}
+
+/**
+ * Tier 1 acrylic DropdownMenu (`150ms` origin scale-in, checkbox items with 3px KIRAKIRA accent bar,
+ * safe diagonal-pointer submenus, and `<Kbd>` shortcut badges).
+ */
+export function DropdownMenu({
+  trigger,
+  items,
+  side = 'bottom',
+  align = 'start',
+  open,
+  onOpenChange,
+  testId = 'dropdown-menu',
+}: DropdownMenuProps) {
+  return (
+    <BaseMenu.Root open={open} onOpenChange={onOpenChange}>
+      <BaseMenu.Trigger render={trigger} />
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner
+          side={side}
+          align={align}
+          sideOffset={6}
+          collisionPadding={16}
+          style={{ zIndex: 'var(--dkf-z-popover)' }}
+        >
+          <BaseMenu.Popup
+            data-testid={testId}
+            className="dkf-acrylic dkf-acrylic--radius-md dkf-menu-popup"
+            style={{
+              transition:
+                'opacity 150ms var(--dkf-ease-out-max), transform 160ms var(--dkf-ease-out-damped)',
+            }}
+          >
+            {renderMenuEntries(items, testId)}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  )
+}
+
+export interface ContextMenuProps {
+  readonly children: ReactNode
+  readonly items: readonly MenuEntry[]
+  readonly open?: boolean
+  readonly onOpenChange?: (open: boolean) => void
+  readonly className?: string
+  readonly testId?: string
+}
+
+/**
+ * `0ms` instant-open right-click ContextMenu (`data-instant="true"`) respecting high-frequency
+ * desktop/player pointer ergonomics while retaining Tier 1 specular acrylic optics.
+ */
+export function ContextMenu({
+  children,
+  items,
+  open,
+  onOpenChange,
+  className,
+  testId = 'context-menu',
+}: ContextMenuProps) {
+  return (
+    <BaseContextMenu.Root open={open} onOpenChange={onOpenChange}>
+      <BaseContextMenu.Trigger
+        data-testid={`${testId}-trigger`}
+        className={className}
+      >
+        {children}
+      </BaseContextMenu.Trigger>
+      <BaseContextMenu.Portal>
+        <BaseContextMenu.Positioner collisionPadding={16} style={{ zIndex: 'var(--dkf-z-popover)' }}>
+          <BaseContextMenu.Popup
+            data-testid={testId}
+            data-instant="true"
+            className="dkf-acrylic dkf-acrylic--radius-md dkf-menu-popup"
+          >
+            {renderMenuEntries(items, testId)}
+          </BaseContextMenu.Popup>
+        </BaseContextMenu.Positioner>
+      </BaseContextMenu.Portal>
+    </BaseContextMenu.Root>
+  )
+}

@@ -1,5 +1,5 @@
 import { AppShellProvider } from '@dokidoki/app-shell'
-import { getThemeBootInlineScript } from '@dokidoki/design-system'
+import { Button, EmptyState, getThemeBootInlineScript } from '@dokidoki/design-system'
 import { createWebHostPorts } from '@dokidoki/host-ports'
 import { negotiateAcceptLanguage, resolveTextDirection, type SupportedLocale } from '@dokidoki/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -35,8 +35,27 @@ export const Route = createRootRoute({
     ],
     links: [{ rel: 'stylesheet', href: appCss }],
   }),
+  notFoundComponent: RootNotFound,
   component: RootComponent,
 })
+
+function RootNotFound() {
+  return (
+    <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: '24px' }}>
+      <EmptyState
+        variant="search"
+        testId="root-not-found"
+        title="404"
+        description="页面不存在或当前环境未开放此入口"
+        action={
+          <Button variant="primary" shape="capsule" href="/">
+            返回首页
+          </Button>
+        }
+      />
+    </main>
+  )
+}
 
 function RootComponent() {
   const { locale, dir } = Route.useLoaderData()

@@ -94,11 +94,37 @@ const BORDERLESS_BLOCK_SELECTOR_PREFIXES = [
   '.dkf-acrylic',
   '.dkf-btn',
   '.dkf-soft-icon-btn',
+  '.dkf-fab',
+  '.dkf-toggle-btn',
   '.dkf-field',
+  '.dkf-textarea',
+  '.dkf-otp-slot',
+  '.dkf-number-field',
+  '.dkf-tag-input',
+  '.dkf-dropzone',
   '.dkf-switch',
+  '.dkf-checkbox',
+  '.dkf-check-card',
+  '.dkf-radio-card',
+  '.dkf-radio',
+  '.dkf-select-trigger',
+  '.dkf-option-item',
+  '.dkf-combobox',
+  '.dkf-capsule-slider',
   '.dkf-tabbar',
   '.dkf-tab-item',
   '.dkf-segmented',
+  '.dkf-pagination',
+  '.dkf-accordion',
+  '.dkf-drawer-popup',
+  '.dkf-menu-popup',
+  '.dkf-menu-item',
+  '.dkf-tooltip-popup',
+  '.dkf-hover-card',
+  '.dkf-inline-alert',
+  '.dkf-skeleton',
+  '.dkf-badge',
+  '.dkf-tag',
   '.dkf-thumb-card',
   '.dkf-palette-card',
   '.dkf-scheme-card',
@@ -228,12 +254,26 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
     expect(findRawColorViolations(consumerFiles)).toEqual([])
   })
 
-  it('forbids engineering debug jargon in community routes and locale dictionaries', () => {
+  it('forbids engineering debug jargon in community routes, features, and locale dictionaries', () => {
     const userFacingFiles = [
       ...collectFiles(path.join(frontendRoot, 'packages', 'i18n', 'src', 'locales'), /\.json$/),
       ...collectFiles(path.join(frontendRoot, 'apps', 'web', 'src', 'routes'), /\.(ts|tsx)$/),
+      ...collectFiles(path.join(frontendRoot, 'apps', 'web', 'src', 'features'), /\.(ts|tsx)$/),
     ]
     expect(findDebugJargonViolations(userFacingFiles)).toEqual([])
+  })
+
+  it('isolates /dev/components playground into a lazy chunk outside the home route import graph', () => {
+    const homeRoute = fs.readFileSync(
+      path.join(frontendRoot, 'apps', 'web', 'src', 'routes', 'index.tsx'),
+      'utf8',
+    )
+    const devRoute = fs.readFileSync(
+      path.join(frontendRoot, 'apps', 'web', 'src', 'routes', 'dev.components.tsx'),
+      'utf8',
+    )
+    expect(homeRoute).not.toMatch(/dev-components|ComponentPlayground/)
+    expect(devRoute).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(/)
   })
 
   it('negative control: blocks backdrop morph, 999px spring collapse, 1px block borders, raw colors, and debug jargon', () => {

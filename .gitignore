@@ -42,6 +42,7 @@ master.key
 
 # Frontend dependencies, build outputs, and test caches
 node_modules/
+.pnpm-store/
 .nuxt/
 .output/
 .nitro/
