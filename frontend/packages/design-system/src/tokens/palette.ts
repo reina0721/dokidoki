@@ -279,6 +279,46 @@ export interface DerivedThemePalette {
   readonly cssVariables: Readonly<Record<string, string>>
 }
 
+export interface OklabRampStep {
+  readonly step: number
+  readonly hex: string
+  readonly onHex: string
+  readonly luminance: number
+}
+
+/**
+ * Generates a 10-step perceptual OKLab shade ramp (`5 .. 90`) around a seed color,
+ * mirroring KIRAKIRA `/dev/test-color` for real-time optical & contrast diagnostics.
+ */
+export function deriveOklabColorRamp(seedHex: string, isDark: boolean): readonly OklabRampStep[] {
+  const normalized = normalizeHexColor(seedHex)
+  const steps = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90] as const
+  const lightAnchor = isDark ? '#141416' : '#ffffff'
+  const deepAnchor = isDark ? '#ffffff' : '#141416'
+
+  return steps.map(step => {
+    let hex: string
+    if (step === 50) {
+      hex = normalized
+    } else if (step < 50) {
+      const weight = (50 - step) / 52
+      hex = mixOklabHex(normalized, lightAnchor, weight)
+    } else {
+      const weight = (step - 50) / 52
+      hex = mixOklabHex(normalized, deepAnchor, weight)
+    }
+    const luminance = relativeLuminance(hex)
+    const darkContrast = contrastRatio(hex, '#18181b')
+    const lightContrast = contrastRatio(hex, '#ffffff')
+    return {
+      step,
+      hex,
+      onHex: darkContrast >= lightContrast ? '#18181b' : '#ffffff',
+      luminance,
+    }
+  })
+}
+
 function buildSemanticToneVars(prefix: string, seed: string, isDark: boolean): Record<string, string> {
   const lum = relativeLuminance(seed)
   const onHex = lum > 0.42 ? '#18181b' : '#ffffff'
@@ -298,7 +338,9 @@ function buildSemanticToneVars(prefix: string, seed: string, isDark: boolean): R
     [`--dkf-${prefix}-text`]: textHex,
     [`--dkf-${prefix}-soft`]: hexWithAlpha(seed, isDark ? 0.16 : 0.11),
     [`--dkf-${prefix}-soft-hover`]: hexWithAlpha(seed, isDark ? 0.24 : 0.17),
+    [`--dkf-ripple-${prefix}`]: hexWithAlpha(pressedHex, isDark ? 0.28 : 0.22),
     [`--dkf-shadow-${prefix}`]: `0 4px 12px -2px ${hexWithAlpha(seed, 0.34)}`,
+    [`--dkf-glow-${prefix}`]: `0 6px 22px -4px ${hexWithAlpha(seed, isDark ? 0.46 : 0.36)}, 0 2px 8px ${hexWithAlpha(seed, 0.14)}`,
   }
 }
 
@@ -374,9 +416,10 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
         '--dkf-accent-soft-hover': hexWithAlpha(accentHex, 0.16),
         '--dkf-accent-ring': hexWithAlpha(accentHex, 0.32),
         ...semanticVars,
-        '--dkf-ripple-neutral': 'rgb(0 0 0 / 0.08)',
-        '--dkf-ripple-tinted': hexWithAlpha(accentPressedHex, 0.14),
-        '--dkf-ripple-on-accent': accentLum > 0.42 ? 'rgb(0 0 0 / 0.14)' : 'rgb(255 255 255 / 0.24)',
+        '--dkf-ripple-neutral': 'rgb(0 0 0 / 0.11)',
+        '--dkf-ripple-tinted': hexWithAlpha(accentPressedHex, 0.22),
+        '--dkf-ripple-on-accent': accentLum > 0.42 ? 'rgb(0 0 0 / 0.18)' : 'rgb(255 255 255 / 0.30)',
+        '--dkf-glow-accent': `0 6px 22px -4px ${hexWithAlpha(accentHex, 0.36)}, 0 2px 8px ${hexWithAlpha(accentHex, 0.14)}`,
         '--dkf-acrylic-bg-1': 'rgb(255 255 255 / 0.78)',
         '--dkf-acrylic-bg-2': 'rgb(255 255 255 / 0.86)',
         '--dkf-acrylic-fallback-1': '#ffffff',
@@ -427,9 +470,10 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
       '--dkf-accent-soft-hover': hexWithAlpha(accentHex, 0.24),
       '--dkf-accent-ring': hexWithAlpha(accentHex, 0.38),
       ...semanticVars,
-      '--dkf-ripple-neutral': 'rgb(255 255 255 / 0.10)',
-      '--dkf-ripple-tinted': hexWithAlpha(accentHex, 0.2),
-      '--dkf-ripple-on-accent': accentLum > 0.42 ? 'rgb(0 0 0 / 0.16)' : 'rgb(255 255 255 / 0.22)',
+      '--dkf-ripple-neutral': 'rgb(255 255 255 / 0.13)',
+      '--dkf-ripple-tinted': hexWithAlpha(accentHex, 0.26),
+      '--dkf-ripple-on-accent': accentLum > 0.42 ? 'rgb(0 0 0 / 0.20)' : 'rgb(255 255 255 / 0.28)',
+      '--dkf-glow-accent': `0 8px 24px -4px ${hexWithAlpha(accentHex, 0.44)}, 0 2px 8px ${hexWithAlpha(accentHex, 0.18)}`,
       '--dkf-acrylic-bg-1': 'rgb(26 27 31 / 0.76)',
       '--dkf-acrylic-bg-2': 'rgb(28 29 34 / 0.84)',
       '--dkf-acrylic-fallback-1': '#1c1d21',

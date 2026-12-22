@@ -23,6 +23,7 @@ export interface TextFieldProps extends Omit<ComponentPropsWithRef<'input'>, 'on
   readonly onSubmitEnter?: (value: string) => void
   readonly size?: ControlSize
   readonly invalid?: boolean | string
+  readonly shakeTrigger?: number
   readonly leadingIcon?: ReactNode
   readonly prefix?: string
   readonly suffix?: string
@@ -56,6 +57,7 @@ export function TextField({
   onSubmitEnter,
   size = 'md',
   invalid: propInvalid,
+  shakeTrigger = 0,
   leadingIcon,
   prefix,
   suffix,
@@ -84,6 +86,10 @@ export function TextField({
   const inputRef = useRef<HTMLInputElement | null>(null)
   const compositionEndedAtRef = useRef(-1000)
   const [passwordVisible, setPasswordVisible] = useState(false)
+  const [internalShake, setInternalShake] = useState(0)
+
+  const totalShakes = internalShake + (shakeTrigger > 0 ? shakeTrigger : 0)
+  const shakeParity = totalShakes > 0 ? (totalShakes % 2 === 1 ? 'odd' : 'even') : undefined
 
   const isPassword = type === 'password'
   const resolvedType = isPassword ? (passwordVisible ? 'text' : 'password') : type
@@ -94,13 +100,16 @@ export function TextField({
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(event)
     if (event.defaultPrevented) return
-    if (event.key === 'Enter' && onSubmitEnter) {
+    if (event.key === 'Enter') {
       const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
       const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < 16
       if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) {
         return
       }
-      onSubmitEnter(value)
+      if (isInvalid) {
+        setInternalShake(c => c + 1)
+      }
+      onSubmitEnter?.(value)
     }
   }
 
@@ -115,6 +124,7 @@ export function TextField({
     <div
       data-invalid={isInvalid ? 'true' : undefined}
       data-disabled={isDisabled ? 'true' : undefined}
+      data-dkf-shake={shakeParity}
       onClick={e => {
         if (!isDisabled && e.target === e.currentTarget) {
           inputRef.current?.focus()
@@ -204,7 +214,13 @@ export function TextField({
           }}
           style={{ width: '28px', height: '28px' }}
         >
-          {passwordVisible ? <EyeOff size={15} /> : <Eye size={15} />}
+          <span
+            key={passwordVisible ? 'eye-off' : 'eye-on'}
+            className="dkf-icon-spring-pop"
+            style={{ display: 'inline-flex' }}
+          >
+            {passwordVisible ? <EyeOff size={15} /> : <Eye size={15} />}
+          </span>
         </SoftIconButton>
       ) : null}
       {trailingAction ? <span className="dkf-field__trailing">{trailingAction}</span> : null}

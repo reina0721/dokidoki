@@ -45,12 +45,27 @@ export function TabBar<T extends string = string>({
 }: TabBarProps<T>) {
   const railRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const [indicator, setIndicator] = useState<{ pos: number; size: number; ready: boolean }>({
-    pos: 0,
-    size: 0,
+  const prevIdxRef = useRef(items.findIndex(i => i.id === value))
+  const [slideDir, setSlideDir] = useState<TabSlideDirection>('forward')
+  const [indicator, setIndicator] = useState<{
+    start: number
+    end: number
+    ready: boolean
+  }>({
+    start: 0,
+    end: 0,
     ready: false,
   })
   const [overflowState, setOverflowState] = useState<'none' | 'left' | 'right' | 'both'>('none')
+
+  const curIdx = items.findIndex(i => i.id === value)
+  if (curIdx !== -1 && curIdx !== prevIdxRef.current) {
+    const nextDir: TabSlideDirection = curIdx >= prevIdxRef.current ? 'forward' : 'backward'
+    prevIdxRef.current = curIdx
+    if (nextDir !== slideDir) {
+      setSlideDir(nextDir)
+    }
+  }
 
   const updateOverflowMask = useCallback(() => {
     const rail = railRef.current
@@ -71,18 +86,23 @@ export function TabBar<T extends string = string>({
   }, [orientation])
 
   const measure = useCallback(() => {
+    const rail = railRef.current
     const activeEl = itemRefs.current[value]
-    if (!activeEl) return
+    if (!rail || !activeEl) return
     if (orientation === 'vertical') {
+      const containerHeight = Math.max(rail.scrollHeight, rail.clientHeight)
       const itemHeight = activeEl.offsetHeight
       const pillHeight = Math.min(22, Math.max(16, Math.round(itemHeight * 0.52)))
-      const y = activeEl.offsetTop + (itemHeight - pillHeight) / 2
-      setIndicator({ pos: y, size: pillHeight, ready: true })
+      const start = activeEl.offsetTop + (itemHeight - pillHeight) / 2
+      const end = Math.max(0, containerHeight - (start + pillHeight))
+      setIndicator({ start, end, ready: true })
     } else {
+      const containerWidth = Math.max(rail.scrollWidth, rail.clientWidth)
       const itemWidth = activeEl.offsetWidth
       const pillWidth = Math.min(28, Math.max(18, Math.round(itemWidth * 0.44)))
-      const x = activeEl.offsetLeft + (itemWidth - pillWidth) / 2
-      setIndicator({ pos: x, size: pillWidth, ready: true })
+      const start = activeEl.offsetLeft + (itemWidth - pillWidth) / 2
+      const end = Math.max(0, containerWidth - (start + pillWidth))
+      setIndicator({ start, end, ready: true })
     }
     updateOverflowMask()
   }, [orientation, updateOverflowMask, value])
@@ -176,18 +196,19 @@ export function TabBar<T extends string = string>({
       {indicator.ready ? (
         <span
           aria-hidden="true"
+          data-dir={slideDir}
           className={
             orientation === 'vertical' ? 'dkf-tabbar__indicator--vertical' : 'dkf-tabbar__indicator'
           }
           style={
             orientation === 'vertical'
               ? {
-                  transform: `translate3d(0, ${indicator.pos}px, 0)`,
-                  height: `${indicator.size}px`,
+                  top: `${indicator.start}px`,
+                  bottom: `${indicator.end}px`,
                 }
               : {
-                  transform: `translate3d(${indicator.pos}px, 0, 0)`,
-                  width: `${indicator.size}px`,
+                  left: `${indicator.start}px`,
+                  right: `${indicator.end}px`,
                 }
           }
         />

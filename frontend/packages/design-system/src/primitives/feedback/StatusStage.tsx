@@ -1,7 +1,8 @@
-import { AlertTriangle, Compass, ShieldAlert, WifiOff } from 'lucide-react'
+import { AlertTriangle, Compass, ShieldAlert, Sparkles, WifiOff } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { ShadingIcon, type ShadingIconPreset } from '../display/ShadingIcon.tsx'
 
-export type StatusStageCode = 403 | 404 | 500 | 'offline'
+export type StatusStageCode = 233 | 403 | 404 | 500 | 502 | 503 | 'offline'
 
 export interface StatusStageProps {
   readonly code?: StatusStageCode
@@ -12,10 +13,18 @@ export interface StatusStageProps {
   readonly testId?: string
 }
 
+function resolveWatermarkPreset(code: StatusStageCode): ShadingIconPreset {
+  if (code === 233) return 'star'
+  if (code === 403) return 'settings'
+  if (code === 500 || code === 502 || code === 503) return 'flame'
+  if (code === 'offline') return 'sparkles'
+  return 'compass'
+}
+
 /**
- * KIRAKIRA HTTP error & offline StatusStage (`403 / 404 / 500 / offline`):
- * - Pure borderless (`border: 0`) recovery stage designed to live inside `CommunityAppShell`
- *   so users retain full navigation, theme, and search context on missing or restricted routes.
+ * KIRAKIRA HTTP error & offline StatusStage (`233 / 403 / 404 / 500 / 502 / 503 / offline`):
+ * - Pure borderless (`border: 0`) recovery stage with KIRAKIRA `ShadingIcon` 16-step elastic
+ *   corner watermark designed to live inside `CommunityAppShell`.
  */
 export function StatusStage({
   code = 404,
@@ -29,11 +38,14 @@ export function StatusStage({
 
   return (
     <section data-testid={testId} data-status={String(code)} className="dkf-status-stage">
+      <ShadingIcon preset={resolveWatermarkPreset(code)} position="bottom-right" size={148} motion="elastic-steps" />
       <div className="dkf-status-stage__badge" aria-hidden="true">
         <span className="dkf-status-stage__icon">
-          {code === 403 ? (
+          {code === 233 ? (
+            <Sparkles size={26} />
+          ) : code === 403 ? (
             <ShieldAlert size={26} />
-          ) : code === 500 ? (
+          ) : code === 500 || code === 502 || code === 503 ? (
             <AlertTriangle size={26} />
           ) : code === 'offline' ? (
             <WifiOff size={26} />

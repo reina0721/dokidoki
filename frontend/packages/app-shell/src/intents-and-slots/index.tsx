@@ -1,4 +1,6 @@
 import {
+  AlertDialog,
+  AlertModal,
   Button,
   DEFAULT_PALETTE_ID,
   DEFAULT_SEED_HEX,
@@ -14,9 +16,12 @@ import {
   normalizeHexColor,
   resolveEffectiveSeedHex,
   runThemeCircleViewTransition,
+  useAlertQueue,
+  useConfirmQueue,
   useToastQueue,
   type DesignSystemMessages,
   type ThemeTransitionOrigin,
+  type ToastPlacement,
   type VisualPreferencesSnapshot,
   type WallpaperPresetId,
 } from '@dokidoki/design-system'
@@ -145,6 +150,9 @@ export function AppShellProvider({
 
   const { manager, items: toasts, pushToast, dismissToast, updateToast, promiseToast } =
     useToastQueue()
+  const [toastPlacement, setToastPlacement] = useState<ToastPlacement>('bottom-right')
+  const { currentAlert, showAlert, acknowledgeCurrent } = useAlertQueue()
+  const { currentConfirm, confirm, settleCurrent } = useConfirmQueue()
 
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => translate(locale, key, params),
@@ -562,6 +570,10 @@ export function AppShellProvider({
       pushToast,
       updateToast,
       promiseToast,
+      toastPlacement,
+      setToastPlacement,
+      showAlert,
+      confirm,
     }),
     [
       ports,
@@ -595,6 +607,9 @@ export function AppShellProvider({
       pushToast,
       updateToast,
       promiseToast,
+      toastPlacement,
+      showAlert,
+      confirm,
     ],
   )
 
@@ -661,11 +676,39 @@ export function AppShellProvider({
               </form>
             </Dialog>
 
+            <AlertModal
+              open={Boolean(currentAlert)}
+              onAcknowledge={acknowledgeCurrent}
+              severity={currentAlert?.severity ?? 'info'}
+              title={currentAlert?.title ?? t('alert.defaultTitle')}
+              description={currentAlert?.description ?? ''}
+              acknowledgeLabel={currentAlert?.acknowledgeLabel ?? t('alert.acknowledge')}
+              footerStart={currentAlert?.footerStart}
+              testId="shell-alert-modal"
+            />
+
+            <AlertDialog
+              open={Boolean(currentConfirm)}
+              onOpenChange={open => {
+                if (!open && currentConfirm) settleCurrent(false, currentConfirm.id)
+              }}
+              severity={currentConfirm?.severity ?? 'warning'}
+              title={currentConfirm?.title ?? t('alert.defaultTitle')}
+              description={currentConfirm?.description ?? ''}
+              cancelLabel={currentConfirm?.cancelLabel ?? t('common.cancel')}
+              confirmLabel={currentConfirm?.confirmLabel ?? t('common.confirm')}
+              onConfirm={() => {
+                if (currentConfirm) settleCurrent(true, currentConfirm.id)
+              }}
+              testId="shell-confirm-dialog"
+            />
+
             <ToastStack
               manager={manager}
               items={toasts}
               onDismiss={dismissToast}
               closeLabel={t('common.close')}
+              placement={toastPlacement}
             />
           </TooltipProvider>
         </DesignSystemMessagesProvider>

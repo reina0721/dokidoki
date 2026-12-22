@@ -1,5 +1,6 @@
 import { CommunityAppShell, useAppShell, type ShellNavDestinationId } from '@dokidoki/app-shell'
 import {
+  AnimatedStateIcon,
   Avatar,
   Bookmark,
   Button,
@@ -336,7 +337,8 @@ function rotateBatch<T>(items: readonly T[], cycle: number): T[] {
 }
 
 function CommunityHomeStage() {
-  const { ports, t, browsingPrefs, requireAuthThen, pushToast, openSettingsCenter } = useAppShell()
+  const { ports, t, browsingPrefs, requireAuthThen, pushToast, showAlert, openSettingsCenter } =
+    useAppShell()
   const urlSearch = Route.useSearch()
   const navigate = Route.useNavigate()
   const isRouteLoading = useRouterState({ select: s => s.isLoading })
@@ -623,7 +625,17 @@ function CommunityHomeStage() {
           viewsText={work.viewsText}
           duration={work.duration}
           badge={t(work.badgeKey)}
-          onClick={() => pushToast(t('home.openedWork', { title: work.title }), 'info')}
+          onClick={() => {
+            void showAlert({
+              severity: 'info',
+              title: t('alert.defaultTitle'),
+              description: t('alert.workPreviewNote', {
+                title: work.title,
+                creator: work.creator,
+              }),
+              acknowledgeLabel: t('alert.acknowledge'),
+            })
+          }}
           footerAction={
             <DropdownMenu
               align="end"
@@ -632,7 +644,7 @@ function CommunityHomeStage() {
               trigger={
                 <SoftIconButton
                   size="sm"
-                  label={t('common.confirm')}
+                  label={t('common.moreActions')}
                   style={{ width: '26px', height: '26px' }}
                 >
                   <MoreHorizontal size={15} />
@@ -652,7 +664,7 @@ function CommunityHomeStage() {
                 })
               }
             >
-              <Bookmark size={15} />
+              <AnimatedStateIcon kind="bookmark" active={saved} size={15} />
             </SoftIconButton>
           }
         />
@@ -782,7 +794,7 @@ function CommunityHomeStage() {
               />
 
               {discoverWorks.length > 0 ? (
-                <div className="dkf-video-grid" data-view={viewMode} data-testid="discover-video-grid">
+                <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="discover-video-grid">
                   {discoverWorks.map(renderWorkCard)}
                 </div>
               ) : (
@@ -817,7 +829,7 @@ function CommunityHomeStage() {
                 watermark="FOLLOWING"
                 actions={viewAndSortControls}
               />
-              <div className="dkf-video-grid" data-view={viewMode} data-testid="following-video-grid">
+              <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="following-video-grid">
                 {followingWorks.map(renderWorkCard)}
               </div>
             </section>
@@ -864,7 +876,7 @@ function CommunityHomeStage() {
                 actions={savedWorks.length > 0 ? viewAndSortControls : undefined}
               />
               {savedWorks.length > 0 ? (
-                <div className="dkf-video-grid" data-view={viewMode} data-testid="library-video-grid">
+                <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="library-video-grid">
                   {savedWorks.map(renderWorkCard)}
                 </div>
               ) : (

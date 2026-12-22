@@ -177,27 +177,22 @@ export function useToastQueue() {
   return { manager, items, pushToast, dismissToast, updateToast, promiseToast }
 }
 
+export type ToastPlacement = 'bottom-right' | 'top-center'
+
 export interface ToastStackProps {
   readonly manager?: DkfToastManager
   readonly items?: readonly ToastItem[]
   readonly onDismiss?: (id: string) => void
   readonly closeLabel?: string
+  readonly placement?: ToastPlacement
 }
 
-function getToneColor(tone: ToastTone): string {
-  switch (tone) {
-    case 'success':
-      return 'var(--dkf-success-text)'
-    case 'warning':
-      return 'var(--dkf-warning-text)'
-    case 'danger':
-      return 'var(--dkf-danger-text)'
-    default:
-      return 'var(--dkf-accent-text)'
-  }
-}
-
-export function ToastStack({ manager, items, closeLabel }: ToastStackProps) {
+export function ToastStack({
+  manager,
+  items,
+  closeLabel,
+  placement = 'bottom-right',
+}: ToastStackProps) {
   const messages = useDesignSystemMessages()
   const resolvedManager = manager ?? extractManagerTag(items)
   const resolvedClose = closeLabel ?? messages.close
@@ -205,7 +200,7 @@ export function ToastStack({ manager, items, closeLabel }: ToastStackProps) {
   if (resolvedManager) {
     return (
       <BaseToast.Provider limit={3} timeout={3800} toastManager={resolvedManager}>
-        <ToastViewportInner closeLabel={resolvedClose} />
+        <ToastViewportInner closeLabel={resolvedClose} placement={placement} />
       </BaseToast.Provider>
     )
   }
@@ -213,7 +208,13 @@ export function ToastStack({ manager, items, closeLabel }: ToastStackProps) {
   return null
 }
 
-function ToastViewportInner({ closeLabel }: { readonly closeLabel: string }) {
+function ToastViewportInner({
+  closeLabel,
+  placement,
+}: {
+  readonly closeLabel: string
+  readonly placement: ToastPlacement
+}) {
   const { toasts, close } = BaseToast.useToastManager<ToastDataPayload>()
 
   // Immediately close overflowed (`limited`) toasts once so the DOM never accumulates stale >3 nodes
@@ -231,7 +232,13 @@ function ToastViewportInner({ closeLabel }: { readonly closeLabel: string }) {
     <BaseToast.Portal>
       <BaseToast.Viewport
         data-testid="toast-stack-region"
-        className="dkf-toast-region"
+        data-placement={placement}
+        className={[
+          'dkf-toast-region',
+          placement === 'top-center' ? 'dkf-toast-region--top-center' : null,
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         {toasts.map(toast => {
           const tone: ToastTone = toast.data?.tone ?? ((toast.type as ToastTone | undefined) ?? 'info')
@@ -248,7 +255,7 @@ function ToastViewportInner({ closeLabel }: { readonly closeLabel: string }) {
             <BaseToast.Root
               key={toast.id}
               toast={toast}
-              swipeDirection={['down', 'right']}
+              swipeDirection={placement === 'top-center' ? ['up', 'right'] : ['down', 'right']}
               data-testid="toast-card"
               data-tone={tone}
               data-phase={phase}
@@ -259,24 +266,20 @@ function ToastViewportInner({ closeLabel }: { readonly closeLabel: string }) {
             >
               <BaseToast.Content className="dkf-toast-card__inner">
                 <span
+                  key={tone}
                   aria-hidden="true"
-                  style={{
-                    color: getToneColor(tone),
-                    display: 'inline-flex',
-                    flexShrink: 0,
-                    marginTop: toast.title ? '2px' : 0,
-                  }}
+                  className="dkf-toast-card__icon dkf-icon-spring-pop"
                 >
                   {tone === 'loading' ? (
-                    <Loader2 size={17} style={{ animation: 'dkf-spin 0.75s linear infinite' }} />
+                    <Loader2 size={15} style={{ animation: 'dkf-spin 0.75s linear infinite' }} />
                   ) : tone === 'success' ? (
-                    <CheckCircle2 size={17} />
+                    <CheckCircle2 size={16} strokeWidth={2.4} />
                   ) : tone === 'warning' ? (
-                    <AlertTriangle size={17} />
+                    <AlertTriangle size={16} strokeWidth={2.4} />
                   ) : tone === 'danger' ? (
-                    <AlertCircle size={17} />
+                    <AlertCircle size={16} strokeWidth={2.4} />
                   ) : (
-                    <Info size={17} />
+                    <Info size={16} strokeWidth={2.4} />
                   )}
                 </span>
 
@@ -295,6 +298,15 @@ function ToastViewportInner({ closeLabel }: { readonly closeLabel: string }) {
                   <Button
                     size="sm"
                     variant="secondary"
+                    severity={
+                      tone === 'danger'
+                        ? 'danger'
+                        : tone === 'warning'
+                          ? 'warning'
+                          : tone === 'success'
+                            ? 'success'
+                            : 'default'
+                    }
                     data-testid="toast-action-btn"
                     onClick={() => {
                       action.onClick()
@@ -310,7 +322,8 @@ function ToastViewportInner({ closeLabel }: { readonly closeLabel: string }) {
                     <SoftIconButton
                       size="sm"
                       label={closeLabel}
-                      style={{ width: '26px', height: '26px', flexShrink: 0 }}
+                      className="dkf-toast-card__close"
+                      style={{ width: '24px', height: '24px', flexShrink: 0 }}
                     >
                       <X size={13} />
                     </SoftIconButton>

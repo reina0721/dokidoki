@@ -1,8 +1,130 @@
 import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu'
 import { Menu as BaseMenu } from '@base-ui/react/menu'
 import { Check, ChevronRight } from 'lucide-react'
-import type { ReactElement, ReactNode } from 'react'
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { attachRipple, type RippleTone } from '../../motion/ripple.ts'
 import { Kbd } from '../display/Kbd.tsx'
+
+function useMenuRippleRef(disabled?: boolean, tone: RippleTone = 'tinted') {
+  const ref = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!ref.current) return
+    return attachRipple(ref.current, { disabled, tone })
+  }, [disabled, tone])
+  return ref
+}
+
+function RippleMenuItem({
+  disabled,
+  danger,
+  index,
+  testId,
+  onClick,
+  children,
+}: {
+  readonly disabled?: boolean
+  readonly danger?: boolean
+  readonly index: number
+  readonly testId?: string
+  readonly onClick?: () => void
+  readonly children: ReactNode
+}) {
+  const ref = useMenuRippleRef(disabled, danger ? 'danger' : 'tinted')
+  return (
+    <BaseMenu.Item
+      ref={ref}
+      disabled={disabled}
+      onClick={onClick}
+      data-testid={testId}
+      className={['dkf-menu-item', danger ? 'dkf-menu-item--danger' : null].filter(Boolean).join(' ')}
+      style={{ ['--dkf-menu-idx' as string]: Math.min(index, 7) }}
+    >
+      {children}
+    </BaseMenu.Item>
+  )
+}
+
+function RippleMenuCheckboxItem({
+  checked,
+  onCheckedChange,
+  disabled,
+  index,
+  testId,
+  children,
+}: {
+  readonly checked: boolean
+  readonly onCheckedChange: (checked: boolean) => void
+  readonly disabled?: boolean
+  readonly index: number
+  readonly testId?: string
+  readonly children: ReactNode
+}) {
+  const ref = useMenuRippleRef(disabled, 'tinted')
+  return (
+    <BaseMenu.CheckboxItem
+      ref={ref}
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      disabled={disabled}
+      data-testid={testId}
+      className="dkf-menu-item"
+      style={{ ['--dkf-menu-idx' as string]: Math.min(index, 7) }}
+    >
+      {children}
+    </BaseMenu.CheckboxItem>
+  )
+}
+
+function RippleMenuRadioItem({
+  value,
+  disabled,
+  index,
+  testId,
+  children,
+}: {
+  readonly value: string
+  readonly disabled?: boolean
+  readonly index: number
+  readonly testId?: string
+  readonly children: ReactNode
+}) {
+  const ref = useMenuRippleRef(disabled, 'tinted')
+  return (
+    <BaseMenu.RadioItem
+      ref={ref}
+      value={value}
+      disabled={disabled}
+      closeOnClick
+      data-testid={testId}
+      className="dkf-menu-item"
+      style={{ ['--dkf-menu-idx' as string]: Math.min(index, 7) }}
+    >
+      {children}
+    </BaseMenu.RadioItem>
+  )
+}
+
+function RippleSubmenuTrigger({
+  index,
+  testId,
+  children,
+}: {
+  readonly index: number
+  readonly testId?: string
+  readonly children: ReactNode
+}) {
+  const ref = useMenuRippleRef(false, 'tinted')
+  return (
+    <BaseMenu.SubmenuTrigger
+      ref={ref}
+      data-testid={testId}
+      className="dkf-menu-item"
+      style={{ ['--dkf-menu-idx' as string]: Math.min(index, 7) }}
+    >
+      {children}
+    </BaseMenu.SubmenuTrigger>
+  )
+}
 
 export interface MenuRadioOption<T extends string = string> {
   readonly value: T
@@ -57,7 +179,11 @@ export type MenuEntry =
       readonly items: readonly MenuEntry[]
     }
 
-function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string): ReactNode {
+function renderMenuEntries(
+  entries: readonly MenuEntry[],
+  testIdPrefix?: string,
+  cursor: { count: number } = { count: 0 },
+): ReactNode {
   return entries.map(entry => {
     if (entry.type === 'separator') {
       return <BaseMenu.Separator key={entry.id} className="dkf-menu-sep" />
@@ -68,7 +194,7 @@ function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string)
           <BaseMenu.GroupLabel className="dkf-option-group-label">
             {entry.label}
           </BaseMenu.GroupLabel>
-          {renderMenuEntries(entry.items, testIdPrefix)}
+          {renderMenuEntries(entry.items, testIdPrefix, cursor)}
         </BaseMenu.Group>
       )
     }
@@ -84,37 +210,40 @@ function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string)
             value={entry.value}
             onValueChange={next => entry.onValueChange(String(next))}
           >
-            {entry.options.map(opt => (
-              <BaseMenu.RadioItem
-                key={opt.value}
-                value={opt.value}
-                disabled={opt.disabled}
-                closeOnClick
-                data-testid={testIdPrefix ? `${testIdPrefix}-${opt.value}` : undefined}
-                className="dkf-menu-item"
-              >
-                <span className="dkf-menu-item__lead">
-                  {opt.icon}
-                  <span>{opt.label}</span>
-                </span>
-                <BaseMenu.RadioItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)' }}>
-                  <Check size={14} strokeWidth={2.6} />
-                </BaseMenu.RadioItemIndicator>
-              </BaseMenu.RadioItem>
-            ))}
+            {entry.options.map(opt => {
+              const idx = cursor.count++
+              return (
+                <RippleMenuRadioItem
+                  key={opt.value}
+                  value={opt.value}
+                  disabled={opt.disabled}
+                  index={idx}
+                  testId={testIdPrefix ? `${testIdPrefix}-${opt.value}` : undefined}
+                >
+                  <span className="dkf-menu-item__lead">
+                    {opt.icon}
+                    <span>{opt.label}</span>
+                  </span>
+                  <BaseMenu.RadioItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)' }}>
+                    <Check size={14} strokeWidth={2.6} />
+                  </BaseMenu.RadioItemIndicator>
+                </RippleMenuRadioItem>
+              )
+            })}
           </BaseMenu.RadioGroup>
         </BaseMenu.Group>
       )
     }
     if (entry.type === 'checkbox') {
+      const idx = cursor.count++
       return (
-        <BaseMenu.CheckboxItem
+        <RippleMenuCheckboxItem
           key={entry.id}
           checked={entry.checked}
           onCheckedChange={next => entry.onCheckedChange(next)}
           disabled={entry.disabled}
-          data-testid={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
-          className="dkf-menu-item"
+          index={idx}
+          testId={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
         >
           <span className="dkf-menu-item__lead">
             {entry.icon}
@@ -123,22 +252,23 @@ function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string)
           <BaseMenu.CheckboxItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)' }}>
             <Check size={14} strokeWidth={2.6} />
           </BaseMenu.CheckboxItemIndicator>
-        </BaseMenu.CheckboxItem>
+        </RippleMenuCheckboxItem>
       )
     }
     if (entry.type === 'submenu') {
+      const idx = cursor.count++
       return (
         <BaseMenu.SubmenuRoot key={entry.id}>
-          <BaseMenu.SubmenuTrigger
-            data-testid={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
-            className="dkf-menu-item"
+          <RippleSubmenuTrigger
+            index={idx}
+            testId={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
           >
             <span className="dkf-menu-item__lead">
               {entry.icon}
               <span>{entry.label}</span>
             </span>
             <ChevronRight size={14} style={{ color: 'var(--dkf-text-3)' }} />
-          </BaseMenu.SubmenuTrigger>
+          </RippleSubmenuTrigger>
           <BaseMenu.Portal>
             <BaseMenu.Positioner sideOffset={6} collisionPadding={16} style={{ zIndex: 'var(--dkf-z-popover)' }}>
               <BaseMenu.Popup
@@ -148,7 +278,7 @@ function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string)
                     'opacity 140ms var(--dkf-ease-out-max), transform 150ms var(--dkf-ease-out-damped)',
                 }}
               >
-                {renderMenuEntries(entry.items, testIdPrefix)}
+                {renderMenuEntries(entry.items, testIdPrefix, { count: 0 })}
               </BaseMenu.Popup>
             </BaseMenu.Positioner>
           </BaseMenu.Portal>
@@ -156,22 +286,22 @@ function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string)
       )
     }
 
+    const idx = cursor.count++
     return (
-      <BaseMenu.Item
+      <RippleMenuItem
         key={entry.id}
         disabled={entry.disabled}
+        danger={entry.danger}
+        index={idx}
         onClick={entry.onSelect}
-        data-testid={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
-        className={['dkf-menu-item', entry.danger ? 'dkf-menu-item--danger' : null]
-          .filter(Boolean)
-          .join(' ')}
+        testId={testIdPrefix ? `${testIdPrefix}-${entry.id}` : undefined}
       >
         <span className="dkf-menu-item__lead">
           {entry.icon}
           <span>{entry.label}</span>
         </span>
         {entry.shortcut ? <Kbd>{entry.shortcut}</Kbd> : null}
-      </BaseMenu.Item>
+      </RippleMenuItem>
     )
   })
 }

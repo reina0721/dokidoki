@@ -2,7 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  Accordion,
   AlertDialog,
+  AlertModal,
   Button,
   CapsuleSlider,
   Checkbox,
@@ -19,6 +21,8 @@ import {
   ProgressBar,
   ProgressRing,
   RichCommentBox,
+  Segmented,
+  ShadingIcon,
   Slider,
   SoftIconButton,
   Spoiler,
@@ -32,6 +36,7 @@ import {
   applyDerivedThemeToElement,
   buildPaginationWindow,
   contrastRatio,
+  deriveOklabColorRamp,
   deriveThemePalette,
   fireConfetti,
   formatHexWithAlpha,
@@ -47,6 +52,8 @@ import {
   resolveTransitionOriginFromEvent,
   rgbBytesToHex,
   runThemeCircleViewTransition,
+  useAlertQueue,
+  useConfirmQueue,
   useToastQueue,
 } from './index.ts'
 
@@ -565,5 +572,142 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('drives AlertModal & Confirm queues with outside-click pendulum swing parity and Promise settlement', async () => {
+    const outcomes: string[] = []
+    function FeedbackHarness() {
+      const { currentAlert, showAlert, acknowledgeCurrent } = useAlertQueue()
+      const { currentConfirm, confirm, settleCurrent } = useConfirmQueue()
+      return (
+        <div>
+          <Button
+            testId="open-alert-q"
+            onClick={() => {
+              void showAlert({
+                title: 'DokiDoki 提示您',
+                description: '没有内容。',
+                acknowledgeLabel: '了然',
+              }).then(() => outcomes.push('alert-acked'))
+            }}
+          >
+            Alert
+          </Button>
+          <Button
+            testId="open-confirm-q"
+            onClick={() => {
+              void confirm({
+                title: '确认移除？',
+                description: '不可恢复',
+                confirmLabel: '确认',
+                cancelLabel: '取消',
+              }).then(ok => outcomes.push(ok ? 'confirm-yes' : 'confirm-no'))
+            }}
+          >
+            Confirm
+          </Button>
+          <AlertModal
+            open={Boolean(currentAlert)}
+            onAcknowledge={acknowledgeCurrent}
+            title={currentAlert?.title}
+            description={currentAlert?.description ?? ''}
+            acknowledgeLabel={currentAlert?.acknowledgeLabel}
+            testId="unit-swing-alert"
+          />
+          <AlertDialog
+            open={Boolean(currentConfirm)}
+            onOpenChange={open => {
+              if (!open && currentConfirm) settleCurrent(false, currentConfirm.id)
+            }}
+            title={currentConfirm?.title ?? ''}
+            description={currentConfirm?.description ?? ''}
+            confirmLabel={currentConfirm?.confirmLabel}
+            cancelLabel={currentConfirm?.cancelLabel}
+            onConfirm={() => {
+              if (currentConfirm) settleCurrent(true, currentConfirm.id)
+            }}
+            testId="unit-swing-confirm"
+          />
+        </div>
+      )
+    }
+
+    render(<FeedbackHarness />)
+    fireEvent.click(screen.getByTestId('open-alert-q'))
+    const alertPopup = screen.getByTestId('unit-swing-alert')
+    const alertBackdrop = screen.getByTestId('unit-swing-alert-backdrop')
+    expect(alertPopup.getAttribute('data-swing-count')).toBe('0')
+
+    fireEvent.pointerDown(alertBackdrop, { button: 0 })
+    expect(alertPopup.getAttribute('data-swing-count')).toBe('1')
+    expect(alertPopup.getAttribute('data-swing-parity')).toBe('odd')
+
+    fireEvent.pointerDown(alertBackdrop, { button: 0 })
+    expect(alertPopup.getAttribute('data-swing-count')).toBe('2')
+    expect(alertPopup.getAttribute('data-swing-parity')).toBe('even')
+
+    fireEvent.click(screen.getByTestId('unit-swing-alert-ack'))
+    await waitFor(() => {
+      expect(outcomes).toEqual(['alert-acked'])
+    })
+
+    // Confirm queue: backdrop click swings without dismissing; confirm resolves true
+    fireEvent.click(screen.getByTestId('open-confirm-q'))
+    const confirmPopup = screen.getByTestId('unit-swing-confirm')
+    fireEvent.pointerDown(screen.getByTestId('unit-swing-confirm-backdrop'), { button: 0 })
+    expect(confirmPopup.getAttribute('data-swing-count')).toBe('1')
+    fireEvent.click(screen.getByTestId('unit-swing-confirm-confirm'))
+    await waitFor(() => {
+      expect(outcomes).toEqual(['alert-acked', 'confirm-yes'])
+    })
+  })
+
+  it('renders floating Button emblems, dual-layer Segmented overlay, universal ripple hosts, Checkbox stroke, TextField shake, ShadingIcon, and 10-step OKLab ramp', () => {
+    const { container } = render(
+      <div>
+        <Button variant="primary" testId="btn-default">普通</Button>
+        <Button variant="primary" severity="warning" testId="btn-warn">警告</Button>
+        <Button variant="primary" severity="danger" testId="btn-danger">危险</Button>
+        <Button variant="secondary" loading testId="btn-busy">加载</Button>
+        <Segmented
+          ariaLabel="布局"
+          value="grid"
+          onValueChange={() => {}}
+          testId="unit-seg"
+          options={[
+            { id: 'grid', label: '网格' },
+            { id: 'list', label: '列表' },
+          ]}
+        />
+        <Pagination page={2} totalPages={8} onPageChange={() => {}} testId="unit-pg-ripple" />
+        <Accordion items={[{ id: 'a1', title: '折叠项', content: '详情' }]} testId="unit-acc-ripple" />
+        <Checkbox checked label="勾选描边" testId="unit-cb-stroke" />
+        <TextField value="bad" invalid="非法输入" onValueChange={() => {}} testId="unit-shake-tf" />
+        <ShadingIcon preset="sparkles" />
+      </div>,
+    )
+
+    expect(screen.getByTestId('btn-default').querySelectorAll('.dkf-btn__emblem')).toHaveLength(0)
+    expect(screen.getByTestId('btn-warn').querySelectorAll('.dkf-btn__emblem')).toHaveLength(5)
+    expect(screen.getByTestId('btn-danger').querySelectorAll('.dkf-btn__emblem')).toHaveLength(5)
+    expect(screen.getByTestId('btn-busy').querySelector('.dkf-btn__loading-bar')).not.toBeNull()
+
+    expect(screen.getByTestId('unit-seg').querySelector('.dkf-segmented__overlay')).not.toBeNull()
+    expect(screen.getByTestId('unit-seg-grid').hasAttribute('data-dkf-ripple-host')).toBe(true)
+    expect(screen.getByTestId('unit-pg-ripple-prev').hasAttribute('data-dkf-ripple-host')).toBe(true)
+    expect(screen.getByTestId('unit-acc-ripple-trigger-a1').hasAttribute('data-dkf-ripple-host')).toBe(true)
+    expect(screen.getByTestId('unit-cb-stroke').querySelector('.dkf-checkbox__stroke')).not.toBeNull()
+    expect(container.querySelector('.dkf-shading-icon')).not.toBeNull()
+
+    const shakeInput = screen.getByTestId('unit-shake-tf')
+    fireEvent.keyDown(shakeInput, { key: 'Enter', keyCode: 13 })
+    expect(shakeInput.closest('.dkf-field')?.getAttribute('data-dkf-shake')).toBe('odd')
+
+    const ramp = deriveOklabColorRamp('#f06e8e', false)
+    expect(ramp).toHaveLength(10)
+    expect(ramp[0]?.step).toBe(5)
+    expect(ramp[9]?.step).toBe(90)
+    expect(ramp[0]?.onHex).toBe('#18181b')
+    expect(ramp[9]?.onHex).toBe('#ffffff')
   })
 })

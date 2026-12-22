@@ -2,6 +2,7 @@
   "common.close": "閉じる",
   "common.cancel": "キャンセル",
   "common.confirm": "確認",
+  "common.moreActions": "その他の操作",
   "common.retry": "再試行",
   "common.undo": "元に戻す",
   "common.copy": "コピー",
@@ -205,6 +206,12 @@
   "auth.continueAfterLogin": "ログイン完了後に「{action}」を自動的に続行します",
   "auth.welcomeBack": "おかえりなさい、{name}",
   "auth.signedOut": "ログアウトしました",
+  "alert.defaultTitle": "DokiDoki からのお知らせ",
+  "alert.acknowledge": "了解",
+  "alert.workPreviewNote": "「{title}」（{creator}）の再生ステージはまもなく公開予定です。右上のブックマークやメニューからリンクコピーをご利用いただけます。",
+  "alert.clearHistoryTitle": "検索履歴をすべて消去しますか？",
+  "alert.clearHistoryDesc": "端末に保存された最近の検索履歴を削除します。ブックマークや外観設定には影響しません。",
+  "alert.clearHistoryConfirm": "消去する",
   "realtime.connected": "リアルタイム接続中（{channels} チャンネル / {shards} シャード）",
   "realtime.disconnected": "リアルタイム待機中"
 }

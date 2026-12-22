@@ -10,9 +10,24 @@ afterEach(() => {
   delete document.documentElement.dataset.wallpaper
 })
 
-function ShellProbe({ onProtectedRun }: { readonly onProtectedRun: () => void }) {
+function ShellProbe({
+  onProtectedRun,
+  onFeedbackResult,
+}: {
+  readonly onProtectedRun: () => void
+  readonly onFeedbackResult?: (tag: string) => void
+}) {
   const { requireAuthThen, session } = useAuthIntent()
-  const { selectPalette, setAcrylicEnabled, toggleDarkMode, isDark, visualPrefs, effectiveSeedHex } = useAppShell()
+  const {
+    selectPalette,
+    setAcrylicEnabled,
+    toggleDarkMode,
+    isDark,
+    visualPrefs,
+    effectiveSeedHex,
+    showAlert,
+    confirm,
+  } = useAppShell()
 
   return (
     <div>
@@ -24,6 +39,26 @@ function ShellProbe({ onProtectedRun }: { readonly onProtectedRun: () => void })
       <Button onClick={() => selectPalette('blue')}>智乃蓝</Button>
       <Button onClick={() => void toggleDarkMode({ x: 320, y: 48 })}>切换昼夜</Button>
       <Button onClick={() => setAcrylicEnabled(false)}>关闭毛玻璃</Button>
+      <Button
+        testId="probe-show-alert"
+        onClick={() =>
+          void showAlert({ title: 'DokiDoki 提示您', description: '全局阻断提醒' }).then(() =>
+            onFeedbackResult?.('alert-done'),
+          )
+        }
+      >
+        全局提示窗
+      </Button>
+      <Button
+        testId="probe-confirm"
+        onClick={() =>
+          void confirm({ title: '清空记录？', description: '将移除全部本地检索历史' }).then(ok =>
+            onFeedbackResult?.(ok ? 'confirm-yes' : 'confirm-no'),
+          )
+        }
+      >
+        全局确认窗
+      </Button>
     </div>
   )
 }
@@ -123,5 +158,34 @@ describe('app-shell clean visual state, searchable settings workbench, shortcuts
 
     fireEvent.click(screen.getByTestId('wallpaper-reset-btn'))
     expect(document.documentElement.dataset.wallpaper).toBeUndefined()
+  })
+
+  it('exposes global showAlert and confirm queues via useAppShell with outside-click pendulum swing', async () => {
+    const events: string[] = []
+    const ports = createWebHostPorts()
+
+    render(
+      <AppShellProvider ports={ports}>
+        <ShellProbe onProtectedRun={() => {}} onFeedbackResult={tag => events.push(tag)} />
+      </AppShellProvider>,
+    )
+
+    fireEvent.click(screen.getByTestId('probe-show-alert'))
+    const alertModal = screen.getByTestId('shell-alert-modal')
+    fireEvent.pointerDown(screen.getByTestId('shell-alert-modal-backdrop'), { button: 0 })
+    expect(alertModal.getAttribute('data-swing-count')).toBe('1')
+    fireEvent.click(screen.getByTestId('shell-alert-modal-ack'))
+    await waitFor(() => {
+      expect(events).toEqual(['alert-done'])
+    })
+
+    fireEvent.click(screen.getByTestId('probe-confirm'))
+    const confirmModal = screen.getByTestId('shell-confirm-dialog')
+    fireEvent.pointerDown(screen.getByTestId('shell-confirm-dialog-backdrop'), { button: 0 })
+    expect(confirmModal.getAttribute('data-swing-count')).toBe('1')
+    fireEvent.click(screen.getByTestId('shell-confirm-dialog-confirm'))
+    await waitFor(() => {
+      expect(events).toEqual(['alert-done', 'confirm-yes'])
+    })
   })
 })

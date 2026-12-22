@@ -2,6 +2,7 @@
   "common.close": "Close",
   "common.cancel": "Cancel",
   "common.confirm": "Confirm",
+  "common.moreActions": "More actions",
   "common.retry": "Retry",
   "common.undo": "Undo",
   "common.copy": "Copy",
@@ -205,6 +206,12 @@
   "auth.continueAfterLogin": "Sign in to automatically continue \"{action}\"",
   "auth.welcomeBack": "Welcome back, {name}",
   "auth.signedOut": "Signed out",
+  "alert.defaultTitle": "DokiDoki Notice",
+  "alert.acknowledge": "Got it",
+  "alert.workPreviewNote": "Full playback stage for \"{title}\" by {creator} is coming soon. You can bookmark it to Watch Later or copy its link from the card menu.",
+  "alert.clearHistoryTitle": "Clear all recent searches?",
+  "alert.clearHistoryDesc": "This removes your locally saved search history without affecting your bookmarks or theme preferences.",
+  "alert.clearHistoryConfirm": "Clear History",
   "realtime.connected": "Realtime connected ({channels} active channels / {shards} shards)",
   "realtime.disconnected": "Realtime standby"
 }

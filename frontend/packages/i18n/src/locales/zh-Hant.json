@@ -2,6 +2,7 @@
   "common.close": "關閉",
   "common.cancel": "取消",
   "common.confirm": "確認",
+  "common.moreActions": "更多操作",
   "common.retry": "重試",
   "common.undo": "復原",
   "common.copy": "複製",
@@ -205,6 +206,12 @@
   "auth.continueAfterLogin": "完成登入後將自動繼續「{action}」",
   "auth.welcomeBack": "歡迎回來，{name}",
   "auth.signedOut": "已登出目前帳號",
+  "alert.defaultTitle": "DokiDoki 提示您",
+  "alert.acknowledge": "了然",
+  "alert.workPreviewNote": "作品「{title}」（創作者：{creator}）詳情播放舞台即將接入，目前可透過右上角按鈕加入稍後再看或右鍵複製短鏈。",
+  "alert.clearHistoryTitle": "清空全部搜尋紀錄？",
+  "alert.clearHistoryDesc": "清空後將移除本機儲存的最近搜尋紀錄，此操作不會影響你的收藏與主題偏好。",
+  "alert.clearHistoryConfirm": "確認清空",
   "realtime.connected": "即時通道已連線（{channels} 個活躍頻道 / {shards} 條分片）",
   "realtime.disconnected": "即時通道待連線"
 }

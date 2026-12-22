@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { attachRipple } from '../../motion/ripple.ts'
 import type { ControlSize } from '../control-contract.ts'
 
 export interface SegmentedOption<T extends string = string> {
@@ -29,9 +30,12 @@ export interface SegmentedProps<T extends string = string> {
 }
 
 /**
- * Borderless recessed segmented control aligned to the `32 / 38 / 44px` control height grid:
+ * KIRAKIRA `Segmented.vue`-inspired borderless recessed segmented control (`32 / 38 / 44px`):
  * - Measures real active-option `offsetLeft` & `offsetWidth` via `ResizeObserver` so variable-length
- *   multilingual options (`"All"` vs `"Illustrations"`) fit naturally without forced equal-column waste.
+ *   multilingual options fit naturally without forced equal-column waste.
+ * - Renders a synchronized dual-layer `clip-path` inverted-ink overlay moving in exact lockstep with
+ *   the gliding accent thumb so glyphs invert pixel-by-pixel at the thumb edge with zero white-on-gray flash.
+ * - Attaches theme-matched water ripples (`attachRipple`) on every segment button.
  */
 export function Segmented<T extends string = string>({
   options,
@@ -48,23 +52,44 @@ export function Segmented<T extends string = string>({
   const selectedIndex = Math.max(0, options.findIndex(o => o.id === value))
   const count = Math.max(1, options.length)
 
-  const [thumb, setThumb] = useState<{ left: number; width: number; measured: boolean }>({
+  const [thumb, setThumb] = useState<{
+    left: number
+    width: number
+    railWidth: number
+    measured: boolean
+  }>({
     left: 0,
     width: 0,
+    railWidth: 0,
     measured: false,
   })
 
   const measure = useCallback(() => {
+    const rail = railRef.current
     const activeEl = itemRefs.current[value]
-    if (activeEl && activeEl.offsetWidth > 0) {
-      setThumb({
-        left: activeEl.offsetLeft,
-        width: activeEl.offsetWidth,
-        measured: true,
-      })
-    } else {
-      setThumb(prev => (prev.measured ? { ...prev, measured: false } : prev))
+    if (rail && activeEl) {
+      const railRect = rail.getBoundingClientRect()
+      const elRect = activeEl.getBoundingClientRect()
+      if (elRect.width > 0 && railRect.width > 0) {
+        setThumb({
+          left: elRect.left - railRect.left,
+          width: elRect.width,
+          railWidth: railRect.width,
+          measured: true,
+        })
+        return
+      }
+      if (activeEl.offsetWidth > 0 && rail.clientWidth > 0) {
+        setThumb({
+          left: activeEl.offsetLeft,
+          width: activeEl.offsetWidth,
+          railWidth: rail.clientWidth,
+          measured: true,
+        })
+        return
+      }
     }
+    setThumb(prev => (prev.measured ? { ...prev, measured: false } : prev))
   }, [value])
 
   useLayoutEffect(() => {
@@ -72,11 +97,22 @@ export function Segmented<T extends string = string>({
   }, [measure, options, size, fullWidth])
 
   useEffect(() => {
-    if (!railRef.current || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => measure())
-    ro.observe(railRef.current)
-    return () => ro.disconnect()
-  }, [measure])
+    if (!railRef.current) return
+    let active = true
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null
+    ro?.observe(railRef.current)
+    for (const el of Object.values(itemRefs.current)) {
+      if (el) ro?.observe(el)
+    }
+    void document.fonts?.ready?.then(() => {
+      if (active) measure()
+    })
+    return () => {
+      active = false
+      ro?.disconnect()
+    }
+  }, [measure, options])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return
@@ -114,12 +150,17 @@ export function Segmented<T extends string = string>({
     }
   }
 
+  const clipPathValue = thumb.measured
+    ? `inset(3px ${Math.max(3, thumb.railWidth - (thumb.left + thumb.width))}px 3px ${Math.max(3, thumb.left)}px round 7px)`
+    : `inset(3px calc(${(((count - 1 - selectedIndex) / count) * 100).toFixed(3)}% + 3px) 3px calc(${((selectedIndex / count) * 100).toFixed(3)}% + 3px) round 7px)`
+
   return (
     <div
       ref={railRef}
       role="radiogroup"
       aria-label={ariaLabel}
       data-testid={testId}
+      data-measured={thumb.measured ? 'true' : undefined}
       className={[
         'dkf-segmented',
         size === 'sm' ? 'dkf-segmented--sm' : size === 'lg' ? 'dkf-segmented--lg' : null,
@@ -149,28 +190,78 @@ export function Segmented<T extends string = string>({
         const checked = option.id === value
         const itemDisabled = disabled || Boolean(option.disabled)
         return (
-          <button
+          <SegmentedButton
             key={option.id}
-            ref={el => {
+            option={option}
+            checked={checked}
+            disabled={itemDisabled}
+            testId={testId ? `${testId}-${option.id}` : undefined}
+            bindRef={el => {
               itemRefs.current[option.id] = el
             }}
-            type="button"
-            role="radio"
-            tabIndex={checked ? 0 : -1}
-            disabled={itemDisabled}
-            aria-checked={checked}
-            aria-label={option.ariaLabel ?? option.label}
-            data-testid={testId ? `${testId}-${option.id}` : undefined}
-            className="dkf-segmented__item"
-            onClick={() => {
+            onSelect={() => {
               if (!itemDisabled) onValueChange(option.id)
             }}
-          >
-            {option.icon}
-            {option.label ? <span>{option.label}</span> : null}
-          </button>
+          />
         )
       })}
+      <div
+        aria-hidden="true"
+        className="dkf-segmented__overlay"
+        style={{ clipPath: clipPathValue }}
+      >
+        {options.map(option => (
+          <span key={option.id} className="dkf-segmented__overlay-item">
+            {option.icon}
+            {option.label ? <span>{option.label}</span> : null}
+          </span>
+        ))}
+      </div>
     </div>
+  )
+}
+
+function SegmentedButton<T extends string>({
+  option,
+  checked,
+  disabled,
+  testId,
+  bindRef,
+  onSelect,
+}: {
+  readonly option: SegmentedOption<T>
+  readonly checked: boolean
+  readonly disabled: boolean
+  readonly testId?: string
+  readonly bindRef: (el: HTMLButtonElement | null) => void
+  readonly onSelect: () => void
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null)
+
+  useLayoutEffect(() => {
+    bindRef(ref.current)
+    if (!ref.current) return
+    return attachRipple(ref.current, {
+      disabled,
+      tone: checked ? 'on-accent' : 'tinted',
+    })
+  }, [bindRef, checked, disabled])
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      role="radio"
+      tabIndex={checked ? 0 : -1}
+      disabled={disabled}
+      aria-checked={checked}
+      aria-label={option.ariaLabel ?? option.label}
+      data-testid={testId}
+      className="dkf-segmented__item"
+      onClick={onSelect}
+    >
+      {option.icon}
+      {option.label ? <span>{option.label}</span> : null}
+    </button>
   )
 }

@@ -1,6 +1,7 @@
 import { Autocomplete as BaseAutocomplete } from '@base-ui/react/autocomplete'
 import { Loader2, Search, X } from 'lucide-react'
-import { useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { attachRipple } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import {
   useDesignSystemMessages,
@@ -9,6 +10,62 @@ import {
 } from '../control-contract.ts'
 import { Kbd } from '../display/Kbd.tsx'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
+
+function RippleAutocompleteItem({
+  item,
+  testId,
+  clearLabel,
+  onPick,
+}: {
+  readonly item: AutocompleteSuggestion
+  readonly testId: string
+  readonly clearLabel: string
+  readonly onPick: () => void
+}) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!ref.current) return
+    return attachRipple(ref.current, { tone: 'tinted' })
+  }, [])
+
+  return (
+    <BaseAutocomplete.Item
+      ref={ref}
+      value={item}
+      data-testid={testId}
+      className="dkf-option-item"
+      onClick={onPick}
+    >
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
+        {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex', color: 'var(--dkf-icon-color)' }}>{item.leading}</span> : null}
+        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <span className="dkf-option-item__label">{item.label ?? item.value}</span>
+          {item.subtitle ? <span className="dkf-option-item__subtitle">{item.subtitle}</span> : null}
+        </span>
+      </span>
+      {item.trailing ? <span style={{ flexShrink: 0 }}>{item.trailing}</span> : null}
+      {item.onRemove ? (
+        <SoftIconButton
+          size="sm"
+          label={item.removeLabel ?? clearLabel}
+          data-testid={`${testId}-remove`}
+          onMouseDown={e => {
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+          onClick={e => {
+            e.preventDefault()
+            e.stopPropagation()
+            item.onRemove?.()
+          }}
+          style={{ width: '22px', height: '22px', flexShrink: 0 }}
+        >
+          <X size={12} />
+        </SoftIconButton>
+      ) : null}
+    </BaseAutocomplete.Item>
+  )
+}
 
 export interface AutocompleteSuggestion {
   readonly id: string
@@ -44,6 +101,7 @@ export interface AutocompleteProps {
   readonly leadingIcon?: ReactNode
   readonly size?: ControlSize
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly loading?: boolean
   readonly disabled?: boolean
   readonly ariaLabel?: string
@@ -79,6 +137,7 @@ export function Autocomplete({
   leadingIcon,
   size = 'md',
   invalid: propInvalid,
+  shakeTrigger = 0,
   loading = false,
   disabled: propDisabled,
   ariaLabel,
@@ -138,46 +197,20 @@ export function Autocomplete({
   }
 
   const renderItem = (item: AutocompleteSuggestion) => (
-    <BaseAutocomplete.Item
+    <RippleAutocompleteItem
       key={item.id}
-      value={item}
-      data-testid={`${testId}-item-${item.id}`}
-      className="dkf-option-item"
-      onClick={() => {
+      item={item}
+      testId={`${testId}-item-${item.id}`}
+      clearLabel={messages.clear}
+      onPick={() => {
         onValueChange(item.value)
         onSelectSuggestion?.(item)
         onSubmit?.(item.value)
       }}
-    >
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
-        {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex', color: 'var(--dkf-icon-color)' }}>{item.leading}</span> : null}
-        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span className="dkf-option-item__label">{item.label ?? item.value}</span>
-          {item.subtitle ? <span className="dkf-option-item__subtitle">{item.subtitle}</span> : null}
-        </span>
-      </span>
-      {item.trailing ? <span style={{ flexShrink: 0 }}>{item.trailing}</span> : null}
-      {item.onRemove ? (
-        <SoftIconButton
-          size="sm"
-          label={item.removeLabel ?? messages.clear}
-          data-testid={`${testId}-remove-${item.id}`}
-          onMouseDown={e => {
-            e.preventDefault()
-            e.stopPropagation()
-          }}
-          onClick={e => {
-            e.preventDefault()
-            e.stopPropagation()
-            item.onRemove?.()
-          }}
-          style={{ width: '22px', height: '22px', flexShrink: 0 }}
-        >
-          <X size={12} />
-        </SoftIconButton>
-      ) : null}
-    </BaseAutocomplete.Item>
+    />
   )
+
+  const shakeParity = shakeTrigger > 0 ? (shakeTrigger % 2 === 1 ? 'odd' : 'even') : undefined
 
   return (
     <BaseAutocomplete.Root
@@ -201,6 +234,7 @@ export function Autocomplete({
         ref={anchorRef}
         data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         data-disabled={fieldCtrl.disabled ? 'true' : undefined}
+        data-dkf-shake={shakeParity}
         className={[
           'dkf-field',
           size === 'sm' ? 'dkf-field--sm' : size === 'lg' ? 'dkf-field--lg' : null,

@@ -1,7 +1,35 @@
+import { useEffect, useRef } from 'react'
+
+export type RippleTone = 'neutral' | 'tinted' | 'success' | 'warning' | 'danger' | 'on-accent'
+
 export interface RippleOptions {
   readonly disabled?: boolean
-  readonly tone?: 'neutral' | 'tinted' | 'on-accent'
+  readonly tone?: RippleTone
   readonly centered?: boolean
+}
+
+export interface RippleTelemetryEvent {
+  readonly pointerType: string
+  readonly tone: RippleTone
+  readonly radiusPx: number
+  readonly cancelledByScroll: boolean
+  readonly timestamp: number
+}
+
+const telemetryListeners = new Set<(event: RippleTelemetryEvent) => void>()
+
+export function subscribeRippleTelemetry(listener: (event: RippleTelemetryEvent) => void): () => void {
+  telemetryListeners.add(listener)
+  return () => {
+    telemetryListeners.delete(listener)
+  }
+}
+
+function emitRippleTelemetry(event: RippleTelemetryEvent): void {
+  if (telemetryListeners.size === 0) return
+  for (const listener of telemetryListeners) {
+    listener(event)
+  }
 }
 
 const EASE_OUT_MAX = 'cubic-bezier(0, 0, 0, 1)'
@@ -64,15 +92,16 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
     return () => {}
   }
 
+  const resolvedTone: RippleTone = options.tone ?? 'tinted'
   host.setAttribute('data-dkf-ripple-host', '')
-  host.setAttribute('data-dkf-ripple-tone', options.tone ?? 'tinted')
+  host.setAttribute('data-dkf-ripple-tone', resolvedTone)
 
   const abort = new AbortController()
   const activeWaves = new Set<HTMLElement>()
   let pendingTouchTimer: ReturnType<typeof setTimeout> | null = null
   let pendingTouchOrigin: { pointerId: number; x: number; y: number } | null = null
 
-  const spawnWave = (clientX: number, clientY: number) => {
+  const spawnWave = (clientX: number, clientY: number, pointerType: string) => {
     if (isReducedMotionPreferred(host.ownerDocument)) return
     const rect = host.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) return
@@ -83,6 +112,14 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
     const size = radius * 2
     const left = cx - rect.left - radius
     const top = cy - rect.top - radius
+
+    emitRippleTelemetry({
+      pointerType,
+      tone: resolvedTone,
+      radiusPx: Math.round(radius),
+      cancelledByScroll: false,
+      timestamp: Date.now(),
+    })
 
     const layer = ensureRippleLayer(host)
     const wave = host.ownerDocument.createElement('span')
@@ -160,13 +197,13 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
           pendingTouchTimer = null
           pendingTouchOrigin = null
           host.dataset.dkfPressed = 'true'
-          spawnWave(x, y)
+          spawnWave(x, y, 'touch')
         }, TOUCH_HOLD_DELAY_MS)
         return
       }
 
       host.dataset.dkfPressed = 'true'
-      spawnWave(event.clientX, event.clientY)
+      spawnWave(event.clientX, event.clientY, event.pointerType || 'mouse')
     },
     { signal: abort.signal },
   )
@@ -177,6 +214,13 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
       if (!pendingTouchOrigin || event.pointerId !== pendingTouchOrigin.pointerId) return
       const dist = Math.hypot(event.clientX - pendingTouchOrigin.x, event.clientY - pendingTouchOrigin.y)
       if (dist > TOUCH_SCROLL_CANCEL_PX) {
+        emitRippleTelemetry({
+          pointerType: 'touch',
+          tone: resolvedTone,
+          radiusPx: 0,
+          cancelledByScroll: true,
+          timestamp: Date.now(),
+        })
         cancelPendingTouch()
         fadeAllActiveWaves()
       }
@@ -189,7 +233,7 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
       const { x, y } = pendingTouchOrigin
       cancelPendingTouch()
       if (event.type === 'pointerup') {
-        spawnWave(x, y)
+        spawnWave(x, y, event.pointerType || 'touch')
       }
     }
     fadeAllActiveWaves()
@@ -213,4 +257,19 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
     for (const wave of activeWaves) wave.remove()
     activeWaves.clear()
   }
+}
+
+/**
+ * Convenience hook binding `attachRipple` to any interactive HTML element ref cleanly.
+ */
+export function useRippleRef<T extends HTMLElement = HTMLElement>(options: RippleOptions = {}) {
+  const ref = useRef<T | null>(null)
+  const { disabled, tone, centered } = options
+
+  useEffect(() => {
+    if (!ref.current) return
+    return attachRipple(ref.current, { disabled, tone, centered })
+  }, [centered, disabled, tone])
+
+  return ref
 }

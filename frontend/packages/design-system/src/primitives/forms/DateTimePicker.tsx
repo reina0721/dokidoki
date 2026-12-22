@@ -58,6 +58,46 @@ interface WheelColumnProps {
   readonly testId?: string
 }
 
+function WheelOptionButton({
+  active,
+  activeBtnRef,
+  testId,
+  label,
+  onSelect,
+}: {
+  readonly active: boolean
+  readonly activeBtnRef?: React.RefObject<HTMLButtonElement | null>
+  readonly testId?: string
+  readonly label: string
+  readonly onSelect: () => void
+}) {
+  const localRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (!localRef.current) return
+    return attachRipple(localRef.current, { tone: active ? 'on-accent' : 'tinted' })
+  }, [active])
+
+  return (
+    <button
+      ref={node => {
+        localRef.current = node
+        if (activeBtnRef) {
+          ;(activeBtnRef as { current: HTMLButtonElement | null }).current = node
+        }
+      }}
+      type="button"
+      role="option"
+      aria-selected={active}
+      data-selected={active ? 'true' : undefined}
+      data-testid={testId}
+      className="dkf-wheel-col__item dkf-tabular"
+      onClick={onSelect}
+    >
+      {label}
+    </button>
+  )
+}
+
 function WheelColumn({
   label,
   values,
@@ -82,19 +122,14 @@ function WheelColumn({
           {values.map(v => {
             const active = v === selected
             return (
-              <button
+              <WheelOptionButton
                 key={v}
-                ref={active ? activeBtnRef : undefined}
-                type="button"
-                role="option"
-                aria-selected={active}
-                data-selected={active ? 'true' : undefined}
-                data-testid={testId ? `${testId}-${v}` : undefined}
-                className="dkf-wheel-col__item dkf-tabular"
-                onClick={() => onSelect(v)}
-              >
-                {formatOption(v)}
-              </button>
+                active={active}
+                activeBtnRef={active ? activeBtnRef : undefined}
+                testId={testId ? `${testId}-${v}` : undefined}
+                label={formatOption(v)}
+                onSelect={() => onSelect(v)}
+              />
             )
           })}
         </div>

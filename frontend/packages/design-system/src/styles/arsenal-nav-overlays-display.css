@@ -31,20 +31,42 @@
   justify-content: flex-start;
   width: 100%;
   border-radius: var(--dkf-radius-md);
+  transition:
+    color 160ms var(--dkf-ease-out-max),
+    background-color 160ms var(--dkf-ease-out-max),
+    padding-left 220ms var(--dkf-ease-expo-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-tabbar--vertical .dkf-tab-item:hover,
+  .dkf-tabbar--vertical .dkf-tab-item[aria-selected='true'] {
+    padding-left: 17px;
+  }
 }
 
 .dkf-tabbar__indicator--vertical {
-  top: 0;
-  bottom: auto;
   left: 0;
   width: 3px;
   border-radius: 3px;
   background-color: var(--dkf-accent);
   position: absolute;
   pointer-events: none;
+  transform-origin: center;
   transition:
-    transform 240ms var(--dkf-ease-out-damped),
-    height 220ms var(--dkf-ease-out-damped);
+    top 440ms var(--dkf-ease-icon-spring) 42ms,
+    bottom 250ms var(--dkf-ease-expo-out) 0ms,
+    transform 180ms var(--dkf-ease-out-smooth);
+}
+
+.dkf-tabbar__indicator--vertical[data-dir='backward'] {
+  transition:
+    top 250ms var(--dkf-ease-expo-out) 0ms,
+    bottom 440ms var(--dkf-ease-icon-spring) 42ms,
+    transform 180ms var(--dkf-ease-out-smooth);
+}
+
+.dkf-tabbar--vertical:has(.dkf-tab-item[aria-selected='true']:is(:active, [data-dkf-pressed='true'])) .dkf-tabbar__indicator--vertical {
+  transform: scaleY(0.64);
 }
 
 .dkf-tab-item:disabled {
@@ -701,6 +723,21 @@
   transform: scale(0.96);
 }
 
+@keyframes dkf-menu-float-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.dkf-menu-popup:not([data-instant='true']) .dkf-menu-item {
+  animation: dkf-menu-float-in 320ms var(--dkf-ease-expo-out) calc(var(--dkf-menu-idx, 0) * 24ms) backwards;
+}
+
 .dkf-menu-item {
   position: relative;
   display: flex;
@@ -719,13 +756,16 @@
   cursor: pointer;
   user-select: none;
   outline: none;
+  overflow: clip;
   transition:
-    background-color 130ms var(--dkf-ease-out-max),
-    color 130ms var(--dkf-ease-out-max);
+    background-color 140ms var(--dkf-ease-out-max),
+    color 140ms var(--dkf-ease-out-max),
+    padding-left 220ms var(--dkf-ease-expo-out);
 }
 
 .dkf-menu-item[data-highlighted] {
   background-color: var(--dkf-hover-overlay);
+  padding-left: 15px;
 }
 
 .dkf-menu-item--danger {
@@ -913,15 +953,15 @@
 
 @keyframes dkf-ring-dash {
   0% {
-    stroke-dashoffset: calc(var(--dkf-ring-circ) * 0.92);
+    stroke-dashoffset: calc(var(--dkf-ring-circ) * 0.95);
     transform: rotate(-90deg);
   }
   50% {
-    stroke-dashoffset: calc(var(--dkf-ring-circ) * 0.26);
+    stroke-dashoffset: calc(var(--dkf-ring-circ) * 0.24);
     transform: rotate(90deg);
   }
   100% {
-    stroke-dashoffset: calc(var(--dkf-ring-circ) * 0.92);
+    stroke-dashoffset: calc(var(--dkf-ring-circ) * 0.95);
     transform: rotate(270deg);
   }
 }
@@ -934,12 +974,57 @@
 }
 
 .dkf-progress-ring--indeterminate svg {
-  animation: dkf-spin 1.55s linear infinite;
+  animation: dkf-spin 1.568s linear infinite;
 }
 
 .dkf-progress-ring--indeterminate .dkf-progress-ring__arc {
   transform-origin: center;
-  animation: dkf-ring-dash 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: dkf-ring-dash 1.333s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* KIRAKIRA ShadingIcon 16-step elastic mechanical rotation watermark */
+@keyframes dkf-shading-elastic {
+  0% { transform: rotate(0deg); }
+  6.25% { transform: rotate(22.5deg); }
+  12.5% { transform: rotate(45deg); }
+  18.75% { transform: rotate(67.5deg); }
+  25% { transform: rotate(90deg); }
+  31.25% { transform: rotate(112.5deg); }
+  37.5% { transform: rotate(135deg); }
+  43.75% { transform: rotate(157.5deg); }
+  50% { transform: rotate(180deg); }
+  56.25% { transform: rotate(202.5deg); }
+  62.5% { transform: rotate(225deg); }
+  68.75% { transform: rotate(247.5deg); }
+  75% { transform: rotate(270deg); }
+  81.25% { transform: rotate(292.5deg); }
+  87.5% { transform: rotate(315deg); }
+  93.75% { transform: rotate(337.5deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.dkf-shading-icon {
+  position: absolute;
+  z-index: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  color: color-mix(in oklab, var(--dkf-accent), transparent 87%);
+  pointer-events: none;
+  user-select: none;
+}
+
+.dkf-shading-icon--top-right { top: -18px; right: -18px; }
+.dkf-shading-icon--bottom-right { bottom: -22px; right: -16px; }
+.dkf-shading-icon--top-left { top: -18px; left: -18px; }
+.dkf-shading-icon--bottom-left { bottom: -22px; left: -16px; }
+
+.dkf-shading-icon--spin {
+  animation: dkf-spin 28s linear infinite;
+}
+
+.dkf-shading-icon--elastic {
+  animation: dkf-shading-elastic 16s var(--dkf-ease-expo-out) infinite;
 }
 
 /* Pure Neutral Shimmer Skeleton */
@@ -962,6 +1047,8 @@
 }
 
 .dkf-empty-state {
+  position: relative;
+  overflow: clip;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -971,6 +1058,11 @@
   border-radius: var(--dkf-radius-lg);
   background-color: var(--dkf-surface-subtle);
   text-align: center;
+}
+
+.dkf-empty-state > :not(.dkf-shading-icon) {
+  position: relative;
+  z-index: 1;
 }
 
 .dkf-empty-state__icon {
@@ -1849,8 +1941,10 @@
   font-weight: 650;
 }
 
-/* StatusStage (403 / 404 / 500 / offline) */
+/* StatusStage (233 / 403 / 404 / 500 / 502 / 503 / offline) */
 .dkf-status-stage {
+  position: relative;
+  overflow: clip;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1861,6 +1955,11 @@
   border: 0;
   border-radius: var(--dkf-radius-xl);
   background-color: var(--dkf-surface-subtle);
+}
+
+.dkf-status-stage > :not(.dkf-shading-icon) {
+  position: relative;
+  z-index: 1;
 }
 
 .dkf-status-stage__badge {

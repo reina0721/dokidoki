@@ -221,4 +221,122 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     expect(stressOverflow).toBe(true)
     expect(errors).toEqual([])
   })
+
+  test('verifies /dev hub, AlertModal pendulum swing, semantic colored-glow Toasts, floating Button emblems, and dynamic OKLab ripples', async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on('pageerror', err => errors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/dev', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-hub-stage')).toBeVisible()
+
+    // 1. Pure white canvas, 10 OKLab ramp swatches, and ShadingIcon inside status stage
+    const hubAudit = await page.evaluate(() => ({
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      rampCount: document.querySelectorAll('[data-testid="dev-hub-oklab-ramp"] .dkf-dev-ramp-swatch').length,
+      shadingCount: document.querySelectorAll('.dkf-shading-icon').length,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    }))
+    expect(hubAudit.bodyBg).toBe('rgb(255, 255, 255)')
+    expect(hubAudit.rampCount).toBe(10)
+    expect(hubAudit.shadingCount).toBeGreaterThanOrEqual(2)
+    expect(hubAudit.overflow).toBe(false)
+
+    // 2. AlertModal outside-click pendulum swing (odd -> even re-trigger without closing)
+    await page.getByTestId('dev-hub-alert-info').click()
+    const alertModal = page.getByTestId('shell-alert-modal')
+    await expect(alertModal).toBeVisible()
+
+    await page.mouse.click(36, 36)
+    await expect(alertModal).toHaveAttribute('data-swing-count', '1')
+    await expect(alertModal).toHaveAttribute('data-swing-parity', 'odd')
+    const swingNames = await alertModal.evaluate(el =>
+      el
+        .getAnimations()
+        .map(a => (a as CSSAnimation).animationName ?? '')
+        .filter(Boolean),
+    )
+    expect(swingNames.some(name => name.startsWith('dkf-alert-swing'))).toBe(true)
+
+    await page.mouse.click(36, 36)
+    await expect(alertModal).toHaveAttribute('data-swing-count', '2')
+    await expect(alertModal).toHaveAttribute('data-swing-parity', 'even')
+    await page.getByTestId('shell-alert-modal-ack').click()
+    await expect(alertModal).toBeHidden()
+
+    // 3. Semantic colored-glow Toasts render distinct computed text ink & glow per severity
+    await page.getByTestId('dev-hub-toast-success').click()
+    await page.getByTestId('dev-hub-toast-warning').click()
+    await page.getByTestId('dev-hub-toast-danger').click()
+    await expect
+      .poll(() => page.locator('[data-testid="toast-stack-region"] .dkf-toast-card').count())
+      .toBe(3)
+
+    const toastSemantics = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('[data-testid="toast-stack-region"] .dkf-toast-card')]
+      return cards.map(card => {
+        const desc = card.querySelector('.dkf-toast-card__desc')
+        return {
+          tone: card.getAttribute('data-tone'),
+          ink: desc ? getComputedStyle(desc).color : '',
+          shadow: getComputedStyle(card).boxShadow,
+        }
+      })
+    })
+    const uniqueInks = new Set(toastSemantics.map(t => t.ink))
+    const uniqueShadows = new Set(toastSemantics.map(t => t.shadow))
+    expect(uniqueInks.size).toBe(3)
+    expect(uniqueShadows.size).toBe(3)
+
+    // 4. Form validation headshake
+    await page.getByTestId('dev-hub-trigger-shake').click()
+    await expect(page.getByTestId('dev-hub-shake-input').locator('..')).toHaveAttribute('data-dkf-shake', 'odd')
+
+    // 5. Dynamic OKLab water ripples across Segmented, Pagination & Accordion + palette hue tracking
+    const pinkRipple = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--dkf-ripple-tinted').trim(),
+    )
+    await page.getByTestId('dev-hub-ripple-segmented-b').click()
+    await expect(page.getByTestId('dev-hub-ripple-tone')).not.toHaveText('—')
+    await page.getByTestId('dev-hub-ripple-accordion-trigger-r1').click()
+    await page.getByTestId('dev-hub-palette-blue').click()
+    const blueRipple = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--dkf-ripple-tinted').trim(),
+    )
+    expect(blueRipple).not.toBe(pinkRipple)
+    // Verify RGB channels flipped from pink (R > B) to blue (B > R)
+    const parseRgb = (s: string) => {
+      const nums = s.match(/\d+/g)?.map(Number) ?? [0, 0, 0]
+      return { r: nums[0] ?? 0, g: nums[1] ?? 0, b: nums[2] ?? 0 }
+    }
+    const pinkCh = parseRgb(pinkRipple)
+    const blueCh = parseRgb(blueRipple)
+    expect(pinkCh.r).toBeGreaterThan(pinkCh.b)
+    expect(blueCh.b).toBeGreaterThan(blueCh.r)
+
+    // 6. Mobile 390x844 overflow check on /dev
+    await page.setViewportSize({ width: 390, height: 844 })
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    )
+    expect(mobileOverflow).toBe(false)
+
+    // 7. Navigate into /dev/components and assert 5 floating vector emblems on warning & danger primary buttons + dual-layer Segmented overlay
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByTestId('dev-hub-goto-components').click()
+    await expect(page.getByTestId('dev-components-stage')).toBeVisible()
+    await expect(
+      page.getByTestId('playground-warning-emblem-btn').locator('.dkf-btn__decoration .dkf-btn__emblem'),
+    ).toHaveCount(5)
+    await expect(
+      page.getByTestId('playground-danger-emblem-btn').locator('.dkf-btn__decoration .dkf-btn__emblem'),
+    ).toHaveCount(5)
+    await expect(page.locator('.dkf-segmented .dkf-segmented__overlay').first()).toBeVisible()
+    expect(errors).toEqual([])
+  })
 })

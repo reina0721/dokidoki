@@ -9,6 +9,7 @@ export interface OtpInputProps {
   readonly onValueComplete?: (code: string) => void
   readonly length?: number
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly disabled?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
@@ -24,6 +25,7 @@ export function OtpInput({
   onValueComplete,
   length = 6,
   invalid: propInvalid,
+  shakeTrigger = 0,
   disabled: propDisabled,
   ariaLabel = 'Verification code',
   testId = 'otp-input',
@@ -32,6 +34,7 @@ export function OtpInput({
     invalid: propInvalid,
     disabled: propDisabled,
   })
+  const shakeParity = shakeTrigger > 0 ? (shakeTrigger % 2 === 1 ? 'odd' : 'even') : undefined
 
   return (
     <BaseOTPField.Root
@@ -44,6 +47,7 @@ export function OtpInput({
       data-testid={testId}
       data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       data-disabled={fieldCtrl.disabled ? 'true' : undefined}
+      data-dkf-shake={shakeParity}
       className="dkf-otp-group"
       onValueChange={next => onValueChange(next)}
       onValueComplete={done => onValueComplete?.(done)}

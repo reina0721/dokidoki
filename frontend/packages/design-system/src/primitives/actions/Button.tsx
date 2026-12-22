@@ -9,7 +9,7 @@ import {
   type Ref,
 } from 'react'
 import { fireConfetti } from '../../motion/confetti.ts'
-import { attachRipple } from '../../motion/ripple.ts'
+import { attachRipple, type RippleTone } from '../../motion/ripple.ts'
 import { resolveTestId, type ControlSize } from '../control-contract.ts'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary'
@@ -25,6 +25,7 @@ export interface ButtonProps extends Omit<ComponentPropsWithRef<'button'>, 'ref'
   readonly trailingIcon?: ReactNode
   readonly loading?: boolean
   readonly confetti?: boolean
+  readonly decorativeEmblems?: boolean
   readonly href?: string
   readonly target?: string
   readonly rel?: string
@@ -39,6 +40,17 @@ function variantCssSuffix(variant: ButtonVariant): 'filled' | 'tonal' | 'ghost' 
   return 'ghost'
 }
 
+function resolveButtonRippleTone(
+  cssVariant: 'filled' | 'tonal' | 'ghost',
+  severity: ButtonSeverity,
+): RippleTone {
+  if (cssVariant === 'filled') return 'on-accent'
+  if (severity === 'success') return 'success'
+  if (severity === 'warning') return 'warning'
+  if (severity === 'danger') return 'danger'
+  return cssVariant === 'tonal' ? 'tinted' : 'neutral'
+}
+
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   if (!ref) return
   if (typeof ref === 'function') {
@@ -48,12 +60,64 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   }
 }
 
+const EMBLEM_SLOTS = [
+  { size: 32, left: '2%', delay: '0s' },
+  { size: 22, left: '22%', delay: '-1.6s' },
+  { size: 42, left: '48%', delay: '-3.2s' },
+  { size: 16, left: '64%', delay: '-0.8s' },
+  { size: 28, left: '80%', delay: '-2.4s' },
+] as const
+
+function SeverityEmblemLayer({ severity }: { readonly severity: 'warning' | 'danger' }) {
+  return (
+    <span aria-hidden="true" className="dkf-btn__decoration">
+      {EMBLEM_SLOTS.map((slot, idx) => (
+        <span
+          key={idx}
+          className="dkf-btn__emblem"
+          style={{
+            width: `${slot.size}px`,
+            height: `${slot.size}px`,
+            left: slot.left,
+            animationDelay: slot.delay,
+          }}
+        >
+          <svg
+            width={slot.size}
+            height={slot.size}
+            viewBox="0 0 24 24"
+            fill="none"
+            className="dkf-btn__emblem-svg"
+          >
+            {severity === 'danger' ? (
+              <path
+                d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
+                stroke="currentColor"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+              />
+            ) : (
+              <g fill="currentColor">
+                <rect x="10.4" y="4.2" width="3.2" height="10.8" rx="1.6" />
+                <circle cx="12" cy="18.6" r="1.9" />
+              </g>
+            )}
+          </svg>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 /**
  * Borderless, stable-corner tactile button with unified `primary | secondary | tertiary` vocabulary:
  * - Constant warm corner radius (`32 / 38 / 44px` height grid or geometric capsule — never collapses to square).
  * - Supports `primary` / `secondary` / `tertiary` × `default / success / warning / danger`.
- * - Preserves exact label box width (`0px` shift) during async loading with automatic re-entry lock.
- * - Attaches feathered water ripples and native React 19 `ref` consistently on both `<button>` and `<a href>`.
+ * - Primary `warning` & `danger` buttons feature KIRAKIRA's 5 floating translucent vector emblems
+ *   that swell on hover (and rotate `90deg` on `danger:hover`).
+ * - Preserves exact label box width (`0px` shift) during async loading with automatic re-entry lock
+ *   and an embedded `2px` bottom indeterminate progress wave.
+ * - Attaches severity-matched OKLab feathered water ripples on both `<button>` and `<a href>`.
  */
 export function Button({
   ref: externalRef,
@@ -65,6 +129,7 @@ export function Button({
   trailingIcon,
   loading = false,
   confetti = false,
+  decorativeEmblems = true,
   href,
   target,
   rel,
@@ -83,19 +148,18 @@ export function Button({
   const isDisabled = Boolean(disabled || isBusy)
   const cssVariant = variantCssSuffix(variant)
   const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
+  const showSeverityEmblems =
+    decorativeEmblems &&
+    cssVariant === 'filled' &&
+    (severity === 'warning' || severity === 'danger')
 
   useEffect(() => {
     if (!hostRef.current) return
     return attachRipple(hostRef.current, {
       disabled: isDisabled,
-      tone:
-        cssVariant === 'filled'
-          ? 'on-accent'
-          : cssVariant === 'tonal'
-            ? 'tinted'
-            : 'neutral',
+      tone: resolveButtonRippleTone(cssVariant, severity),
     })
-  }, [cssVariant, isDisabled, href])
+  }, [cssVariant, isDisabled, href, severity])
 
   const setHostNode = (node: HTMLButtonElement | HTMLAnchorElement | null) => {
     hostRef.current = node
@@ -143,6 +207,7 @@ export function Button({
           onClick?.(e as unknown as MouseEvent<HTMLButtonElement>)
         }}
       >
+        {showSeverityEmblems ? <SeverityEmblemLayer severity={severity} /> : null}
         <span className="dkf-btn__label">
           {leadingIcon}
           {children}
@@ -175,15 +240,22 @@ export function Button({
       className={classes}
       onClick={handleClick}
     >
+      {showSeverityEmblems ? <SeverityEmblemLayer severity={severity} /> : null}
       <span className={['dkf-btn__label', isBusy ? 'dkf-btn__label--hidden' : null].filter(Boolean).join(' ')}>
         {leadingIcon}
         {children}
         {trailingIcon}
       </span>
       {isBusy ? (
-        <span className="dkf-btn__spinner" aria-hidden="true">
-          <Loader2 size={16} style={{ animation: 'dkf-spin 0.75s linear infinite' }} />
-        </span>
+        <>
+          <span className="dkf-btn__spinner" aria-hidden="true">
+            <Loader2 size={16} style={{ animation: 'dkf-spin 0.75s linear infinite' }} />
+          </span>
+          <span className="dkf-btn__loading-bar" aria-hidden="true">
+            <span className="dkf-progress-bar__wave dkf-progress-bar__wave--1" />
+            <span className="dkf-progress-bar__wave dkf-progress-bar__wave--2" />
+          </span>
+        </>
       ) : null}
     </button>
   )

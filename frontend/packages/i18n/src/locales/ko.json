@@ -2,6 +2,7 @@
   "common.close": "닫기",
   "common.cancel": "취소",
   "common.confirm": "확인",
+  "common.moreActions": "더 보기",
   "common.retry": "재시도",
   "common.undo": "실행 취소",
   "common.copy": "복사",
@@ -205,6 +206,12 @@
   "auth.continueAfterLogin": "로그인 완료 후 「{action}」 작업을 자동으로 이어갑니다",
   "auth.welcomeBack": "환영합니다, {name}",
   "auth.signedOut": "로그아웃되었습니다",
+  "alert.defaultTitle": "DokiDoki 알림",
+  "alert.acknowledge": "확인",
+  "alert.workPreviewNote": "「{title}」(크리에이터: {creator}) 상세 재생 스테이지는 곧 연결됩니다. 우측 상단 버튼으로 나중에 보기에 담거나 링크를 복사할 수 있습니다.",
+  "alert.clearHistoryTitle": "최근 검색 기록을 모두 비울까요?",
+  "alert.clearHistoryDesc": "기기에 저장된 최근 검색 기록만 삭제되며 북마크와 테마 설정은 그대로 유지됩니다.",
+  "alert.clearHistoryConfirm": "기록 비우기",
   "realtime.connected": "실시간 연결됨 ({channels}개 활성 채널 / {shards}개 샤드)",
   "realtime.disconnected": "실시간 대기 중"
 }

@@ -1,7 +1,7 @@
 import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox'
 import { CheckboxGroup as BaseCheckboxGroup } from '@base-ui/react/checkbox-group'
 import { Field as BaseField } from '@base-ui/react/field'
-import { Check, Minus } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { attachRipple } from '../../motion/ripple.ts'
 
@@ -37,6 +37,13 @@ export function Checkbox({
   disabled = false,
   testId,
 }: CheckboxProps) {
+  const rowRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!label || !rowRef.current) return
+    return attachRipple(rowRef.current, { disabled, tone: 'neutral' })
+  }, [disabled, label])
+
   const box = (
     <BaseCheckbox.Root
       aria-label={!label ? (ariaLabel ?? 'Checkbox') : undefined}
@@ -55,9 +62,28 @@ export function Checkbox({
         render={(props, state) => (
           <span {...props}>
             {state.indeterminate ? (
-              <Minus size={12} strokeWidth={3} />
+              <svg width={12} height={12} viewBox="0 0 12 12" fill="none" className="dkf-checkbox__svg">
+                <path
+                  d="M2.5 6H9.5"
+                  pathLength={1}
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  className="dkf-checkbox__stroke"
+                />
+              </svg>
             ) : (
-              <Check size={12} strokeWidth={3} />
+              <svg width={12} height={12} viewBox="0 0 12 12" fill="none" className="dkf-checkbox__svg">
+                <path
+                  d="M2.2 6.3L4.8 8.9L9.8 3.2"
+                  pathLength={1}
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="dkf-checkbox__stroke"
+                />
+              </svg>
             )}
           </span>
         )}
@@ -72,6 +98,7 @@ export function Checkbox({
   return (
     <BaseField.Root disabled={disabled} style={{ display: 'contents' }}>
       <BaseField.Item
+        ref={rowRef}
         disabled={disabled}
         className="dkf-checkbox-row"
         data-disabled={disabled ? 'true' : undefined}

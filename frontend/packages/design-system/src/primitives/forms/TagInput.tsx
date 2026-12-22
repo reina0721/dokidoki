@@ -68,6 +68,7 @@ export function TagInput({
   const [draft, setDraft] = useState('')
   const [focused, setFocused] = useState(false)
   const [duplicateTag, setDuplicateTag] = useState<string | null>(null)
+  const [shakeCount, setShakeCount] = useState(0)
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(0)
 
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -82,6 +83,7 @@ export function TagInput({
 
   const flashDuplicate = (tag: string) => {
     setDuplicateTag(tag)
+    setShakeCount(c => c + 1)
     if (duplicateTimerRef.current) clearTimeout(duplicateTimerRef.current)
     duplicateTimerRef.current = setTimeout(() => {
       setDuplicateTag(null)
@@ -110,7 +112,10 @@ export function TagInput({
         flashDuplicate(clean)
         continue
       }
-      if (next.length >= maxTags) break
+      if (next.length >= maxTags) {
+        setShakeCount(c => c + 1)
+        break
+      }
       next.push(clean)
       changed = true
     }
@@ -163,6 +168,7 @@ export function TagInput({
   }
 
   const showSuggestions = focused && !isDisabled && filteredSuggestions.length > 0
+  const shakeParity = shakeCount > 0 ? (shakeCount % 2 === 1 ? 'odd' : 'even') : undefined
 
   return (
     <div className="dkf-tag-input-wrap">
@@ -170,6 +176,7 @@ export function TagInput({
         data-testid={testId}
         data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         data-disabled={isDisabled ? 'true' : undefined}
+        data-dkf-shake={shakeParity}
         className={[
           'dkf-tag-input',
           size === 'sm' ? 'dkf-tag-input--sm' : size === 'lg' ? 'dkf-tag-input--lg' : null,

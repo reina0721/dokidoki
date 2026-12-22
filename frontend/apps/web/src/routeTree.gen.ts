@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as Char91_webChar93HealthzRouteImport } from './routes/[_web].healthz'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as DevIndexRouteImport } from './routes/dev.index'
 import { Route as DevComponentsRouteImport } from './routes/dev.components'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
   path: '/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DevIndexRoute = DevIndexRouteImport.update({
+  id: '/dev/',
+  path: '/dev/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevComponentsRoute = DevComponentsRouteImport.update({
   id: '/dev/components',
   path: '/dev/components',
@@ -40,12 +46,14 @@ export interface FileRoutesByFullPath {
   '/_web/healthz': typeof Char91_webChar93HealthzRoute
   '/api/$': typeof ApiSplatRoute
   '/dev/components': typeof DevComponentsRoute
+  '/dev/': typeof DevIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/_web/healthz': typeof Char91_webChar93HealthzRoute
   '/api/$': typeof ApiSplatRoute
   '/dev/components': typeof DevComponentsRoute
+  '/dev': typeof DevIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,15 @@ export interface FileRoutesById {
   '/_web/healthz': typeof Char91_webChar93HealthzRoute
   '/api/$': typeof ApiSplatRoute
   '/dev/components': typeof DevComponentsRoute
+  '/dev/': typeof DevIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/_web/healthz' | '/api/$' | '/dev/components'
+  fullPaths: '/' | '/_web/healthz' | '/api/$' | '/dev/components' | '/dev/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/_web/healthz' | '/api/$' | '/dev/components'
-  id: '__root__' | '/' | '/_web/healthz' | '/api/$' | '/dev/components'
+  to: '/' | '/_web/healthz' | '/api/$' | '/dev/components' | '/dev'
+  id:
+    '__root__' | '/' | '/_web/healthz' | '/api/$' | '/dev/components' | '/dev/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +77,7 @@ export interface RootRouteChildren {
   Char91_webChar93HealthzRoute: typeof Char91_webChar93HealthzRoute
   ApiSplatRoute: typeof ApiSplatRoute
   DevComponentsRoute: typeof DevComponentsRoute
+  DevIndexRoute: typeof DevIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -92,6 +103,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dev/': {
+      id: '/dev/'
+      path: '/dev'
+      fullPath: '/dev/'
+      preLoaderRoute: typeof DevIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dev/components': {
       id: '/dev/components'
       path: '/dev/components'
@@ -107,6 +125,7 @@ const rootRouteChildren: RootRouteChildren = {
   Char91_webChar93HealthzRoute: Char91_webChar93HealthzRoute,
   ApiSplatRoute: ApiSplatRoute,
   DevComponentsRoute: DevComponentsRoute,
+  DevIndexRoute: DevIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

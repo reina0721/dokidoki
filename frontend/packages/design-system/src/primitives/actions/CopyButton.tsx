@@ -68,7 +68,15 @@ export function CopyButton({
       disabled={disabled}
       testId={testId}
       aria-label={copied ? resolvedCopiedLabel : resolvedLabel}
-      leadingIcon={copied ? <Check size={14} /> : <Copy size={14} />}
+      leadingIcon={
+        <span
+          key={copied ? 'copied' : 'idle'}
+          className="dkf-icon-spring-pop"
+          style={{ display: 'inline-flex' }}
+        >
+          {copied ? <Check size={14} strokeWidth={2.6} /> : <Copy size={14} />}
+        </span>
+      }
       onClick={() => {
         void handleCopy()
       }}

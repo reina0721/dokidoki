@@ -351,4 +351,31 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     await page.keyboard.press('?')
     await expect(page.getByTestId('settings-shortcuts-panel')).toBeVisible()
   })
+
+  test('opens DokiDoki 提示您 AlertModal on work card click and pendulum-swings on blank-space outside click', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+
+    await page.getByTestId('work-card-starlight-vocal').click()
+    const modal = page.getByTestId('shell-alert-modal')
+    await expect(modal).toBeVisible()
+    await expect(modal).toContainText(/DokiDoki (?:提示您|Notice)/)
+
+    // Clicking outside on blank space must NOT dismiss; it triggers the center-top pendulum swing
+    await page.mouse.click(40, 40)
+    await expect(modal).toBeVisible()
+    await expect(modal).toHaveAttribute('data-swing-count', '1')
+    const swingAnim = await modal.evaluate(el =>
+      el
+        .getAnimations()
+        .map(a => (a as CSSAnimation).animationName ?? '')
+        .filter(Boolean),
+    )
+    expect(swingAnim.some(name => name.startsWith('dkf-alert-swing'))).toBe(true)
+
+    await page.getByTestId('shell-alert-modal-ack').click()
+    await expect(modal).toBeHidden()
+  })
 })

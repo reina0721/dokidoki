@@ -1,6 +1,6 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { useDesignSystemMessages } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
@@ -15,6 +15,7 @@ export interface DialogProps {
   readonly closeLabel?: string
   readonly size?: DialogSize
   readonly compact?: boolean
+  readonly dismissible?: boolean
   readonly noBodyPadding?: boolean
   readonly footer?: ReactNode
   readonly testId?: string
@@ -23,6 +24,7 @@ export interface DialogProps {
 
 /**
  * Borderless Tier 2 specular acrylic Modal Dialog with non-swallowing exit backdrop,
+ * KIRAKIRA 90° rotating coral-red close button, optional non-dismissible outside-click swing,
  * fixed header/footer chrome, and internal `ScrollArea` body scrolling.
  */
 export function Dialog({
@@ -33,6 +35,7 @@ export function Dialog({
   closeLabel,
   size,
   compact = false,
+  dismissible = true,
   noBodyPadding = false,
   footer,
   testId,
@@ -40,6 +43,37 @@ export function Dialog({
 }: DialogProps) {
   const messages = useDesignSystemMessages()
   const resolvedSize: DialogSize = size ?? (compact ? 'sm' : 'md')
+  const [swingCount, setSwingCount] = useState(0)
+  const [isSwinging, setIsSwinging] = useState(false)
+  const swingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      setSwingCount(0)
+      setIsSwinging(false)
+      if (swingTimerRef.current) {
+        clearTimeout(swingTimerRef.current)
+        swingTimerRef.current = null
+      }
+    }
+  }, [open])
+
+  useEffect(() => {
+    return () => {
+      if (swingTimerRef.current) clearTimeout(swingTimerRef.current)
+    }
+  }, [])
+
+  const triggerSwing = useCallback(() => {
+    setSwingCount(c => c + 1)
+    setIsSwinging(true)
+    if (swingTimerRef.current) clearTimeout(swingTimerRef.current)
+    swingTimerRef.current = setTimeout(() => {
+      setIsSwinging(false)
+      swingTimerRef.current = null
+    }, 520)
+  }, [])
+
   const sizeClass =
     resolvedSize === 'sm'
       ? 'dkf-dialog-popup--sm'
@@ -49,17 +83,40 @@ export function Dialog({
           ? 'dkf-dialog-popup--xl'
           : null
 
+  const swingParity = swingCount > 0 ? (swingCount % 2 === 1 ? 'odd' : 'even') : undefined
+
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+    <BaseDialog.Root
+      open={open}
+      disablePointerDismissal={!dismissible}
+      onOpenChange={(nextOpen, details) => {
+        if (!nextOpen && !dismissible && details.reason === 'outside-press') {
+          triggerSwing()
+          return
+        }
+        onOpenChange(nextOpen)
+      }}
+    >
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="dkf-overlay-backdrop" />
+        <BaseDialog.Backdrop
+          className={dismissible ? 'dkf-overlay-backdrop' : 'dkf-alert-backdrop'}
+          onPointerDown={e => {
+            if (!dismissible && e.button === 0) {
+              triggerSwing()
+            }
+          }}
+        />
         <BaseDialog.Popup
           data-testid={testId}
+          data-swinging={isSwinging ? 'true' : undefined}
+          data-swing-count={!dismissible ? String(swingCount) : undefined}
+          data-swing-parity={swingParity}
           className={[
             'dkf-acrylic',
             'dkf-acrylic--modal',
             'dkf-acrylic--radius-lg',
             'dkf-dialog-popup',
+            !dismissible ? 'dkf-dialog-popup--swingable' : null,
             compact ? 'dkf-dialog-popup--compact' : null,
             sizeClass,
           ]
@@ -83,7 +140,11 @@ export function Dialog({
             </div>
             <BaseDialog.Close
               render={
-                <SoftIconButton size="sm" label={closeLabel ?? messages.close}>
+                <SoftIconButton
+                  size="sm"
+                  label={closeLabel ?? messages.close}
+                  className="dkf-dialog-close-btn"
+                >
                   <X size={17} />
                 </SoftIconButton>
               }

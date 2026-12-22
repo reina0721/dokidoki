@@ -1,6 +1,7 @@
 import { AlertTriangle, Inbox, Lock, RefreshCw, Search } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '../actions/Button.tsx'
+import { ShadingIcon } from '../display/ShadingIcon.tsx'
 
 export type EmptyStateVariant = 'empty' | 'search' | 'auth'
 
@@ -36,6 +37,12 @@ export function EmptyState({
 
   return (
     <div data-testid={testId} className="dkf-empty-state">
+      <ShadingIcon
+        preset={variant === 'search' ? 'compass' : variant === 'auth' ? 'settings' : 'sparkles'}
+        position="bottom-right"
+        size={112}
+        motion="static"
+      />
       <div aria-hidden="true" className="dkf-empty-state__icon">
         {icon ?? defaultIcon}
       </div>
@@ -72,6 +79,7 @@ export function ErrorState({
 }: ErrorStateProps) {
   return (
     <div role="alert" data-testid={testId} className="dkf-empty-state dkf-empty-state--error">
+      <ShadingIcon preset="flame" position="bottom-right" size={112} motion="static" />
       <div aria-hidden="true" className="dkf-empty-state__icon">
         <AlertTriangle size={24} />
       </div>

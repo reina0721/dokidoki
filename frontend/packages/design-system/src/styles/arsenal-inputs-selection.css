@@ -694,13 +694,37 @@
 }
 
 /* --- KIRAKIRA Checkbox, Indeterminate & CheckCard --- */
+@keyframes dkf-check-press {
+  0% { transform: scale(1); }
+  50% { transform: scale(0.88); }
+  100% { transform: scale(1); }
+}
+
+@keyframes dkf-check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 .dkf-checkbox-row {
   display: inline-flex;
   align-items: flex-start;
   gap: 9px;
   cursor: pointer;
   user-select: none;
-  padding: 4px 2px;
+  padding: 5px 7px;
+  border-radius: var(--dkf-radius-sm);
+  overflow: clip;
+  transition: background-color 160ms var(--dkf-ease-out-max);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-checkbox-row:not([data-disabled='true']):hover {
+    background-color: var(--dkf-hover-overlay);
+  }
 }
 
 .dkf-checkbox-row[data-disabled='true'] {
@@ -723,25 +747,38 @@
   box-shadow: inset 0 0 0 2px var(--dkf-icon-color);
   cursor: inherit;
   transition:
-    box-shadow 180ms var(--dkf-ease-out-max),
-    transform 150ms var(--dkf-ease-out-smooth);
+    box-shadow 170ms cubic-bezier(0.95, 0.05, 0.795, 0.035),
+    transform 180ms var(--dkf-ease-back-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-checkbox:not([data-disabled]):hover {
+    box-shadow: inset 0 0 0 2px var(--dkf-icon-color), 0 0 0 8px var(--dkf-hover-overlay);
+  }
 }
 
 .dkf-checkbox:is([data-checked], [data-indeterminate]) {
   box-shadow: inset 0 0 0 10px var(--dkf-accent), var(--dkf-shadow-accent);
+  animation: dkf-check-press 260ms var(--dkf-ease-out-smooth);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-checkbox:is([data-checked], [data-indeterminate]):not([data-disabled]):hover {
+    box-shadow: inset 0 0 0 10px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
+  }
 }
 
 .dkf-checkbox:active:not([data-disabled]) {
-  transform: scale(0.9);
+  transform: scale(0.88);
 }
 
 .dkf-checkbox:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--dkf-accent), 0 0 0 3px var(--dkf-accent-ring);
+  box-shadow: inset 0 0 0 2px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
 }
 
 .dkf-checkbox:is([data-checked], [data-indeterminate]):focus-visible {
-  box-shadow: inset 0 0 0 10px var(--dkf-accent), 0 0 0 3px var(--dkf-accent-ring);
+  box-shadow: inset 0 0 0 10px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
 }
 
 .dkf-checkbox__indicator {
@@ -749,6 +786,12 @@
   place-items: center;
   color: var(--dkf-on-accent);
   line-height: 0;
+}
+
+.dkf-checkbox__stroke {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: dkf-check-draw 180ms var(--dkf-ease-out-max) 110ms backwards;
 }
 
 .dkf-check-card {
@@ -834,9 +877,18 @@
   display: inline-flex;
   align-items: flex-start;
   gap: 9px;
-  padding: 4px 2px;
+  padding: 5px 7px;
+  border-radius: var(--dkf-radius-sm);
+  overflow: clip;
   cursor: pointer;
   user-select: none;
+  transition: background-color 160ms var(--dkf-ease-out-max);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-radio-row:not([data-disabled='true']):hover {
+    background-color: var(--dkf-hover-overlay);
+  }
 }
 
 .dkf-radio-row[data-disabled='true'] {
@@ -857,7 +909,7 @@
   transition:
     background-color 180ms var(--dkf-ease-out-max),
     box-shadow 180ms var(--dkf-ease-out-max),
-    transform 160ms var(--dkf-ease-out-smooth);
+    transform 180ms var(--dkf-ease-back-out);
 }
 
 .dkf-radio-card[data-checked='true'] {
@@ -880,11 +932,22 @@
   cursor: inherit;
   transition:
     box-shadow 180ms var(--dkf-ease-out-max),
-    transform 150ms var(--dkf-ease-out-smooth);
+    transform 180ms var(--dkf-ease-back-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-radio:not([data-disabled]):hover {
+    box-shadow: inset 0 0 0 2px var(--dkf-icon-color), 0 0 0 8px var(--dkf-hover-overlay);
+  }
+
+  .dkf-radio[data-checked]:not([data-disabled]):hover {
+    box-shadow: inset 0 0 0 2px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
+  }
 }
 
 .dkf-radio[data-checked] {
   box-shadow: inset 0 0 0 2px var(--dkf-accent);
+  animation: dkf-check-press 260ms var(--dkf-ease-out-smooth);
 }
 
 .dkf-radio__dot {
@@ -893,7 +956,7 @@
   border-radius: 5px;
   background-color: var(--dkf-accent);
   transform: scale(0);
-  transition: transform 200ms var(--dkf-ease-out-damped);
+  transition: transform 280ms var(--dkf-ease-back-out);
 }
 
 .dkf-radio[data-checked] .dkf-radio__dot {
@@ -901,12 +964,12 @@
 }
 
 .dkf-radio:active:not([data-disabled]) .dkf-radio__dot {
-  transform: scale(0.8);
+  transform: scale(0.76);
 }
 
 .dkf-radio:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--dkf-accent), 0 0 0 3px var(--dkf-accent-ring);
+  box-shadow: inset 0 0 0 2px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
 }
 
 /* --- Select & Combobox --- */
@@ -1271,12 +1334,16 @@
   border-radius: 50%;
   background-color: var(--dkf-accent);
   transform: scale(0.5);
-  transition: transform 200ms var(--dkf-ease-out-damped);
+  transition: transform 240ms var(--dkf-ease-back-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .dkf-slider__thumb:hover {
+    box-shadow: var(--dkf-shadow-ball-on), 0 0 0 8px var(--dkf-accent-soft-hover);
+  }
+
   .dkf-slider__thumb:hover::after {
-    transform: scale(0.7);
+    transform: scale(0.72);
   }
 }
 
@@ -1286,18 +1353,30 @@
 
 .dkf-slider__thumb:active::after,
 .dkf-slider__thumb[data-dragging]::after {
-  transform: scale(0.42);
+  transform: scale(0.4);
 }
 
 .dkf-slider__thumb:focus-visible {
-  box-shadow: var(--dkf-shadow-ball-on), 0 0 0 4px var(--dkf-accent-ring);
+  box-shadow: var(--dkf-shadow-ball-on), 0 0 0 8px var(--dkf-accent-soft-hover);
+}
+
+@keyframes dkf-bubble-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -88%) scale(0.76);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
 }
 
 .dkf-slider__bubble {
   position: absolute;
-  top: -6px;
+  top: -8px;
   transform: translate(-50%, -100%);
-  padding: 4px 8px;
+  transform-origin: bottom center;
+  padding: 4px 9px;
   border-radius: 7px;
   background-color: var(--dkf-accent);
   color: var(--dkf-on-accent);
@@ -1307,6 +1386,20 @@
   white-space: nowrap;
   box-shadow: var(--dkf-shadow-accent);
   pointer-events: none;
+  animation: dkf-bubble-pop 190ms var(--dkf-ease-expo-out) both;
+}
+
+.dkf-slider__bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 1.5px;
+  background-color: var(--dkf-accent);
+  transform: rotate(45deg);
 }
 
 /* KIRAKIRA Dual-Layer Clip-Path CapsuleSlider */

@@ -135,6 +135,10 @@ const BORDERLESS_BLOCK_SELECTOR_PREFIXES = [
   '.dkf-status-stage',
   '.dkf-mini-stage',
   '.dkf-route-progress',
+  '.dkf-alert-modal',
+  '.dkf-shading-icon',
+  '.dkf-dev-ramp-swatch',
+  '.dkf-dev-font-stage',
 ]
 
 /**
@@ -269,17 +273,22 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
     expect(findDebugJargonViolations(userFacingFiles)).toEqual([])
   })
 
-  it('isolates /dev/components playground into a lazy chunk outside the home route import graph', () => {
+  it('isolates /dev hub and /dev/components playground into lazy chunks outside the home route import graph', () => {
     const homeRoute = fs.readFileSync(
       path.join(frontendRoot, 'apps', 'web', 'src', 'routes', 'index.tsx'),
       'utf8',
     )
-    const devRoute = fs.readFileSync(
+    const devHubRoute = fs.readFileSync(
+      path.join(frontendRoot, 'apps', 'web', 'src', 'routes', 'dev.index.tsx'),
+      'utf8',
+    )
+    const devComponentsRoute = fs.readFileSync(
       path.join(frontendRoot, 'apps', 'web', 'src', 'routes', 'dev.components.tsx'),
       'utf8',
     )
-    expect(homeRoute).not.toMatch(/dev-components|ComponentPlayground/)
-    expect(devRoute).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(/)
+    expect(homeRoute).not.toMatch(/dev-components|ComponentPlayground|dev-hub|DeveloperHub/)
+    expect(devHubRoute).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(/)
+    expect(devComponentsRoute).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(/)
   })
 
   it('negative control: blocks backdrop morph, 999px spring collapse, 1px block borders, raw colors, and debug jargon', () => {

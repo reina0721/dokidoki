@@ -1,12 +1,50 @@
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox'
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { attachRipple } from '../../motion/ripple.ts'
 import {
   useDesignSystemMessages,
   useFieldControl,
   type ControlSize,
 } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
+
+function RippleComboboxItem<T extends string>({
+  item,
+  testId,
+}: {
+  readonly item: ComboboxOption<T>
+  readonly testId: string
+}) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!ref.current) return
+    return attachRipple(ref.current, { disabled: item.disabled, tone: 'tinted' })
+  }, [item.disabled])
+
+  return (
+    <BaseCombobox.Item
+      ref={ref}
+      value={item.value}
+      disabled={item.disabled}
+      data-testid={testId}
+      className="dkf-option-item"
+    >
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
+        {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex' }}>{item.leading}</span> : null}
+        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <span className="dkf-option-item__label">{item.label}</span>
+          {item.subtitle ? (
+            <span className="dkf-option-item__subtitle">{item.subtitle}</span>
+          ) : null}
+        </span>
+      </span>
+      <BaseCombobox.ItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)', flexShrink: 0 }}>
+        <Check size={14} strokeWidth={2.6} />
+      </BaseCombobox.ItemIndicator>
+    </BaseCombobox.Item>
+  )
+}
 
 export interface ComboboxOption<T extends string = string> {
   readonly value: T
@@ -142,26 +180,11 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
     const item = optionByValue.get(val)
     if (!item) return null
     return (
-      <BaseCombobox.Item
+      <RippleComboboxItem
         key={item.value}
-        value={item.value}
-        disabled={item.disabled}
-        data-testid={`${testId}-option-${item.value}`}
-        className="dkf-option-item"
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
-          {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex' }}>{item.leading}</span> : null}
-          <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            <span className="dkf-option-item__label">{item.label}</span>
-            {item.subtitle ? (
-              <span className="dkf-option-item__subtitle">{item.subtitle}</span>
-            ) : null}
-          </span>
-        </span>
-        <BaseCombobox.ItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)', flexShrink: 0 }}>
-          <Check size={14} strokeWidth={2.6} />
-        </BaseCombobox.ItemIndicator>
-      </BaseCombobox.Item>
+        item={item}
+        testId={`${testId}-option-${item.value}`}
+      />
     )
   }
 

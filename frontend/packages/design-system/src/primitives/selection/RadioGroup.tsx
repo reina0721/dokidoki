@@ -91,8 +91,8 @@ function RadioEntry<T extends string>({
   const labelRef = useRef<HTMLLabelElement>(null)
 
   useEffect(() => {
-    if (!isCard || !labelRef.current) return
-    return attachRipple(labelRef.current, { disabled, tone: 'tinted' })
+    if (!labelRef.current) return
+    return attachRipple(labelRef.current, { disabled, tone: isCard ? 'tinted' : 'neutral' })
   }, [disabled, isCard])
 
   return (

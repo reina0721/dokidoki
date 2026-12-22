@@ -107,11 +107,13 @@ export function CommunityAppShell({
     session,
     openLoginModal,
     signOut,
+    confirm,
   } = useAppShell()
 
   const [localSearch, setLocalSearch] = useState('')
   const [recentSearches, setRecentSearches] = useState<readonly string[]>([])
   const [compactBrand, setCompactBrand] = useState(false)
+  const [searchShake, setSearchShake] = useState(0)
 
   const searchValue = controlledSearch ?? localSearch
   const hasBottomSlot = Boolean(bottomSlot)
@@ -170,12 +172,26 @@ export function CommunityAppShell({
 
   const handleCommitSearch = (rawQuery: string) => {
     const trimmed = rawQuery.trim()
-    if (trimmed.length > 0) {
-      const deduped = [trimmed, ...recentSearches.filter(q => q !== trimmed)].slice(0, 6)
-      persistRecentSearches(deduped)
+    if (trimmed.length === 0) {
+      setSearchShake(c => c + 1)
+      return
     }
+    const deduped = [trimmed, ...recentSearches.filter(q => q !== trimmed)].slice(0, 6)
+    persistRecentSearches(deduped)
     onSearchSubmit?.(trimmed)
   }
+
+  const handleClearSearchHistory = useCallback(() => {
+    void confirm({
+      severity: 'warning',
+      title: t('alert.clearHistoryTitle'),
+      description: t('alert.clearHistoryDesc'),
+      confirmLabel: t('alert.clearHistoryConfirm'),
+      cancelLabel: t('common.cancel'),
+    }).then(accepted => {
+      if (accepted) persistRecentSearches([])
+    })
+  }, [confirm, persistRecentSearches, t])
 
   const searchGroups = useMemo<readonly AutocompleteSuggestionGroup[]>(() => {
     const groups: AutocompleteSuggestionGroup[] = []
@@ -189,7 +205,7 @@ export function CommunityAppShell({
             variant="tertiary"
             testId="shell-search-clear-history"
             onMouseDown={e => e.preventDefault()}
-            onClick={() => persistRecentSearches([])}
+            onClick={handleClearSearchHistory}
             style={{ minHeight: '22px', padding: '0 6px', fontSize: '11.5px' }}
           >
             {t('search.clearHistory')}
@@ -217,7 +233,7 @@ export function CommunityAppShell({
       })
     }
     return groups
-  }, [browsingPrefs.hideTrending, persistRecentSearches, recentSearches, t])
+  }, [browsingPrefs.hideTrending, handleClearSearchHistory, persistRecentSearches, recentSearches, t])
 
   const localeMenuItems = useMemo<readonly MenuEntry[]>(
     () => [
@@ -311,6 +327,7 @@ export function CommunityAppShell({
               onSubmit={handleCommitSearch}
               groups={searchGroups}
               shortcutHint="/"
+              shakeTrigger={searchShake}
               placeholder={t('common.searchPlaceholder')}
               clearLabel={t('common.clearInput')}
               leadingIcon={<Search size={15} />}
@@ -344,7 +361,13 @@ export function CommunityAppShell({
               onClick={handleToggleDark}
               data-testid="theme-toggle-btn"
             >
-              {isDark ? <Sun size={18} /> : <Moon size={18} />}
+              <span
+                key={isDark ? 'sun' : 'moon'}
+                className="dkf-icon-spring-pop"
+                style={{ display: 'inline-flex' }}
+              >
+                {isDark ? <Sun size={18} /> : <Moon size={18} />}
+              </span>
             </SoftIconButton>
 
             {session.authenticated ? (

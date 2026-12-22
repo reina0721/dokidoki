@@ -197,6 +197,11 @@ export default function ComponentPlayground() {
     setReducedMotion,
     openSettingsCenter,
     pushToast,
+    promiseToast,
+    toastPlacement,
+    setToastPlacement,
+    showAlert,
+    confirm,
   } = useAppShell()
 
   const [activeNav, setActiveNav] = useState<ShellNavDestinationId>('discover')
@@ -320,12 +325,12 @@ export default function ComponentPlayground() {
     () =>
       [
         { id: 'actions', label: '动作与品牌' },
-        { id: 'forms', label: '表单、时间与富文本' },
-        { id: 'selection', label: '选择与双极滑条' },
+        { id: 'forms', label: '表单与时间' },
+        { id: 'selection', label: '选择与滑条' },
         { id: 'navigation', label: '导航与分页' },
-        { id: 'overlays', label: '8方位浮层与抽屉' },
-        { id: 'feedback', label: '进度、通知与状态页' },
-        { id: 'display', label: '裁剪、三态卡与色彩实验室' },
+        { id: 'overlays', label: '浮层与抽屉' },
+        { id: 'feedback', label: '通知与状态' },
+        { id: 'display', label: '裁剪与色彩' },
       ] as const,
     [],
   )
@@ -457,20 +462,21 @@ export default function ComponentPlayground() {
               <Breadcrumb
                 items={[
                   { id: 'home', label: t('nav.discover'), href: '/' },
+                  { id: 'dev', label: '开发测试', href: '/dev' },
                   { id: 'playground', label: t('nav.devComponents') },
                 ]}
               />
               <h1 className="dkf-pg-hero__title">DokiDoki 全生态组件与交互诊断实验室</h1>
               <p className="dkf-pg-hero__subtitle">
-                收纳 7 大组件族共 58 项无框通透原语与交互实验室，覆盖时间码滚轮、图像裁剪器、多色彩空间拾色器、三态作品卡、富文本微排版与极端多语种字形抗压核验。
+                收纳 7 大组件族共 60 项无框通透原语与交互实验室，覆盖点击空白钟摆摇晃弹窗、浮动斜标语义按钮、全组件跟色水波纹、双层裁切分段器、时间码滚轮、图像裁剪器与极端字形抗压核验。
               </p>
             </div>
             <div className="dkf-pg-row">
               <Badge tone="neutral" testId="playground-pointer-probe">
                 指针：{pointerInfo.type} · 触点 {pointerInfo.touchPoints}
               </Badge>
-              <Button variant="tertiary" shape="capsule" href="/">
-                返回社区首页
+              <Button variant="tertiary" shape="capsule" href="/dev">
+                开发总控 /dev
               </Button>
               <Button
                 variant="secondary"
@@ -677,10 +683,20 @@ export default function ComponentPlayground() {
                 <Button variant="primary" severity="success" disabled={globalDisabled}>
                   发布成功
                 </Button>
-                <Button variant="primary" severity="warning" disabled={globalDisabled}>
+                <Button
+                  variant="primary"
+                  severity="warning"
+                  disabled={globalDisabled}
+                  testId="playground-warning-emblem-btn"
+                >
                   限流提醒
                 </Button>
-                <Button variant="primary" severity="danger" disabled={globalDisabled}>
+                <Button
+                  variant="primary"
+                  severity="danger"
+                  disabled={globalDisabled}
+                  testId="playground-danger-emblem-btn"
+                >
                   高危移除
                 </Button>
               </div>
@@ -1206,7 +1222,7 @@ export default function ComponentPlayground() {
           </div>
 
           <div className="dkf-pg-card">
-            <div className="dkf-pg-card__title">弹性滑条（缓冲段 / 双极性中心零点 `-24..+24` / 双滑块区间 / 触屏长按与中键复位）与胶囊滑条</div>
+            <div className="dkf-pg-card__title">弹性滑条（缓冲段 / 双极性中心零点 -24..+24 / 双滑块区间 / 触屏长按与中键复位）与胶囊滑条</div>
             <div className="dkf-pg-grid-2">
               <Field label={`主音量（悬停预览 · 中键或长按复位 68%）：${volume}%`}>
                 <Slider
@@ -1662,11 +1678,74 @@ export default function ComponentPlayground() {
 
           <div className="dkf-pg-grid-2">
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">Base UI 悬停冻结计时器叠卡通知（自适应多行零叠压）与无框 InlineAlert</div>
+              <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
+                <span className="dkf-pg-card__title">四层反馈：钟摆摇晃 AlertModal、Confirm 与语义光晕叠卡 Toast</span>
+                <Segmented<'bottom-right' | 'top-center'>
+                  size="sm"
+                  ariaLabel="Toast 显示方位"
+                  value={toastPlacement}
+                  onValueChange={setToastPlacement}
+                  options={[
+                    { id: 'bottom-right', label: '右下叠卡' },
+                    { id: 'top-center', label: '顶部居中' },
+                  ]}
+                />
+              </div>
+              <div className="dkf-pg-row">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  testId="open-swing-alert-btn"
+                  onClick={() =>
+                    void showAlert({
+                      severity: 'info',
+                      title: t('alert.defaultTitle'),
+                      description: <em>没有内容。尝试点击弹窗外空白区域观察顶部轴心钟摆摇晃效果。</em>,
+                      acknowledgeLabel: t('alert.acknowledge'),
+                    })
+                  }
+                >
+                  显示警告提示框（点空白摇晃）
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  severity="warning"
+                  testId="open-confirm-queue-btn"
+                  onClick={() =>
+                    void confirm({
+                      severity: 'warning',
+                      title: '确认覆盖当前草稿时间轴？',
+                      description: '覆盖后将采用新导入的分镜节点；点击弹窗外空白处会触发摇晃提醒。',
+                      confirmLabel: '确认覆盖',
+                      cancelLabel: t('common.cancel'),
+                    }).then(ok => pushToast(ok ? '已覆盖草稿时间轴' : '已保留原时间轴', ok ? 'success' : 'info'))
+                  }
+                >
+                  Confirm 确认窗
+                </Button>
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  onClick={() =>
+                    void promiseToast(
+                      new Promise<void>(resolve => setTimeout(resolve, 800)),
+                      {
+                        loading: '正在转码并校验音频峰值…',
+                        success: '音频峰值校验通过~',
+                        error: '转码校验异常',
+                      },
+                    )
+                  }
+                >
+                  异步状态流转
+                </Button>
+              </div>
               <div className="dkf-pg-row">
                 <Button
                   size="sm"
                   variant="secondary"
+                  testId="toast-info-trigger"
                   onClick={() => pushToast('已为你同步上次观看到 02:18 的进度', 'info')}
                 >
                   普通提示
@@ -1675,6 +1754,7 @@ export default function ComponentPlayground() {
                   size="sm"
                   variant="secondary"
                   severity="success"
+                  testId="toast-success-trigger"
                   onClick={() => pushToast('高清封面与分片校验已通过', 'success')}
                 >
                   成功回执
@@ -1683,6 +1763,7 @@ export default function ComponentPlayground() {
                   size="sm"
                   variant="secondary"
                   severity="warning"
+                  testId="toast-warning-trigger"
                   onClick={() =>
                     pushToast(
                       '多行自适应高度检验：检测到当前移动网络出现短时抖动，已平滑切换至 720P 缓冲轨并在恢复后无缝切回 4K 原画',

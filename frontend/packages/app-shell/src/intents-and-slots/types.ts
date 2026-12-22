@@ -1,5 +1,8 @@
 import type {
+  AlertModalOptions,
+  ConfirmDialogOptions,
   ThemeTransitionOrigin,
+  ToastPlacement,
   ToastPushOptions,
   ToastTone,
   VisualPreferencesSnapshot,
@@ -76,4 +79,8 @@ export interface AppShellContextValue {
       readonly error: string | ((err: unknown) => string)
     },
   ) => Promise<V>
+  readonly toastPlacement: ToastPlacement
+  readonly setToastPlacement: (placement: ToastPlacement) => void
+  readonly showAlert: (input: string | AlertModalOptions) => Promise<void>
+  readonly confirm: (options: ConfirmDialogOptions) => Promise<boolean>
 }

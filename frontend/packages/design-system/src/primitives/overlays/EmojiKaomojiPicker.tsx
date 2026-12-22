@@ -1,8 +1,41 @@
-import { useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { attachRipple } from '../../motion/ripple.ts'
 import { useDesignSystemMessages } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
-import { TabBar } from '../navigation/TabBar.tsx'
+import { TabBar, type TabSlideDirection } from '../navigation/TabBar.tsx'
 import { Flyout, type PopoverPlacementSide } from './Popover.tsx'
+
+function RippleKaomojiCell({
+  token,
+  isEmoji,
+  testId,
+  onPick,
+}: {
+  readonly token: string
+  readonly isEmoji: boolean
+  readonly testId: string
+  readonly onPick: () => void
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (!ref.current) return
+    return attachRipple(ref.current, { tone: 'tinted' })
+  }, [])
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      title={token}
+      data-testid={testId}
+      className="dkf-kaomoji-btn"
+      style={isEmoji ? { fontSize: '18px' } : undefined}
+      onClick={onPick}
+    >
+      {token}
+    </button>
+  )
+}
 
 export type EmojiKaomojiCategory = 'kaomoji' | 'sparkle' | 'emoji' | 'recent'
 
@@ -105,6 +138,7 @@ export function EmojiKaomojiPicker({
   }
 
   const [tab, setTab] = useState<EmojiKaomojiCategory>('kaomoji')
+  const [slideDir, setSlideDir] = useState<TabSlideDirection>('forward')
   const [recent, setRecent] = useState<readonly string[]>(INITIAL_RECENT)
 
   const items = tab === 'recent' ? recent : KAOMOJI_PRESETS[tab]
@@ -133,7 +167,10 @@ export function EmojiKaomojiPicker({
           <TabBar
             ariaLabel={ariaLabel}
             value={tab}
-            onValueChange={id => setTab(id)}
+            onValueChange={(id, dir) => {
+              setSlideDir(dir)
+              setTab(id)
+            }}
             items={[
               { id: 'kaomoji', label: tabLabels?.kaomoji ?? messages.kaomojiTab },
               { id: 'sparkle', label: tabLabels?.sparkle ?? messages.sparkleTab },
@@ -144,25 +181,24 @@ export function EmojiKaomojiPicker({
         </div>
         <ScrollArea maxHeight={208}>
           <div
+            key={tab}
+            data-motion={slideDir}
             className={[
               'dkf-kaomoji-picker__grid',
+              'dkf-stage',
               isEmojiGrid ? 'dkf-kaomoji-picker__grid--emoji' : null,
             ]
               .filter(Boolean)
               .join(' ')}
           >
             {items.map(token => (
-              <button
+              <RippleKaomojiCell
                 key={token}
-                type="button"
-                title={token}
-                data-testid={`${testId}-item`}
-                className="dkf-kaomoji-btn"
-                style={isEmojiGrid ? { fontSize: '18px' } : undefined}
-                onClick={() => handlePick(token)}
-              >
-                {token}
-              </button>
+                token={token}
+                isEmoji={isEmojiGrid}
+                testId={`${testId}-item`}
+                onPick={() => handlePick(token)}
+              />
             ))}
           </div>
         </ScrollArea>

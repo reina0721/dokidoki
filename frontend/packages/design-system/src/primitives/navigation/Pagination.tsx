@@ -7,9 +7,57 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react'
+import { attachRipple } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { useDesignSystemMessages } from '../control-contract.ts'
+
+function PaginationCellButton({
+  disabled,
+  ariaLabel,
+  ariaCurrent,
+  testId,
+  className,
+  style,
+  bindRef,
+  onClick,
+  children,
+}: {
+  readonly disabled: boolean
+  readonly ariaLabel?: string
+  readonly ariaCurrent?: 'page'
+  readonly testId?: string
+  readonly className: string
+  readonly style?: React.CSSProperties
+  readonly bindRef?: (el: HTMLButtonElement | null) => void
+  readonly onClick: () => void
+  readonly children: ReactNode
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null)
+
+  useLayoutEffect(() => {
+    bindRef?.(ref.current)
+    if (!ref.current) return
+    return attachRipple(ref.current, { disabled, tone: 'tinted' })
+  }, [bindRef, disabled])
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      disabled={disabled}
+      aria-label={ariaLabel}
+      aria-current={ariaCurrent}
+      data-testid={testId}
+      className={className}
+      style={style}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
+}
 
 export type PaginationSlot = number | 'left-ellipsis' | 'right-ellipsis'
 
@@ -212,12 +260,11 @@ export function Pagination({
           if (typeof slot !== 'number') {
             const isLeft = slot === 'left-ellipsis'
             return (
-              <button
+              <PaginationCellButton
                 key={slot}
-                type="button"
                 disabled={disabled}
-                aria-label={isLeft ? messages.fastPrevPages : messages.fastNextPages}
-                data-testid={`${testId}-${slot}`}
+                ariaLabel={isLeft ? messages.fastPrevPages : messages.fastNextPages}
+                testId={`${testId}-${slot}`}
                 className="dkf-pagination__cell dkf-pagination__cell--ellipsis"
                 onClick={() => {
                   setEditingJump(false)
@@ -230,20 +277,19 @@ export function Pagination({
                 <span className="dkf-pagination__ellipsis-jump" aria-hidden="true">
                   {isLeft ? <ChevronsLeft size={14} /> : <ChevronsRight size={14} />}
                 </span>
-              </button>
+              </PaginationCellButton>
             )
           }
           const isCurrent = slot === clampedPage
           return (
-            <button
+            <PaginationCellButton
               key={`slot-${slot}`}
-              ref={el => {
+              bindRef={el => {
                 slotRefs.current[`page-${slot}`] = el
               }}
-              type="button"
               disabled={disabled}
-              aria-current={isCurrent ? 'page' : undefined}
-              data-testid={`${testId}-page-${slot}`}
+              ariaCurrent={isCurrent ? 'page' : undefined}
+              testId={`${testId}-page-${slot}`}
               className="dkf-pagination__cell"
               style={isCurrent ? { color: 'transparent' } : undefined}
               onClick={() => {
@@ -259,7 +305,7 @@ export function Pagination({
               }}
             >
               {slot}
-            </button>
+            </PaginationCellButton>
           )
         })}
 
