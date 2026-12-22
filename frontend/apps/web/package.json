@@ -1,0 +1,32 @@
+{
+  "name": "@dokidoki/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev --host 0.0.0.0 --port 3000",
+    "build": "vite build",
+    "preview": "node .output/server/index.mjs"
+  },
+  "dependencies": {
+    "@dokidoki/app-shell": "workspace:*",
+    "@dokidoki/contracts-sdk": "workspace:*",
+    "@dokidoki/design-system": "workspace:*",
+    "@dokidoki/host-ports": "workspace:*",
+    "@dokidoki/i18n": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
+    "nitro": "3.0.261221-rc",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.5"
+  }
+}

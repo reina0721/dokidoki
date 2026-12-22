@@ -34,9 +34,11 @@
 |---|---|
 | [接口收官与联调看板](plans/active-modernization.md) | 后端终验核对项，以及 `frontend`、`console` 客户端接入与接口对齐清单。 |
 | [控制台架构文档](../../console/docs/README.md) | 专职管理控制台（`console/`）架构、大体量底座、Reka UI + KIRAKIRA 涟漪设计系统与架构守卫文档索引。 |
+| [社区客户端架构文档](../../frontend/docs/README.md) | 社区用户端（`frontend/`）跨端分层架构、光学亚克力与双物理弹簧设计系统及契约隔离规范索引。 |
 | [后端已实现功能清单](plans/backend-features-implemented.md) | `backend/` 已落地的服务端业务、商业化、风控治理、开放平台、动态多存储控制面与运维能力清单。 |
 | [后端待建功能勾选池](plans/backend-features-unimplemented.md) | 后端待建能力清单（剩余 36 项）。 |
-| [社区用户前端 `frontend` 待建功能勾选池](plans/web-features-unimplemented.md) | 面向用户与创作者的前端页面、播放器/阅读器与交互待建清单（当前尚未建工程骨架）。 |
+| [社区用户前端 `frontend` 已实现功能清单](plans/web-features-implemented.md) | `frontend/` 已验收的第零章跨端工程底座、光学设计系统、契约管线与双引擎守卫门禁清单（5 项）。 |
+| [社区用户前端 `frontend` 待建功能勾选池](plans/web-features-unimplemented.md) | 面向用户与创作者的 16 大社区业务域待建清单（剩余 109 项）。 |
 | [管理控制台 `console` 已实现功能清单](plans/console-features-implemented.md) | `console/` 已落地的管理控制台架构底座与覆盖全部存量后端管理端点的 7 大业务域清单。 |
 | [管理控制台 `console` 待建功能勾选池](plans/console-features-unimplemented.md) | 管理控制台待建能力清单（剩余 4 项后端依赖扩展）。 |
 

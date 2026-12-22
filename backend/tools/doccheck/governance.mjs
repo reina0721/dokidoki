@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const colocatedDocRe = /^(?:README\.md|AGENTS\.md|(?:console|frontend|dev-scaffold)\/README\.md|console\/AGENTS\.md|console\/(?:domains|platform|ui|sdk)\/[a-z0-9-]+\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/extensions\/(?:(?:system|platform|integrations)\/[a-z0-9-]+|domains\/[a-z0-9-]+\/[a-z0-9-]+)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
+const colocatedDocRe = /^(?:README\.md|AGENTS\.md|(?:console|frontend|dev-scaffold)\/README\.md|(?:console|frontend)\/AGENTS\.md|console\/(?:domains|platform|ui|sdk)\/[a-z0-9-]+\/README\.md|frontend\/(?:packages\/(?:[a-z0-9-]+|domains\/[a-z0-9-]+)|apps\/[a-z0-9-]+)\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/extensions\/(?:(?:system|platform|integrations)\/[a-z0-9-]+|domains\/[a-z0-9-]+\/[a-z0-9-]+)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
 const domainLeafReadmeRe = /^backend\/extensions\/domains\/[a-z0-9-]+\/[a-z0-9-]+\/README\.md$/;
-const backendDocRe = /^(?:backend|console)\/docs\/(?:README\.md|(?:architecture|specs|guides|plans|changelog)\/[a-z0-9][a-z0-9-]*\.md|changelog\/(?:adr|upgrades|postmortem)\/[a-z0-9][a-z0-9-]*\.md)$/;
+const backendDocRe = /^(?:backend|console|frontend)\/docs\/(?:README\.md|(?:architecture|specs|guides|plans|changelog)\/[a-z0-9][a-z0-9-]*\.md|changelog\/(?:adr|upgrades|postmortem)\/[a-z0-9][a-z0-9-]*\.md)$/;
 const agentAssetRe = /^\.agents\/(?:templates\/AGENTS\.md|skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:SKILL\.md|(?:references|templates)\/[a-z0-9][a-z0-9-]*\.md))$/;
 
 const entryFacadeRe = /^(?:README\.md|(?:backend|frontend|console|dev-scaffold)\/README\.md)$/;
@@ -251,7 +251,7 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
   }
 
   // 9. Human-facing documentation prose, heading & facade craft checks (skip .agents/* and AGENTS.md).
-  const isAgentInternal = relPath === 'AGENTS.md' || relPath === 'console/AGENTS.md' || relPath.startsWith('.agents/');
+  const isAgentInternal = relPath === 'AGENTS.md' || relPath === 'console/AGENTS.md' || relPath === 'frontend/AGENTS.md' || relPath.startsWith('.agents/');
   const isHistoricalDoc = relPath.startsWith('backend/docs/changelog/') || datedPlanRe.test(relPath);
   if (!isAgentInternal) {
     // 9a. Brand casing consistency (DokiDoki vs stray all-caps DOKIDOKI in prose outside code spans).

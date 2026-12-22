@@ -278,4 +278,23 @@ test('governance validates controlled locations, SKILL.md frontmatter, ADR/Plan 
     checkGov(root, 'frontend/MEMO.md', '# 个人备忘\n\n## 一、随便写大白话\n\n新一代手搓备忘 make whatever\n'),
     []
   );
+  // 11. Initialized frontend workspace docs governed once frontend/package.json exists.
+  fs.mkdirSync(path.join(root, 'frontend'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'frontend/package.json'), '{"name":"@dokidoki/frontend"}\n');
+  assert.deepEqual(
+    checkGov(root, 'frontend/AGENTS.md', '# frontend/AGENTS.md\n\n## 一、内部约定\n'),
+    []
+  );
+  assert.deepEqual(
+    checkGov(root, 'frontend/docs/architecture/overview-and-cross-platform.md', '# 前端跨端架构\n\n## 分层\n\nx\n'),
+    []
+  );
+  assert.deepEqual(
+    checkGov(root, 'frontend/packages/design-system/README.md', '# Design System\n\n## 令牌\n\nx\n'),
+    []
+  );
+  assert.deepEqual(
+    checkGov(root, 'frontend/random/notes.md', '# Stray\n').map(i => i.reason),
+    ['ungoverned-doc-location']
+  );
 });

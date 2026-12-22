@@ -1,0 +1,277 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+
+interface FileSnapshot {
+  readonly relPath: string
+  readonly content: string
+}
+
+function stripCssComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+/**
+ * Scans CSS rule blocks to enforce two GPU-compositor & WebKit optical invariants:
+ * 1. Any selector declaring an active `backdrop-filter` MUST also declare `-webkit-backdrop-filter`.
+ * 2. Any selector declaring an active `backdrop-filter` MUST NOT animate/transition `border-radius`,
+ *    `width`, `height`, or `all` (to prevent offscreen blur-mask re-rasterization jank).
+ */
+export function findCompositorCssViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const ruleBlockRegex = /([^{}@]+)\{([^{}]+)\}/g
+
+  for (const file of cssFiles) {
+    const cleaned = stripCssComments(file.content)
+    for (const match of cleaned.matchAll(ruleBlockRegex)) {
+      const selector = (match[1] ?? '').trim()
+      const body = match[2] ?? ''
+      const hasActiveBackdrop = /(?:^|;)\s*backdrop-filter\s*:\s*(?!none\b)[^;]+/i.test(body)
+      if (!hasActiveBackdrop) continue
+
+      const hasWebkitPrefix = /(?:^|;)\s*-webkit-backdrop-filter\s*:\s*(?!none\b)[^;]+/i.test(body)
+      if (!hasWebkitPrefix) {
+        violations.push(`${file.relPath} [${selector}]: active backdrop-filter must pair with -webkit-backdrop-filter`)
+      }
+
+      const transitionMatches = [...body.matchAll(/(?:^|;)\s*transition(?:-property)?\s*:([^;]+)/gi)]
+      for (const tm of transitionMatches) {
+        const value = tm[1] ?? ''
+        if (/\b(?:border-radius|width|height|all)\b/i.test(value)) {
+          violations.push(
+            `${file.relPath} [${selector}]: backdrop-filter surface forbids transitioning border-radius/width/height/all (${value.trim()})`,
+          )
+        }
+      }
+    }
+  }
+  return violations
+}
+
+/**
+ * Forbids `border-radius` transitions that use overshooting `linear(...)` springs or
+ * interpolate against `>= 100px` (`999px`/`9999px`) sentinel capsule radii (which cause
+ * dead-zone delays and negative-clamped `0px` square-brick glitches).
+ */
+export function findCornerMorphViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const ruleBlockRegex = /([^{}@]+)\{([^{}]+)\}/g
+
+  for (const file of cssFiles) {
+    const cleaned = stripCssComments(file.content)
+    for (const match of cleaned.matchAll(ruleBlockRegex)) {
+      const selector = (match[1] ?? '').trim()
+      const body = match[2] ?? ''
+      const transitions = [...body.matchAll(/(?:^|;)\s*transition(?:-property)?\s*:([^;]+)/gi)]
+      const transitionsRadius = transitions.some(tm => /\bborder-radius\b/i.test(tm[1] ?? ''))
+      if (!transitionsRadius) continue
+
+      for (const tm of transitions) {
+        const val = tm[1] ?? ''
+        if (/border-radius[^,]*linear\s*\(/i.test(val)) {
+          violations.push(
+            `${file.relPath} [${selector}]: border-radius transition must never use overshooting linear() spring curves`,
+          )
+        }
+      }
+
+      const radiusDecl = body.match(/(?:^|;)\s*border-radius\s*:\s*([^;]+)/i)?.[1] ?? ''
+      const pxValues = [...radiusDecl.matchAll(/(\d+(?:\.\d+)?)px\b/gi)].map(m => Number(m[1]))
+      if (pxValues.some(px => px >= 100) || /--dkf-radius-pill\b/.test(radiusDecl)) {
+        violations.push(
+          `${file.relPath} [${selector}]: transitioning border-radius must use real geometric pixel radii (< 100px), never 999px/pill sentinels`,
+        )
+      }
+    }
+  }
+  return violations
+}
+
+const BORDERLESS_BLOCK_SELECTOR_PREFIXES = [
+  '.dkf-acrylic',
+  '.dkf-btn',
+  '.dkf-soft-icon-btn',
+  '.dkf-field',
+  '.dkf-switch',
+  '.dkf-tabbar',
+  '.dkf-tab-item',
+  '.dkf-segmented',
+  '.dkf-thumb-card',
+  '.dkf-palette-card',
+  '.dkf-scheme-card',
+  '.dkf-toast-card',
+]
+
+/**
+ * Enforces the KIRAKIRA block-without-outline rule: core block surfaces, buttons,
+ * inputs, switches, tabs, cards, and toasts must never wrap themselves in 1px solid borders.
+ */
+export function findBlockBorderViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const ruleBlockRegex = /([^{}@]+)\{([^{}]+)\}/g
+
+  for (const file of cssFiles) {
+    const cleaned = stripCssComments(file.content)
+    for (const match of cleaned.matchAll(ruleBlockRegex)) {
+      const selector = (match[1] ?? '').trim()
+      const targetsBlock = BORDERLESS_BLOCK_SELECTOR_PREFIXES.some(prefix =>
+        selector
+          .split(',')
+          .map(s => s.trim())
+          .some(
+            s =>
+              s === prefix ||
+              s.startsWith(`${prefix}:`) ||
+              s.startsWith(`${prefix}[`) ||
+              s.startsWith(`${prefix}--`),
+          ),
+      )
+      if (!targetsBlock) continue
+
+      const body = match[2] ?? ''
+      for (const bm of body.matchAll(/(?:^|;)\s*border(?:-(?:top|right|bottom|left))?(?:-width)?\s*:\s*([^;]+)/gi)) {
+        const value = (bm[1] ?? '').trim()
+        if (!/^(?:0(?:px)?|none)\b/i.test(value)) {
+          violations.push(
+            `${file.relPath} [${selector}]: block element forbids outer border stroke (${value}); separate layers via pure luminance & soft air shadow`,
+          )
+        }
+      }
+    }
+  }
+  return violations
+}
+
+const RAW_COLOR_REGEX = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/
+
+/**
+ * Enforces semantic token consumption outside packages/design-system.
+ */
+export function findRawColorViolations(consumerFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  for (const file of consumerFiles) {
+    if (file.relPath.startsWith('packages/design-system/')) continue
+    if (file.relPath.startsWith('packages/host-ports/')) continue
+    if (file.relPath.startsWith('packages/contracts-sdk/')) continue
+    if (file.relPath.startsWith('packages/i18n/')) continue
+    const stripped = file.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    if (RAW_COLOR_REGEX.test(stripped)) {
+      violations.push(
+        `${file.relPath}: raw hex/rgb/hsl color literal detected; consume --dkf-* tokens or @dokidoki/design-system presets`,
+      )
+    }
+  }
+  return violations
+}
+
+const DEBUG_JARGON_REGEX = /\b(?:WAAPI|OKLCH|Tier\s*[12]|Proxy\s*Probe|IME\s*Enter\s*Guard)\b/i
+
+/**
+ * Prevents engineering debug jargon from leaking into user-facing community routes or locale files.
+ */
+export function findDebugJargonViolations(userFacingFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  for (const file of userFacingFiles) {
+    const stripped = file.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    const hit = stripped.match(DEBUG_JARGON_REGEX)
+    if (hit) {
+      violations.push(`${file.relPath}: leaked engineering debug jargon "${hit[0]}" in user-facing UI/locales`)
+    }
+  }
+  return violations
+}
+
+function collectFiles(dir: string, exts: RegExp, out: FileSnapshot[] = []): FileSnapshot[] {
+  if (!fs.existsSync(dir)) return out
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', '.output', '.nitro', '.tanstack', 'dist', 'generated'].includes(entry.name)) continue
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      collectFiles(full, exts, out)
+    } else if (exts.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name) && entry.name !== 'routeTree.gen.ts') {
+      out.push({
+        relPath: path.relative(frontendRoot, full).replaceAll('\\', '/'),
+        content: fs.readFileSync(full, 'utf8'),
+      })
+    }
+  }
+  return out
+}
+
+describe('architecture guard: optical purity, borderless blocks & GPU compositor safety', () => {
+  const cssFiles = [
+    ...collectFiles(path.join(frontendRoot, 'packages'), /\.css$/),
+    ...collectFiles(path.join(frontendRoot, 'apps'), /\.css$/),
+  ]
+
+  it('verifies all CSS backdrop-filter surfaces lock static border-radius and pair WebKit prefixes', () => {
+    expect(findCompositorCssViolations(cssFiles)).toEqual([])
+  })
+
+  it('forbids 999px sentinel or overshooting linear() springs on border-radius transitions', () => {
+    expect(findCornerMorphViolations(cssFiles)).toEqual([])
+  })
+
+  it('enforces zero outer border strokes on core block surfaces, buttons, inputs, tabs, switches, and cards', () => {
+    expect(findBlockBorderViolations(cssFiles)).toEqual([])
+  })
+
+  it('forbids raw hex/rgb/hsl color magic literals in app-shell, domains, and web host', () => {
+    const consumerFiles = [
+      ...collectFiles(path.join(frontendRoot, 'packages', 'app-shell'), /\.(ts|tsx|css)$/),
+      ...collectFiles(path.join(frontendRoot, 'packages', 'domains'), /\.(ts|tsx|css)$/),
+      ...collectFiles(path.join(frontendRoot, 'apps'), /\.(ts|tsx|css)$/),
+    ]
+    expect(findRawColorViolations(consumerFiles)).toEqual([])
+  })
+
+  it('forbids engineering debug jargon in community routes and locale dictionaries', () => {
+    const userFacingFiles = [
+      ...collectFiles(path.join(frontendRoot, 'packages', 'i18n', 'src', 'locales'), /\.json$/),
+      ...collectFiles(path.join(frontendRoot, 'apps', 'web', 'src', 'routes'), /\.(ts|tsx)$/),
+    ]
+    expect(findDebugJargonViolations(userFacingFiles)).toEqual([])
+  })
+
+  it('negative control: blocks backdrop morph, 999px spring collapse, 1px block borders, raw colors, and debug jargon', () => {
+    const badCss: FileSnapshot[] = [
+      {
+        relPath: 'packages/design-system/src/bad.css',
+        content: `
+          .bad-glass {
+            -webkit-backdrop-filter: blur(20px);
+            backdrop-filter: blur(20px);
+            transition: border-radius 240ms ease, transform 240ms ease;
+          }
+          .missing-webkit {
+            backdrop-filter: blur(24px) saturate(180%);
+          }
+          .bad-pill-morph {
+            border-radius: 999px;
+            transition: border-radius 260ms linear(0, 1.08, 1);
+          }
+          .dkf-field {
+            border: 1px solid #ccc;
+          }
+        `,
+      },
+    ]
+    expect(findCompositorCssViolations(badCss)).toHaveLength(2)
+    expect(findCornerMorphViolations(badCss)).toHaveLength(2)
+    expect(findBlockBorderViolations(badCss)).toHaveLength(1)
+
+    const badConsumer: FileSnapshot[] = [
+      { relPath: 'packages/app-shell/src/bad.tsx', content: 'const style = { color: "#f06e8e" }' },
+      { relPath: 'apps/web/src/bad.css', content: '.x { background: rgb(255 0 0 / 0.2); }' },
+    ]
+    expect(findRawColorViolations(badConsumer)).toHaveLength(2)
+
+    const badUi: FileSnapshot[] = [
+      { relPath: 'apps/web/src/routes/index.tsx', content: '<h1>WAAPI & OKLCH Tier 1 Lab</h1>' },
+    ]
+    expect(findDebugJargonViolations(badUi)).toHaveLength(1)
+  })
+})

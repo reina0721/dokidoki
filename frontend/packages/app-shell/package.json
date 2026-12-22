@@ -1,0 +1,21 @@
+{
+  "name": "@dokidoki/app-shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./app-shell.css": "./src/chrome/app-shell.css"
+  },
+  "dependencies": {
+    "@dokidoki/contracts-sdk": "workspace:*",
+    "@dokidoki/design-system": "workspace:*",
+    "@dokidoki/host-ports": "workspace:*",
+    "@dokidoki/i18n": "workspace:*",
+    "zustand": "^5.1.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

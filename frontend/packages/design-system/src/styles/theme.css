@@ -1,0 +1,1349 @@
+/* DokiDoki Community Design System (Clean Recast)
+   - Pristine #ffffff light canvas + luminous untouched pastel-vivid accents (#f06e8e)
+   - Strict zero outer border on blocks (`border: 0`)
+   - Stable warm button corners (zero 999px -> square collapse)
+   - Static-radius specular acrylic + damped 3-layer Toast stack + KIRAKIRA 2D ColorPicker */
+
+:root {
+  --dkf-font-sans: 'Inter', 'Noto Sans CJK SC', 'Source Han Sans SC', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei UI', sans-serif;
+  --dkf-font-mono: 'JetBrains Mono', 'Cascadia Code', 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* Default Light Mode — 90%+ Pristine Pure White Canvas + Luminous Sakura Pink (#f06e8e) */
+  --dkf-bg: #ffffff;
+  --dkf-surface-elevated: #ffffff;
+  --dkf-surface-subtle: #f8f9fa;
+  --dkf-inset-bg: rgb(0 0 0 / 0.034);
+  --dkf-hover-overlay: rgb(0 0 0 / 0.045);
+
+  --dkf-text-1: #1f2328;
+  --dkf-text-2: #596069;
+  --dkf-text-3: #8a919a;
+  --dkf-icon-color: #6d6569;
+
+  --dkf-accent: #f06e8e;
+  --dkf-on-accent: #ffffff;
+  --dkf-accent-hover: #f488a3;
+  --dkf-accent-pressed: #e66685;
+  --dkf-accent-text: #f06e8e;
+  --dkf-accent-soft: rgb(240 110 142 / 0.10);
+  --dkf-accent-soft-hover: rgb(240 110 142 / 0.16);
+  --dkf-accent-ring: rgb(240 110 142 / 0.32);
+
+  --dkf-ripple-neutral: rgb(0 0 0 / 0.08);
+  --dkf-ripple-tinted: rgb(217 97 127 / 0.14);
+  --dkf-ripple-on-accent: rgb(255 255 255 / 0.24);
+
+  /* Borderless Specular Acrylic */
+  --dkf-acrylic-bg-1: rgb(255 255 255 / 0.78);
+  --dkf-acrylic-bg-2: rgb(255 255 255 / 0.86);
+  --dkf-acrylic-fallback-1: #ffffff;
+  --dkf-acrylic-fallback-2: #ffffff;
+  --dkf-acrylic-filter-1: blur(20px) saturate(180%);
+  --dkf-acrylic-filter-2: blur(28px) saturate(180%);
+  --dkf-acrylic-specular-1:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.92),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.68);
+  --dkf-acrylic-specular-2:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.96),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.76);
+
+  /* Silver-Dominant (80% #b3b3b3 + 20% accent) Air Halos */
+  --dkf-shadow-air: 0 6px 20px -4px rgb(193 168 174 / 0.26), 0 2px 6px rgb(0 0 0 / 0.03);
+  --dkf-shadow-card-hover: 0 12px 28px -6px rgb(193 168 174 / 0.34), 0 3px 10px -2px rgb(193 168 174 / 0.14);
+  --dkf-shadow-float: 0 10px 30px -6px rgb(193 168 174 / 0.30), 0 2px 8px rgb(0 0 0 / 0.04);
+  --dkf-shadow-modal: 0 24px 56px -12px rgb(193 168 174 / 0.40), 0 6px 18px -4px rgb(0 0 0 / 0.05);
+  --dkf-shadow-accent: 0 4px 12px -2px rgb(240 110 142 / 0.34);
+  --dkf-shadow-accent-hover: 0 8px 20px -3px rgb(240 110 142 / 0.42);
+  --dkf-shadow-colored-dock: 0 8px 24px -4px rgb(240 110 142 / 0.45);
+  --dkf-shadow-ball-off: 0 2px 5px rgb(193 168 174 / 0.42), 0 0 2px rgb(0 0 0 / 0.08);
+  --dkf-shadow-ball-on: 0 2px 7px rgb(240 110 142 / 0.48), 0 0 2px rgb(240 110 142 / 0.32);
+
+  /* Geometry & Non-Overshooting / Tactile Curves */
+  --dkf-radius-sm: 8px;
+  --dkf-radius-md: 10px;
+  --dkf-radius-card: 12px;
+  --dkf-radius-lg: 18px;
+  --dkf-radius-xl: 22px;
+  --dkf-radius-pill: 999px;
+
+  --dkf-ease-out-max: cubic-bezier(0, 0, 0, 1);
+  --dkf-ease-out-smooth: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --dkf-ease-out-damped: cubic-bezier(0.16, 1, 0.3, 1);
+  --dkf-ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --dkf-z-content: 10;
+  --dkf-z-dock: 40;
+  --dkf-z-topbar: 45;
+  --dkf-z-modal-backdrop: 90;
+  --dkf-z-modal: 95;
+  --dkf-z-popover: 112;
+  --dkf-z-toast: 125;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --dkf-bg: #141416;
+  --dkf-surface-elevated: #1e1f23;
+  --dkf-surface-subtle: #191a1e;
+  --dkf-inset-bg: rgb(255 255 255 / 0.06);
+  --dkf-hover-overlay: rgb(255 255 255 / 0.065);
+
+  --dkf-text-1: #f4f5f7;
+  --dkf-text-2: #b8bec6;
+  --dkf-text-3: #7d848d;
+  --dkf-icon-color: #dad5d8;
+
+  --dkf-accent: #f06e8e;
+  --dkf-on-accent: #ffffff;
+  --dkf-accent-hover: #f3829e;
+  --dkf-accent-pressed: #d9617f;
+  --dkf-accent-text: #f06e8e;
+  --dkf-accent-soft: rgb(240 110 142 / 0.16);
+  --dkf-accent-soft-hover: rgb(240 110 142 / 0.24);
+  --dkf-accent-ring: rgb(240 110 142 / 0.38);
+
+  --dkf-ripple-neutral: rgb(255 255 255 / 0.10);
+  --dkf-ripple-tinted: rgb(240 110 142 / 0.20);
+  --dkf-ripple-on-accent: rgb(255 255 255 / 0.22);
+
+  --dkf-acrylic-bg-1: rgb(26 27 31 / 0.76);
+  --dkf-acrylic-bg-2: rgb(28 29 34 / 0.84);
+  --dkf-acrylic-fallback-1: #1c1d21;
+  --dkf-acrylic-fallback-2: #212227;
+  --dkf-acrylic-specular-1:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.12),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.06);
+  --dkf-acrylic-specular-2:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.15),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+
+  --dkf-shadow-air: 0 8px 22px -4px rgb(0 0 0 / 0.45);
+  --dkf-shadow-card-hover: 0 14px 32px -6px rgb(0 0 0 / 0.58), 0 0 20px -6px rgb(240 110 142 / 0.18);
+  --dkf-shadow-float: 0 14px 36px -6px rgb(0 0 0 / 0.56);
+  --dkf-shadow-modal: 0 28px 64px -12px rgb(0 0 0 / 0.72);
+  --dkf-shadow-accent: 0 4px 14px -2px rgb(240 110 142 / 0.36);
+  --dkf-shadow-accent-hover: 0 8px 22px -3px rgb(240 110 142 / 0.46);
+  --dkf-shadow-colored-dock: 0 10px 28px -4px rgb(240 110 142 / 0.42);
+  --dkf-shadow-ball-off: 0 2px 5px rgb(0 0 0 / 0.45);
+  --dkf-shadow-ball-on: 0 2px 8px rgb(240 110 142 / 0.52);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--dkf-bg);
+  color: var(--dkf-text-1);
+  font-family: var(--dkf-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: var(--dkf-accent);
+  color: var(--dkf-on-accent);
+}
+
+.dkf-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Borderless Specular Acrylic Chrome (Static Corner Radius, Zero Outer Border)
+   ========================================================================== */
+.dkf-acrylic {
+  position: relative;
+  isolation: isolate;
+  background-clip: padding-box;
+  border: 0;
+  background-color: var(--dkf-acrylic-bg-1);
+  -webkit-backdrop-filter: var(--dkf-acrylic-filter-1);
+  backdrop-filter: var(--dkf-acrylic-filter-1);
+  box-shadow: var(--dkf-acrylic-specular-1), var(--dkf-shadow-float);
+  transition:
+    transform 260ms var(--dkf-ease-out-damped),
+    opacity 200ms var(--dkf-ease-out-max),
+    background-color 200ms var(--dkf-ease-out-max),
+    box-shadow 220ms var(--dkf-ease-out-max);
+}
+
+.dkf-acrylic--modal {
+  background-color: var(--dkf-acrylic-bg-2);
+  -webkit-backdrop-filter: var(--dkf-acrylic-filter-2);
+  backdrop-filter: var(--dkf-acrylic-filter-2);
+  box-shadow: var(--dkf-acrylic-specular-2), var(--dkf-shadow-modal);
+}
+
+.dkf-acrylic--tinted {
+  background-color: var(--dkf-accent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--dkf-on-accent);
+  box-shadow: var(--dkf-shadow-colored-dock);
+}
+
+.dkf-acrylic--radius-md { border-radius: var(--dkf-radius-card); }
+.dkf-acrylic--radius-lg { border-radius: var(--dkf-radius-xl); }
+.dkf-acrylic--radius-pill { border-radius: var(--dkf-radius-pill); }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .dkf-acrylic {
+    background-color: var(--dkf-acrylic-fallback-1);
+    box-shadow: var(--dkf-shadow-float);
+  }
+  .dkf-acrylic--modal {
+    background-color: var(--dkf-acrylic-fallback-2);
+    box-shadow: var(--dkf-shadow-modal);
+  }
+}
+
+:root[data-acrylic='off'] .dkf-acrylic:not(.dkf-acrylic--tinted) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--dkf-acrylic-fallback-1);
+  box-shadow: var(--dkf-shadow-float);
+}
+
+:root[data-acrylic='off'] .dkf-acrylic--modal:not(.dkf-acrylic--tinted) {
+  background-color: var(--dkf-acrylic-fallback-2);
+  box-shadow: var(--dkf-shadow-modal);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .dkf-acrylic:not(.dkf-acrylic--tinted) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--dkf-acrylic-fallback-1);
+    box-shadow: var(--dkf-shadow-float);
+  }
+  .dkf-acrylic--modal:not(.dkf-acrylic--tinted) {
+    background-color: var(--dkf-acrylic-fallback-2);
+    box-shadow: var(--dkf-shadow-modal);
+  }
+}
+
+/* ==========================================================================
+   Feathered Multi-Wave Water Ripple Layer (Above host bg, below crisp content)
+   ========================================================================== */
+[data-dkf-ripple-host] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-dkf-ripple-host] > :not(.dkf-ripple-layer):not(.dkf-dock-indicator) {
+  position: relative;
+  z-index: 2;
+}
+
+.dkf-ripple-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: clip;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dkf-ripple-wave {
+  --dkf-ripple-fill: var(--dkf-ripple-tinted);
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  background: radial-gradient(
+    circle,
+    var(--dkf-ripple-fill) 0%,
+    color-mix(in srgb, var(--dkf-ripple-fill) 86%, transparent) 34%,
+    color-mix(in srgb, var(--dkf-ripple-fill) 42%, transparent) 68%,
+    transparent 100%
+  );
+}
+
+[data-dkf-ripple-tone='neutral'] > .dkf-ripple-layer > .dkf-ripple-wave {
+  --dkf-ripple-fill: var(--dkf-ripple-neutral);
+}
+
+[data-dkf-ripple-tone='on-accent'] > .dkf-ripple-layer > .dkf-ripple-wave {
+  --dkf-ripple-fill: var(--dkf-ripple-on-accent);
+}
+
+/* ==========================================================================
+   Borderless Stable-Corner Buttons (Gentle 35/36 sink, ZERO square collapse)
+   ========================================================================== */
+.dkf-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--dkf-radius-md);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition:
+    transform 160ms var(--dkf-ease-out-smooth),
+    background-color 180ms var(--dkf-ease-out-max),
+    color 160ms var(--dkf-ease-out-max),
+    box-shadow 200ms var(--dkf-ease-out-max);
+}
+
+.dkf-btn--capsule {
+  border-radius: 19px;
+}
+
+.dkf-btn--sm {
+  min-height: 32px;
+  padding: 0 13px;
+  font-size: 13px;
+}
+
+.dkf-btn--sm.dkf-btn--capsule {
+  border-radius: 16px;
+}
+
+.dkf-btn--filled {
+  background-color: var(--dkf-accent);
+  color: var(--dkf-on-accent);
+  box-shadow: var(--dkf-shadow-accent);
+}
+
+.dkf-btn--tonal {
+  background-color: var(--dkf-accent-soft);
+  color: var(--dkf-accent-text);
+}
+
+.dkf-btn--ghost {
+  background-color: transparent;
+  color: var(--dkf-text-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-btn--filled:not(:disabled):hover {
+    background-color: var(--dkf-accent-hover);
+    box-shadow: var(--dkf-shadow-accent-hover);
+  }
+  .dkf-btn--tonal:not(:disabled):hover {
+    background-color: var(--dkf-accent-soft-hover);
+  }
+  .dkf-btn--ghost:not(:disabled):hover {
+    background-color: var(--dkf-hover-overlay);
+    color: var(--dkf-text-1);
+  }
+}
+
+.dkf-btn:not(:disabled):is([data-dkf-pressed='true'], :active) {
+  transform: scale(0.972);
+}
+
+.dkf-btn--filled:not(:disabled):is([data-dkf-pressed='true'], :active) {
+  background-color: var(--dkf-accent-pressed);
+  box-shadow: none;
+}
+
+.dkf-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.dkf-btn__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dkf-btn__label--hidden {
+  visibility: hidden;
+}
+
+.dkf-btn__spinner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* Focus rings — soft luminous halo instead of harsh dark outlines */
+.dkf-btn:focus-visible,
+.dkf-soft-icon-btn:focus-visible,
+.dkf-tab-item:focus-visible,
+.dkf-palette-card:focus-visible,
+.dkf-scheme-card:focus-visible,
+.dkf-thumb-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dkf-accent-ring);
+}
+
+/* ==========================================================================
+   SoftIconButton (KIRAKIRA circular soft icon + dock active capsule indicator)
+   ========================================================================== */
+.dkf-soft-icon-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background-color: transparent;
+  color: var(--dkf-icon-color);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 180ms var(--dkf-ease-out-max),
+    color 160ms var(--dkf-ease-out-max),
+    transform 160ms var(--dkf-ease-out-smooth);
+}
+
+.dkf-soft-icon-btn--sm {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+}
+
+.dkf-soft-icon-btn__glyph {
+  display: inline-grid;
+  place-items: center;
+  transition: transform 160ms var(--dkf-ease-out-smooth);
+}
+
+.dkf-soft-icon-btn:not(:disabled):is([data-dkf-pressed='true'], :active) .dkf-soft-icon-btn__glyph {
+  transform: scale(0.89);
+}
+
+.dkf-soft-icon-btn[data-active='true'] {
+  background-color: var(--dkf-accent-soft);
+  color: var(--dkf-accent-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-soft-icon-btn:not(:disabled):hover {
+    background-color: var(--dkf-hover-overlay);
+    color: var(--dkf-text-1);
+  }
+  .dkf-soft-icon-btn[data-active='true']:not(:disabled):hover {
+    background-color: var(--dkf-accent-soft-hover);
+    color: var(--dkf-accent-text);
+  }
+}
+
+.dkf-soft-icon-btn[data-on-tinted='true'] {
+  color: rgb(255 255 255 / 0.85);
+}
+
+.dkf-soft-icon-btn[data-on-tinted='true'][data-active='true'],
+.dkf-soft-icon-btn[data-on-tinted='true']:hover {
+  background-color: rgb(255 255 255 / 0.18);
+  color: #ffffff;
+}
+
+/* KIRAKIRA SideBar active 3px capsule indicator with gentle press compression */
+.dkf-dock-indicator {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  border-radius: 3px;
+  background-color: var(--dkf-accent);
+  transform: scale(0);
+  transition:
+    transform 220ms var(--dkf-ease-out-damped),
+    height 160ms var(--dkf-ease-out-smooth),
+    width 160ms var(--dkf-ease-out-smooth);
+}
+
+.dkf-soft-icon-btn[data-on-tinted='true'] .dkf-dock-indicator {
+  background-color: #ffffff;
+}
+
+.dkf-dock-indicator--left {
+  left: -3px;
+  top: 50%;
+  width: 3px;
+  height: 20px;
+  margin-top: -10px;
+  transform: scaleY(0);
+}
+
+.dkf-soft-icon-btn[data-active='true'] .dkf-dock-indicator--left {
+  transform: scaleY(1);
+}
+
+.dkf-soft-icon-btn[data-active='true']:is([data-dkf-pressed='true'], :active) .dkf-dock-indicator--left {
+  height: 13px;
+  margin-top: -6.5px;
+}
+
+.dkf-dock-indicator--bottom {
+  bottom: -2px;
+  left: 50%;
+  width: 18px;
+  height: 3px;
+  margin-left: -9px;
+  transform: scaleX(0);
+}
+
+.dkf-soft-icon-btn[data-active='true'] .dkf-dock-indicator--bottom {
+  transform: scaleX(1);
+}
+
+/* ==========================================================================
+   Borderless Recessed TextField + Centered 2px Expanding Focus Stripe
+   ========================================================================== */
+.dkf-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--dkf-radius-md);
+  background-color: var(--dkf-inset-bg);
+  overflow: clip;
+  transition: background-color 180ms var(--dkf-ease-out-max);
+}
+
+.dkf-field:focus-within {
+  background-color: color-mix(in oklab, var(--dkf-inset-bg), var(--dkf-accent-soft) 35%);
+}
+
+.dkf-field__icon {
+  display: inline-flex;
+  color: var(--dkf-icon-color);
+  flex-shrink: 0;
+  transition: color 180ms var(--dkf-ease-out-max);
+}
+
+.dkf-field:focus-within .dkf-field__icon {
+  color: var(--dkf-accent-text);
+}
+
+.dkf-field__prefix {
+  color: var(--dkf-text-3);
+  font-weight: 600;
+  font-size: 13.5px;
+  user-select: none;
+}
+
+.dkf-field__input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dkf-text-1);
+  font-family: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+@media (min-width: 768px) {
+  .dkf-field__input {
+    font-size: 13.5px;
+  }
+}
+
+.dkf-field__input::placeholder {
+  color: var(--dkf-text-3);
+}
+
+.dkf-field__stripe {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--dkf-accent);
+  transform: scaleX(0);
+  transform-origin: center;
+  pointer-events: none;
+  transition: transform 220ms var(--dkf-ease-out-max);
+}
+
+.dkf-field:focus-within .dkf-field__stripe {
+  transform: scaleX(1);
+}
+
+/* ==========================================================================
+   KIRAKIRA Borderless Floating-Ball ToggleSwitch
+   ========================================================================== */
+.dkf-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  border-radius: var(--dkf-radius-md);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 160ms var(--dkf-ease-out-max);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-switch-row:hover {
+    background-color: var(--dkf-hover-overlay);
+  }
+}
+
+.dkf-switch-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dkf-switch-row__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dkf-text-1);
+}
+
+.dkf-switch-row__desc {
+  font-size: 12.5px;
+  color: var(--dkf-text-3);
+}
+
+.dkf-switch {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dkf-switch::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 14px;
+  border-radius: 7px;
+  background-color: rgb(128 132 140 / 0.28);
+  transition: background-color 180ms var(--dkf-ease-out-max);
+}
+
+.dkf-switch[data-checked]::before {
+  background-color: color-mix(in oklab, var(--dkf-accent), transparent 56%);
+}
+
+.dkf-switch__thumb {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background-color: #ffffff;
+  box-shadow: var(--dkf-shadow-ball-off);
+  transform: translateX(0);
+  transition:
+    transform 220ms var(--dkf-ease-out-damped),
+    width 150ms var(--dkf-ease-out-max),
+    background-color 180ms var(--dkf-ease-out-max),
+    box-shadow 180ms var(--dkf-ease-out-max);
+}
+
+.dkf-switch[data-checked] .dkf-switch__thumb {
+  transform: translateX(16px);
+  background-color: var(--dkf-accent);
+  box-shadow: var(--dkf-shadow-ball-on);
+}
+
+.dkf-switch:active .dkf-switch__thumb {
+  width: 23px;
+}
+
+.dkf-switch[data-checked]:active .dkf-switch__thumb {
+  transform: translateX(13px);
+}
+
+.dkf-switch:focus-visible {
+  outline: none;
+}
+
+.dkf-switch:focus-visible .dkf-switch__thumb {
+  box-shadow: var(--dkf-shadow-ball-on), 0 0 0 7px var(--dkf-accent-soft-hover);
+}
+
+/* ==========================================================================
+   KIRAKIRA Open Borderless Horizontal TabBar + Sliding 3px Capsule Indicator
+   ========================================================================== */
+.dkf-tabbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+
+.dkf-tabbar::-webkit-scrollbar {
+  display: none;
+}
+
+.dkf-tab-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--dkf-text-2);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 160ms var(--dkf-ease-out-max),
+    background-color 160ms var(--dkf-ease-out-max);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-tab-item:hover {
+    color: var(--dkf-text-1);
+    background-color: var(--dkf-hover-overlay);
+  }
+}
+
+.dkf-tab-item[aria-selected='true'] {
+  color: var(--dkf-accent-text);
+  font-weight: 700;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-tab-item[aria-selected='true']:hover {
+    background-color: var(--dkf-accent-soft);
+  }
+}
+
+.dkf-tabbar__indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 3px;
+  background-color: var(--dkf-accent);
+  pointer-events: none;
+  transition:
+    transform 260ms var(--dkf-ease-out-damped),
+    width 240ms var(--dkf-ease-out-damped);
+}
+
+/* ==========================================================================
+   KIRAKIRA Dual-Layer Clip-Path Segmented Control (Borderless)
+   ========================================================================== */
+.dkf-segmented {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  height: 36px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--dkf-radius-md);
+  background-color: var(--dkf-inset-bg);
+  user-select: none;
+}
+
+.dkf-segmented__item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dkf-text-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 180ms var(--dkf-ease-out-max);
+}
+
+.dkf-segmented__item[aria-checked='true'] {
+  color: var(--dkf-on-accent);
+}
+
+.dkf-segmented__thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 7px;
+  background-color: var(--dkf-accent);
+  box-shadow: var(--dkf-shadow-accent);
+  pointer-events: none;
+  transition: transform 260ms var(--dkf-ease-out-damped);
+}
+
+/* ==========================================================================
+   KIRAKIRA Borderless Pure-White-Resting ThumbCard (Hover -6px Air Halo Lift)
+   ========================================================================== */
+.dkf-thumb-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  margin: -8px;
+  border: 0;
+  border-radius: var(--dkf-radius-card);
+  background-color: transparent;
+  color: var(--dkf-text-1);
+  cursor: pointer;
+  transition:
+    transform 260ms var(--dkf-ease-out-smooth),
+    background-color 200ms var(--dkf-ease-out-max),
+    box-shadow 240ms var(--dkf-ease-out-max);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-thumb-card:hover:not([data-dkf-pressed='true']) {
+    z-index: 2;
+    transform: translate3d(0, -6px, 0);
+    background-color: var(--dkf-surface-elevated);
+    box-shadow: var(--dkf-shadow-card-hover);
+  }
+
+  .dkf-thumb-card:hover .dkf-thumb-card__title {
+    color: var(--dkf-accent-text);
+  }
+}
+
+.dkf-thumb-card[data-dkf-pressed='true'] {
+  transform: scale(0.982);
+}
+
+.dkf-thumb-card__cover {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--dkf-radius-md);
+  overflow: clip;
+  background-color: var(--dkf-surface-subtle);
+}
+
+.dkf-thumb-card__duration {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background-color: rgb(16 18 22 / 0.72);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.dkf-thumb-card__badge {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: rgb(255 255 255 / 0.86);
+  color: #1f2328;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.dkf-thumb-card__action {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 3;
+}
+
+.dkf-thumb-card__action .dkf-soft-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  background-color: rgb(16 18 24 / 0.48);
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-thumb-card__action .dkf-soft-icon-btn:not(:disabled):hover {
+    background-color: rgb(16 18 24 / 0.72);
+    color: #ffffff;
+  }
+}
+
+.dkf-thumb-card__action .dkf-soft-icon-btn[data-active='true'] {
+  background-color: var(--dkf-accent);
+  color: var(--dkf-on-accent);
+  box-shadow: var(--dkf-shadow-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-thumb-card__action .dkf-soft-icon-btn[data-active='true']:not(:disabled):hover {
+    background-color: var(--dkf-accent-hover);
+    color: var(--dkf-on-accent);
+  }
+}
+
+.dkf-thumb-card__body {
+  padding: 10px 2px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dkf-thumb-card__title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 21px;
+  height: 42px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: clip;
+  transition: color 160ms var(--dkf-ease-out-max);
+}
+
+.dkf-thumb-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dkf-text-3);
+}
+
+.dkf-thumb-card__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   KIRAKIRA Appearance PaletteCard & ThemeSchemeCard (Borderless + Active Ring)
+   ========================================================================== */
+.dkf-palette-card,
+.dkf-scheme-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.dkf-palette-card__stage,
+.dkf-scheme-card__stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--dkf-radius-card);
+  overflow: clip;
+  box-shadow: var(--dkf-shadow-air);
+  transition:
+    transform 200ms var(--dkf-ease-out-smooth),
+    box-shadow 200ms var(--dkf-ease-out-max);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-palette-card:hover .dkf-palette-card__stage,
+  .dkf-scheme-card:hover .dkf-scheme-card__stage {
+    transform: translateY(-2px);
+  }
+}
+
+.dkf-palette-card:active .dkf-palette-card__stage,
+.dkf-scheme-card:active .dkf-scheme-card__stage {
+  transform: scale(0.975);
+}
+
+.dkf-scheme-card__stage {
+  box-shadow: var(--dkf-shadow-air), inset 0 0 0 0.5px rgb(0 0 0 / 0.06);
+}
+
+.dkf-palette-card[aria-checked='true'] .dkf-palette-card__stage,
+.dkf-scheme-card[aria-checked='true'] .dkf-scheme-card__stage {
+  box-shadow: var(--dkf-shadow-air), 0 0 0 2.5px var(--dkf-accent);
+}
+
+.dkf-card-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dkf-text-2);
+  transition: color 160ms var(--dkf-ease-out-max);
+}
+
+.dkf-palette-card[aria-checked='true'] .dkf-card-caption,
+.dkf-scheme-card[aria-checked='true'] .dkf-card-caption {
+  color: var(--dkf-accent-text);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   KIRAKIRA Custom 2D HSB ColorPicker (Zero native <input type="color">)
+   ========================================================================== */
+.dkf-color-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(296px, calc(100vw - 56px));
+}
+
+.dkf-color-picker__plane {
+  position: relative;
+  width: 100%;
+  height: 164px;
+  border-radius: var(--dkf-radius-card);
+  overflow: clip;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+
+.dkf-color-picker__plane-white {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, #ffffff, transparent);
+}
+
+.dkf-color-picker__plane-black {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, #000000, transparent);
+}
+
+.dkf-color-picker__thumb {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.32);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.dkf-color-picker__thumb-inner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.dkf-color-picker__hue-rail {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  border-radius: 7px;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(
+    to right,
+    #ff0000 0%,
+    #ffff00 16.66%,
+    #00ff00 33.33%,
+    #00ffff 50%,
+    #0000ff 66.66%,
+    #ff00ff 83.33%,
+    #ff0000 100%
+  );
+}
+
+.dkf-color-picker__hue-thumb {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  margin-left: -10px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.28);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.dkf-color-picker__footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dkf-color-picker__swatch {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--dkf-radius-md);
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+
+/* ==========================================================================
+   Base UI Dialog / Popover Damped Origin Entrance & Zero-Swallow Exit
+   ========================================================================== */
+.dkf-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--dkf-z-modal-backdrop);
+  background-color: rgb(12 14 18 / 0.34);
+  opacity: 1;
+  transition: opacity 220ms var(--dkf-ease-out-max);
+}
+
+.dkf-overlay-backdrop[data-starting-style],
+.dkf-overlay-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.dkf-overlay-backdrop[data-ending-style],
+.dkf-dialog-popup[data-ending-style],
+.dkf-popover-popup[data-ending-style] {
+  pointer-events: none;
+}
+
+.dkf-dialog-popup {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: var(--dkf-z-modal);
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(820px, calc(100dvh - 40px));
+  overflow-y: auto;
+  padding: 24px 26px;
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+}
+
+.dkf-dialog-popup--compact {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.dkf-dialog-popup[data-starting-style],
+.dkf-dialog-popup[data-ending-style] {
+  opacity: 0;
+  transform: translate(-50%, -48.5%) scale(0.96);
+}
+
+.dkf-popover-popup {
+  z-index: var(--dkf-z-popover);
+  min-width: 200px;
+  padding: 14px;
+  box-shadow: var(--dkf-shadow-modal);
+  transform-origin: var(--transform-origin, top center);
+  transform: scale(1);
+  opacity: 1;
+}
+
+.dkf-popover-popup[data-starting-style],
+.dkf-popover-popup[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+/* ==========================================================================
+   Damped 3-Layer Stacked Toast Notifications (Sonner + KIRAKIRA Progress)
+   ========================================================================== */
+.dkf-toast-region {
+  position: fixed;
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: var(--dkf-z-toast);
+  width: min(356px, calc(100vw - 32px));
+  height: 92px;
+  pointer-events: auto;
+}
+
+.dkf-toast-region[data-expanded='true'] {
+  height: 236px;
+}
+
+@media (max-width: 899px) {
+  .dkf-toast-region {
+    right: 16px;
+    left: 16px;
+    width: auto;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.dkf-toast-card {
+  position: absolute;
+  right: 0;
+  left: 0;
+  bottom: 0;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 12px 14px;
+  overflow: clip;
+  box-shadow: var(--dkf-shadow-float), inset 0 1px 0 rgb(0 0 0 / 0.045);
+  transform-origin: bottom center;
+  transition:
+    transform 280ms var(--dkf-ease-out-damped),
+    opacity 220ms var(--dkf-ease-out-max);
+}
+
+.dkf-toast-card[data-phase='entering'] {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0) scale(0.96);
+}
+
+.dkf-toast-card[data-phase='exiting'] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 12px, 0) scale(0.95);
+}
+
+.dkf-toast-card__progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--dkf-accent);
+  opacity: 0.72;
+  animation: dkf-toast-progress var(--dkf-toast-duration, 3800ms) linear forwards;
+}
+
+/* ==========================================================================
+   Directional Stage Transition & Keyframes
+   ========================================================================== */
+@keyframes dkf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dkf-toast-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes dkf-stage-forward {
+  from {
+    opacity: 0.62;
+    transform: translate3d(12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dkf-stage-backward {
+  from {
+    opacity: 0.62;
+    transform: translate3d(-12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dkf-stage-refresh {
+  from {
+    opacity: 0.62;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.dkf-stage[data-motion='forward'] {
+  animation: dkf-stage-forward 200ms var(--dkf-ease-out-damped) both;
+}
+
+.dkf-stage[data-motion='backward'] {
+  animation: dkf-stage-backward 200ms var(--dkf-ease-out-damped) both;
+}
+
+.dkf-stage[data-motion='refresh'] {
+  animation: dkf-stage-refresh 200ms var(--dkf-ease-out-damped) both;
+}
+
+/* Boot transition suppression & Reduced Motion universal fallback */
+:root[data-booting='true'] *,
+:root[data-booting='true'] *::before,
+:root[data-booting='true'] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+:root[data-reduced-motion='true'] *,
+:root[data-reduced-motion='true'] *::before,
+:root[data-reduced-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

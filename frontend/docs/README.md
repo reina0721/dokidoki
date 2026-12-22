@@ -1,0 +1,11 @@
+# 前端文档
+
+[← 返回前端首页](../README.md) · [仓库首页](../../README.md)
+
+## 架构（`architecture/`）
+
+| 文档 | 内容 |
+|---|---|
+| [跨端架构与选型边界](architecture/overview-and-cross-platform.md) | 两阶段多端演进拓扑、自研与成熟工业内核红线矩阵、单向包依赖与按路由混合渲染策略。 |
+| [光学亚克力与动效系统](architecture/optical-and-motion-system.md) | OKLCH 动态微温色阶与封面提色对比度护栏、高饱和镜面亚克力合成器约束、WAAPI 染光水波纹与双弹簧形态演进。 |
+| [契约、实时池与模块隔离](architecture/domain-isolation-and-contracts.md) | OpenAPI 零影子类型派生、跨上下文单飞防重放刷新、无 `SharedWorker` 强依赖 16 频道实时分片池、磁盘安全上传存根与跨域意图总线。 |

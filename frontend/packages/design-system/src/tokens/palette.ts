@@ -1,0 +1,329 @@
+import type { TranslationKey } from '@dokidoki/i18n'
+
+export interface ThemePalettePreset {
+  readonly id: 'pink' | 'blue' | 'purple' | 'green' | 'amber' | 'cyan' | 'coral'
+  readonly hex: string
+  readonly subtitle: string
+  readonly labelKey: TranslationKey
+}
+
+export const DEFAULT_SEED_HEX = '#f06e8e'
+export const DEFAULT_PALETTE_ID = 'pink'
+
+export const PRESET_THEME_PALETTES: readonly ThemePalettePreset[] = [
+  { id: 'pink', hex: '#f06e8e', subtitle: '保登心愛', labelKey: 'appearance.palette.pink' },
+  { id: 'blue', hex: '#4581e1', subtitle: '香風智乃', labelKey: 'appearance.palette.blue' },
+  { id: 'purple', hex: '#9b5de5', subtitle: '天々座理世', labelKey: 'appearance.palette.purple' },
+  { id: 'green', hex: '#3eb489', subtitle: '宇治松千夜', labelKey: 'appearance.palette.green' },
+  { id: 'amber', hex: '#f59e0b', subtitle: '桐間紗路', labelKey: 'appearance.palette.amber' },
+  { id: 'cyan', hex: '#199bb6', subtitle: '条河麻耶', labelKey: 'appearance.palette.cyan' },
+  { id: 'coral', hex: '#ef476f', subtitle: '奈津恵', labelKey: 'appearance.palette.coral' },
+] as const
+
+export interface HsvColor {
+  /** Hue in degrees [0, 360) */
+  readonly h: number
+  /** Saturation in [0, 1] */
+  readonly s: number
+  /** Value / Brightness in [0, 1] */
+  readonly v: number
+}
+
+type RgbUnit = readonly [number, number, number]
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val))
+}
+
+export function normalizeHexColor(raw?: string | null, fallback = DEFAULT_SEED_HEX): string {
+  if (!raw) return fallback.toLowerCase()
+  const cleaned = raw.trim().replace(/^#/, '').toLowerCase()
+  if (/^[0-9a-f]{6}$/.test(cleaned)) return `#${cleaned}`
+  if (/^[0-9a-f]{3}$/.test(cleaned)) {
+    const [r, g, b] = cleaned
+    return `#${r}${r}${g}${g}${b}${b}`
+  }
+  const preset = PRESET_THEME_PALETTES.find(p => p.id === cleaned)
+  return preset ? preset.hex : fallback.toLowerCase()
+}
+
+export function hexToRgbUnit(hex: string): RgbUnit {
+  const clean = normalizeHexColor(hex).slice(1)
+  return [
+    Number.parseInt(clean.slice(0, 2), 16) / 255,
+    Number.parseInt(clean.slice(2, 4), 16) / 255,
+    Number.parseInt(clean.slice(4, 6), 16) / 255,
+  ]
+}
+
+function toHexByte(unit: number): string {
+  return Math.round(clamp(unit, 0, 1) * 255)
+    .toString(16)
+    .padStart(2, '0')
+}
+
+export function rgbUnitToHex([r, g, b]: RgbUnit): string {
+  return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`
+}
+
+export function hexWithAlpha(hex: string, alpha: number): string {
+  const [r, g, b] = hexToRgbUnit(hex)
+  const ri = Math.round(r * 255)
+  const gi = Math.round(g * 255)
+  const bi = Math.round(b * 255)
+  return `rgb(${ri} ${gi} ${bi} / ${Number(clamp(alpha, 0, 1).toFixed(3))})`
+}
+
+export function hexToHsv(hex: string): HsvColor {
+  const [r, g, b] = hexToRgbUnit(hex)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const d = max - min
+  let h = 0
+  if (d > 1e-6) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60
+    else if (max === g) h = ((b - r) / d + 2) * 60
+    else h = ((r - g) / d + 4) * 60
+  }
+  const s = max === 0 ? 0 : d / max
+  return { h: h % 360, s, v: max }
+}
+
+export function hsvToHex(hsv: HsvColor): string {
+  const h = ((hsv.h % 360) + 360) % 360
+  const s = clamp(hsv.s, 0, 1)
+  const v = clamp(hsv.v, 0, 1)
+  const c = v * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = v - c
+  let rp: number
+  let gp: number
+  let bp: number
+  if (h < 60) [rp, gp, bp] = [c, x, 0]
+  else if (h < 120) [rp, gp, bp] = [x, c, 0]
+  else if (h < 180) [rp, gp, bp] = [0, c, x]
+  else if (h < 240) [rp, gp, bp] = [0, x, c]
+  else if (h < 300) [rp, gp, bp] = [x, 0, c]
+  else [rp, gp, bp] = [c, 0, x]
+  return rgbUnitToHex([rp + m, gp + m, bp + m])
+}
+
+function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+function linearToSrgb(c: number): number {
+  const v = clamp(c, 0, 1)
+  return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055
+}
+
+export function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgbUnit(hex)
+  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b)
+}
+
+export function contrastRatio(hexA: string, hexB: string): number {
+  const la = relativeLuminance(hexA)
+  const lb = relativeLuminance(hexB)
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+function hexToOklab(hex: string): readonly [number, number, number] {
+  const [r, g, b] = hexToRgbUnit(hex)
+  const lr = srgbToLinear(r)
+  const lg = srgbToLinear(g)
+  const lb = srgbToLinear(b)
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
+  return [
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  ]
+}
+
+function oklabToHex([L, a, b]: readonly [number, number, number]): string {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+  const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+  const bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+  return rgbUnitToHex([linearToSrgb(r), linearToSrgb(g), linearToSrgb(bl)])
+}
+
+/**
+ * Perceptual OKLab color mixing matching CSS `color-mix(in oklab, hexA, hexB weightB%)`.
+ */
+export function mixOklabHex(hexA: string, hexB: string, weightB: number): string {
+  const w = clamp(weightB, 0, 1)
+  const [l1, a1, b1] = hexToOklab(hexA)
+  const [l2, a2, b2] = hexToOklab(hexB)
+  return oklabToHex([
+    l1 * (1 - w) + l2 * w,
+    a1 * (1 - w) + a2 * w,
+    b1 * (1 - w) + b2 * w,
+  ])
+}
+
+export interface DerivedThemePalette {
+  readonly accentHex: string
+  readonly onAccentHex: string
+  readonly accentHoverHex: string
+  readonly accentPressedHex: string
+  readonly accentTextHex: string
+  readonly canvasHex: string
+  readonly cssVariables: Readonly<Record<string, string>>
+}
+
+/**
+ * Derives KIRAKIRA-Cerasus-inspired clean-white / clean-obsidian theme tokens:
+ * - Light canvas is ALWAYS pure #ffffff (zero muddy tinted wash across the page).
+ * - Accent keeps its vivid high-lightness pastel soul (#f06e8e stays #f06e8e, never crushed to liver brown),
+ *   brightening on hover via OKLab white mixing (`white 18%`).
+ * - Extreme custom colors (e.g. pure #ffffff or #ffff00) automatically flip `onAccentHex` to dark ink
+ *   and ensure `accentTextHex` remains legible on the canvas.
+ */
+export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThemePalette {
+  const normalized = normalizeHexColor(seedHex)
+  const seedLum = relativeLuminance(normalized)
+
+  // Only rescue completely invisible extreme custom inputs (e.g. #000000 in dark mode, #ffffff in light mode)
+  let accentHex = normalized
+  if (isDark && seedLum < 0.03) {
+    accentHex = mixOklabHex(normalized, '#ffffff', 0.52)
+  } else if (!isDark && seedLum > 0.97) {
+    accentHex = '#596069'
+  }
+
+  const accentLum = relativeLuminance(accentHex)
+  const onAccentHex = accentLum > 0.42 ? '#18181b' : '#ffffff'
+  const accentHoverHex = mixOklabHex(accentHex, '#ffffff', isDark ? 0.14 : 0.18)
+  const accentPressedHex = mixOklabHex(accentHex, '#000000', 0.045)
+
+  const canvasHex = isDark ? '#141416' : '#ffffff'
+
+  // Keep #f06e8e untouched as accentText; only gently deepen ultra-bright yellows/whites on light canvas
+  let accentTextHex = accentHex
+  if (!isDark && accentLum > 0.52) {
+    accentTextHex = mixOklabHex(accentHex, '#1f2328', 0.36)
+  } else if (isDark && accentLum < 0.12) {
+    accentTextHex = mixOklabHex(accentHex, '#ffffff', 0.36)
+  }
+
+  const iconHex = mixOklabHex(accentHex, isDark ? '#d8dce2' : '#64686e', 0.93)
+  const shadowBaseHex = mixOklabHex(accentHex, '#b3b3b3', 0.80)
+
+  if (!isDark) {
+    return {
+      accentHex,
+      onAccentHex,
+      accentHoverHex,
+      accentPressedHex,
+      accentTextHex,
+      canvasHex,
+      cssVariables: {
+        '--dkf-bg': '#ffffff',
+        '--dkf-surface-elevated': '#ffffff',
+        '--dkf-surface-subtle': '#f8f9fa',
+        '--dkf-inset-bg': 'rgb(0 0 0 / 0.034)',
+        '--dkf-hover-overlay': 'rgb(0 0 0 / 0.045)',
+        '--dkf-text-1': '#1f2328',
+        '--dkf-text-2': '#596069',
+        '--dkf-text-3': '#8a919a',
+        '--dkf-icon-color': iconHex,
+        '--dkf-accent': accentHex,
+        '--dkf-on-accent': onAccentHex,
+        '--dkf-accent-hover': accentHoverHex,
+        '--dkf-accent-pressed': accentPressedHex,
+        '--dkf-accent-text': accentTextHex,
+        '--dkf-accent-soft': hexWithAlpha(accentHex, 0.10),
+        '--dkf-accent-soft-hover': hexWithAlpha(accentHex, 0.16),
+        '--dkf-accent-ring': hexWithAlpha(accentHex, 0.32),
+        '--dkf-ripple-neutral': 'rgb(0 0 0 / 0.08)',
+        '--dkf-ripple-tinted': hexWithAlpha(accentPressedHex, 0.14),
+        '--dkf-ripple-on-accent': accentLum > 0.42 ? 'rgb(0 0 0 / 0.14)' : 'rgb(255 255 255 / 0.24)',
+        '--dkf-acrylic-bg-1': 'rgb(255 255 255 / 0.78)',
+        '--dkf-acrylic-bg-2': 'rgb(255 255 255 / 0.86)',
+        '--dkf-acrylic-fallback-1': '#ffffff',
+        '--dkf-acrylic-fallback-2': '#ffffff',
+        '--dkf-acrylic-specular-1':
+          'inset 0 1px 0.5px rgb(255 255 255 / 0.92), inset 0 0 0 0.5px rgb(255 255 255 / 0.68)',
+        '--dkf-acrylic-specular-2':
+          'inset 0 1px 0.5px rgb(255 255 255 / 0.96), inset 0 0 0 0.5px rgb(255 255 255 / 0.76)',
+        '--dkf-shadow-air': `0 6px 20px -4px ${hexWithAlpha(shadowBaseHex, 0.26)}, 0 2px 6px rgb(0 0 0 / 0.03)`,
+        '--dkf-shadow-card-hover': `0 12px 28px -6px ${hexWithAlpha(shadowBaseHex, 0.34)}, 0 3px 10px -2px ${hexWithAlpha(shadowBaseHex, 0.14)}`,
+        '--dkf-shadow-float': `0 10px 30px -6px ${hexWithAlpha(shadowBaseHex, 0.30)}, 0 2px 8px rgb(0 0 0 / 0.04)`,
+        '--dkf-shadow-modal': `0 24px 56px -12px ${hexWithAlpha(shadowBaseHex, 0.40)}, 0 6px 18px -4px rgb(0 0 0 / 0.05)`,
+        '--dkf-shadow-accent': `0 4px 12px -2px ${hexWithAlpha(accentHex, 0.34)}`,
+        '--dkf-shadow-accent-hover': `0 8px 20px -3px ${hexWithAlpha(accentHex, 0.42)}`,
+        '--dkf-shadow-colored-dock': `0 8px 24px -4px ${hexWithAlpha(accentHex, 0.45)}`,
+        '--dkf-shadow-ball-off': `0 2px 5px ${hexWithAlpha(shadowBaseHex, 0.42)}, 0 0 2px rgb(0 0 0 / 0.08)`,
+        '--dkf-shadow-ball-on': `0 2px 7px ${hexWithAlpha(accentHex, 0.48)}, 0 0 2px ${hexWithAlpha(accentHex, 0.32)}`,
+      },
+    }
+  }
+
+  return {
+    accentHex,
+    onAccentHex,
+    accentHoverHex,
+    accentPressedHex,
+    accentTextHex,
+    canvasHex,
+    cssVariables: {
+      '--dkf-bg': '#141416',
+      '--dkf-surface-elevated': '#1e1f23',
+      '--dkf-surface-subtle': '#191a1e',
+      '--dkf-inset-bg': 'rgb(255 255 255 / 0.06)',
+      '--dkf-hover-overlay': 'rgb(255 255 255 / 0.065)',
+      '--dkf-text-1': '#f4f5f7',
+      '--dkf-text-2': '#b8bec6',
+      '--dkf-text-3': '#7d848d',
+      '--dkf-icon-color': iconHex,
+      '--dkf-accent': accentHex,
+      '--dkf-on-accent': onAccentHex,
+      '--dkf-accent-hover': accentHoverHex,
+      '--dkf-accent-pressed': accentPressedHex,
+      '--dkf-accent-text': accentTextHex,
+      '--dkf-accent-soft': hexWithAlpha(accentHex, 0.16),
+      '--dkf-accent-soft-hover': hexWithAlpha(accentHex, 0.24),
+      '--dkf-accent-ring': hexWithAlpha(accentHex, 0.38),
+      '--dkf-ripple-neutral': 'rgb(255 255 255 / 0.10)',
+      '--dkf-ripple-tinted': hexWithAlpha(accentHex, 0.20),
+      '--dkf-ripple-on-accent': accentLum > 0.56 ? 'rgb(0 0 0 / 0.16)' : 'rgb(255 255 255 / 0.22)',
+      '--dkf-acrylic-bg-1': 'rgb(26 27 31 / 0.76)',
+      '--dkf-acrylic-bg-2': 'rgb(28 29 34 / 0.84)',
+      '--dkf-acrylic-fallback-1': '#1c1d21',
+      '--dkf-acrylic-fallback-2': '#212227',
+      '--dkf-acrylic-specular-1':
+        'inset 0 1px 0.5px rgb(255 255 255 / 0.12), inset 0 0 0 0.5px rgb(255 255 255 / 0.06)',
+      '--dkf-acrylic-specular-2':
+        'inset 0 1px 0.5px rgb(255 255 255 / 0.15), inset 0 0 0 0.5px rgb(255 255 255 / 0.08)',
+      '--dkf-shadow-air': '0 8px 22px -4px rgb(0 0 0 / 0.45)',
+      '--dkf-shadow-card-hover': `0 14px 32px -6px rgb(0 0 0 / 0.58), 0 0 20px -6px ${hexWithAlpha(accentHex, 0.18)}`,
+      '--dkf-shadow-float': '0 14px 36px -6px rgb(0 0 0 / 0.56)',
+      '--dkf-shadow-modal': '0 28px 64px -12px rgb(0 0 0 / 0.72)',
+      '--dkf-shadow-accent': `0 4px 14px -2px ${hexWithAlpha(accentHex, 0.36)}`,
+      '--dkf-shadow-accent-hover': `0 8px 22px -3px ${hexWithAlpha(accentHex, 0.46)}`,
+      '--dkf-shadow-colored-dock': `0 10px 28px -4px ${hexWithAlpha(accentHex, 0.42)}`,
+      '--dkf-shadow-ball-off': '0 2px 5px rgb(0 0 0 / 0.45)',
+      '--dkf-shadow-ball-on': `0 2px 8px ${hexWithAlpha(accentHex, 0.52)}`,
+    },
+  }
+}
+
+export function applyDerivedThemeToElement(
+  el: HTMLElement,
+  seedHex: string,
+  isDark: boolean,
+): DerivedThemePalette {
+  const derived = deriveThemePalette(seedHex, isDark)
+  el.dataset.theme = isDark ? 'dark' : 'light'
+  el.dataset.seed = normalizeHexColor(seedHex)
+  for (const [k, v] of Object.entries(derived.cssVariables)) {
+    el.style.setProperty(k, v)
+  }
+  return derived
+}

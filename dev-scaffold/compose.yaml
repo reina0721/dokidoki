@@ -51,8 +51,8 @@ services:
       CONTROL_STORE_PASSWORD: ${CONTROL_STORE_PASSWORD:-}
       DATABASE_URI: ${DATABASE_URI:-}
       DATABASE_NAME: ${DATABASE_NAME:-}
-      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
-      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
+      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3000,http://127.0.0.1:3000}
+      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3000,http://127.0.0.1:3000}
       ADMISSION_ENFORCE_ORIGIN: ${ADMISSION_ENFORCE_ORIGIN:-login,register,credentials,guarded,interaction}
       ADMISSION_TRUSTED_PROXIES: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       JOBS_MEDIA_ENABLED: ${BACKEND_JOBS_MEDIA_ENABLED:-true}
@@ -119,6 +119,54 @@ services:
         - action: rebuild
           path: ../console/pnpm-lock.yaml
 
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: ../dev-scaffold/frontend.Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${FRONTEND_PORT:-3000}:${FRONTEND_INTERNAL_PORT:-3000}"
+    environment:
+      DOKIDOKI_FRONTEND_HOST: 0.0.0.0
+      DOKIDOKI_FRONTEND_PORT: ${FRONTEND_INTERNAL_PORT:-3000}
+      DOKIDOKI_BACKEND_ORIGIN: ${BACKEND_INTERNAL_SCHEME:-http}://backend:${BACKEND_INTERNAL_PORT:-30000}
+      DOKIDOKI_REALTIME_ORIGIN: ${REALTIME_INTERNAL_SCHEME:-http}://realtime-gateway:${REALTIME_INTERNAL_PORT:-30001}
+      DOKIDOKI_DEFAULT_LOCALE: ${DOKIDOKI_DEFAULT_LOCALE:-zh-Hans}
+    networks:
+      - dokidoki_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${FRONTEND_INTERNAL_PORT:-3000}/_web/healthz >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    develop:
+      watch:
+        - action: sync
+          path: ../frontend
+          target: /workspace/frontend
+          initial_sync: true
+          ignore:
+            - "**/node_modules/"
+            - "**/.output/"
+            - "**/.nitro/"
+            - "**/.tanstack/"
+            - "**/dist/"
+            - "**/playwright-report/"
+            - "**/test-results/"
+            - apps/web/vite.config.ts
+            - docs/
+            - tests/
+        - action: sync+restart
+          path: ../frontend/apps/web/vite.config.ts
+          target: /workspace/frontend/apps/web/vite.config.ts
+        - action: rebuild
+          path: ../frontend/package.json
+        - action: rebuild
+          path: ../frontend/pnpm-lock.yaml
+
   realtime-gateway:
     profiles: ["realtime", "full"]
     build:
@@ -143,8 +191,8 @@ services:
       CONTROL_STORE_PASSWORD: ${CONTROL_STORE_PASSWORD:-}
       DATABASE_URI: ${DATABASE_URI:-}
       DATABASE_NAME: ${DATABASE_NAME:-}
-      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
-      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
+      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3000,http://127.0.0.1:3000}
+      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3000,http://127.0.0.1:3000}
       ADMISSION_TRUSTED_PROXIES: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       JOBS_MEDIA_ENABLED: ${BACKEND_ATTACHED_MEDIA_WORKER:-true}
       JOBS_HEAVY_ENABLED: ${BACKEND_ATTACHED_HEAVY_WORKER:-true}

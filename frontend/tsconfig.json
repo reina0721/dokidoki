@@ -1,0 +1,35 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@dokidoki/host-ports": ["./packages/host-ports/src/index.ts"],
+      "@dokidoki/host-ports/*": ["./packages/host-ports/src/*"],
+      "@dokidoki/i18n": ["./packages/i18n/src/index.ts"],
+      "@dokidoki/contracts-sdk": ["./packages/contracts-sdk/src/index.ts"],
+      "@dokidoki/contracts-sdk/*": ["./packages/contracts-sdk/src/*"],
+      "@dokidoki/design-system": ["./packages/design-system/src/index.ts"],
+      "@dokidoki/design-system/*": ["./packages/design-system/src/*"],
+      "@dokidoki/app-shell": ["./packages/app-shell/src/index.ts"],
+      "@dokidoki/app-shell/*": ["./packages/app-shell/src/*"]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.tsx",
+    "apps/web/src/**/*.ts",
+    "apps/web/src/**/*.tsx",
+    "apps/web/vite.config.ts",
+    "internal/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts",
+    "playwright.config.ts"
+  ],
+  "exclude": [
+    "**/node_modules/**",
+    "**/.output/**",
+    "**/dist/**",
+    "**/.nitro/**",
+    "**/.tanstack/**"
+  ]
+}

@@ -12,18 +12,19 @@ cp .env.example .env
 docker compose up --watch
 ```
 
-启动完成后，浏览器打开管理控制台 `http://localhost:3100`（首次启动可在界面完成管理员账号与存储拓扑初始化）。各服务均开启 `initial_sync: true`，停机期间切换分支、合并或修改文件后直接启动即自动对齐最新工作区。热重载覆盖范围如下：
+启动完成后，浏览器打开管理控制台 `http://localhost:3100` 与社区客户端 `http://localhost:3000`（首次启动可在控制台完成管理员账号与存储拓扑初始化）。各服务均开启 `initial_sync: true`，停机期间切换分支、合并或修改文件后直接启动即自动对齐最新工作区。热重载覆盖范围如下：
 
 | 服务 | 监听范围 | 重载机制 |
 |---|---|---|
 | `backend` / `realtime-gateway` / `async-worker` / `media-worker` | `backend/` 下 Go 源码、配置及全部 `//go:embed` 静态资源（`.go` / `.json` / `.yaml` / `.yml` / `.toml` / `.html` / `.txt` / `.tmpl`） | Air 使用 `-ldflags="-w"` 增量重编、保留旧进程在线至编译成功并发送 `SIGINT` 优雅排空切换；修改 `air.toml` 自动重启容器；修改 `go.mod` / `go.sum` 自动重建镜像。Go 模块与编译缓存分别持久化在并发安全的 `backend_go_modcache` 与 `backend_go_buildcache` 卷中，各容器的 `devgo` 与 `go.work` 相互隔离 |
 | `console` | `console/` 全部页面、组件、平台底座与 Nitro BFF 服务端代码 | Vite HMR 即时更新页面、组件与多语言；`<head>` 首帧偏好脚本由 Nitro `render:html` 插件动态注入，修改 `boot-script.ts` 触发 Nitro 热重编；修改 Nuxt 配置或锁文件自动重启/重建镜像 |
+| `frontend` | `frontend/packages/` 共享底座与 `frontend/apps/web/` 路由、样式及同源代理 | Vite 8 + TanStack Start HMR 即时更新页面、光学令牌与组件；修改 `apps/web/vite.config.ts` 自动重启容器；修改根 `package.json` 或锁文件自动重建镜像 |
 
 ## 常用命令
 
 | 命令 | 说明 |
 |---|---|
-| `docker compose up --watch` | 启动默认核心双容器（`backend` + `console`）并开启源码热同步与后端热重启 |
+| `docker compose up --watch` | 启动默认核心三容器（`backend` + `console` + `frontend`）并开启源码热同步与后端热重启 |
 | `docker compose --profile realtime --profile workers up --watch` | 同时启动实时长连接网关、异步工作器与媒体工作器容器（共享后端热重启能力） |
 | `docker compose --profile postgres --profile mongodb up --watch` | 同时启动 PostgreSQL 17 与 MongoDB 8.0 副本集容器，供控制台测试动态探测与在线跨引擎迁移 |
 | `docker compose --profile full up --watch` | 启动全部在线端、异步端与外置数据库容器 |
@@ -38,9 +39,9 @@ docker compose up --watch
 |---|---|---|
 | `DOKIDOKI_DEV_PROJECT` | `dokidoki-dev` | Compose 实例标识；多工作树并行联调时修改此值与宿主机端口即可隔离容器、网桥与命名卷 |
 | `DOKIDOKI_BIND_ADDR` | `127.0.0.1` | 宿主机端口绑定网卡；局域网跨设备访问时可改为 `0.0.0.0` 并把局域网 Origin 加入白名单 |
-| `BACKEND_PORT` / `CONSOLE_PORT` / `REALTIME_PORT` | `30000` / `3100` / `30001` | 暴露到宿主机的各端访问端口，同步联动控制台 HMR 客户端端口 |
+| `BACKEND_PORT` / `CONSOLE_PORT` / `FRONTEND_PORT` / `REALTIME_PORT` | `30000` / `3100` / `3000` / `30001` | 暴露到宿主机的各端访问端口，同步联动控制台与社区端开发服务器端口 |
 | `BACKEND_TLS_MODE` / `BACKEND_INTERNAL_SCHEME` | `proxy` / `http` | 容器网桥内通信模式；切为 `direct` + `https` 可验证容器间自签 TLS 连接 |
-| `ALLOWED_BROWSER_ORIGINS` | 本地 `3100` 来源列表 | 成对注入后端的 `CORS_ALLOWED_ORIGINS` 与 `ADMISSION_ALLOWED_ORIGINS`，无需在后端或前端硬编码地址 |
+| `ALLOWED_BROWSER_ORIGINS` | 本地 `3100` 与 `3000` 来源列表 | 成对注入后端的 `CORS_ALLOWED_ORIGINS` 与 `ADMISSION_ALLOWED_ORIGINS`，无需在后端或前端硬编码地址 |
 | `DATABASE_URI` / `DATABASE_NAME` | 空（默认 `/data` 四库隔离 SQLite） | 可按需指向 `postgres://dokidoki:dokidoki@postgres:5432/dokidoki_dev?sslmode=disable` 或 `mongodb://mongodb:27017/?replicaSet=dokidoki-dev` |
 
 ## 目录结构
@@ -51,7 +52,8 @@ dev-scaffold/
 ├── .env.example              # 集中式端口、内网协议与浏览器 Origin 接线模板
 ├── backend.Dockerfile        # Go 1.27.4 + Air 开发期热重启镜像（不改动生产 backend/Dockerfile）
 ├── air.toml                  # 跨 kernel/contracts/backend 三模块及 //go:embed 模板的增量重编（-ldflags="-w"）、失败保活与 SIGINT 排空配置
-└── console.Dockerfile        # Nuxt 4 管理控制台开发期 HMR 镜像（不改动生产 console/Dockerfile）
+├── console.Dockerfile        # Nuxt 4 管理控制台开发期 HMR 镜像（不改动生产 console/Dockerfile）
+└── frontend.Dockerfile       # TanStack Start 社区客户端开发期 HMR 镜像（不改动生产 frontend/Dockerfile）
 ```
 
 ## 文档
@@ -61,3 +63,4 @@ dev-scaffold/
 | [仓库总览](../README.md) | 系统功能、整体架构与全部顶层子工程索引 |
 | [后端工程说明](../backend/README.md) | Go 微内核、运行配置字典与后端分层测试命令 |
 | [管理控制台说明](../console/README.md) | Nuxt 4 管理控制台工作区、分层边界与前端门禁 |
+| [社区客户端说明](../frontend/README.md) | React 19 + TanStack Start 社区客户端 Monorepo 底座与验证命令 |

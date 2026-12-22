@@ -45,6 +45,7 @@ node_modules/
 .nuxt/
 .output/
 .nitro/
+.tanstack/
 .turbo/
 .data/
 .vite/

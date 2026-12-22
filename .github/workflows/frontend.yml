@@ -1,0 +1,68 @@
+name: Frontend verification
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'dev-scaffold/**'
+      - 'backend/contracts/transport/openapi-base.yaml'
+      - 'backend/extensions/**/openapi.yaml'
+      - 'backend/extensions/catalog/serverfull/profile.json'
+      - 'backend/tools/extcatalog/**'
+      - '.github/workflows/frontend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'dev-scaffold/**'
+      - 'backend/contracts/transport/openapi-base.yaml'
+      - 'backend/extensions/**/openapi.yaml'
+      - 'backend/extensions/catalog/serverfull/profile.json'
+      - 'backend/tools/extcatalog/**'
+      - '.github/workflows/frontend.yml'
+concurrency:
+  group: frontend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  frontend-verify:
+    name: Linux / frontend-verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Export backend OpenAPI 3.1 contract
+        working-directory: backend
+        run: ./tools/go --fast run ./tools/extcatalog openapi -profile serverfull -out .cache/final-openapi.yaml
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify frontend (OpenAPI drift, arch guards, typecheck, unit tests, production build)
+        working-directory: frontend
+        run: pnpm run verify
+      - name: Run dual-engine Playwright E2E suite (Chromium + WebKit)
+        working-directory: frontend
+        run: |
+          pnpm exec playwright install --with-deps chromium webkit
+          pnpm run test:e2e
+      - name: Validate dev-scaffold Compose topology and Frontend Dockerfile build
+        run: |
+          docker compose -f dev-scaffold/compose.yaml --profile full config --quiet
+          docker build -q ./frontend
+      - name: Check cross-repo documentation governance
+        run: node backend/tools/doccheck/check.mjs
