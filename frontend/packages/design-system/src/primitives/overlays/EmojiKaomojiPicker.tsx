@@ -1,12 +1,15 @@
 import { useState, type ReactElement } from 'react'
+import { useDesignSystemMessages } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
 import { TabBar } from '../navigation/TabBar.tsx'
-import { Flyout } from './Popover.tsx'
+import { Flyout, type PopoverPlacementSide } from './Popover.tsx'
 
 export type EmojiKaomojiCategory = 'kaomoji' | 'sparkle' | 'emoji' | 'recent'
 
 const KAOMOJI_PRESETS: Record<Exclude<EmojiKaomojiCategory, 'recent'>, readonly string[]> = {
   kaomoji: [
+    'ヾ(≧▽≦*)o',
+    'φ(*￣0￣)',
     '(≧∇≦)ﾉ',
     '(*^▽^*)',
     '(｡･ω･｡)ﾉ♡',
@@ -19,6 +22,7 @@ const KAOMOJI_PRESETS: Record<Exclude<EmojiKaomojiCategory, 'recent'>, readonly 
     '(´;ω;`)',
     '(￣▽￣)~*',
     '_(:з」∠)_',
+    '(；´д｀)ゞ',
   ],
   sparkle: [
     '\\(^o^)/~',
@@ -30,6 +34,9 @@ const KAOMOJI_PRESETS: Record<Exclude<EmojiKaomojiCategory, 'recent'>, readonly 
     "(●'◡'●)ﾉ♥",
     '♪(^∇^*)',
     'o(*≧▽≦)ツ',
+    '☆*: .｡. o(≧▽≦)o .｡.:*☆',
+    '╰(*°▽°*)╯',
+    '(ﾉ´ヮ`)ﾉ*: ･ﾟ',
   ],
   emoji: [
     '🌸',
@@ -53,13 +60,13 @@ const KAOMOJI_PRESETS: Record<Exclude<EmojiKaomojiCategory, 'recent'>, readonly 
   ],
 }
 
-const INITIAL_RECENT = ['(≧∇≦)ﾉ', '🌸', '✨', '(๑•̀ㅂ•́)و✧', '🎉', '(*^▽^*)']
+const INITIAL_RECENT = ['ヾ(≧▽≦*)o', '🌸', '✨', '(๑•̀ㅂ•́)و✧', '🎉', '(*^▽^*)']
 
 export interface EmojiKaomojiPickerProps {
   readonly trigger: ReactElement
   readonly onSelect: (token: string) => void
   readonly closeOnSelect?: boolean
-  readonly side?: 'top' | 'bottom' | 'left' | 'right'
+  readonly side?: PopoverPlacementSide
   readonly align?: 'start' | 'center' | 'end'
   readonly tabLabels?: {
     readonly kaomoji?: string
@@ -81,7 +88,7 @@ export function EmojiKaomojiPicker({
   trigger,
   onSelect,
   closeOnSelect = false,
-  side = 'bottom',
+  side = 'auto',
   align = 'start',
   tabLabels,
   ariaLabel = 'Emoji and Kaomoji categories',
@@ -89,6 +96,7 @@ export function EmojiKaomojiPicker({
   onOpenChange,
   testId = 'kaomoji-picker',
 }: EmojiKaomojiPickerProps) {
+  const messages = useDesignSystemMessages()
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isOpen = controlledOpen ?? uncontrolledOpen
   const setOpen = (next: boolean) => {
@@ -127,10 +135,10 @@ export function EmojiKaomojiPicker({
             value={tab}
             onValueChange={id => setTab(id)}
             items={[
-              { id: 'kaomoji', label: tabLabels?.kaomoji ?? '颜文字' },
-              { id: 'sparkle', label: tabLabels?.sparkle ?? '应援' },
-              { id: 'emoji', label: tabLabels?.emoji ?? 'Emoji' },
-              { id: 'recent', label: tabLabels?.recent ?? '最近' },
+              { id: 'kaomoji', label: tabLabels?.kaomoji ?? messages.kaomojiTab },
+              { id: 'sparkle', label: tabLabels?.sparkle ?? messages.sparkleTab },
+              { id: 'emoji', label: tabLabels?.emoji ?? messages.emojiTab },
+              { id: 'recent', label: tabLabels?.recent ?? messages.recentTab },
             ]}
           />
         </div>

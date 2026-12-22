@@ -1,23 +1,33 @@
-import { Eye, EyeOff, X } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, X } from 'lucide-react'
 import {
   useRef,
   useState,
-  type ComponentPropsWithoutRef,
+  type ComponentPropsWithRef,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
+import {
+  resolveTestId,
+  useDesignSystemMessages,
+  useFieldControl,
+  type ControlSize,
+} from '../control-contract.ts'
+import { Tooltip } from '../overlays/Tooltip.tsx'
 
-export interface TextFieldProps extends Omit<ComponentPropsWithoutRef<'input'>, 'onChange' | 'prefix' | 'size'> {
+export interface TextFieldProps extends Omit<ComponentPropsWithRef<'input'>, 'onChange' | 'prefix' | 'size' | 'ref'> {
+  readonly ref?: Ref<HTMLInputElement>
   readonly value: string
   readonly onValueChange: (next: string) => void
   readonly onSubmitEnter?: (value: string) => void
-  readonly size?: 'sm' | 'md' | 'lg'
+  readonly size?: ControlSize
   readonly invalid?: boolean | string
   readonly leadingIcon?: ReactNode
   readonly prefix?: string
   readonly suffix?: string
   readonly trailingAction?: ReactNode
+  readonly showInlineErrorIcon?: boolean
   readonly clearLabel?: string
   readonly showPasswordLabel?: string
   readonly hidePasswordLabel?: string
@@ -25,38 +35,61 @@ export interface TextFieldProps extends Omit<ComponentPropsWithoutRef<'input'>, 
   readonly testId?: string
 }
 
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (!ref) return
+  if (typeof ref === 'function') ref(value)
+  else (ref as { current: T | null }).current = value
+}
+
 /**
- * Borderless recessed TextField (`sm / md / lg`) with KIRAKIRA centered 2px focus/danger stripe,
- * built-in password visibility toggle, trailing action slot, and CJK IME Enter guard.
+ * Borderless recessed TextField (`sm 32px / md 38px / lg 44px`) integrated with `<Field>`:
+ * - KIRAKIRA centered 2px focus/danger bottom stripe (`border: 0`).
+ * - Inline error badge with hover Tooltip (matching KIRAKIRA `TextBox` inline error indicator),
+ *   password reveal toggle, composite trailing slot (e.g. Kaomoji trigger + verification CountdownCodeButton),
+ *   and CJK IME Enter guard.
  */
 export function TextField({
+  ref: externalRef,
+  id: propId,
   value,
   onValueChange,
   onSubmitEnter,
   size = 'md',
-  invalid,
+  invalid: propInvalid,
   leadingIcon,
   prefix,
   suffix,
   trailingAction,
-  clearLabel = 'Clear',
-  showPasswordLabel = 'Show password',
-  hidePasswordLabel = 'Hide password',
+  showInlineErrorIcon = false,
+  clearLabel,
+  showPasswordLabel,
+  hidePasswordLabel,
   hideClear = false,
   testId,
   type = 'text',
-  disabled,
+  disabled: propDisabled,
+  required: propRequired,
   className,
   onKeyDown,
   ...rest
 }: TextFieldProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const compositionEndedAtRef = useRef(0)
+  const messages = useDesignSystemMessages()
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+    required: propRequired,
+    ariaDescribedBy: rest['aria-describedby'],
+  })
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const compositionEndedAtRef = useRef(-1000)
   const [passwordVisible, setPasswordVisible] = useState(false)
 
   const isPassword = type === 'password'
   const resolvedType = isPassword ? (passwordVisible ? 'text' : 'password') : type
-  const isInvalid = Boolean(invalid)
+  const isInvalid = fieldCtrl.invalid
+  const isDisabled = fieldCtrl.disabled
+  const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(event)
@@ -71,10 +104,22 @@ export function TextField({
     }
   }
 
+  const inlineErrorMsg =
+    typeof propInvalid === 'string' && propInvalid.trim().length > 0
+      ? propInvalid
+      : showInlineErrorIcon
+        ? fieldCtrl.inlineErrorText
+        : undefined
+
   return (
     <div
       data-invalid={isInvalid ? 'true' : undefined}
-      data-disabled={disabled ? 'true' : undefined}
+      data-disabled={isDisabled ? 'true' : undefined}
+      onClick={e => {
+        if (!isDisabled && e.target === e.currentTarget) {
+          inputRef.current?.focus()
+        }
+      }}
       className={[
         'dkf-field',
         size === 'sm' ? 'dkf-field--sm' : size === 'lg' ? 'dkf-field--lg' : null,
@@ -90,11 +135,19 @@ export function TextField({
       ) : null}
       {prefix ? <span className="dkf-field__prefix">{prefix}</span> : null}
       <input
-        ref={inputRef}
+        {...rest}
+        ref={node => {
+          inputRef.current = node
+          fieldCtrl.bindFocusTarget(node)
+          assignRef(externalRef, node)
+        }}
+        id={fieldCtrl.id}
         type={resolvedType}
-        disabled={disabled}
+        disabled={isDisabled}
+        required={fieldCtrl.required || undefined}
         aria-invalid={isInvalid || undefined}
-        data-testid={testId}
+        aria-describedby={fieldCtrl.ariaDescribedBy}
+        data-testid={resolvedTestId}
         className="dkf-field__input"
         value={value}
         onChange={e => onValueChange(e.target.value)}
@@ -102,13 +155,30 @@ export function TextField({
           compositionEndedAtRef.current = performance.now()
         }}
         onKeyDown={handleKeyDown}
-        {...rest}
       />
       {suffix ? <span className="dkf-field__suffix">{suffix}</span> : null}
-      {!hideClear && !disabled && value.length > 0 ? (
+      {isInvalid && (showInlineErrorIcon || typeof propInvalid === 'string') ? (
+        inlineErrorMsg ? (
+          <Tooltip content={inlineErrorMsg} side="top">
+            <span
+              tabIndex={0}
+              role="img"
+              aria-label={inlineErrorMsg}
+              className="dkf-field__error-icon"
+            >
+              <AlertCircle size={15} />
+            </span>
+          </Tooltip>
+        ) : (
+          <span aria-hidden="true" className="dkf-field__error-icon">
+            <AlertCircle size={15} />
+          </span>
+        )
+      ) : null}
+      {!hideClear && !isDisabled && value.length > 0 ? (
         <SoftIconButton
           size="sm"
-          label={clearLabel}
+          label={clearLabel ?? messages.clear}
           tabIndex={-1}
           onClick={() => {
             onValueChange('')
@@ -122,8 +192,12 @@ export function TextField({
       {isPassword ? (
         <SoftIconButton
           size="sm"
-          disabled={disabled}
-          label={passwordVisible ? hidePasswordLabel : showPasswordLabel}
+          disabled={isDisabled}
+          label={
+            passwordVisible
+              ? (hidePasswordLabel ?? messages.hidePassword)
+              : (showPasswordLabel ?? messages.showPassword)
+          }
           onClick={() => {
             setPasswordVisible(v => !v)
             inputRef.current?.focus()
@@ -133,7 +207,7 @@ export function TextField({
           {passwordVisible ? <EyeOff size={15} /> : <Eye size={15} />}
         </SoftIconButton>
       ) : null}
-      {trailingAction}
+      {trailingAction ? <span className="dkf-field__trailing">{trailingAction}</span> : null}
       <span className="dkf-field__stripe" aria-hidden="true" />
     </div>
   )

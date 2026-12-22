@@ -119,4 +119,106 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await expect(page.getByTestId('playground-bottom-drawer')).toBeVisible()
     await expect(page.getByTestId('playground-bottom-drawer-grabber')).toBeVisible()
   })
+
+  test('verifies 38px co-linear toolbar heights, 0px CopyButton CLS, Toast hover pause & multi-line spacing, ImageCropper, TimecodePicker, and RichCommentBox with zero console errors', async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on('pageerror', err => errors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/dev/components', { waitUntil: 'networkidle' })
+
+    // 1. Co-linear 38px toolbar baseline audit (<= 1px height & vertical-center delta)
+    const toolbarAudit = await page.evaluate(() => {
+      const ids = [
+        'colinear-btn',
+        'colinear-select',
+        'colinear-combobox',
+        'colinear-segmented',
+        'colinear-timecode',
+      ]
+      const boxes = ids.map(id => {
+        const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement
+        const r = el.getBoundingClientRect()
+        return { id, h: r.height, cy: r.top + r.height / 2 }
+      })
+      const tfEl = (document.querySelector('[data-testid="colinear-textfield"]') as HTMLElement)
+        .closest('.dkf-field')!
+      const tfRect = tfEl.getBoundingClientRect()
+      boxes.push({ id: 'colinear-textfield', h: tfRect.height, cy: tfRect.top + tfRect.height / 2 })
+      return boxes
+    })
+
+    const baseCy = toolbarAudit[0]!.cy
+    for (const item of toolbarAudit) {
+      expect(Math.abs(item.h - 38)).toBeLessThanOrEqual(1)
+      expect(Math.abs(item.cy - baseCy)).toBeLessThanOrEqual(1)
+    }
+
+    // 2. CopyButton dual-layer stack locks layout width (0px CLS between short and long labels)
+    const copyBtn = page.getByTestId('playground-copy-btn')
+    const copyWidthBefore = await copyBtn.evaluate(el => (el as HTMLElement).offsetWidth)
+    await copyBtn.click()
+    const copyWidthAfter = await copyBtn.evaluate(el => (el as HTMLElement).offsetWidth)
+    expect(Math.abs(copyWidthAfter - copyWidthBefore)).toBeLessThanOrEqual(0.5)
+
+    // 3. TimecodePicker flyout wheel + RichCommentBox live Spoiler/Timecode preview
+    await page.getByTestId('playground-timecode-picker').click()
+    await expect(page.getByTestId('playground-timecode-picker-popup')).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    await page.getByTestId('playground-rich-comment-mode-preview').click()
+    await expect(page.getByTestId('playground-rich-comment-preview').locator('.dkf-spoiler')).toBeVisible()
+
+    // 4. ImageCropper aspect switch & canvas export + 3-mode card layout switch
+    await page.getByTestId('playground-image-cropper-aspect-1:1').click()
+    await page.getByTestId('playground-image-cropper-confirm').click()
+    await expect(page.getByTestId('playground-crop-preview')).toBeVisible()
+
+    await page.getByTestId('playground-card-layout-switch-tile').click()
+    await expect(page.getByTestId('playground-thumb-card-1')).toHaveAttribute('data-layout', 'tile')
+
+    // 5. Burst 3 multi-line toasts, hover region, verify progress animation pauses & cards do not overlap
+    await page.getByTestId('burst-toasts-btn').click()
+    await expect
+      .poll(() => page.locator('[data-testid="toast-stack-region"] .dkf-toast-card').count())
+      .toBe(3)
+
+    const region = page.getByTestId('toast-stack-region')
+    await region.hover()
+    await page.waitForTimeout(320)
+
+    const toastHoverAudit = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('[data-testid="toast-stack-region"] .dkf-toast-card')]
+      const playStates = cards.map(c => {
+        const bar = c.querySelector('.dkf-toast-card__progress')
+        return bar ? getComputedStyle(bar).animationPlayState : 'missing'
+      })
+      const rects = cards
+        .map(c => c.getBoundingClientRect())
+        .sort((a, b) => a.top - b.top)
+      let hasOverlap = false
+      for (let i = 0; i < rects.length - 1; i++) {
+        if (rects[i]!.bottom > rects[i + 1]!.top + 2) {
+          hasOverlap = true
+        }
+      }
+      return { playStates, hasOverlap }
+    })
+
+    expect(toastHoverAudit.playStates.every(s => s === 'paused')).toBe(true)
+    expect(toastHoverAudit.hasOverlap).toBe(false)
+
+    // 6. Extreme Multilingual Stress Mode produces zero horizontal page overflow and zero console errors
+    await page.getByTestId('playground-stress-switch').click()
+    const stressOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    )
+    expect(stressOverflow).toBe(true)
+    expect(errors).toEqual([])
+  })
 })

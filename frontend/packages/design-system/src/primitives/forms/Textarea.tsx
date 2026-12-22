@@ -1,12 +1,15 @@
 import {
   useLayoutEffect,
   useRef,
-  type ComponentPropsWithoutRef,
+  type ComponentPropsWithRef,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
 } from 'react'
+import { resolveTestId, useFieldControl } from '../control-contract.ts'
 
-export interface TextareaProps extends Omit<ComponentPropsWithoutRef<'textarea'>, 'onChange'> {
+export interface TextareaProps extends Omit<ComponentPropsWithRef<'textarea'>, 'onChange' | 'ref'> {
+  readonly ref?: Ref<HTMLTextAreaElement>
   readonly value: string
   readonly onValueChange: (next: string) => void
   readonly onSubmitShortcut?: (value: string) => void
@@ -15,33 +18,47 @@ export interface TextareaProps extends Omit<ComponentPropsWithoutRef<'textarea'>
   readonly maxRows?: number
   readonly invalid?: boolean
   readonly showCount?: boolean
+  readonly headerToolbar?: ReactNode
   readonly toolbar?: ReactNode
   readonly testId?: string
 }
 
 /**
- * Borderless recessed multiline Textarea with auto-grow height, bottom toolbar slot,
- * live tabular character counter, centered 2px focus/danger stripe, and CJK IME guard.
+ * Borderless recessed multiline Textarea integrated with `<Field>`:
+ * - Auto-grow height, optional top/bottom toolbar slots, live tabular character counter,
+ *   centered 2px focus/danger stripe, and CJK IME `Ctrl/Cmd+Enter` guard.
  */
 export function Textarea({
+  ref: externalRef,
+  id: propId,
   value,
   onValueChange,
   onSubmitShortcut,
   autoResize = true,
   minRows = 3,
   maxRows = 8,
-  invalid = false,
+  invalid: propInvalid,
   showCount = true,
   maxLength,
+  headerToolbar,
   toolbar,
   testId,
-  disabled,
+  disabled: propDisabled,
+  required: propRequired,
   className,
   onKeyDown,
   ...rest
 }: TextareaProps) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const compositionEndedAtRef = useRef(0)
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+    required: propRequired,
+    ariaDescribedBy: rest['aria-describedby'],
+  })
+  const ref = useRef<HTMLTextAreaElement | null>(null)
+  const compositionEndedAtRef = useRef(-1000)
+  const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -70,29 +87,40 @@ export function Textarea({
 
   return (
     <div
-      data-invalid={invalid ? 'true' : undefined}
-      data-disabled={disabled ? 'true' : undefined}
+      data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+      data-disabled={fieldCtrl.disabled ? 'true' : undefined}
       className={['dkf-textarea', className].filter(Boolean).join(' ')}
     >
+      {headerToolbar ? <div className="dkf-textarea__header">{headerToolbar}</div> : null}
       <textarea
-        ref={ref}
+        {...rest}
+        ref={node => {
+          ref.current = node
+          fieldCtrl.bindFocusTarget(node)
+          if (typeof externalRef === 'function') externalRef(node)
+          else if (externalRef) (externalRef as { current: HTMLTextAreaElement | null }).current = node
+        }}
+        id={fieldCtrl.id}
         rows={minRows}
         value={value}
         maxLength={maxLength}
-        disabled={disabled}
-        aria-invalid={invalid || undefined}
-        data-testid={testId}
+        disabled={fieldCtrl.disabled}
+        required={fieldCtrl.required || undefined}
+        aria-invalid={fieldCtrl.invalid || undefined}
+        aria-describedby={fieldCtrl.ariaDescribedBy}
+        data-testid={resolvedTestId}
         className="dkf-textarea__input"
         onChange={e => onValueChange(e.target.value)}
         onCompositionEnd={() => {
           compositionEndedAtRef.current = performance.now()
         }}
         onKeyDown={handleKeyDown}
-        {...rest}
       />
       {hasFooter ? (
         <div className="dkf-textarea__footer">
-          <div>{toolbar}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px' }}>
+            {toolbar}
+          </div>
           {showCount && typeof maxLength === 'number' ? (
             <span className="dkf-textarea__counter dkf-tabular">
               {value.length} / {maxLength}

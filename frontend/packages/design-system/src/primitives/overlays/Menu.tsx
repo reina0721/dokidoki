@@ -4,6 +4,13 @@ import { Check, ChevronRight } from 'lucide-react'
 import type { ReactElement, ReactNode } from 'react'
 import { Kbd } from '../display/Kbd.tsx'
 
+export interface MenuRadioOption<T extends string = string> {
+  readonly value: T
+  readonly label: ReactNode
+  readonly icon?: ReactNode
+  readonly disabled?: boolean
+}
+
 export type MenuEntry =
   | {
       readonly type?: 'action'
@@ -25,6 +32,20 @@ export type MenuEntry =
       readonly disabled?: boolean
     }
   | {
+      readonly type: 'radio-group'
+      readonly id: string
+      readonly label?: ReactNode
+      readonly value: string
+      readonly onValueChange: (next: string) => void
+      readonly options: readonly MenuRadioOption[]
+    }
+  | {
+      readonly type: 'group'
+      readonly id: string
+      readonly label: ReactNode
+      readonly items: readonly MenuEntry[]
+    }
+  | {
       readonly type: 'separator'
       readonly id: string
     }
@@ -40,6 +61,50 @@ function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string)
   return entries.map(entry => {
     if (entry.type === 'separator') {
       return <BaseMenu.Separator key={entry.id} className="dkf-menu-sep" />
+    }
+    if (entry.type === 'group') {
+      return (
+        <BaseMenu.Group key={entry.id}>
+          <BaseMenu.GroupLabel className="dkf-option-group-label">
+            {entry.label}
+          </BaseMenu.GroupLabel>
+          {renderMenuEntries(entry.items, testIdPrefix)}
+        </BaseMenu.Group>
+      )
+    }
+    if (entry.type === 'radio-group') {
+      return (
+        <BaseMenu.Group key={entry.id}>
+          {entry.label ? (
+            <BaseMenu.GroupLabel className="dkf-option-group-label">
+              {entry.label}
+            </BaseMenu.GroupLabel>
+          ) : null}
+          <BaseMenu.RadioGroup
+            value={entry.value}
+            onValueChange={next => entry.onValueChange(String(next))}
+          >
+            {entry.options.map(opt => (
+              <BaseMenu.RadioItem
+                key={opt.value}
+                value={opt.value}
+                disabled={opt.disabled}
+                closeOnClick
+                data-testid={testIdPrefix ? `${testIdPrefix}-${opt.value}` : undefined}
+                className="dkf-menu-item"
+              >
+                <span className="dkf-menu-item__lead">
+                  {opt.icon}
+                  <span>{opt.label}</span>
+                </span>
+                <BaseMenu.RadioItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)' }}>
+                  <Check size={14} strokeWidth={2.6} />
+                </BaseMenu.RadioItemIndicator>
+              </BaseMenu.RadioItem>
+            ))}
+          </BaseMenu.RadioGroup>
+        </BaseMenu.Group>
+      )
     }
     if (entry.type === 'checkbox') {
       return (
@@ -114,6 +179,7 @@ function renderMenuEntries(entries: readonly MenuEntry[], testIdPrefix?: string)
 export interface DropdownMenuProps {
   readonly trigger: ReactElement
   readonly items: readonly MenuEntry[]
+  readonly header?: ReactNode
   readonly side?: 'top' | 'bottom' | 'left' | 'right'
   readonly align?: 'start' | 'center' | 'end'
   readonly open?: boolean
@@ -122,12 +188,13 @@ export interface DropdownMenuProps {
 }
 
 /**
- * Tier 1 acrylic DropdownMenu (`150ms` origin scale-in, checkbox items with 3px KIRAKIRA accent bar,
- * safe diagonal-pointer submenus, and `<Kbd>` shortcut badges).
+ * Tier 1 acrylic DropdownMenu (`150ms` origin scale-in, checkbox & radio-group items with 3px
+ * KIRAKIRA accent bar, grouped sections, safe diagonal-pointer submenus, and `<Kbd>` badges).
  */
 export function DropdownMenu({
   trigger,
   items,
+  header,
   side = 'bottom',
   align = 'start',
   open,
@@ -153,6 +220,7 @@ export function DropdownMenu({
                 'opacity 150ms var(--dkf-ease-out-max), transform 160ms var(--dkf-ease-out-damped)',
             }}
           >
+            {header ? <div className="dkf-menu-header">{header}</div> : null}
             {renderMenuEntries(items, testId)}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>

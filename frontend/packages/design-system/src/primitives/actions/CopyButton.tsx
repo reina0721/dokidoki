@@ -1,12 +1,13 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useDesignSystemMessages, type ControlSize } from '../control-contract.ts'
 import { Button, type ButtonSeverity, type ButtonVariant } from './Button.tsx'
 
 export interface CopyButtonProps {
   readonly text: string
   readonly label?: string
   readonly copiedLabel?: string
-  readonly size?: 'sm' | 'md'
+  readonly size?: ControlSize
   readonly variant?: ButtonVariant
   readonly disabled?: boolean
   readonly testId?: string
@@ -14,18 +15,23 @@ export interface CopyButtonProps {
 }
 
 /**
- * Zero-width-shift CopyButton: smoothly switches to emerald success state for 1.6s on copy.
+ * Guaranteed `0.00px` CLS CopyButton:
+ * Stacks `label` and `copiedLabel` in a shared `1 / 1` inline-grid cell so switching
+ * between short (`"复制"`) and long (`"已复制短链"`) labels never shifts toolbar layout.
  */
 export function CopyButton({
   text,
-  label = 'Copy',
-  copiedLabel = 'Copied',
+  label,
+  copiedLabel,
   size = 'sm',
   variant = 'secondary',
   disabled = false,
   testId,
   onCopied,
 }: CopyButtonProps) {
+  const messages = useDesignSystemMessages()
+  const resolvedLabel = label ?? messages.copy
+  const resolvedCopiedLabel = copiedLabel ?? messages.copied
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -60,13 +66,29 @@ export function CopyButton({
       variant={variant}
       severity={severity}
       disabled={disabled}
-      data-testid={testId}
+      testId={testId}
+      aria-label={copied ? resolvedCopiedLabel : resolvedLabel}
       leadingIcon={copied ? <Check size={14} /> : <Copy size={14} />}
       onClick={() => {
         void handleCopy()
       }}
     >
-      {copied ? copiedLabel : label}
+      <span className="dkf-copy-btn__stack">
+        <span
+          className="dkf-copy-btn__cell"
+          data-visible={!copied ? 'true' : 'false'}
+          aria-hidden={copied || undefined}
+        >
+          {resolvedLabel}
+        </span>
+        <span
+          className="dkf-copy-btn__cell"
+          data-visible={copied ? 'true' : 'false'}
+          aria-hidden={!copied || undefined}
+        >
+          {resolvedCopiedLabel}
+        </span>
+      </span>
     </Button>
   )
 }

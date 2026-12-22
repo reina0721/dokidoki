@@ -1,6 +1,6 @@
-import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import type { ComponentPropsWithRef, ReactNode } from 'react'
 
-export interface AcrylicSurfaceProps extends ComponentPropsWithoutRef<'div'> {
+export interface AcrylicSurfaceProps extends ComponentPropsWithRef<'div'> {
   readonly tier?: 'floating' | 'modal'
   readonly radius?: 'md' | 'lg' | 'pill'
   readonly tinted?: boolean
@@ -10,10 +10,15 @@ export interface AcrylicSurfaceProps extends ComponentPropsWithoutRef<'div'> {
 /**
  * Borderless high-saturation specular acrylic surface (static corner radius locked for GPU safety).
  */
-export const AcrylicSurface = forwardRef<HTMLDivElement, AcrylicSurfaceProps>(function AcrylicSurface(
-  { tier = 'floating', radius = 'lg', tinted = false, className, children, ...rest },
+export function AcrylicSurface({
   ref,
-) {
+  tier = 'floating',
+  radius = 'lg',
+  tinted = false,
+  className,
+  children,
+  ...rest
+}: AcrylicSurfaceProps) {
   const classes = [
     'dkf-acrylic',
     tier === 'modal' ? 'dkf-acrylic--modal' : null,
@@ -29,4 +34,4 @@ export const AcrylicSurface = forwardRef<HTMLDivElement, AcrylicSurfaceProps>(fu
       {children}
     </div>
   )
-})
+}

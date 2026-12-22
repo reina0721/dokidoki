@@ -11,6 +11,7 @@ export interface SourceSnapshot {
 }
 
 const RAW_INTERACTIVE_TAG_REGEX = /<(?:button|input|select|textarea)\b/g
+const LEGACY_BUTTON_VARIANT_REGEX = /<Button\b[^>]*\bvariant\s*=\s*['"](?:filled|tonal|ghost)['"]/g
 
 function stripComments(code: string): string {
   return code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -20,8 +21,7 @@ function stripComments(code: string): string {
  * Enforces 100% design-system interactive control encapsulation:
  * Consumer layers (`packages/app-shell`, `packages/domains`, `apps/*`) MUST NOT
  * render raw browser `<button>`, `<input>`, `<select>`, or `<textarea>` tags directly.
- * All tactile controls (including custom 2D ColorPicker, PaletteCard, Switch, TextField,
- * Button, SoftIconButton, TabBar, Segmented) must flow through `@dokidoki/design-system`.
+ * All tactile controls must flow through `@dokidoki/design-system`.
  */
 export function findRawNativeControlViolations(files: readonly SourceSnapshot[]): string[] {
   const violations: string[] = []
@@ -32,6 +32,23 @@ export function findRawNativeControlViolations(files: readonly SourceSnapshot[])
     for (const match of matches) {
       violations.push(
         `${file.relPath}: raw native ${match[0]}> tag is forbidden outside packages/design-system; consume @dokidoki/design-system primitives`,
+      )
+    }
+  }
+  return violations
+}
+
+/**
+ * Enforces the unified `primary | secondary | tertiary` `<Button variant>` vocabulary
+ * across all packages and apps, preventing regression to retired `filled | tonal | ghost` aliases.
+ */
+export function findLegacyButtonVariantViolations(files: readonly SourceSnapshot[]): string[] {
+  const violations: string[] = []
+  for (const file of files) {
+    const cleaned = stripComments(file.content)
+    for (const match of cleaned.matchAll(LEGACY_BUTTON_VARIANT_REGEX)) {
+      violations.push(
+        `${file.relPath}: legacy <Button variant> alias detected (${match[0]}); use "primary" | "secondary" | "tertiary"`,
       )
     }
   }
@@ -82,7 +99,15 @@ describe('architecture guard: 100% design-system interactive control encapsulati
     expect(systemColorInputs).toEqual([])
   })
 
-  it('negative control: catches escaped raw <button> and <input type="color"> in consumer TSX', () => {
+  it('enforces canonical primary | secondary | tertiary <Button variant> vocabulary across all workspaces', () => {
+    const allTsxFiles = [
+      ...collectTsxFiles(path.join(frontendRoot, 'packages')),
+      ...collectTsxFiles(path.join(frontendRoot, 'apps')),
+    ]
+    expect(findLegacyButtonVariantViolations(allTsxFiles)).toEqual([])
+  })
+
+  it('negative control: catches escaped raw <button>, <input type="color">, and legacy Button variants', () => {
     const badSnapshots: SourceSnapshot[] = [
       {
         relPath: 'packages/app-shell/src/Leak.tsx',
@@ -90,9 +115,11 @@ describe('architecture guard: 100% design-system interactive control encapsulati
       },
       {
         relPath: 'apps/web/src/routes/leak.tsx',
-        content: 'export const Picker = () => <input type="color" value="#f06e8e" />',
+        content:
+          'export const Picker = () => <><input type="color" value="#f06e8e" /><Button variant="filled">Go</Button><Button variant="ghost">Skip</Button></>',
       },
     ]
     expect(findRawNativeControlViolations(badSnapshots)).toHaveLength(2)
+    expect(findLegacyButtonVariantViolations(badSnapshots)).toHaveLength(2)
   })
 })

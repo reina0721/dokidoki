@@ -1,10 +1,11 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { Toast as BaseToast } from '@base-ui/react/toast'
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { Button } from '../actions/Button.tsx'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { AcrylicSurface } from '../overlays/AcrylicSurface.tsx'
+import { useDesignSystemMessages } from '../control-contract.ts'
 
-export type ToastTone = 'info' | 'success' | 'warning' | 'danger'
+export type ToastTone = 'info' | 'success' | 'warning' | 'danger' | 'loading'
 export type ToastLifecyclePhase = 'entering' | 'open' | 'exiting'
 
 export interface ToastAction {
@@ -13,12 +14,23 @@ export interface ToastAction {
 }
 
 export interface ToastPushOptions {
+  readonly id?: string
+  readonly title?: string
   readonly durationMs?: number
   readonly action?: ToastAction
 }
 
+export interface ToastDataPayload {
+  readonly tone: ToastTone
+  readonly durationMs: number
+  readonly action?: ToastAction
+}
+
+export type DkfToastManager = ReturnType<typeof BaseToast.createToastManager<ToastDataPayload>>
+
 export interface ToastItem {
   readonly id: string
+  readonly title?: string
   readonly message: string
   readonly tone: ToastTone
   readonly durationMs: number
@@ -26,28 +38,43 @@ export interface ToastItem {
   readonly phase: ToastLifecyclePhase
 }
 
+const MANAGER_SYMBOL = Symbol.for('dokidoki.toast.manager')
+
+type TaggedItemsArray = readonly ToastItem[] & {
+  [MANAGER_SYMBOL]?: DkfToastManager
+}
+
+function attachManagerTag(list: readonly ToastItem[], manager: DkfToastManager): readonly ToastItem[] {
+  const copy = [...list] as ToastItem[] & { [MANAGER_SYMBOL]?: DkfToastManager }
+  Object.defineProperty(copy, MANAGER_SYMBOL, {
+    value: manager,
+    enumerable: false,
+  })
+  return copy
+}
+
+function extractManagerTag(list?: readonly ToastItem[]): DkfToastManager | undefined {
+  if (!list) return undefined
+  return (list as TaggedItemsArray)[MANAGER_SYMBOL]
+}
+
+/**
+ * Headless-backed Toast queue powered by `@base-ui/react/toast` (`createToastManager`):
+ * - Hovering or keyboard-focusing the viewport automatically pauses all countdown timers & progress bars.
+ * - Supports variable-height multi-line cards (`--toast-height` / `--toast-offset-y`) with zero overlap,
+ *   swipe-to-dismiss, `id` deduplication/upsert, and `promiseToast` async lifecycle transitions.
+ */
 export function useToastQueue() {
-  const [items, setItems] = useState<readonly ToastItem[]>([])
-  const counterRef = useRef(0)
-  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const [manager] = useState<DkfToastManager>(() => BaseToast.createToastManager<ToastDataPayload>())
+  const [items, setItems] = useState<readonly ToastItem[]>(() => attachManagerTag([], manager))
 
-  const dismissToast = useCallback((id: string) => {
-    const existingTimer = timersRef.current.get(id)
-    if (existingTimer) {
-      clearTimeout(existingTimer)
-      timersRef.current.delete(id)
-    }
-
-    setItems(prev =>
-      prev.map(item => (item.id === id ? { ...item, phase: 'exiting' } : item)),
-    )
-
-    const removeTimer = setTimeout(() => {
-      timersRef.current.delete(`rm:${id}`)
-      setItems(prev => prev.filter(item => item.id !== id))
-    }, 230)
-    timersRef.current.set(`rm:${id}`, removeTimer)
-  }, [])
+  const dismissToast = useCallback(
+    (id: string) => {
+      manager.close(id)
+      setItems(prev => attachManagerTag(prev.filter(i => i.id !== id), manager))
+    },
+    [manager],
+  )
 
   const pushToast = useCallback(
     (
@@ -55,76 +82,105 @@ export function useToastQueue() {
       tone: ToastTone = 'info',
       durationOrOptions?: number | ToastPushOptions,
     ) => {
-      const durationMs =
+      const opts: ToastPushOptions =
         typeof durationOrOptions === 'number'
-          ? durationOrOptions
-          : (durationOrOptions?.durationMs ?? 3600)
-      const action =
-        typeof durationOrOptions === 'object' ? durationOrOptions.action : undefined
+          ? { durationMs: durationOrOptions }
+          : (durationOrOptions ?? {})
+      const durationMs = opts.durationMs ?? (tone === 'loading' ? 0 : 3800)
 
-      const id = `toast-${++counterRef.current}`
-      const created: ToastItem = {
-        id,
-        message,
-        tone,
-        durationMs,
-        action,
-        phase: 'entering',
-      }
-
-      setItems(prev => {
-        const next = [...prev, created]
-        const active = next.filter(item => item.phase !== 'exiting')
-        if (active.length <= 3) return next
-
-        const overflowIds = new Set(active.slice(0, active.length - 3).map(item => item.id))
-        for (const oldId of overflowIds) {
-          const t = timersRef.current.get(oldId)
-          if (t) {
-            clearTimeout(t)
-            timersRef.current.delete(oldId)
-          }
-          if (!timersRef.current.has(`rm:${oldId}`)) {
-            const rm = setTimeout(() => {
-              timersRef.current.delete(`rm:${oldId}`)
-              setItems(curr => curr.filter(item => item.id !== oldId))
-            }, 230)
-            timersRef.current.set(`rm:${oldId}`, rm)
-          }
-        }
-        return next.map(item => (overflowIds.has(item.id) ? { ...item, phase: 'exiting' } : item))
+      const id = manager.add({
+        id: opts.id,
+        title: opts.title,
+        description: message,
+        type: tone,
+        timeout: durationMs,
+        priority: tone === 'danger' ? 'high' : 'low',
+        data: {
+          tone,
+          durationMs,
+          action: opts.action,
+        },
       })
 
-      const promote = () => {
-        setItems(prev =>
-          prev.map(item =>
-            item.id === id && item.phase === 'entering' ? { ...item, phase: 'open' } : item,
-          ),
-        )
-      }
-
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => requestAnimationFrame(promote))
-      } else {
-        setTimeout(promote, 16)
-      }
-
-      const autoTimer = setTimeout(() => {
-        dismissToast(id)
-      }, durationMs)
-      timersRef.current.set(id, autoTimer)
+      setItems(prev => {
+        const entry: ToastItem = {
+          id,
+          title: opts.title,
+          message,
+          tone,
+          durationMs,
+          action: opts.action,
+          phase: 'open',
+        }
+        const filtered = prev.filter(x => x.id !== id)
+        return attachManagerTag([...filtered.slice(-2), entry], manager)
+      })
 
       return id
     },
-    [dismissToast],
+    [manager],
   )
 
-  return { items, pushToast, dismissToast }
+  const updateToast = useCallback(
+    (id: string, message: string, tone: ToastTone = 'info', options?: Omit<ToastPushOptions, 'id'>) => {
+      const durationMs = options?.durationMs ?? 3800
+      manager.update(id, {
+        title: options?.title,
+        description: message,
+        type: tone,
+        timeout: durationMs,
+        priority: tone === 'danger' ? 'high' : 'low',
+        data: {
+          tone,
+          durationMs,
+          action: options?.action,
+        },
+      })
+    },
+    [manager],
+  )
+
+  const promiseToast = useCallback(
+    <V,>(
+      promise: Promise<V>,
+      messages: {
+        readonly loading: string
+        readonly success: string | ((val: V) => string)
+        readonly error: string | ((err: unknown) => string)
+      },
+    ): Promise<V> => {
+      return manager.promise<V, ToastDataPayload>(promise, {
+        loading: {
+          description: messages.loading,
+          type: 'loading',
+          timeout: 0,
+          data: { tone: 'loading', durationMs: 0 } as ToastDataPayload,
+        },
+        success: val => ({
+          description: typeof messages.success === 'function' ? messages.success(val) : messages.success,
+          type: 'success',
+          timeout: 3600,
+          data: { tone: 'success', durationMs: 3600 } as ToastDataPayload,
+        }),
+        error: err => ({
+          description: typeof messages.error === 'function' ? messages.error(err) : messages.error,
+          type: 'danger',
+          timeout: 4600,
+          priority: 'high',
+          data: { tone: 'danger', durationMs: 4600 } as ToastDataPayload,
+        }),
+      })
+    },
+    [manager],
+  )
+
+  return { manager, items, pushToast, dismissToast, updateToast, promiseToast }
 }
 
 export interface ToastStackProps {
-  readonly items: readonly ToastItem[]
-  readonly onDismiss: (id: string) => void
+  readonly manager?: DkfToastManager
+  readonly items?: readonly ToastItem[]
+  readonly onDismiss?: (id: string) => void
   readonly closeLabel?: string
 }
 
@@ -141,117 +197,138 @@ function getToneColor(tone: ToastTone): string {
   }
 }
 
-/**
- * Damped 3-layer micro-scale stacked notification viewport (Sonner + KIRAKIRA progress bar):
- * - Supports `info | success | warning | danger` semantic tones and inline reversible `action` buttons.
- * - Hovering smoothly fans all 3 cards apart; exiting cards immediately release `pointer-events`.
- */
-export function ToastStack({ items, onDismiss, closeLabel = 'Close' }: ToastStackProps) {
-  const [expanded, setExpanded] = useState(false)
+export function ToastStack({ manager, items, closeLabel }: ToastStackProps) {
+  const messages = useDesignSystemMessages()
+  const resolvedManager = manager ?? extractManagerTag(items)
+  const resolvedClose = closeLabel ?? messages.close
 
-  if (items.length === 0) return null
+  if (resolvedManager) {
+    return (
+      <BaseToast.Provider limit={3} timeout={3800} toastManager={resolvedManager}>
+        <ToastViewportInner closeLabel={resolvedClose} />
+      </BaseToast.Provider>
+    )
+  }
 
-  const activeIdsNewestFirst = items
-    .filter(item => item.phase !== 'exiting')
-    .map(item => item.id)
-    .toReversed()
+  return null
+}
+
+function ToastViewportInner({ closeLabel }: { readonly closeLabel: string }) {
+  const { toasts, close } = BaseToast.useToastManager<ToastDataPayload>()
+
+  // Immediately close overflowed (`limited`) toasts once so the DOM never accumulates stale >3 nodes
+  useEffect(() => {
+    for (const t of toasts) {
+      if (t.limited && t.transitionStatus !== 'ending') {
+        close(t.id)
+      }
+    }
+  }, [close, toasts])
+
+  if (toasts.length === 0) return null
 
   return (
-    <div
-      className="dkf-toast-region"
-      role="status"
-      aria-live="polite"
-      data-testid="toast-stack-region"
-      data-expanded={expanded ? 'true' : 'false'}
-      onMouseEnter={() => setExpanded(true)}
-      onMouseLeave={() => setExpanded(false)}
-    >
-      {items.map(item => {
-        const frontIndex = activeIdsNewestFirst.indexOf(item.id)
-        const isOverflow = frontIndex > 2
-        const depth = Math.max(0, Math.min(2, frontIndex === -1 ? 0 : frontIndex))
+    <BaseToast.Portal>
+      <BaseToast.Viewport
+        data-testid="toast-stack-region"
+        className="dkf-toast-region"
+      >
+        {toasts.map(toast => {
+          const tone: ToastTone = toast.data?.tone ?? ((toast.type as ToastTone | undefined) ?? 'info')
+          const durationMs = toast.data?.durationMs ?? toast.timeout ?? 3800
+          const action = toast.data?.action
+          const phase: ToastLifecyclePhase =
+            toast.transitionStatus === 'ending' || toast.limited
+              ? 'exiting'
+              : toast.transitionStatus === 'starting'
+                ? 'entering'
+                : 'open'
 
-        let inlineTransform: string | undefined
-        let inlineOpacity: number | undefined
-        if (item.phase === 'open') {
-          if (isOverflow) {
-            inlineTransform = 'translate3d(0, -34px, 0) scale(0.86)'
-            inlineOpacity = 0
-          } else if (expanded) {
-            inlineTransform = `translate3d(0, ${-depth * 78}px, 0) scale(1)`
-            inlineOpacity = 1
-          } else {
-            const offsetY = depth === 0 ? 0 : depth === 1 ? -15 : -28
-            const scale = depth === 0 ? 1 : depth === 1 ? 0.95 : 0.9
-            inlineTransform = `translate3d(0, ${offsetY}px, 0) scale(${scale})`
-            inlineOpacity = depth === 0 ? 1 : depth === 1 ? 0.94 : 0.82
-          }
-        }
-
-        return (
-          <AcrylicSurface
-            key={item.id}
-            tier="floating"
-            radius="md"
-            data-testid="toast-card"
-            data-tone={item.tone}
-            data-phase={item.phase}
-            data-depth={frontIndex}
-            className="dkf-toast-card"
-            style={{
-              zIndex: 40 - (frontIndex === -1 ? 0 : frontIndex),
-              transform: inlineTransform,
-              opacity: inlineOpacity,
-              pointerEvents: isOverflow || item.phase === 'exiting' ? 'none' : undefined,
-              ['--dkf-toast-duration' as string]: `${item.durationMs}ms`,
-            }}
-          >
-            <span
-              aria-hidden="true"
+          return (
+            <BaseToast.Root
+              key={toast.id}
+              toast={toast}
+              swipeDirection={['down', 'right']}
+              data-testid="toast-card"
+              data-tone={tone}
+              data-phase={phase}
+              className="dkf-acrylic dkf-acrylic--radius-md dkf-toast-card"
               style={{
-                color: getToneColor(item.tone),
-                display: 'inline-flex',
-                flexShrink: 0,
+                ['--dkf-toast-duration' as string]: `${durationMs}ms`,
               }}
             >
-              {item.tone === 'success' ? (
-                <CheckCircle2 size={17} />
-              ) : item.tone === 'warning' ? (
-                <AlertTriangle size={17} />
-              ) : item.tone === 'danger' ? (
-                <AlertCircle size={17} />
-              ) : (
-                <Info size={17} />
-              )}
-            </span>
-            <span style={{ flex: 1, fontSize: '13.5px', fontWeight: 560, color: 'var(--dkf-text-1)' }}>
-              {item.message}
-            </span>
-            {item.action ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                data-testid="toast-action-btn"
-                onClick={() => {
-                  item.action?.onClick()
-                  onDismiss(item.id)
-                }}
-              >
-                {item.action.label}
-              </Button>
-            ) : null}
-            <SoftIconButton
-              size="sm"
-              label={closeLabel}
-              onClick={() => onDismiss(item.id)}
-              style={{ width: '26px', height: '26px' }}
-            >
-              <X size={13} />
-            </SoftIconButton>
-            <span aria-hidden="true" className="dkf-toast-card__progress" />
-          </AcrylicSurface>
-        )
-      })}
-    </div>
+              <BaseToast.Content className="dkf-toast-card__inner">
+                <span
+                  aria-hidden="true"
+                  style={{
+                    color: getToneColor(tone),
+                    display: 'inline-flex',
+                    flexShrink: 0,
+                    marginTop: toast.title ? '2px' : 0,
+                  }}
+                >
+                  {tone === 'loading' ? (
+                    <Loader2 size={17} style={{ animation: 'dkf-spin 0.75s linear infinite' }} />
+                  ) : tone === 'success' ? (
+                    <CheckCircle2 size={17} />
+                  ) : tone === 'warning' ? (
+                    <AlertTriangle size={17} />
+                  ) : tone === 'danger' ? (
+                    <AlertCircle size={17} />
+                  ) : (
+                    <Info size={17} />
+                  )}
+                </span>
+
+                <div className="dkf-toast-card__body">
+                  {toast.title ? (
+                    <BaseToast.Title className="dkf-toast-card__title">
+                      {toast.title}
+                    </BaseToast.Title>
+                  ) : null}
+                  <BaseToast.Description className="dkf-toast-card__desc">
+                    {toast.description}
+                  </BaseToast.Description>
+                </div>
+
+                {action ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    data-testid="toast-action-btn"
+                    onClick={() => {
+                      action.onClick()
+                      close(toast.id)
+                    }}
+                  >
+                    {action.label}
+                  </Button>
+                ) : null}
+
+                <BaseToast.Close
+                  render={
+                    <SoftIconButton
+                      size="sm"
+                      label={closeLabel}
+                      style={{ width: '26px', height: '26px', flexShrink: 0 }}
+                    >
+                      <X size={13} />
+                    </SoftIconButton>
+                  }
+                />
+              </BaseToast.Content>
+
+              {durationMs > 0 ? (
+                <span
+                  key={toast.updateKey ?? 0}
+                  aria-hidden="true"
+                  className="dkf-toast-card__progress"
+                />
+              ) : null}
+            </BaseToast.Root>
+          )
+        })}
+      </BaseToast.Viewport>
+    </BaseToast.Portal>
   )
 }

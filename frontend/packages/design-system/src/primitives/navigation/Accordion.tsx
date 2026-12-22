@@ -16,14 +16,17 @@ export interface AccordionProps {
   readonly defaultValue?: readonly string[]
   readonly onValueChange?: (next: string[]) => void
   readonly multiple?: boolean
+  readonly variant?: 'unified' | 'separated'
+  readonly chevronPlacement?: 'start' | 'end'
   readonly disabled?: boolean
   readonly testId?: string
 }
 
 /**
  * Borderless KIRAKIRA Accordion (`border: 0` across every item and header, zero 1px divider lines):
- * - Open item header softly tints to `--dkf-accent-soft` while the chevron rotates 180°.
- * - Panel smoothly animates `--accordion-panel-height`.
+ * - `variant="unified"` (default, matching `kirakira.moe/dev/components`): single pure-white/elevated
+ *   air-halo surface where open item headers softly fill edge-to-edge with `--dkf-accent-soft`.
+ * - `variant="separated"`: individual soft luminance cards.
  */
 export function Accordion({
   items,
@@ -31,6 +34,8 @@ export function Accordion({
   defaultValue,
   onValueChange,
   multiple = false,
+  variant = 'unified',
+  chevronPlacement = 'start',
   disabled = false,
   testId,
 }: AccordionProps) {
@@ -42,7 +47,10 @@ export function Accordion({
       multiple={multiple}
       disabled={disabled}
       data-testid={testId}
-      className="dkf-accordion"
+      className={[
+        'dkf-accordion',
+        variant === 'unified' ? 'dkf-accordion--unified' : 'dkf-accordion--separated',
+      ].join(' ')}
     >
       {items.map(item => (
         <BaseAccordion.Item
@@ -54,12 +62,20 @@ export function Accordion({
           <BaseAccordion.Header className="dkf-accordion__header">
             <BaseAccordion.Trigger
               data-testid={testId ? `${testId}-trigger-${item.id}` : undefined}
+              data-chevron={chevronPlacement}
               className="dkf-accordion__trigger"
             >
-              <span>{item.title}</span>
-              <span aria-hidden="true" className="dkf-accordion__chevron">
-                <ChevronDown size={16} />
-              </span>
+              {chevronPlacement === 'start' ? (
+                <span aria-hidden="true" className="dkf-accordion__chevron">
+                  <ChevronDown size={15} />
+                </span>
+              ) : null}
+              <span style={{ flex: 1 }}>{item.title}</span>
+              {chevronPlacement === 'end' ? (
+                <span aria-hidden="true" className="dkf-accordion__chevron">
+                  <ChevronDown size={16} />
+                </span>
+              ) : null}
             </BaseAccordion.Trigger>
           </BaseAccordion.Header>
           <BaseAccordion.Panel className="dkf-accordion__panel">
@@ -97,13 +113,13 @@ export function Collapsible({
       onOpenChange={onOpenChange ? next => onOpenChange(next) : undefined}
       disabled={disabled}
       data-testid={testId}
-      className="dkf-accordion__item"
+      className="dkf-accordion__item dkf-accordion__item--standalone"
     >
       <BaseCollapsible.Trigger className="dkf-accordion__trigger">
-        <span>{title}</span>
         <span aria-hidden="true" className="dkf-accordion__chevron">
-          <ChevronDown size={16} />
+          <ChevronDown size={15} />
         </span>
+        <span style={{ flex: 1 }}>{title}</span>
       </BaseCollapsible.Trigger>
       <BaseCollapsible.Panel className="dkf-accordion__panel">
         <div className="dkf-accordion__content">{children}</div>

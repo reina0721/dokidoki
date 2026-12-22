@@ -1,9 +1,9 @@
 import { CheckCircle2, Palette as PaletteIcon, Sparkles } from 'lucide-react'
-import { forwardRef, useEffect, useImperativeHandle, useRef, type ComponentPropsWithoutRef } from 'react'
+import { useEffect, useRef, type ComponentPropsWithRef } from 'react'
 import { attachRipple } from '../../motion/ripple.ts'
 import { hexWithAlpha, mixOklabHex } from '../../tokens/palette.ts'
 
-export interface PaletteCardProps extends Omit<ComponentPropsWithoutRef<'button'>, 'title'> {
+export interface PaletteCardProps extends Omit<ComponentPropsWithRef<'button'>, 'title'> {
   readonly title: string
   readonly subtitle: string
   readonly accentHex: string
@@ -12,15 +12,21 @@ export interface PaletteCardProps extends Omit<ComponentPropsWithoutRef<'button'
 }
 
 /**
- * KIRAKIRA-Cerasus `appearance.vue`-inspired borderless 16:10 character palette card.
+ * KIRAKIRA-Cerasus `appearance.vue`-inspired borderless 16:10 character palette card,
+ * supporting roving WAI-ARIA `radiogroup` `tabIndex` and React 19 native `ref`.
  */
-export const PaletteCard = forwardRef<HTMLButtonElement, PaletteCardProps>(function PaletteCard(
-  { title, subtitle, accentHex, selected, isCustom = false, className, ...rest },
-  forwardedRef,
-) {
+export function PaletteCard({
+  ref,
+  title,
+  subtitle,
+  accentHex,
+  selected,
+  isCustom = false,
+  tabIndex,
+  className,
+  ...rest
+}: PaletteCardProps) {
   const stageRef = useRef<HTMLDivElement>(null)
-  const btnRef = useRef<HTMLButtonElement>(null)
-  useImperativeHandle(forwardedRef, () => btnRef.current as HTMLButtonElement)
 
   useEffect(() => {
     if (!stageRef.current) return
@@ -32,9 +38,10 @@ export const PaletteCard = forwardRef<HTMLButtonElement, PaletteCardProps>(funct
 
   return (
     <button
-      ref={btnRef}
+      ref={ref}
       type="button"
       role="radio"
+      tabIndex={tabIndex ?? (selected ? 0 : -1)}
       aria-checked={selected}
       className={['dkf-palette-card', className].filter(Boolean).join(' ')}
       {...rest}
@@ -84,4 +91,4 @@ export const PaletteCard = forwardRef<HTMLButtonElement, PaletteCardProps>(funct
       </div>
     </button>
   )
-})
+}

@@ -8,17 +8,26 @@ import {
   Checkbox,
   CheckboxGroup,
   ColorPicker,
+  Combobox,
+  CopyButton,
   DEFAULT_SEED_HEX,
+  DatePicker,
+  Field,
+  ImageCropper,
   PRESET_THEME_PALETTES,
   Pagination,
   ProgressBar,
   ProgressRing,
+  RichCommentBox,
+  Slider,
   SoftIconButton,
   Spoiler,
   THEME_PREF_WEB_STORAGE_FULL_KEY,
+  Tag,
   TagInput,
   TextField,
   ThumbCard,
+  TimecodePicker,
   ToastStack,
   applyDerivedThemeToElement,
   buildPaginationWindow,
@@ -26,11 +35,17 @@ import {
   deriveThemePalette,
   fireConfetti,
   formatHexWithAlpha,
+  formatTimecode,
   getThemeBootInlineScript,
+  hexToHsl,
   hexToHsv,
+  hexToRgbBytes,
+  hslToHex,
   hsvToHex,
   parseHexWithAlpha,
+  parseTimecode,
   resolveTransitionOriginFromEvent,
+  rgbBytesToHex,
   runThemeCircleViewTransition,
   useToastQueue,
 } from './index.ts'
@@ -378,6 +393,177 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
       root.animate = origAnimate
       docWithVT.startViewTransition = origStartVT
       delete root.dataset.vtRunning
+    }
+  })
+
+  it('roundtrips RGB / HSL / HSB / 4-digit HEXA and supports keyboard & multi-space ColorPicker commits', () => {
+    expect(rgbBytesToHex(hexToRgbBytes('#f06e8e'))).toBe('#f06e8e')
+    expect(hslToHex(hexToHsl('#4581e1'))).toBe('#4581e1')
+    expect(parseHexWithAlpha('#f08c')).toEqual({ hex: '#ff0088', alpha: 0.8 })
+
+    const onChange = vi.fn()
+    const onCommit = vi.fn()
+    render(
+      <ColorPicker
+        enableAlpha
+        value="#f06e8ecc"
+        onValueChange={onChange}
+        onValueCommit={onCommit}
+      />,
+    )
+
+    // Keyboard arrow on Hue rail triggers both live preview and commit
+    const hueSlider = screen.getByTestId('color-picker-hue')
+    fireEvent.keyDown(hueSlider, { key: 'ArrowRight', shiftKey: true })
+    expect(onChange).toHaveBeenCalled()
+    expect(onCommit).toHaveBeenCalled()
+
+    // Switch color model to RGB and verify R/G/B channel inputs mount cleanly
+    fireEvent.click(screen.getByTestId('color-picker-model-rgb'))
+    expect(screen.getByTestId('color-picker-ch-r')).toBeTruthy()
+    expect(screen.getByTestId('color-picker-ch-g')).toBeTruthy()
+    expect(screen.getByTestId('color-picker-ch-b')).toBeTruthy()
+  })
+
+  it('bridges <Field> label click-to-focus and error invalid propagation across TextField, Combobox, and TimecodePicker', () => {
+    render(
+      <div>
+        <Field label="Creator Handle" error="Reserved handle">
+          <TextField value="admin" onValueChange={() => {}} testId="fld-text" />
+        </Field>
+        <Field label="Chapter Timecode" error="Out of range">
+          <TimecodePicker valueSeconds={65} onValueSecondsChange={() => {}} testId="fld-tc" />
+        </Field>
+        <Field label="Co-Creator">
+          <Combobox
+            items={[{ value: 'a', label: '@AoiSynth' }]}
+            value={null}
+            onValueChange={() => {}}
+            testId="fld-combo"
+          />
+        </Field>
+      </div>,
+    )
+
+    const textInput = screen.getByTestId('fld-text')
+    expect(textInput.getAttribute('aria-invalid')).toBe('true')
+    expect(textInput.closest('.dkf-field')?.getAttribute('data-invalid')).toBe('true')
+
+    const tcTrigger = screen.getByTestId('fld-tc')
+    expect(tcTrigger.getAttribute('aria-invalid')).toBe('true')
+    expect(tcTrigger.getAttribute('data-invalid')).toBe('true')
+
+    fireEvent.click(screen.getByText('Creator Handle'))
+    expect(document.activeElement).toBe(textInput)
+
+    fireEvent.click(screen.getByText('Chapter Timecode'))
+    expect(document.activeElement).toBe(tcTrigger)
+
+    fireEvent.click(screen.getByText('Co-Creator'))
+    expect(document.activeElement).toBe(screen.getByTestId('fld-combo-input'))
+  })
+
+  it('parses/formats media timecodes and operates TimecodePicker, DatePicker, and ImageCropper', () => {
+    expect(formatTimecode(135, false)).toBe('02:15')
+    expect(formatTimecode(3723, true)).toBe('01:02:03')
+    expect(parseTimecode('02:15')).toBe(135)
+    expect(parseTimecode('01:02:03')).toBe(3723)
+
+    const onSecs = vi.fn()
+    render(<TimecodePicker valueSeconds={10} onValueSecondsChange={onSecs} testId="unit-tc" />)
+    const tcBtn = screen.getByTestId('unit-tc')
+    fireEvent.keyDown(tcBtn, { key: 'ArrowUp', shiftKey: true })
+    expect(onSecs).toHaveBeenCalledWith(20)
+
+    const onDate = vi.fn()
+    render(<DatePicker value="2026-12-22" onValueChange={onDate} testId="unit-dp" />)
+    fireEvent.click(screen.getByTestId('unit-dp'))
+    fireEvent.click(screen.getByTestId('unit-dp-day-25'))
+    expect(onDate).toHaveBeenCalledWith('2026-12-25')
+
+    const onCrop = vi.fn()
+    render(
+      <ImageCropper defaultAspectPreset="16:9" onCropChange={onCrop} testId="unit-cropper">
+        <div>Scene</div>
+      </ImageCropper>,
+    )
+    expect(screen.getByTestId('unit-cropper-handle-se')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('unit-cropper-aspect-1:1'))
+    expect(onCrop).toHaveBeenCalled()
+    const box = screen.getByTestId('unit-cropper-box')
+    fireEvent.keyDown(box, { key: 'ArrowRight' })
+    expect(onCrop).toHaveBeenCalledTimes(2)
+  })
+
+  it('supports inline editable Tag, multi-delimiter TagInput paste, CopyButton dual stack, bipolar Slider touch long-press reset, and RichCommentBox preview', () => {
+    vi.useFakeTimers()
+    try {
+      const onTagEdit = vi.fn()
+      render(
+        <Tag editable onEditCommit={onTagEdit} testId="edit-tag">
+          水彩
+        </Tag>,
+      )
+      fireEvent.click(screen.getByTestId('edit-tag'))
+      const editInput = screen.getByTestId('edit-tag-input')
+      fireEvent.change(editInput, { target: { value: '透明水彩' } })
+      fireEvent.keyDown(editInput, { key: 'Enter', keyCode: 229 })
+      expect(onTagEdit).not.toHaveBeenCalled()
+      fireEvent.keyDown(editInput, { key: 'Enter', keyCode: 13 })
+      expect(onTagEdit).toHaveBeenCalledWith('透明水彩')
+
+      const onBatchTags = vi.fn()
+      render(<TagInput tags={['动画']} onTagsChange={onBatchTags} testId="paste-tags" />)
+      const entry = screen.getByTestId('paste-tags-entry')
+      fireEvent.paste(entry, {
+        clipboardData: { getData: () => '水彩, 音MAD，原创曲\n动画' },
+      })
+      expect(onBatchTags).toHaveBeenCalledWith(['动画', '水彩', '音MAD', '原创曲'])
+
+      render(<CopyButton text="https://dokidoki.moe" label="复制" copiedLabel="已复制完整链接" testId="unit-copy" />)
+      const copyCells = screen.getByTestId('unit-copy').querySelectorAll('.dkf-copy-btn__cell')
+      expect(copyCells).toHaveLength(2)
+
+      // Bipolar Slider with 500ms touch long-press reset
+      const onPitch = vi.fn()
+      const { container } = render(
+        <Slider
+          value={8}
+          min={-24}
+          max={24}
+          origin={0}
+          resetValue={0}
+          onValueChange={onPitch}
+          testId="unit-bipolar"
+        />,
+      )
+      expect(container.querySelector('.dkf-slider__bipolar-fill')).not.toBeNull()
+      expect(container.querySelector('.dkf-slider__origin-tick')).not.toBeNull()
+
+      const control = container.querySelector('.dkf-slider__control')!
+      fireEvent.pointerDown(control, { button: 0, pointerType: 'touch', clientX: 80, clientY: 10 })
+      act(() => {
+        vi.advanceTimersByTime(520)
+      })
+      expect(onPitch).toHaveBeenCalledWith(0)
+
+      // RichCommentBox spoiler & timecode preview rendering
+      const onJump = vi.fn()
+      render(
+        <RichCommentBox
+          value="空降 02:15 看 ||隐藏彩蛋|| **高能**"
+          onValueChange={() => {}}
+          onTimecodeClick={onJump}
+          testId="unit-rich"
+        />,
+      )
+      fireEvent.click(screen.getByTestId('unit-rich-mode-preview'))
+      const preview = screen.getByTestId('unit-rich-preview')
+      expect(preview.querySelector('.dkf-spoiler')?.textContent).toBe('隐藏彩蛋')
+      fireEvent.click(screen.getByRole('button', { name: '02:15' }))
+      expect(onJump).toHaveBeenCalledWith(135)
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

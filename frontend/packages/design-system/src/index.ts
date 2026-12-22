@@ -3,6 +3,7 @@ export * from './tokens/boot-script.ts'
 export * from './motion/ripple.ts'
 export * from './motion/view-transition.ts'
 export * from './motion/confetti.ts'
+export * from './primitives/control-contract.ts'
 
 // Family 1: Actions & Micro-Celebration
 export * from './primitives/actions/Button.tsx'
@@ -11,21 +12,24 @@ export * from './primitives/actions/Fab.tsx'
 export * from './primitives/actions/ToggleButton.tsx'
 export * from './primitives/actions/CopyButton.tsx'
 
-// Family 2: Form Fields, OTP, Multi-Tag & File Dropzone
+// Family 2: Form Fields, DateTime/Timecode, OTP, Multi-Tag & File Dropzone
 export * from './primitives/forms/Field.tsx'
 export * from './primitives/forms/TextField.tsx'
 export * from './primitives/forms/Textarea.tsx'
+export * from './primitives/forms/DateTimePicker.tsx'
 export * from './primitives/forms/OtpInput.tsx'
 export * from './primitives/forms/NumberField.tsx'
 export * from './primitives/forms/TagInput.tsx'
 export * from './primitives/forms/FileDropzone.tsx'
+export * from './primitives/forms/RichCommentBox.tsx'
 
-// Family 3: Selection & Elastic Sliders
+// Family 3: Selection, Combobox, Autocomplete & Elastic Sliders
 export * from './primitives/selection/Switch.tsx'
 export * from './primitives/selection/Checkbox.tsx'
 export * from './primitives/selection/RadioGroup.tsx'
 export * from './primitives/selection/Select.tsx'
 export * from './primitives/selection/Combobox.tsx'
+export * from './primitives/selection/Autocomplete.tsx'
 export * from './primitives/selection/Slider.tsx'
 export * from './primitives/selection/CapsuleSlider.tsx'
 
@@ -55,18 +59,22 @@ export * from './primitives/feedback/InlineAlert.tsx'
 export * from './primitives/feedback/Progress.tsx'
 export * from './primitives/feedback/Skeleton.tsx'
 export * from './primitives/feedback/EmptyState.tsx'
+export * from './primitives/feedback/StatusStage.tsx'
 
-// Family 7: Community & Media Display Primitives
+// Family 7: Community, Cropper, Brand & Media Display Primitives
 export * from './primitives/display/Avatar.tsx'
 export * from './primitives/display/Badge.tsx'
 export * from './primitives/display/Tag.tsx'
 export * from './primitives/display/Spoiler.tsx'
 export * from './primitives/display/Kbd.tsx'
 export * from './primitives/display/Lightbox.tsx'
+export * from './primitives/display/ImageCropper.tsx'
 export * from './primitives/display/ThumbCard.tsx'
 export * from './primitives/display/PaletteCard.tsx'
 export * from './primitives/display/ThemeSchemeCard.tsx'
 export * from './primitives/display/ColorPicker.tsx'
+export * from './primitives/display/BrandLogo.tsx'
+export * from './primitives/display/AnimatedStateIcon.tsx'
 export * from './primitives/display/StageTransition.tsx'
 export * from './primitives/display/CoverSceneArt.tsx'
 
@@ -74,14 +82,18 @@ export * from './primitives/display/CoverSceneArt.tsx'
 export {
   AlertCircle,
   AlertTriangle,
+  AtSign,
   Bell,
+  Bold,
   Bookmark,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronRight,
   Clock,
   Compass,
   Copy,
+  Crop,
   Download,
   ExternalLink,
   Eye,
@@ -94,9 +106,12 @@ export {
   Globe,
   Grid,
   Heart,
+  History,
   Image as ImageIcon,
   Inbox,
   Info,
+  Italic,
+  Keyboard,
   Layers,
   LayoutGrid,
   LayoutList,
@@ -114,6 +129,7 @@ export {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   Settings,
@@ -123,6 +139,7 @@ export {
   Smile,
   Sparkles,
   Star,
+  Strikethrough,
   Sun,
   ThumbsUp,
   Trash2,
@@ -131,6 +148,7 @@ export {
   User,
   UserPlus,
   Volume2,
+  WifiOff,
   X,
   Zap,
 } from 'lucide-react'

@@ -1,6 +1,7 @@
 import { ArrowUp } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { attachRipple } from '../../motion/ripple.ts'
+import type { ControlSize } from '../control-contract.ts'
 
 export type SortDirection = 'asc' | 'desc'
 
@@ -16,6 +17,7 @@ export interface SortControlProps<T extends string = string> {
   readonly sortBy: T
   readonly sortOrder: SortDirection
   readonly onSortChange: (sortBy: T, sortOrder: SortDirection) => void
+  readonly size?: Exclude<ControlSize, 'lg'>
   readonly disabled?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
@@ -23,25 +25,52 @@ export interface SortControlProps<T extends string = string> {
 
 /**
  * KIRAKIRA-Cerasus `Sort.vue`-inspired borderless sort bar:
- * - Active sort pill displays a 3px left accent indicator.
- * - Clicking an active bidirectional option flips `desc` ↔ `asc` and smoothly rotates the arrow 180°.
+ * - Aligned to `32px (sm) / 38px (md)` toolbar height grid.
+ * - Active sort pill displays a 3px left accent indicator; clicking flips `desc` ↔ `asc` with 180° arrow rotation.
+ * - Supports roving keyboard `ArrowLeft / ArrowRight` navigation.
  */
 export function SortControl<T extends string = string>({
   options,
   sortBy,
   sortOrder,
   onSortChange,
+  size = 'sm',
   disabled = false,
   ariaLabel = 'Sort order',
   testId,
 }: SortControlProps<T>) {
+  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled || options.length === 0) return
+    const idx = Math.max(0, options.findIndex(o => o.id === sortBy))
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      const next = options[(idx + 1) % options.length]
+      if (next) {
+        onSortChange(next.id, next.defaultOrder ?? 'desc')
+        itemRefs.current[next.id]?.focus()
+      }
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      const prev = options[(idx - 1 + options.length) % options.length]
+      if (prev) {
+        onSortChange(prev.id, prev.defaultOrder ?? 'desc')
+        itemRefs.current[prev.id]?.focus()
+      }
+    }
+  }
+
   return (
     <div
       role="group"
       aria-label={ariaLabel}
       data-testid={testId}
-      className="dkf-sort-control"
+      className={['dkf-sort-control', size === 'md' ? 'dkf-sort-control--md' : null]
+        .filter(Boolean)
+        .join(' ')}
       style={disabled ? { opacity: 0.48, pointerEvents: 'none' } : undefined}
+      onKeyDown={handleKeyDown}
     >
       {options.map(opt => {
         const active = opt.id === sortBy
@@ -53,8 +82,12 @@ export function SortControl<T extends string = string>({
             active={active}
             bidirectional={bidirectional}
             sortOrder={sortOrder}
+            size={size}
             disabled={disabled}
             testId={testId ? `${testId}-${opt.id}` : undefined}
+            bindRef={el => {
+              itemRefs.current[opt.id] = el
+            }}
             onClick={() => {
               if (disabled) return
               if (!active) {
@@ -75,43 +108,47 @@ function SortButton({
   active,
   bidirectional,
   sortOrder,
+  size,
   disabled,
   testId,
+  bindRef,
   onClick,
 }: {
   readonly label: string
   readonly active: boolean
   readonly bidirectional: boolean
   readonly sortOrder: SortDirection
+  readonly size: 'sm' | 'md'
   readonly disabled: boolean
   readonly testId?: string
+  readonly bindRef: (el: HTMLButtonElement | null) => void
   readonly onClick: () => void
 }) {
-  const ref = useRef<HTMLButtonElement>(null)
+  const ref = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
+    bindRef(ref.current)
     if (!ref.current) return
     return attachRipple(ref.current, { disabled, tone: active ? 'tinted' : 'neutral' })
-  }, [active, disabled])
+  }, [active, bindRef, disabled])
 
   return (
     <button
       ref={ref}
       type="button"
+      tabIndex={active ? 0 : -1}
       disabled={disabled}
       aria-pressed={active}
       data-active={active ? 'true' : 'false'}
       data-testid={testId}
-      className="dkf-sort-item"
+      className={['dkf-sort-item', size === 'md' ? 'dkf-sort-item--md' : null]
+        .filter(Boolean)
+        .join(' ')}
       onClick={onClick}
     >
       <span>{label}</span>
       {active && bidirectional ? (
-        <span
-          aria-hidden="true"
-          className="dkf-sort-item__arrow"
-          data-order={sortOrder}
-        >
+        <span aria-hidden="true" className="dkf-sort-item__arrow" data-order={sortOrder}>
           <ArrowUp size={13} strokeWidth={2.5} />
         </span>
       ) : null}

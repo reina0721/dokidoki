@@ -83,6 +83,16 @@
   gap: 24px 20px;
 }
 
+.dkf-video-grid[data-view='list'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.dkf-video-grid[data-view='tile'] {
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 14px;
+}
+
 .dkf-partition-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -319,4 +329,81 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.dkf-pg-colinear-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--dkf-radius-card);
+  background-color: var(--dkf-surface-elevated);
+  box-shadow: var(--dkf-shadow-air);
+}
+
+.dkf-pg-placement-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  justify-items: center;
+  padding: 10px;
+  border-radius: var(--dkf-radius-card);
+  background-color: var(--dkf-surface-elevated);
+  box-shadow: var(--dkf-shadow-air);
+}
+
+.dkf-pg-crop-output {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--dkf-radius-card);
+  background-color: var(--dkf-surface-elevated);
+  box-shadow: var(--dkf-shadow-air);
+}
+
+.dkf-pg-crop-output__img {
+  width: 96px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: var(--dkf-radius-sm);
+  flex-shrink: 0;
+}
+
+.dkf-pg-diag-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.dkf-pg-diag-metrics {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dkf-pg-diag-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: var(--dkf-radius-sm);
+  background-color: var(--dkf-surface-elevated);
+  font-size: 12.5px;
+  color: var(--dkf-text-2);
+}
+
+.dkf-pg-type-scale {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: var(--dkf-radius-card);
+  background-color: var(--dkf-surface-elevated);
 }

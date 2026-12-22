@@ -1,6 +1,7 @@
 import { OTPField as BaseOTPField } from '@base-ui/react/otp-field'
 import { useEffect, useState } from 'react'
 import { Button } from '../actions/Button.tsx'
+import { useDesignSystemMessages, useFieldControl, type ControlSize } from '../control-contract.ts'
 
 export interface OtpInputProps {
   readonly value: string
@@ -15,28 +16,34 @@ export interface OtpInputProps {
 
 /**
  * 6-digit / N-digit borderless recessed verification code grid powered by `@base-ui/react/otp-field`,
- * supporting full clipboard paste, auto-advance, backspace retreat, and 2px focus/danger bottom stripe.
+ * integrated with `<Field>` (`label` click focuses slot 0, `error` highlights all slots with 2px coral stripe).
  */
 export function OtpInput({
   value,
   onValueChange,
   onValueComplete,
   length = 6,
-  invalid = false,
-  disabled = false,
+  invalid: propInvalid,
+  disabled: propDisabled,
   ariaLabel = 'Verification code',
   testId = 'otp-input',
 }: OtpInputProps) {
+  const fieldCtrl = useFieldControl({
+    invalid: propInvalid,
+    disabled: propDisabled,
+  })
+
   return (
     <BaseOTPField.Root
       length={length}
       value={value}
-      disabled={disabled}
+      disabled={fieldCtrl.disabled}
       validationType="numeric"
       aria-label={ariaLabel}
+      aria-describedby={fieldCtrl.ariaDescribedBy}
       data-testid={testId}
-      data-invalid={invalid ? 'true' : undefined}
-      data-disabled={disabled ? 'true' : undefined}
+      data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+      data-disabled={fieldCtrl.disabled ? 'true' : undefined}
       className="dkf-otp-group"
       onValueChange={next => onValueChange(next)}
       onValueComplete={done => onValueComplete?.(done)}
@@ -44,7 +51,10 @@ export function OtpInput({
       {Array.from({ length }, (_, idx) => (
         <span key={idx} className="dkf-otp-slot-wrap">
           <BaseOTPField.Input
+            ref={idx === 0 ? el => fieldCtrl.bindFocusTarget(el) : undefined}
+            id={idx === 0 ? fieldCtrl.id : undefined}
             aria-label={`${ariaLabel} ${idx + 1}`}
+            aria-invalid={fieldCtrl.invalid || undefined}
             data-testid={`${testId}-slot-${idx}`}
             className="dkf-otp-slot"
           />
@@ -59,6 +69,8 @@ export interface CountdownCodeButtonProps {
   readonly cooldownSeconds?: number
   readonly sendLabel?: string
   readonly resendLabel?: string
+  readonly size?: ControlSize
+  readonly inline?: boolean
   readonly disabled?: boolean
   readonly testId?: string
   readonly onSendCode: () => Promise<boolean | void> | boolean | void
@@ -66,15 +78,21 @@ export interface CountdownCodeButtonProps {
 
 /**
  * Tabular-nums verification code sender button with cooldown countdown (KIRAKIRA `SendVerificationCode` pattern).
+ * Supports both standalone capsule button and `inline` compact mode inside `TextField` `trailingAction`.
  */
 export function CountdownCodeButton({
   cooldownSeconds = 60,
-  sendLabel = 'Send Code',
-  resendLabel = 'Resend',
+  sendLabel,
+  resendLabel,
+  size = 'sm',
+  inline = false,
   disabled = false,
   testId = 'countdown-code-btn',
   onSendCode,
 }: CountdownCodeButtonProps) {
+  const messages = useDesignSystemMessages()
+  const resolvedSend = sendLabel ?? messages.sendCode
+  const resolvedResend = resendLabel ?? messages.resendCode
   const [remaining, setRemaining] = useState(0)
   const [hasSentOnce, setHasSentOnce] = useState(false)
 
@@ -95,19 +113,20 @@ export function CountdownCodeButton({
 
   return (
     <Button
-      size="sm"
-      shape="capsule"
+      size={size}
+      shape={inline ? 'rounded' : 'capsule'}
       variant="secondary"
       disabled={disabled || remaining > 0}
-      data-testid={testId}
+      testId={testId}
       className="dkf-tabular"
+      style={inline ? { minHeight: '28px', padding: '0 10px', fontSize: '12px' } : undefined}
       onAsyncClick={handleSend}
     >
       {remaining > 0
-        ? `${hasSentOnce ? resendLabel : sendLabel} (${remaining}s)`
+        ? `${hasSentOnce ? resolvedResend : resolvedSend} (${remaining}s)`
         : hasSentOnce
-          ? resendLabel
-          : sendLabel}
+          ? resolvedResend
+          : resolvedSend}
     </Button>
   )
 }

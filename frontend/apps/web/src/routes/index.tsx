@@ -1,34 +1,48 @@
 import { CommunityAppShell, useAppShell, type ShellNavDestinationId } from '@dokidoki/app-shell'
 import {
+  Avatar,
   Bookmark,
   Button,
+  ContextMenu,
   CoverSceneArt,
+  DropdownMenu,
+  EmptyState,
   Film,
   Gamepad2,
+  Grid,
+  HoverCard,
   ImageIcon,
+  InlineAlert,
   Layers,
+  LayoutGrid,
+  LayoutList,
+  Link2,
+  MoreHorizontal,
   Music,
   Palette,
   PenTool,
   RefreshCw,
+  SectionHeader,
+  Segmented,
   SoftIconButton,
+  SortControl,
   Sparkles,
   StageTransition,
   TabBar,
   ThumbCard,
   Tv,
   Upload,
+  User,
   type CoverSceneId,
+  type MenuEntry,
+  type SortDirection,
   type StageMotionDirection,
   type TabBarItem,
+  type ThumbCardLayout,
 } from '@dokidoki/design-system'
 import type { TranslationKey } from '@dokidoki/i18n'
-import { createFileRoute } from '@tanstack/react-router'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
-
-export const Route = createFileRoute('/')({
-  component: CommunityHomeStage,
-})
+import { createFileRoute, useRouterState } from '@tanstack/react-router'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 type CategoryId =
   | 'recommended'
@@ -39,6 +53,73 @@ type CategoryId =
   | 'tech'
   | 'game'
   | 'design'
+
+type FeedSortId = 'hot' | 'newest' | 'favorites'
+
+interface HomeSearchState {
+  readonly tab?: ShellNavDestinationId
+  readonly cat?: CategoryId
+  readonly q?: string
+  readonly sort?: FeedSortId
+  readonly order?: SortDirection
+  readonly view?: ThumbCardLayout
+}
+
+const VALID_NAV_TABS = new Set<ShellNavDestinationId>([
+  'discover',
+  'following',
+  'partitions',
+  'library',
+  'studio',
+])
+const VALID_CATEGORIES = new Set<CategoryId>([
+  'recommended',
+  'anime',
+  'music',
+  'otomad',
+  'illustration',
+  'tech',
+  'game',
+  'design',
+])
+const VALID_SORTS = new Set<FeedSortId>(['hot', 'newest', 'favorites'])
+const VALID_VIEWS = new Set<ThumbCardLayout>(['grid', 'list', 'tile'])
+
+function validateHomeSearch(raw: Record<string, unknown>): HomeSearchState {
+  const out: {
+    tab?: ShellNavDestinationId
+    cat?: CategoryId
+    q?: string
+    sort?: FeedSortId
+    order?: SortDirection
+    view?: ThumbCardLayout
+  } = {}
+
+  if (typeof raw.tab === 'string' && VALID_NAV_TABS.has(raw.tab as ShellNavDestinationId)) {
+    if (raw.tab !== 'discover') out.tab = raw.tab as ShellNavDestinationId
+  }
+  if (typeof raw.cat === 'string' && VALID_CATEGORIES.has(raw.cat as CategoryId)) {
+    if (raw.cat !== 'recommended') out.cat = raw.cat as CategoryId
+  }
+  if (typeof raw.q === 'string' && raw.q.trim().length > 0) {
+    out.q = raw.q.trim()
+  }
+  if (typeof raw.sort === 'string' && VALID_SORTS.has(raw.sort as FeedSortId)) {
+    if (raw.sort !== 'hot') out.sort = raw.sort as FeedSortId
+  }
+  if (raw.order === 'asc') {
+    out.order = 'asc'
+  }
+  if (typeof raw.view === 'string' && VALID_VIEWS.has(raw.view as ThumbCardLayout)) {
+    if (raw.view !== 'grid') out.view = raw.view as ThumbCardLayout
+  }
+  return out
+}
+
+export const Route = createFileRoute('/')({
+  validateSearch: validateHomeSearch,
+  component: CommunityHomeStage,
+})
 
 interface CategorySpec {
   readonly id: CategoryId
@@ -60,11 +141,17 @@ const CATEGORIES: readonly CategorySpec[] = [
 interface CommunityWorkItem {
   readonly id: string
   readonly title: string
+  readonly synopsis: string
   readonly creator: string
+  readonly creatorSeed: 'pink' | 'blue' | 'purple' | 'green' | 'amber'
   readonly viewsText: string
+  readonly hotScore: number
+  readonly publishedRank: number
+  readonly favoritesScore: number
   readonly duration: string
   readonly category: Exclude<CategoryId, 'recommended'>
   readonly badgeKey: TranslationKey
+  readonly tags: readonly string[]
   readonly scene: CoverSceneId
   readonly followingOnly?: boolean
 }
@@ -73,102 +160,162 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
   {
     id: 'sakura-express',
     title: '【手书动画】春风穿过海边高架线时的第十七封信',
+    synopsis: '全片 142 张水彩原画扫描合成，记录列车驶过海湾樱花雨时的午后光影。',
     creator: '星野绘梨香',
+    creatorSeed: 'pink',
     viewsText: '12.8万',
+    hotScore: 95,
+    publishedRank: 8,
+    favoritesScore: 92,
     duration: '04:18',
     category: 'anime',
     badgeKey: 'category.anime',
+    tags: ['手书动画', '水彩风物', '4K'],
     scene: 'sakura-train',
   },
   {
     id: 'starlight-vocal',
     title: '【原创曲】夜色星轨与不眠合成器 · Starlight Reverie',
+    synopsis: '双合成器琶音与清透人声叠录，附工程干声分轨与歌词时间轴。',
     creator: 'AoiSynth',
+    creatorSeed: 'blue',
     viewsText: '8.4万',
+    hotScore: 88,
+    publishedRank: 10,
+    favoritesScore: 90,
     duration: '03:52',
     category: 'music',
     badgeKey: 'category.music',
+    tags: ['原创编曲', 'Synthpop'],
     scene: 'starlight-live',
   },
   {
     id: 'sky-atelier',
     title: '用透明水彩与数字厚涂重绘盛夏积雨云的通透光感',
+    synopsis: '拆解草坡冷暖补色过渡与积雨云边缘明度留白笔刷设置。',
     creator: '白羽插画铺',
+    creatorSeed: 'green',
     viewsText: '6.1万',
+    hotScore: 81,
+    publishedRank: 7,
+    favoritesScore: 96,
     duration: '11:26',
     category: 'illustration',
     badgeKey: 'category.illustration',
+    tags: ['透明水彩', '色彩过程'],
     scene: 'atelier-clouds',
   },
   {
     id: 'neon-otomad',
     title: '【音MAD】雨夜便利店霓虹节拍同步率 120%',
+    synopsis: '采样雨滴、自动门铃与复古冰柜嗡鸣构筑高帧率视听切分节奏。',
     creator: '律动观测站',
+    creatorSeed: 'purple',
     viewsText: '19.3万',
+    hotScore: 99,
+    publishedRank: 6,
+    favoritesScore: 89,
     duration: '02:34',
     category: 'otomad',
     badgeKey: 'category.otomad',
+    tags: ['音MAD', '60fps'],
     scene: 'cyber-rain',
   },
   {
     id: 'lighthouse-diary',
     title: '夏岛灯塔巡礼：用 4K 胶片色调记录海风与白帆',
+    synopsis: '海岸步道实景收音配合柔和胶片色调映射与航线考据。',
     creator: '凪砂映像',
+    creatorSeed: 'amber',
     viewsText: '5.7万',
+    hotScore: 76,
+    publishedRank: 9,
+    favoritesScore: 84,
     duration: '07:45',
     category: 'anime',
     badgeKey: 'category.anime',
+    tags: ['圣地巡礼', '4K胶片'],
     scene: 'summer-sea',
   },
   {
     id: 'matcha-sketchbook',
     title: '周末午后速写本翻页：角色表情与光影色彩练习册',
+    synopsis: '收录 36 页茶寮日常角色神态速写与纸纹扫描调色经验。',
     creator: '木槿茶寮',
+    creatorSeed: 'green',
     viewsText: '4.9万',
+    hotScore: 73,
+    publishedRank: 5,
+    favoritesScore: 91,
     duration: '09:12',
     category: 'illustration',
     badgeKey: 'category.illustration',
+    tags: ['速写本', '角色设计'],
     scene: 'cafe-sketch',
   },
   {
     id: 'chiptune-odyssey',
     title: '8-Bit 星际漫游独立音游开发日志与谱面手感调校',
+    synopsis: '围绕音频缓冲偏移校准与按键打击反馈曲线的实战复盘。',
     creator: 'Pixel Harbor',
+    creatorSeed: 'blue',
     viewsText: '7.2万',
+    hotScore: 83,
+    publishedRank: 4,
+    favoritesScore: 86,
     duration: '14:08',
     category: 'game',
     badgeKey: 'category.game',
+    tags: ['独立音游', '开发日志'],
     scene: 'chiptune-night',
   },
   {
     id: 'motion-typography',
     title: '动态图形与二次元片头字卡排版节奏拆解',
+    synopsis: '逐帧分析日系动画 OP 标题字距呼吸感与镜头惯性衔接。',
     creator: '澄空视觉组',
+    creatorSeed: 'purple',
     viewsText: '9.6万',
+    hotScore: 89,
+    publishedRank: 3,
+    favoritesScore: 94,
     duration: '08:30',
     category: 'design',
     badgeKey: 'category.design',
+    tags: ['动态设计', '片头排版'],
     scene: 'kinetic-poster',
   },
   {
     id: 'shader-water-study',
     title: '实时渲染笔记：在浏览器里复刻清透水面折射与柔和焦散',
+    synopsis: '轻量着色器复刻浅滩阳光焦散与通透水波折射细节。',
     creator: 'KiraLab',
+    creatorSeed: 'blue',
     viewsText: '6.8万',
+    hotScore: 80,
+    publishedRank: 2,
+    favoritesScore: 88,
     duration: '12:50',
     category: 'tech',
     badgeKey: 'category.tech',
+    tags: ['图形渲染', '着色器'],
     scene: 'summer-sea',
     followingOnly: true,
   },
   {
     id: 'acoustic-encore',
     title: '深夜木吉他不插电翻唱：放学后的天台微风',
+    synopsis: '双麦克风立体声拾音记录夜晚微风与指弹泛音细节。',
     creator: '眠羊乐团',
+    creatorSeed: 'amber',
     viewsText: '11.1万',
+    hotScore: 91,
+    publishedRank: 1,
+    favoritesScore: 93,
     duration: '04:06',
     category: 'music',
     badgeKey: 'category.music',
+    tags: ['不插电', '指弹翻唱'],
     scene: 'sakura-train',
     followingOnly: true,
   },
@@ -183,21 +330,78 @@ const NAV_ORDER: readonly ShellNavDestinationId[] = [
 ]
 
 function rotateBatch<T>(items: readonly T[], cycle: number): T[] {
-  if (items.length <= 1) return [...items]
+  if (items.length <= 1 || cycle === 0) return [...items]
   const offset = ((cycle * 3) % items.length + items.length) % items.length
   return [...items.slice(offset), ...items.slice(0, offset)]
 }
 
 function CommunityHomeStage() {
-  const { ports, t, requireAuthThen, pushToast, setAppearanceOpen } = useAppShell()
+  const { ports, t, browsingPrefs, requireAuthThen, pushToast, openSettingsCenter } = useAppShell()
+  const urlSearch = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const isRouteLoading = useRouterState({ select: s => s.isLoading })
 
-  const [activeNav, setActiveNav] = useState<ShellNavDestinationId>('discover')
-  const [activeCategory, setActiveCategory] = useState<CategoryId>('recommended')
+  // Local mirror state (synchronized with URL query parameters when `browsingPrefs.syncUrlSearch` is enabled)
+  const [localState, setLocalState] = useState<Required<HomeSearchState>>(() => ({
+    tab: urlSearch.tab ?? 'discover',
+    cat: urlSearch.cat ?? 'recommended',
+    q: urlSearch.q ?? '',
+    sort: urlSearch.sort ?? 'hot',
+    order: urlSearch.order ?? 'desc',
+    view: urlSearch.view ?? 'grid',
+  }))
+  const [searchInput, setSearchInput] = useState(() => urlSearch.q ?? '')
   const [stageDirection, setStageDirection] = useState<StageMotionDirection>('forward')
   const [feedCycle, setFeedCycle] = useState(0)
-  const [searchInput, setSearchInput] = useState('')
-  const [appliedQuery, setAppliedQuery] = useState('')
   const [watchLaterIds, setWatchLaterIds] = useState<readonly string[]>(['sakura-express'])
+
+  useEffect(() => {
+    if (!browsingPrefs.syncUrlSearch) return
+    setLocalState({
+      tab: urlSearch.tab ?? 'discover',
+      cat: urlSearch.cat ?? 'recommended',
+      q: urlSearch.q ?? '',
+      sort: urlSearch.sort ?? 'hot',
+      order: urlSearch.order ?? 'desc',
+      view: urlSearch.view ?? 'grid',
+    })
+    setSearchInput(urlSearch.q ?? '')
+  }, [
+    browsingPrefs.syncUrlSearch,
+    urlSearch.cat,
+    urlSearch.order,
+    urlSearch.q,
+    urlSearch.sort,
+    urlSearch.tab,
+    urlSearch.view,
+  ])
+
+  const commitStageState = useCallback(
+    (patch: Partial<Required<HomeSearchState>>, replaceHistory = false) => {
+      setLocalState(prev => {
+        const merged = { ...prev, ...patch }
+        if (browsingPrefs.syncUrlSearch) {
+          const cleanSearch = validateHomeSearch(merged)
+          void navigate({
+            to: '/',
+            search: cleanSearch,
+            replace: replaceHistory,
+          })
+        }
+        return merged
+      })
+    },
+    [browsingPrefs.syncUrlSearch, navigate],
+  )
+
+  const activeNav = browsingPrefs.syncUrlSearch ? (urlSearch.tab ?? 'discover') : localState.tab
+  const activeCategory = browsingPrefs.syncUrlSearch
+    ? (urlSearch.cat ?? 'recommended')
+    : localState.cat
+  const appliedQuery = browsingPrefs.syncUrlSearch ? (urlSearch.q ?? '') : localState.q
+  const sortBy = browsingPrefs.syncUrlSearch ? (urlSearch.sort ?? 'hot') : localState.sort
+  const sortOrder = browsingPrefs.syncUrlSearch ? (urlSearch.order ?? 'desc') : localState.order
+  const viewMode = browsingPrefs.syncUrlSearch ? (urlSearch.view ?? 'grid') : localState.view
 
   const handleSelectNav = useCallback(
     (nextNav: ShellNavDestinationId) => {
@@ -205,9 +409,9 @@ function CommunityHomeStage() {
       const prevIdx = NAV_ORDER.indexOf(activeNav)
       const nextIdx = NAV_ORDER.indexOf(nextNav)
       setStageDirection(nextIdx >= prevIdx ? 'forward' : 'backward')
-      setActiveNav(nextNav)
+      commitStageState({ tab: nextNav })
     },
-    [activeNav],
+    [activeNav, commitStageState],
   )
 
   const handleSelectCategory = useCallback(
@@ -216,12 +420,9 @@ function CommunityHomeStage() {
       const prevIdx = CATEGORIES.findIndex(c => c.id === activeCategory)
       const nextIdx = CATEGORIES.findIndex(c => c.id === nextCategory)
       setStageDirection(nextIdx >= prevIdx ? 'forward' : 'backward')
-      setActiveCategory(nextCategory)
-      if (activeNav !== 'discover') {
-        setActiveNav('discover')
-      }
+      commitStageState({ cat: nextCategory, tab: 'discover' })
     },
-    [activeCategory, activeNav],
+    [activeCategory, activeNav, commitStageState],
   )
 
   const handleRefreshFeed = useCallback(async () => {
@@ -267,6 +468,31 @@ function CommunityHomeStage() {
     [t],
   )
 
+  const sortWorks = useCallback(
+    (list: readonly CommunityWorkItem[]): CommunityWorkItem[] => {
+      if (sortBy === 'hot' && sortOrder === 'desc') {
+        return [...list]
+      }
+      const sign = sortOrder === 'desc' ? -1 : 1
+      return [...list].sort((a, b) => {
+        const va =
+          sortBy === 'newest'
+            ? a.publishedRank
+            : sortBy === 'favorites'
+              ? a.favoritesScore
+              : a.hotScore
+        const vb =
+          sortBy === 'newest'
+            ? b.publishedRank
+            : sortBy === 'favorites'
+              ? b.favoritesScore
+              : b.hotScore
+        return (va - vb) * sign
+      })
+    },
+    [sortBy, sortOrder],
+  )
+
   const discoverWorks = useMemo(() => {
     const base = COMMUNITY_WORKS.filter(item => !item.followingOnly)
     const byCategory =
@@ -275,19 +501,20 @@ function CommunityHomeStage() {
         : COMMUNITY_WORKS.filter(item => item.category === activeCategory)
     const pool = byCategory.length >= 2 ? byCategory : [...byCategory, ...base.slice(0, 4)]
     const rotated = rotateBatch(pool, feedCycle)
-    if (!appliedQuery) return rotated
+    const sorted = sortWorks(rotated)
+    if (!appliedQuery) return sorted
     const needle = appliedQuery.toLowerCase()
-    const matched = rotated.filter(
+    return sorted.filter(
       item =>
         item.title.toLowerCase().includes(needle) ||
-        item.creator.toLowerCase().includes(needle),
+        item.creator.toLowerCase().includes(needle) ||
+        item.tags.some(tag => tag.toLowerCase().includes(needle)),
     )
-    return matched
-  }, [activeCategory, appliedQuery, feedCycle])
+  }, [activeCategory, appliedQuery, feedCycle, sortWorks])
 
   const followingWorks = useMemo(
-    () => rotateBatch(COMMUNITY_WORKS.slice(0, 6), feedCycle),
-    [feedCycle],
+    () => sortWorks(rotateBatch(COMMUNITY_WORKS.slice(0, 6), feedCycle)),
+    [feedCycle, sortWorks],
   )
 
   const savedWorks = useMemo(
@@ -295,37 +522,174 @@ function CommunityHomeStage() {
     [watchLaterIds],
   )
 
+  const buildCardMenuItems = (work: CommunityWorkItem, saved: boolean): readonly MenuEntry[] => [
+    {
+      id: 'save',
+      label: saved ? t('home.watchLaterRemove') : t('home.watchLaterAdd'),
+      icon: <Bookmark size={14} />,
+      onSelect: () =>
+        requireAuthThen(t('home.watchLaterAdd'), () => {
+          toggleWatchLater(work)
+        }),
+    },
+    {
+      id: 'copy-link',
+      label: t('home.copyWorkLink'),
+      icon: <Link2 size={14} />,
+      onSelect: () => {
+        void navigator.clipboard?.writeText?.(`https://dokidoki.moe/v/${work.id}`).catch(() => {})
+        pushToast(`${t('common.copied')}: https://dokidoki.moe/v/${work.id}`, 'success')
+      },
+    },
+    {
+      id: 'creator-filter',
+      label: `${t('home.openCreatorSpace')} · @${work.creator}`,
+      icon: <User size={14} />,
+      onSelect: () => {
+        setSearchInput(work.creator)
+        commitStageState({ q: work.creator, tab: 'discover' })
+      },
+    },
+  ]
+
   const renderWorkCard = (work: CommunityWorkItem) => {
     const saved = watchLaterIds.includes(work.id)
-    return (
-      <ThumbCard
-        key={work.id}
-        data-testid={`work-card-${work.id}`}
-        cover={<CoverSceneArt scene={work.scene} />}
-        title={work.title}
-        creator={work.creator}
-        viewsText={work.viewsText}
-        duration={work.duration}
-        badge={t(work.badgeKey)}
-        onClick={() => pushToast(t('home.openedWork', { title: work.title }), 'info')}
-        topRightAction={
-          <SoftIconButton
-            size="sm"
-            active={saved}
-            label={saved ? t('home.watchLaterRemove') : t('home.watchLaterAdd')}
-            data-testid={`bookmark-btn-${work.id}`}
-            onClick={() =>
-              requireAuthThen(t('home.watchLaterAdd'), () => {
-                toggleWatchLater(work)
-              })
-            }
+    const menuItems = buildCardMenuItems(work, saved)
+
+    const creatorBadge = (
+      <HoverCard
+        trigger={
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              minWidth: 0,
+            }}
           >
-            <Bookmark size={15} />
-          </SoftIconButton>
+            <Avatar size="xs" fallback={work.creator.slice(0, 1)} illustrationSeed={work.creatorSeed} />
+            <span style={{ overflow: 'clip', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {work.creator}
+            </span>
+          </span>
         }
-      />
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Avatar
+              size="md"
+              fallback={work.creator.slice(0, 1)}
+              illustrationSeed={work.creatorSeed}
+              verified
+            />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '14px', fontWeight: 750, color: 'var(--dkf-text-1)' }}>
+                {work.creator}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--dkf-text-3)' }}>
+                {t(work.badgeKey)} · {work.viewsText}
+              </div>
+            </div>
+          </div>
+          <div style={{ fontSize: '12.5px', color: 'var(--dkf-text-2)', lineHeight: 1.5 }}>
+            {work.synopsis}
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            shape="capsule"
+            onClick={() => {
+              setSearchInput(work.creator)
+              commitStageState({ q: work.creator, tab: 'discover' })
+            }}
+          >
+            {t('home.openCreatorSpace')}
+          </Button>
+        </div>
+      </HoverCard>
+    )
+
+    return (
+      <ContextMenu key={work.id} items={menuItems} testId={`work-ctx-${work.id}`}>
+        <ThumbCard
+          layout={viewMode}
+          data-testid={`work-card-${work.id}`}
+          cover={<CoverSceneArt scene={work.scene} />}
+          title={work.title}
+          description={work.synopsis}
+          tags={work.tags}
+          creator={work.creator}
+          creatorNode={creatorBadge}
+          viewsText={work.viewsText}
+          duration={work.duration}
+          badge={t(work.badgeKey)}
+          onClick={() => pushToast(t('home.openedWork', { title: work.title }), 'info')}
+          footerAction={
+            <DropdownMenu
+              align="end"
+              items={menuItems}
+              testId={`work-menu-${work.id}`}
+              trigger={
+                <SoftIconButton
+                  size="sm"
+                  label={t('common.confirm')}
+                  style={{ width: '26px', height: '26px' }}
+                >
+                  <MoreHorizontal size={15} />
+                </SoftIconButton>
+              }
+            />
+          }
+          topRightAction={
+            <SoftIconButton
+              size="sm"
+              active={saved}
+              label={saved ? t('home.watchLaterRemove') : t('home.watchLaterAdd')}
+              data-testid={`bookmark-btn-${work.id}`}
+              onClick={() =>
+                requireAuthThen(t('home.watchLaterAdd'), () => {
+                  toggleWatchLater(work)
+                })
+              }
+            >
+              <Bookmark size={15} />
+            </SoftIconButton>
+          }
+        />
+      </ContextMenu>
     )
   }
+
+  const viewAndSortControls = (
+    <>
+      <SortControl<FeedSortId>
+        size="sm"
+        sortBy={sortBy}
+        sortOrder={sortOrder}
+        testId="stage-sort-control"
+        onSortChange={(nextSort, nextOrder) => {
+          commitStageState({ sort: nextSort, order: nextOrder }, true)
+        }}
+        options={[
+          { id: 'hot', label: t('home.sortHot') },
+          { id: 'newest', label: t('home.sortNewest') },
+          { id: 'favorites', label: t('home.sortFavorites') },
+        ]}
+      />
+      <Segmented<ThumbCardLayout>
+        size="sm"
+        ariaLabel="Card view layout"
+        value={viewMode}
+        onValueChange={nextView => commitStageState({ view: nextView }, true)}
+        testId="stage-view-segmented"
+        options={[
+          { id: 'list', label: t('home.viewList'), icon: <LayoutList size={14} /> },
+          { id: 'grid', label: t('home.viewGrid'), icon: <LayoutGrid size={14} /> },
+          { id: 'tile', label: t('home.viewTile'), icon: <Grid size={14} /> },
+        ]}
+      />
+    </>
+  )
 
   const stageKey = `${activeNav}:${activeCategory}:${feedCycle}:${appliedQuery}`
 
@@ -333,19 +697,17 @@ function CommunityHomeStage() {
     <CommunityAppShell
       activeNav={activeNav}
       onSelectNav={handleSelectNav}
+      routeLoading={isRouteLoading}
       searchQuery={searchInput}
       onSearchQueryChange={next => {
         setSearchInput(next)
         if (!next.trim() && appliedQuery) {
-          setAppliedQuery('')
+          commitStageState({ q: '' }, true)
         }
       }}
       onSearchSubmit={query => {
         setStageDirection('refresh')
-        setAppliedQuery(query)
-        if (activeNav !== 'discover') {
-          setActiveNav('discover')
-        }
+        commitStageState({ q: query, tab: 'discover' })
       }}
     >
       <div className="dkf-home-stage" data-testid="community-home-stage">
@@ -356,15 +718,16 @@ function CommunityHomeStage() {
               value={activeCategory}
               onValueChange={handleSelectCategory}
               ariaLabel={t('home.partitionsSection')}
+              testId="home-category-tabs"
             />
           </div>
 
           <div className="dkf-stage-toolbar__actions">
             <Button
               size="sm"
-              variant="ghost"
+              variant="tertiary"
               shape="capsule"
-              onClick={() => setAppearanceOpen(true)}
+              onClick={() => openSettingsCenter('appearance')}
               data-testid="stage-appearance-btn"
             >
               <Palette size={15} />
@@ -373,7 +736,7 @@ function CommunityHomeStage() {
 
             <Button
               size="sm"
-              variant="tonal"
+              variant="secondary"
               shape="capsule"
               onAsyncClick={handleRefreshFeed}
               data-testid="refresh-feed-btn"
@@ -385,46 +748,76 @@ function CommunityHomeStage() {
         </div>
 
         {appliedQuery ? (
-          <div className="dkf-stage-search-bar" data-testid="active-search-banner">
-            <span>{t('home.searchResultNotice', { query: appliedQuery })}</span>
-            <Button
-              size="sm"
-              variant="ghost"
-              shape="capsule"
-              onClick={() => {
-                setSearchInput('')
-                setAppliedQuery('')
-              }}
-            >
-              {t('home.clearSearch')}
-            </Button>
-          </div>
+          <InlineAlert
+            tone="accent"
+            testId="active-search-banner"
+            action={
+              <Button
+                size="sm"
+                variant="tertiary"
+                shape="capsule"
+                onClick={() => {
+                  setSearchInput('')
+                  commitStageState({ q: '' }, true)
+                }}
+              >
+                {t('home.clearSearch')}
+              </Button>
+            }
+          >
+            {t('home.searchResultNotice', { query: appliedQuery })}
+          </InlineAlert>
         ) : null}
 
         <StageTransition stageKey={stageKey} direction={stageDirection}>
           {activeNav === 'discover' ? (
             <section className="dkf-stage-section" aria-label={t('home.latestSection')}>
-              <header className="dkf-stage-header">
-                <h2 className="dkf-stage-heading">
-                  <span className="dkf-stage-heading__dot" aria-hidden="true" />
-                  <span>{t('home.latestSection')}</span>
-                </h2>
-              </header>
-              <div className="dkf-video-grid" data-testid="discover-video-grid">
-                {discoverWorks.map(renderWorkCard)}
-              </div>
+              <SectionHeader
+                size="lg"
+                icon={<Sparkles size={18} />}
+                title={t('home.latestSection')}
+                badge={discoverWorks.length}
+                watermark="FEATURED"
+                actions={viewAndSortControls}
+              />
+
+              {discoverWorks.length > 0 ? (
+                <div className="dkf-video-grid" data-view={viewMode} data-testid="discover-video-grid">
+                  {discoverWorks.map(renderWorkCard)}
+                </div>
+              ) : (
+                <EmptyState
+                  variant="search"
+                  testId="discover-empty-search"
+                  title={t('home.noSearchMatches')}
+                  description={t('home.noSearchMatchesDesc')}
+                  action={
+                    <Button
+                      variant="primary"
+                      shape="capsule"
+                      onClick={() => {
+                        setSearchInput('')
+                        commitStageState({ q: '', cat: 'recommended' })
+                      }}
+                    >
+                      {t('home.clearSearch')}
+                    </Button>
+                  }
+                />
+              )}
             </section>
           ) : null}
 
           {activeNav === 'following' ? (
             <section className="dkf-stage-section" aria-label={t('home.followingSection')}>
-              <header className="dkf-stage-header">
-                <h2 className="dkf-stage-heading">
-                  <span className="dkf-stage-heading__dot" aria-hidden="true" />
-                  <span>{t('home.followingSection')}</span>
-                </h2>
-              </header>
-              <div className="dkf-video-grid" data-testid="following-video-grid">
+              <SectionHeader
+                size="lg"
+                title={t('home.followingSection')}
+                badge={followingWorks.length}
+                watermark="FOLLOWING"
+                actions={viewAndSortControls}
+              />
+              <div className="dkf-video-grid" data-view={viewMode} data-testid="following-video-grid">
                 {followingWorks.map(renderWorkCard)}
               </div>
             </section>
@@ -432,12 +825,12 @@ function CommunityHomeStage() {
 
           {activeNav === 'partitions' ? (
             <section className="dkf-stage-section" aria-label={t('home.partitionsSection')}>
-              <header className="dkf-stage-header">
-                <h2 className="dkf-stage-heading">
-                  <span className="dkf-stage-heading__dot" aria-hidden="true" />
-                  <span>{t('home.partitionsSection')}</span>
-                </h2>
-              </header>
+              <SectionHeader
+                size="lg"
+                title={t('home.partitionsSection')}
+                badge={CATEGORIES.length - 1}
+                watermark="CHANNELS"
+              />
               <div className="dkf-partition-grid" data-testid="partitions-grid">
                 {CATEGORIES.filter(c => c.id !== 'recommended').map(cat => (
                   <div key={cat.id} className="dkf-partition-tile">
@@ -449,7 +842,7 @@ function CommunityHomeStage() {
                     </div>
                     <Button
                       size="sm"
-                      variant="tonal"
+                      variant="secondary"
                       shape="capsule"
                       onClick={() => handleSelectCategory(cat.id)}
                     >
@@ -463,38 +856,50 @@ function CommunityHomeStage() {
 
           {activeNav === 'library' ? (
             <section className="dkf-stage-section" aria-label={t('home.librarySection')}>
-              <header className="dkf-stage-header">
-                <h2 className="dkf-stage-heading">
-                  <span className="dkf-stage-heading__dot" aria-hidden="true" />
-                  <span>{t('home.librarySection')}</span>
-                </h2>
-              </header>
+              <SectionHeader
+                size="lg"
+                title={t('home.librarySection')}
+                badge={savedWorks.length}
+                watermark="LIBRARY"
+                actions={savedWorks.length > 0 ? viewAndSortControls : undefined}
+              />
               {savedWorks.length > 0 ? (
-                <div className="dkf-video-grid" data-testid="library-video-grid">
+                <div className="dkf-video-grid" data-view={viewMode} data-testid="library-video-grid">
                   {savedWorks.map(renderWorkCard)}
                 </div>
               ) : (
-                <div className="dkf-surface-banner" data-testid="library-empty-banner">
-                  <p className="dkf-surface-banner__desc">{t('home.emptyLibrary')}</p>
-                  <Button
-                    variant="filled"
-                    shape="capsule"
-                    onClick={() => handleSelectNav('discover')}
-                  >
-                    {t('home.browseDiscover')}
-                  </Button>
-                </div>
+                <EmptyState
+                  testId="library-empty-banner"
+                  title={t('home.librarySection')}
+                  description={t('home.emptyLibrary')}
+                  action={
+                    <Button
+                      variant="primary"
+                      shape="capsule"
+                      onClick={() => handleSelectNav('discover')}
+                    >
+                      {t('home.browseDiscover')}
+                    </Button>
+                  }
+                />
               )}
             </section>
           ) : null}
 
           {activeNav === 'studio' ? (
             <section className="dkf-stage-section" aria-label={t('home.studioSection')}>
+              {!browsingPrefs.hideRecommendations ? (
+                <SectionHeader
+                  size="lg"
+                  title={t('home.studioSection')}
+                  watermark="STUDIO"
+                />
+              ) : null}
               <div className="dkf-surface-banner" data-testid="studio-launch-banner">
                 <h2 className="dkf-surface-banner__title">{t('home.studioSection')}</h2>
                 <p className="dkf-surface-banner__desc">{t('home.studioReadyDesc')}</p>
                 <Button
-                  variant="filled"
+                  variant="primary"
                   shape="capsule"
                   data-testid="studio-create-draft-btn"
                   onAsyncClick={() =>

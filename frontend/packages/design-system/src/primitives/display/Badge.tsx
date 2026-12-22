@@ -42,32 +42,59 @@ export function Badge({
 
 export interface SectionHeaderProps {
   readonly title: ReactNode
+  readonly watermark?: string
+  readonly eyebrow?: ReactNode
   readonly icon?: ReactNode
   readonly badge?: number | string
   readonly actions?: ReactNode
+  readonly size?: 'md' | 'lg'
   readonly testId?: string
 }
 
 /**
- * KIRAKIRA `Subheader.vue` / `HeadingComments.vue`-inspired section header bar (e.g. `评论 233`).
+ * KIRAKIRA `Subheader.vue` & `HeadingComments.vue`-inspired bilingual section header:
+ * - Supports editorial uppercase `watermark` accent label (e.g. `评论 233` + `COMMENTS`, `STAGE`)
+ *   and optional `eyebrow`, leading icon, tabular pill badge, and trailing action toolbar.
  */
 export function SectionHeader({
   title,
+  watermark,
+  eyebrow,
   icon,
   badge,
   actions,
+  size = 'md',
   testId,
 }: SectionHeaderProps) {
   return (
-    <div data-testid={testId} className="dkf-section-header">
-      <div className="dkf-section-header__lead">
-        {icon ? <span style={{ color: 'var(--dkf-accent)', display: 'inline-flex' }}>{icon}</span> : null}
-        <h3 className="dkf-section-header__title">{title}</h3>
-        {badge !== undefined ? (
-          <Badge tone="soft">{badge}</Badge>
-        ) : null}
+    <div
+      data-testid={testId}
+      className={['dkf-section-header', size === 'lg' ? 'dkf-section-header--lg' : null]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+        {eyebrow ? <span className="dkf-section-header__eyebrow">{eyebrow}</span> : null}
+        <div className="dkf-section-header__lead">
+          {icon ? (
+            <span style={{ color: 'var(--dkf-accent)', display: 'inline-flex', flexShrink: 0 }}>
+              {icon}
+            </span>
+          ) : null}
+          <h3 className="dkf-section-header__title">{title}</h3>
+          {badge !== undefined ? <Badge tone="soft">{badge}</Badge> : null}
+          {watermark ? (
+            <span aria-hidden="true" className="dkf-section-header__watermark">
+              {watermark}
+            </span>
+          ) : null}
+        </div>
       </div>
-      {actions ? <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>{actions}</div> : null}
+      {actions ? (
+        <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+          {actions}
+        </div>
+      ) : null}
     </div>
   )
 }

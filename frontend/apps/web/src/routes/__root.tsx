@@ -1,5 +1,5 @@
-import { AppShellProvider } from '@dokidoki/app-shell'
-import { Button, EmptyState, getThemeBootInlineScript } from '@dokidoki/design-system'
+import { AppShellProvider, CommunityAppShell, useAppShell } from '@dokidoki/app-shell'
+import { Button, StatusStage, getThemeBootInlineScript } from '@dokidoki/design-system'
 import { createWebHostPorts } from '@dokidoki/host-ports'
 import { negotiateAcceptLanguage, resolveTextDirection, type SupportedLocale } from '@dokidoki/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -40,20 +40,23 @@ export const Route = createRootRoute({
 })
 
 function RootNotFound() {
+  const { t } = useAppShell()
   return (
-    <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: '24px' }}>
-      <EmptyState
-        variant="search"
-        testId="root-not-found"
-        title="404"
-        description="页面不存在或当前环境未开放此入口"
-        action={
-          <Button variant="primary" shape="capsule" href="/">
-            返回首页
-          </Button>
-        }
-      />
-    </main>
+    <CommunityAppShell>
+      <div style={{ paddingTop: '28px' }}>
+        <StatusStage
+          code={404}
+          testId="root-not-found"
+          title={t('status.404.title')}
+          description={t('status.404.desc')}
+          action={
+            <Button variant="primary" shape="capsule" href="/">
+              {t('status.backHome')}
+            </Button>
+          }
+        />
+      </div>
+    </CommunityAppShell>
   )
 }
 

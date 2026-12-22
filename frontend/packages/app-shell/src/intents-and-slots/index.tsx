@@ -1,36 +1,30 @@
 import {
   Button,
-  ColorPicker,
   DEFAULT_PALETTE_ID,
   DEFAULT_SEED_HEX,
   DEFAULT_VISUAL_PREFERENCES,
+  DesignSystemMessagesProvider,
   Dialog,
-  PRESET_THEME_PALETTES,
-  Palette,
-  PaletteCard,
-  Popover,
-  Sun,
-  Switch,
+  DirectionProvider,
   THEME_PREF_STORAGE_KEY,
   TextField,
-  ThemeSchemeCard,
   ToastStack,
   TooltipProvider,
   applyDerivedThemeToElement,
   normalizeHexColor,
   resolveEffectiveSeedHex,
-  resolveTransitionOriginFromEvent,
   runThemeCircleViewTransition,
   useToastQueue,
+  type DesignSystemMessages,
   type ThemeTransitionOrigin,
-  type ToastPushOptions,
-  type ToastTone,
   type VisualPreferencesSnapshot,
+  type WallpaperPresetId,
 } from '@dokidoki/design-system'
 import type { HostPorts } from '@dokidoki/host-ports'
 import {
   DEFAULT_LOCALE,
   normalizeLocale,
+  resolveTextDirection,
   translate,
   type SupportedLocale,
   type TranslationKey,
@@ -44,48 +38,40 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { flushSync } from 'react-dom'
+import { SettingsCenterModal } from '../settings/SettingsCenterModal.tsx'
+import type {
+  AppShellContextValue,
+  AppShellSession,
+  BrowsingPreferencesSnapshot,
+  BrowsingQualityMode,
+  SettingsTabId,
+} from './types.ts'
 
-export interface AppShellSession {
-  readonly authenticated: boolean
-  readonly displayName?: string
+export type {
+  AppShellContextValue,
+  AppShellSession,
+  BrowsingPreferencesSnapshot,
+  BrowsingQualityMode,
+  SettingsTabId,
+}
+
+export const BROWSING_PREF_STORAGE_KEY = 'prefs:browsing:v1'
+export const RECENT_SEARCH_STORAGE_KEY = 'prefs:recent-searches:v1'
+
+export const DEFAULT_BROWSING_PREFERENCES: BrowsingPreferencesSnapshot = {
+  qualityMode: 'standard',
+  hideTrending: false,
+  hideRecommendations: false,
+  relativeDates: true,
+  syncUrlSearch: true,
 }
 
 interface PendingAuthIntent {
   readonly label: string
   readonly action: () => void | Promise<void>
-}
-
-export interface AppShellContextValue {
-  readonly ports: HostPorts
-  readonly locale: SupportedLocale
-  readonly setLocale: (next: SupportedLocale) => void
-  readonly t: (key: TranslationKey, params?: TranslationParams) => string
-  readonly visualPrefs: VisualPreferencesSnapshot
-  readonly effectiveSeedHex: string
-  readonly isDark: boolean
-  readonly setThemeType: (mode: VisualPreferencesSnapshot['themeType'], origin?: ThemeTransitionOrigin) => Promise<void>
-  readonly toggleDarkMode: (origin?: ThemeTransitionOrigin) => Promise<void>
-  readonly selectPalette: (paletteId: string) => void
-  readonly setCustomSeedHex: (hex: string) => void
-  readonly setAcrylicEnabled: (enabled: boolean) => void
-  readonly setColoredDock: (enabled: boolean) => void
-  readonly setReducedMotion: (enabled: boolean) => void
-  readonly appearanceOpen: boolean
-  readonly setAppearanceOpen: (open: boolean) => void
-  readonly session: AppShellSession
-  readonly openLoginModal: () => void
-  readonly signInWithDisplayName: (displayName: string) => Promise<void>
-  readonly signOut: () => void
-  readonly requireAuthThen: (intentLabel: string, action: () => void | Promise<void>) => void
-  readonly pushToast: (
-    message: string,
-    tone?: ToastTone,
-    durationOrOptions?: number | ToastPushOptions,
-  ) => string
 }
 
 const AppShellContext = createContext<AppShellContextValue | null>(null)
@@ -107,6 +93,19 @@ function syncDocumentVisualState(prefs: VisualPreferencesSnapshot, isDark: boole
   root.dataset.acrylic = prefs.acrylicEnabled ? 'on' : 'off'
   root.dataset.coloredDock = prefs.coloredDock ? 'true' : 'false'
   root.dataset.reducedMotion = prefs.reducedMotion ? 'true' : 'false'
+  if (prefs.wallpaperId && prefs.wallpaperId !== 'none') {
+    root.dataset.wallpaper = prefs.wallpaperId
+  } else {
+    delete root.dataset.wallpaper
+  }
+}
+
+function isEditableKeyboardTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
+  if (target.isContentEditable) return true
+  return Boolean(target.closest('[contenteditable="true"]'))
 }
 
 export interface AppShellProviderProps {
@@ -123,60 +122,153 @@ export function AppShellProvider({
   children,
 }: AppShellProviderProps) {
   const [locale, setLocaleState] = useState<SupportedLocale>(() => normalizeLocale(initialLocale))
-  const [visualPrefs, setVisualPrefs] = useState<VisualPreferencesSnapshot>(DEFAULT_VISUAL_PREFERENCES)
-  const [isDark, setIsDark] = useState<boolean>(() => resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType))
+  const [visualPrefs, setVisualPrefs] = useState<VisualPreferencesSnapshot>(
+    DEFAULT_VISUAL_PREFERENCES,
+  )
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType),
+  )
+  const [browsingPrefs, setBrowsingPrefs] = useState<BrowsingPreferencesSnapshot>(
+    DEFAULT_BROWSING_PREFERENCES,
+  )
   const prefsRef = useRef<VisualPreferencesSnapshot>(DEFAULT_VISUAL_PREFERENCES)
   const isDarkRef = useRef<boolean>(resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType))
   const hasUserMutatedPrefsRef = useRef(false)
-  const [appearanceOpen, setAppearanceOpen] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
+
+  const [appearanceOpen, setAppearanceOpenState] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId>('appearance')
   const [session, setSession] = useState<AppShellSession>(initialSession)
   const [loginOpen, setLoginOpen] = useState(false)
   const [loginHandle, setLoginHandle] = useState('KiraCreator')
   const [pendingIntent, setPendingIntent] = useState<PendingAuthIntent | null>(null)
-  const { items: toasts, pushToast, dismissToast } = useToastQueue()
+
+  const { manager, items: toasts, pushToast, dismissToast, updateToast, promiseToast } =
+    useToastQueue()
 
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => translate(locale, key, params),
     [locale],
   )
 
+  const setAppearanceOpen = useCallback((open: boolean) => {
+    if (open) {
+      setSettingsTab('appearance')
+    }
+    setAppearanceOpenState(open)
+  }, [])
+
+  const openSettingsCenter = useCallback((tab: SettingsTabId = 'appearance') => {
+    setSettingsTab(tab)
+    setAppearanceOpenState(true)
+  }, [])
+
+  const registerSearchInput = useCallback((el: HTMLInputElement | null) => {
+    searchInputRef.current = el
+  }, [])
+
+  const focusGlobalSearch = useCallback(() => {
+    searchInputRef.current?.focus()
+    searchInputRef.current?.select?.()
+  }, [])
+
   useEffect(() => {
     return ports.navigation.installHistoryPopObserver()
   }, [ports])
 
+  // Hydrate visual & browsing preferences via HostPorts storage
   useEffect(() => {
     let cancelled = false
-    void ports.storage.getJSON<Partial<VisualPreferencesSnapshot>>(THEME_PREF_STORAGE_KEY).then(saved => {
-      if (cancelled || hasUserMutatedPrefsRef.current) return
-      if (!saved) {
-        const defaultDark = resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType)
-        prefsRef.current = DEFAULT_VISUAL_PREFERENCES
-        isDarkRef.current = defaultDark
-        syncDocumentVisualState(DEFAULT_VISUAL_PREFERENCES, defaultDark)
-        return
-      }
-      const hydrated: VisualPreferencesSnapshot = {
-        themeType:
-          saved.themeType === 'light' || saved.themeType === 'dark' || saved.themeType === 'system'
-            ? saved.themeType
-            : DEFAULT_VISUAL_PREFERENCES.themeType,
-        paletteId: typeof saved.paletteId === 'string' ? saved.paletteId : DEFAULT_PALETTE_ID,
-        customSeedHex: normalizeHexColor(saved.customSeedHex, DEFAULT_SEED_HEX),
-        acrylicEnabled: saved.acrylicEnabled ?? DEFAULT_VISUAL_PREFERENCES.acrylicEnabled,
-        coloredDock: saved.coloredDock ?? DEFAULT_VISUAL_PREFERENCES.coloredDock,
-        reducedMotion: saved.reducedMotion ?? DEFAULT_VISUAL_PREFERENCES.reducedMotion,
-      }
-      const nextDark = resolveIsDark(hydrated.themeType)
-      prefsRef.current = hydrated
-      isDarkRef.current = nextDark
-      setVisualPrefs(hydrated)
-      setIsDark(nextDark)
-      syncDocumentVisualState(hydrated, nextDark)
-    })
+    void ports.storage
+      .getJSON<Partial<VisualPreferencesSnapshot>>(THEME_PREF_STORAGE_KEY)
+      .then(saved => {
+        if (cancelled || hasUserMutatedPrefsRef.current) return
+        if (!saved) {
+          const defaultDark = resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType)
+          prefsRef.current = DEFAULT_VISUAL_PREFERENCES
+          isDarkRef.current = defaultDark
+          syncDocumentVisualState(DEFAULT_VISUAL_PREFERENCES, defaultDark)
+          return
+        }
+        const hydrated: VisualPreferencesSnapshot = {
+          themeType:
+            saved.themeType === 'light' || saved.themeType === 'dark' || saved.themeType === 'system'
+              ? saved.themeType
+              : DEFAULT_VISUAL_PREFERENCES.themeType,
+          paletteId: typeof saved.paletteId === 'string' ? saved.paletteId : DEFAULT_PALETTE_ID,
+          customSeedHex: normalizeHexColor(saved.customSeedHex, DEFAULT_SEED_HEX),
+          acrylicEnabled: saved.acrylicEnabled ?? DEFAULT_VISUAL_PREFERENCES.acrylicEnabled,
+          coloredDock: saved.coloredDock ?? DEFAULT_VISUAL_PREFERENCES.coloredDock,
+          reducedMotion: saved.reducedMotion ?? DEFAULT_VISUAL_PREFERENCES.reducedMotion,
+          wallpaperId:
+            saved.wallpaperId === 'sakura-breeze' ||
+            saved.wallpaperId === 'starlight-harbor' ||
+            saved.wallpaperId === 'atelier-sky'
+              ? saved.wallpaperId
+              : 'none',
+        }
+        const nextDark = resolveIsDark(hydrated.themeType)
+        prefsRef.current = hydrated
+        isDarkRef.current = nextDark
+        setVisualPrefs(hydrated)
+        setIsDark(nextDark)
+        syncDocumentVisualState(hydrated, nextDark)
+      })
+
+    void ports.storage
+      .getJSON<Partial<BrowsingPreferencesSnapshot>>(BROWSING_PREF_STORAGE_KEY)
+      .then(saved => {
+        if (cancelled || !saved) return
+        setBrowsingPrefs({
+          qualityMode:
+            saved.qualityMode === 'saver' ||
+            saved.qualityMode === 'standard' ||
+            saved.qualityMode === 'original'
+              ? saved.qualityMode
+              : DEFAULT_BROWSING_PREFERENCES.qualityMode,
+          hideTrending: saved.hideTrending ?? DEFAULT_BROWSING_PREFERENCES.hideTrending,
+          hideRecommendations:
+            saved.hideRecommendations ?? DEFAULT_BROWSING_PREFERENCES.hideRecommendations,
+          relativeDates: saved.relativeDates ?? DEFAULT_BROWSING_PREFERENCES.relativeDates,
+          syncUrlSearch: saved.syncUrlSearch ?? DEFAULT_BROWSING_PREFERENCES.syncUrlSearch,
+        })
+      })
+
     return () => {
       cancelled = true
     }
   }, [ports])
+
+  // Global community keyboard shortcuts (`/` or `⌘K/Ctrl+K` focuses search, `?` opens shortcut cheatsheet)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (searchInputRef.current) {
+          event.preventDefault()
+          focusGlobalSearch()
+        }
+        return
+      }
+
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (isEditableKeyboardTarget(event.target)) return
+
+      if (event.key === '/') {
+        if (searchInputRef.current) {
+          event.preventDefault()
+          focusGlobalSearch()
+        }
+      } else if (event.key === '?') {
+        event.preventDefault()
+        openSettingsCenter('shortcuts')
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [focusGlobalSearch, openSettingsCenter])
 
   const applyVisualPrefs = useCallback(
     (
@@ -208,10 +300,13 @@ export function AppShellProvider({
   )
 
   const commitPrefs = useCallback(
-    (updater: (prev: VisualPreferencesSnapshot) => VisualPreferencesSnapshot, explicitDark?: boolean) => {
+    (
+      updater: (prev: VisualPreferencesSnapshot) => VisualPreferencesSnapshot,
+      options?: { readonly explicitDark?: boolean; readonly deferPersist?: boolean },
+    ) => {
       const next = updater(prefsRef.current)
-      const nextDark = explicitDark ?? resolveIsDark(next.themeType)
-      applyVisualPrefs(next, nextDark)
+      const nextDark = options?.explicitDark ?? resolveIsDark(next.themeType)
+      applyVisualPrefs(next, nextDark, { deferPersist: options?.deferPersist })
     },
     [applyVisualPrefs],
   )
@@ -275,9 +370,19 @@ export function AppShellProvider({
   )
 
   const setCustomSeedHex = useCallback(
-    (hex: string) => {
+    (hex: string, options?: { readonly persist?: boolean }) => {
       const normalized = normalizeHexColor(hex, DEFAULT_SEED_HEX)
-      commitPrefs(prev => ({ ...prev, paletteId: 'custom', customSeedHex: normalized }))
+      commitPrefs(
+        prev => ({ ...prev, paletteId: 'custom', customSeedHex: normalized }),
+        { deferPersist: options?.persist === false },
+      )
+    },
+    [commitPrefs],
+  )
+
+  const setWallpaperId = useCallback(
+    (wallpaperId: WallpaperPresetId) => {
+      commitPrefs(prev => ({ ...prev, wallpaperId }))
     },
     [commitPrefs],
   )
@@ -301,6 +406,17 @@ export function AppShellProvider({
       commitPrefs(prev => ({ ...prev, reducedMotion: enabled }))
     },
     [commitPrefs],
+  )
+
+  const updateBrowsingPrefs = useCallback(
+    (patch: Partial<BrowsingPreferencesSnapshot>) => {
+      setBrowsingPrefs(prev => {
+        const next = { ...prev, ...patch }
+        void ports.storage.setJSON(BROWSING_PREF_STORAGE_KEY, next)
+        return next
+      })
+    },
+    [ports],
   )
 
   const setLocale = useCallback((next: SupportedLocale) => {
@@ -348,6 +464,69 @@ export function AppShellProvider({
   }, [pushToast, t])
 
   const effectiveSeedHex = useMemo(() => resolveEffectiveSeedHex(visualPrefs), [visualPrefs])
+  const textDir = useMemo(() => resolveTextDirection(locale), [locale])
+
+  const dsMessages = useMemo<Partial<DesignSystemMessages>>(
+    () => ({
+      close: t('common.close'),
+      cancel: t('common.cancel'),
+      confirm: t('common.confirm'),
+      retry: t('common.retry'),
+      clear: t('common.clearInput'),
+      copy: t('common.copy'),
+      copied: t('common.copied'),
+      loading: t('common.loading'),
+      showPassword: t('common.showPassword'),
+      hidePassword: t('common.hidePassword'),
+      sendCode: t('common.sendCode'),
+      resendCode: t('common.resendCode'),
+      noMatches: t('common.noMatches'),
+      searchPlaceholder: t('common.searchPlaceholder'),
+      prevPage: t('common.prevPage'),
+      nextPage: t('common.nextPage'),
+      jumpToPage: t('common.jumpToPage'),
+      fastPrevPages: t('common.fastPrevPages'),
+      fastNextPages: t('common.fastNextPages'),
+      paginationLabel: t('common.paginationLabel'),
+      spoilerHint: t('common.spoilerHint'),
+      tagPlaceholder: t('common.tagPlaceholder'),
+      addTag: t('common.addTag'),
+      removeTag: t('common.removeTag'),
+      duplicateTagHint: t('common.duplicateTagHint'),
+      maxTagsHint: t('common.maxTagsHint'),
+      dropFileHint: t('common.dropFileHint'),
+      rechooseFile: t('common.rechooseFile'),
+      removeFile: t('common.removeFile'),
+      fileTooLarge: t('common.fileTooLarge'),
+      decrease: t('common.decrease'),
+      increase: t('common.increase'),
+      kaomojiTab: t('common.kaomojiTab'),
+      sparkleTab: t('common.sparkleTab'),
+      emojiTab: t('common.emojiTab'),
+      recentTab: t('common.recentTab'),
+      zoomIn: t('common.zoomIn'),
+      zoomOut: t('common.zoomOut'),
+      resetZoom: t('common.resetZoom'),
+      lightboxHint: t('common.lightboxHint'),
+      today: t('common.today'),
+      now: t('common.now'),
+      hours: t('common.hours'),
+      minutes: t('common.minutes'),
+      seconds: t('common.seconds'),
+      cropRotate: t('common.cropRotate'),
+      cropReset: t('common.cropReset'),
+      cropConfirm: t('common.cropConfirm'),
+      writeTab: t('common.writeTab'),
+      previewTab: t('common.previewTab'),
+      bold: t('common.bold'),
+      italic: t('common.italic'),
+      strikethrough: t('common.strikethrough'),
+      spoiler: t('common.spoiler'),
+      mention: t('common.mention'),
+      timecode: t('common.timecode'),
+    }),
+    [t],
+  )
 
   const value = useMemo<AppShellContextValue>(
     () => ({
@@ -362,17 +541,27 @@ export function AppShellProvider({
       toggleDarkMode,
       selectPalette,
       setCustomSeedHex,
+      setWallpaperId,
       setAcrylicEnabled,
       setColoredDock,
       setReducedMotion,
+      browsingPrefs,
+      updateBrowsingPrefs,
       appearanceOpen,
       setAppearanceOpen,
+      settingsTab,
+      setSettingsTab,
+      openSettingsCenter,
+      registerSearchInput,
+      focusGlobalSearch,
       session,
       openLoginModal,
       signInWithDisplayName,
       signOut,
       requireAuthThen,
       pushToast,
+      updateToast,
+      promiseToast,
     }),
     [
       ports,
@@ -386,195 +575,101 @@ export function AppShellProvider({
       toggleDarkMode,
       selectPalette,
       setCustomSeedHex,
+      setWallpaperId,
       setAcrylicEnabled,
       setColoredDock,
       setReducedMotion,
+      browsingPrefs,
+      updateBrowsingPrefs,
       appearanceOpen,
+      setAppearanceOpen,
+      settingsTab,
+      openSettingsCenter,
+      registerSearchInput,
+      focusGlobalSearch,
       session,
       openLoginModal,
       signInWithDisplayName,
       signOut,
       requireAuthThen,
       pushToast,
+      updateToast,
+      promiseToast,
     ],
   )
 
-  const handleSchemeClick =
-    (mode: VisualPreferencesSnapshot['themeType']) => (e: MouseEvent<HTMLButtonElement>) => {
-      void setThemeType(mode, resolveTransitionOriginFromEvent(e))
-    }
-
   return (
     <AppShellContext.Provider value={value}>
-      <TooltipProvider>
-        {children}
+      <DirectionProvider direction={textDir}>
+        <DesignSystemMessagesProvider messages={dsMessages}>
+          <TooltipProvider>
+            {children}
 
-        {/* KIRAKIRA-Cerasus-inspired Appearance & Accent Personalization Modal */}
-      <Dialog
-        open={appearanceOpen}
-        onOpenChange={setAppearanceOpen}
-        title={t('appearance.title')}
-        description={t('appearance.subtitle')}
-        closeLabel={t('common.close')}
-      >
-        <div className="dkf-appearance-body" data-testid="appearance-modal-body">
-          <section className="dkf-appearance-section">
-            <h3 className="dkf-appearance-heading">
-              <Sun size={15} />
-              <span>{t('appearance.schemeSection')}</span>
-            </h3>
-            <div className="dkf-scheme-grid" role="radiogroup" aria-label={t('appearance.schemeSection')}>
-              <ThemeSchemeCard
-                mode="light"
-                label={t('appearance.light')}
-                selected={visualPrefs.themeType === 'light'}
-                testId="scheme-card-light"
-                onSelect={handleSchemeClick('light')}
-              />
-              <ThemeSchemeCard
-                mode="dark"
-                label={t('appearance.dark')}
-                selected={visualPrefs.themeType === 'dark'}
-                testId="scheme-card-dark"
-                onSelect={handleSchemeClick('dark')}
-              />
-              <ThemeSchemeCard
-                mode="system"
-                label={t('appearance.system')}
-                selected={visualPrefs.themeType === 'system'}
-                testId="scheme-card-system"
-                onSelect={handleSchemeClick('system')}
-              />
-            </div>
-          </section>
+            <SettingsCenterModal shell={value} />
 
-          <section className="dkf-appearance-section">
-            <h3 className="dkf-appearance-heading">
-              <Palette size={15} />
-              <span>{t('appearance.paletteSection')}</span>
-            </h3>
-            <div className="dkf-palette-grid" role="radiogroup" aria-label={t('appearance.paletteSection')}>
-              {PRESET_THEME_PALETTES.map(preset => (
-                <PaletteCard
-                  key={preset.id}
-                  title={t(preset.labelKey)}
-                  subtitle={preset.subtitle}
-                  accentHex={preset.hex}
-                  selected={visualPrefs.paletteId === preset.id}
-                  data-testid={`palette-card-${preset.id}`}
-                  onClick={() => selectPalette(preset.id)}
-                />
-              ))}
-
-              <Popover
-                side="top"
-                sideOffset={10}
-                trigger={
-                  <PaletteCard
-                    isCustom
-                    title={t('appearance.palette.custom')}
-                    subtitle={t('appearance.palette.customSubtitle')}
-                    accentHex={visualPrefs.customSeedHex}
-                    selected={visualPrefs.paletteId === 'custom'}
-                    data-testid="palette-card-custom"
-                    onClick={() => selectPalette('custom')}
-                  />
-                }
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--dkf-text-1)' }}>
-                    {t('appearance.colorPickerTitle')}
-                  </div>
-                  <ColorPicker
-                    value={visualPrefs.customSeedHex}
-                    onValueChange={setCustomSeedHex}
-                    hexPlaceholder={t('appearance.hexPlaceholder')}
-                  />
-                </div>
-              </Popover>
-            </div>
-          </section>
-
-          <section className="dkf-appearance-section">
-            <h3 className="dkf-appearance-heading">{t('appearance.experienceSection')}</h3>
-            <div className="dkf-switch-list">
-              <Switch
-                checked={visualPrefs.acrylicEnabled}
-                onCheckedChange={setAcrylicEnabled}
-                label={t('appearance.frostedGlass')}
-                description={t('appearance.frostedGlassDesc')}
-                testId="toggle-acrylic-switch"
-              />
-              <Switch
-                checked={visualPrefs.coloredDock}
-                onCheckedChange={setColoredDock}
-                label={t('appearance.coloredDock')}
-                description={t('appearance.coloredDockDesc')}
-                testId="toggle-colored-dock-switch"
-              />
-              <Switch
-                checked={visualPrefs.reducedMotion}
-                onCheckedChange={setReducedMotion}
-                label={t('appearance.reducedMotion')}
-                description={t('appearance.reducedMotionDesc')}
-                testId="toggle-reduced-motion-switch"
-              />
-            </div>
-          </section>
-        </div>
-      </Dialog>
-
-      {/* In-Place Login Continuation Modal */}
-      <Dialog
-        compact
-        open={loginOpen}
-        onOpenChange={open => {
-          setLoginOpen(open)
-          if (!open) setPendingIntent(null)
-        }}
-        title={t('auth.loginTitle')}
-        description={
-          pendingIntent
-            ? t('auth.continueAfterLogin', { action: pendingIntent.label })
-            : undefined
-        }
-        closeLabel={t('common.close')}
-      >
-        <form
-          data-testid="shell-login-form"
-          onSubmit={e => {
-            e.preventDefault()
-            void signInWithDisplayName(loginHandle)
-          }}
-          style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-        >
-          <TextField
-            value={loginHandle}
-            onValueChange={setLoginHandle}
-            placeholder={t('auth.nicknamePlaceholder')}
-            aria-label={t('auth.nicknamePlaceholder')}
-            clearLabel={t('common.clearInput')}
-          />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-            <Button
-              variant="ghost"
-              shape="capsule"
-              onClick={() => {
-                setLoginOpen(false)
-                setPendingIntent(null)
+            {/* In-Place Login Continuation Modal */}
+            <Dialog
+              compact
+              open={loginOpen}
+              onOpenChange={open => {
+                setLoginOpen(open)
+                if (!open) setPendingIntent(null)
               }}
+              title={t('auth.loginTitle')}
+              description={
+                pendingIntent
+                  ? t('auth.continueAfterLogin', { action: pendingIntent.label })
+                  : undefined
+              }
+              closeLabel={t('common.close')}
             >
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" variant="filled" shape="capsule" data-testid="shell-login-submit">
-              {t('common.confirm')}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+              <form
+                data-testid="shell-login-form"
+                onSubmit={e => {
+                  e.preventDefault()
+                  void signInWithDisplayName(loginHandle)
+                }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+              >
+                <TextField
+                  value={loginHandle}
+                  onValueChange={setLoginHandle}
+                  placeholder={t('auth.nicknamePlaceholder')}
+                  aria-label={t('auth.nicknamePlaceholder')}
+                  clearLabel={t('common.clearInput')}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                  <Button
+                    variant="tertiary"
+                    shape="capsule"
+                    onClick={() => {
+                      setLoginOpen(false)
+                      setPendingIntent(null)
+                    }}
+                  >
+                    {t('common.cancel')}
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    shape="capsule"
+                    data-testid="shell-login-submit"
+                  >
+                    {t('common.confirm')}
+                  </Button>
+                </div>
+              </form>
+            </Dialog>
 
-      <ToastStack items={toasts} onDismiss={dismissToast} closeLabel={t('common.close')} />
-      </TooltipProvider>
+            <ToastStack
+              manager={manager}
+              items={toasts}
+              onDismiss={dismissToast}
+              closeLabel={t('common.close')}
+            />
+          </TooltipProvider>
+        </DesignSystemMessagesProvider>
+      </DirectionProvider>
     </AppShellContext.Provider>
   )
 }

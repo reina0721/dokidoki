@@ -1,13 +1,17 @@
 import { Toggle as BaseToggle } from '@base-ui/react/toggle'
 import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
 import { attachRipple } from '../../motion/ripple.ts'
+import type { ControlSize } from '../control-contract.ts'
+
+const ToggleGroupSizeContext = createContext<ControlSize>('sm')
 
 export interface ToggleButtonProps {
   readonly value?: string
   readonly pressed?: boolean
   readonly defaultPressed?: boolean
   readonly onPressedChange?: (pressed: boolean) => void
+  readonly size?: ControlSize
   readonly disabled?: boolean
   readonly ariaLabel?: string
   readonly className?: string
@@ -20,12 +24,15 @@ export function ToggleButton({
   pressed,
   defaultPressed,
   onPressedChange,
+  size,
   disabled = false,
   ariaLabel,
   className,
   testId,
   children,
 }: ToggleButtonProps) {
+  const groupSize = useContext(ToggleGroupSizeContext)
+  const resolvedSize = size ?? groupSize
   const ref = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -43,7 +50,17 @@ export function ToggleButton({
       disabled={disabled}
       aria-label={ariaLabel}
       data-testid={testId}
-      className={['dkf-toggle-btn', className].filter(Boolean).join(' ')}
+      className={[
+        'dkf-toggle-btn',
+        resolvedSize === 'sm'
+          ? 'dkf-toggle-btn--sm'
+          : resolvedSize === 'lg'
+            ? 'dkf-toggle-btn--lg'
+            : null,
+        className,
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       {children}
     </BaseToggle>
@@ -54,6 +71,7 @@ export interface ToggleGroupProps {
   readonly value: readonly string[]
   readonly onValueChange: (next: string[]) => void
   readonly multiple?: boolean
+  readonly size?: ControlSize
   readonly disabled?: boolean
   readonly ariaLabel?: string
   readonly className?: string
@@ -65,6 +83,7 @@ export function ToggleGroup({
   value,
   onValueChange,
   multiple = true,
+  size = 'sm',
   disabled = false,
   ariaLabel,
   className,
@@ -72,16 +91,18 @@ export function ToggleGroup({
   children,
 }: ToggleGroupProps) {
   return (
-    <BaseToggleGroup
-      value={[...value]}
-      onValueChange={next => onValueChange(next)}
-      multiple={multiple}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      data-testid={testId}
-      className={['dkf-toggle-group', className].filter(Boolean).join(' ')}
-    >
-      {children}
-    </BaseToggleGroup>
+    <ToggleGroupSizeContext.Provider value={size}>
+      <BaseToggleGroup
+        value={[...value]}
+        onValueChange={next => onValueChange(next)}
+        multiple={multiple}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        data-testid={testId}
+        className={['dkf-toggle-group', className].filter(Boolean).join(' ')}
+      >
+        {children}
+      </BaseToggleGroup>
+    </ToggleGroupSizeContext.Provider>
   )
 }

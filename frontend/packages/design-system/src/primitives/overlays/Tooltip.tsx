@@ -25,9 +25,12 @@ export function TooltipProvider({
   )
 }
 
+export type TooltipPlacementSide = 'top' | 'right' | 'bottom' | 'left' | 'auto'
+
 export interface TooltipProps {
   readonly content: ReactNode
-  readonly side?: 'top' | 'right' | 'bottom' | 'left'
+  readonly side?: TooltipPlacementSide
+  readonly align?: 'start' | 'center' | 'end'
   readonly sideOffset?: number
   readonly disabled?: boolean
   readonly open?: boolean
@@ -39,11 +42,13 @@ export interface TooltipProps {
 /**
  * Borderless Tier 1 acrylic Tooltip bubble:
  * - Instant `0ms` handoff (`data-instant`) when sweeping across sibling triggers inside `TooltipProvider`.
+ * - Supports 4-way cardinal placement + `auto` viewport collision flip and wrapping long descriptions.
  * - Automatically suppressed on coarse touch pointers (`@media (hover: none) and (pointer: coarse)`).
  */
 export function Tooltip({
   content,
   side = 'top',
+  align = 'center',
   sideOffset = 8,
   disabled = false,
   open,
@@ -55,14 +60,22 @@ export function Tooltip({
     return children
   }
 
+  const resolvedSide = side === 'auto' ? 'top' : side
+
   return (
     <BaseTooltip.Root open={open} onOpenChange={onOpenChange}>
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner
-          side={side}
+          side={resolvedSide}
+          align={align}
           sideOffset={sideOffset}
           collisionPadding={12}
+          collisionAvoidance={
+            side === 'auto'
+              ? { side: 'flip', align: 'shift', fallbackAxisSide: 'end' }
+              : undefined
+          }
           style={{ zIndex: 'var(--dkf-z-toast)' }}
         >
           <BaseTooltip.Popup

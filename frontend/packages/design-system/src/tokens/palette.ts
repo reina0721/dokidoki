@@ -29,6 +29,24 @@ export interface HsvColor {
   readonly v: number
 }
 
+export interface HslColor {
+  /** Hue in degrees [0, 360) */
+  readonly h: number
+  /** Saturation in [0, 1] */
+  readonly s: number
+  /** Lightness in [0, 1] */
+  readonly l: number
+}
+
+export interface RgbByteColor {
+  /** Red channel in integers [0, 255] */
+  readonly r: number
+  /** Green channel in integers [0, 255] */
+  readonly g: number
+  /** Blue channel in integers [0, 255] */
+  readonly b: number
+}
+
 export interface ParsedHexAlpha {
   readonly hex: string
   readonly alpha: number
@@ -45,6 +63,10 @@ export function normalizeHexColor(raw?: string | null, fallback = DEFAULT_SEED_H
   const cleaned = raw.trim().replace(/^#/, '').toLowerCase()
   if (/^[0-9a-f]{8}$/.test(cleaned)) return `#${cleaned.slice(0, 6)}`
   if (/^[0-9a-f]{6}$/.test(cleaned)) return `#${cleaned}`
+  if (/^[0-9a-f]{4}$/.test(cleaned)) {
+    const [r, g, b] = cleaned
+    return `#${r}${r}${g}${g}${b}${b}`
+  }
   if (/^[0-9a-f]{3}$/.test(cleaned)) {
     const [r, g, b] = cleaned
     return `#${r}${r}${g}${g}${b}${b}`
@@ -60,6 +82,14 @@ export function parseHexWithAlpha(raw?: string | null, fallback = DEFAULT_SEED_H
     const alphaByte = Number.parseInt(cleaned.slice(6, 8), 16)
     return {
       hex: `#${cleaned.slice(0, 6)}`,
+      alpha: Math.round((alphaByte / 255) * 100) / 100,
+    }
+  }
+  if (/^[0-9a-f]{4}$/.test(cleaned)) {
+    const [r, g, b, a] = cleaned
+    const alphaByte = Number.parseInt(`${a}${a}`, 16)
+    return {
+      hex: `#${r}${r}${g}${g}${b}${b}`,
       alpha: Math.round((alphaByte / 255) * 100) / 100,
     }
   }
@@ -83,6 +113,23 @@ export function hexToRgbUnit(hex: string): RgbUnit {
     Number.parseInt(clean.slice(2, 4), 16) / 255,
     Number.parseInt(clean.slice(4, 6), 16) / 255,
   ]
+}
+
+export function hexToRgbBytes(hex: string): RgbByteColor {
+  const clean = normalizeHexColor(hex).slice(1)
+  return {
+    r: Number.parseInt(clean.slice(0, 2), 16),
+    g: Number.parseInt(clean.slice(2, 4), 16),
+    b: Number.parseInt(clean.slice(4, 6), 16),
+  }
+}
+
+export function rgbBytesToHex(rgb: RgbByteColor): string {
+  const toByte = (v: number) =>
+    Math.round(clamp(v, 0, 255))
+      .toString(16)
+      .padStart(2, '0')
+  return `#${toByte(rgb.r)}${toByte(rgb.g)}${toByte(rgb.b)}`
 }
 
 function toHexByte(unit: number): string {
@@ -135,6 +182,32 @@ export function hsvToHex(hsv: HsvColor): string {
   else if (h < 300) [rp, gp, bp] = [x, 0, c]
   else [rp, gp, bp] = [c, 0, x]
   return rgbUnitToHex([rp + m, gp + m, bp + m])
+}
+
+export function hsvToHsl(hsv: HsvColor): HslColor {
+  const h = ((hsv.h % 360) + 360) % 360
+  const s = clamp(hsv.s, 0, 1)
+  const v = clamp(hsv.v, 0, 1)
+  const l = v * (1 - s / 2)
+  const sl = l === 0 || l === 1 ? 0 : (v - l) / Math.min(l, 1 - l)
+  return { h, s: clamp(sl, 0, 1), l: clamp(l, 0, 1) }
+}
+
+export function hslToHsv(hsl: HslColor): HsvColor {
+  const h = ((hsl.h % 360) + 360) % 360
+  const s = clamp(hsl.s, 0, 1)
+  const l = clamp(hsl.l, 0, 1)
+  const v = l + s * Math.min(l, 1 - l)
+  const sv = v === 0 ? 0 : 2 * (1 - l / v)
+  return { h, s: clamp(sv, 0, 1), v: clamp(v, 0, 1) }
+}
+
+export function hexToHsl(hex: string): HslColor {
+  return hsvToHsl(hexToHsv(hex))
+}
+
+export function hslToHex(hsl: HslColor): string {
+  return hsvToHex(hslToHsv(hsl))
 }
 
 function srgbToLinear(c: number): number {
@@ -211,7 +284,12 @@ function buildSemanticToneVars(prefix: string, seed: string, isDark: boolean): R
   const onHex = lum > 0.42 ? '#18181b' : '#ffffff'
   const hoverHex = mixOklabHex(seed, '#ffffff', isDark ? 0.14 : 0.16)
   const pressedHex = mixOklabHex(seed, '#000000', 0.06)
-  const textHex = !isDark && lum > 0.38 ? mixOklabHex(seed, '#1f2328', 0.28) : isDark ? mixOklabHex(seed, '#ffffff', 0.18) : seed
+  const textHex =
+    !isDark && lum > 0.38
+      ? mixOklabHex(seed, '#1f2328', 0.28)
+      : isDark
+        ? mixOklabHex(seed, '#ffffff', 0.18)
+        : seed
   return {
     [`--dkf-${prefix}`]: seed,
     [`--dkf-on-${prefix}`]: onHex,
@@ -236,7 +314,6 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
   const normalized = normalizeHexColor(seedHex)
   const seedLum = relativeLuminance(normalized)
 
-  // Only rescue completely invisible extreme custom inputs (e.g. #000000 in dark mode, #ffffff in light mode)
   let accentHex = normalized
   if (isDark && seedLum < 0.03) {
     accentHex = mixOklabHex(normalized, '#ffffff', 0.52)
@@ -251,7 +328,6 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
 
   const canvasHex = isDark ? '#141416' : '#ffffff'
 
-  // Keep #f06e8e untouched as accentText; only gently deepen ultra-bright yellows/whites on light canvas
   let accentTextHex = accentHex
   if (!isDark && accentLum > 0.52) {
     accentTextHex = mixOklabHex(accentHex, '#1f2328', 0.36)
@@ -422,14 +498,6 @@ function getOrSyncDualThemeCache(doc: Document, seedHex: string): DualThemeStyle
   return nextCache
 }
 
-/**
- * Compiles BOTH Light and Dark token sets for the active `seedHex` once into a single
- * `<style data-dkf-palette="true">` stylesheet (`:root[data-seed][data-theme='light'|'dark']`,
- * specificity (0,3,0) > base `:root[data-theme='dark']` (0,2,0)).
- *
- * Switching Day <-> Night with the same `seedHex` becomes a pure O(1) `dataset.theme` flip
- * (< 0.1ms, zero OKLab recalculation and zero 65-property inline `style.setProperty` loops).
- */
 export function syncDualThemePaletteStylesheet(doc: Document, seedHex: string): string {
   return getOrSyncDualThemeCache(doc, seedHex).seedHex
 }
@@ -444,7 +512,6 @@ export function applyDerivedThemeToElement(
 
   if (doc && el === doc.documentElement) {
     const cache = getOrSyncDualThemeCache(doc, normalized)
-    // Remove temporary SSR boot-script inline accent stub so the dual-theme stylesheet owns cascade cleanly
     if (el.style.getPropertyValue('--dkf-accent')) {
       el.style.removeProperty('--dkf-accent')
     }

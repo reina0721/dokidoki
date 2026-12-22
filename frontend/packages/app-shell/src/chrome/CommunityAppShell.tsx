@@ -1,30 +1,38 @@
 import {
   AcrylicSurface,
+  Autocomplete,
+  Avatar,
+  BrandLogo,
   Button,
   Compass,
+  DropdownMenu,
   Flame,
   FolderHeart,
   Globe,
+  History,
+  Keyboard,
   Layers,
   LogIn,
   LogOut,
   Moon,
   Palette,
-  Popover,
   Search,
+  Settings,
   SoftIconButton,
-  Sparkles,
   Sun,
-  TextField,
+  Tooltip,
   Upload,
-  User,
   resolveTransitionOriginFromEvent,
+  type AutocompleteSuggestionGroup,
+  type MenuEntry,
 } from '@dokidoki/design-system'
 import { SUPPORTED_LOCALES, type SupportedLocale, type TranslationKey } from '@dokidoki/i18n'
-import { useState, type MouseEvent, type ReactNode } from 'react'
-import { useAppShell } from '../intents-and-slots/index.tsx'
+import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { RECENT_SEARCH_STORAGE_KEY, useAppShell } from '../intents-and-slots/index.tsx'
+import { TopRouteProgressBar } from './TopRouteProgressBar.tsx'
 
 export type ShellNavDestinationId = 'discover' | 'following' | 'partitions' | 'library' | 'studio'
+export type ShellLayoutMode = 'standard' | 'wide' | 'immersive' | 'viewport-locked'
 
 interface NavDestination {
   readonly id: ShellNavDestinationId
@@ -48,20 +56,31 @@ const LOCALE_LABELS: Record<SupportedLocale, string> = {
   ko: '한국어',
 }
 
+const TRENDING_TOPICS = ['4K 舞台', 'OtoMAD', '水彩插画', 'VOCALOID'] as const
+const SHELL_INSET_STYLE_ATTR = 'data-dkf-shell-inset'
+
 export interface CommunityAppShellProps {
   readonly activeNav?: ShellNavDestinationId
   readonly onSelectNav?: (id: ShellNavDestinationId) => void
   readonly searchQuery?: string
   readonly onSearchQueryChange?: (next: string) => void
   readonly onSearchSubmit?: (query: string) => void
+  readonly layout?: ShellLayoutMode
+  readonly routeLoading?: boolean
+  readonly bottomSlot?: ReactNode
   readonly children: ReactNode
 }
 
 /**
  * Borderless Community Application Shell:
- * - Translucent floating capsule TopBar with borderless search box, language selector,
- *   KIRAKIRA Appearance panel trigger, Day/Night circular transition button, and Login capsule.
- * - Desktop left floating capsule Dock + Mobile safe-area bottom capsule Dock (with optional Colored Dock mode).
+ * - Top 2px route progress bar (`TopRouteProgressBar`).
+ * - Translucent floating capsule TopBar with `BrandLogo`, `Autocomplete` instant search
+ *   (recent history + trending topics + `/` shortcut hint), single-choice Locale `DropdownMenu`,
+ *   Settings Workbench trigger, Day/Night circular transition button, and Account `DropdownMenu`
+ *   (preventing accidental single-click sign-out).
+ * - Desktop left floating capsule Dock with `Tooltip` labels + Mobile safe-area bottom capsule Dock.
+ * - Multi-mode layout slots (`standard | wide | immersive | viewport-locked`) and `bottomSlot`
+ *   automatic inset coordination with `ToastStack` without polluting `document.documentElement.style`.
  */
 export function CommunityAppShell({
   activeNav = 'discover',
@@ -69,36 +88,208 @@ export function CommunityAppShell({
   searchQuery: controlledSearch,
   onSearchQueryChange,
   onSearchSubmit,
+  layout = 'standard',
+  routeLoading = false,
+  bottomSlot,
   children,
 }: CommunityAppShellProps) {
   const {
+    ports,
     locale,
     setLocale,
     t,
     visualPrefs,
+    browsingPrefs,
     isDark,
     toggleDarkMode,
-    setAppearanceOpen,
+    openSettingsCenter,
+    registerSearchInput,
     session,
     openLoginModal,
     signOut,
   } = useAppShell()
 
   const [localSearch, setLocalSearch] = useState('')
+  const [recentSearches, setRecentSearches] = useState<readonly string[]>([])
+  const [compactBrand, setCompactBrand] = useState(false)
+
   const searchValue = controlledSearch ?? localSearch
+  const hasBottomSlot = Boolean(bottomSlot)
+
+  useEffect(() => {
+    let cancelled = false
+    void ports.storage.getJSON<readonly string[]>(RECENT_SEARCH_STORAGE_KEY).then(saved => {
+      if (cancelled || !Array.isArray(saved)) return
+      setRecentSearches(saved.filter(x => typeof x === 'string' && x.trim().length > 0).slice(0, 6))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [ports])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 559px)')
+    const sync = () => setCompactBrand(mq.matches)
+    sync()
+    mq.addEventListener?.('change', sync)
+    return () => mq.removeEventListener?.('change', sync)
+  }, [])
+
+  // Coordinate bottomSlot clearance via head stylesheet so documentElement.style stays 100% clean
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    let styleEl = document.head.querySelector<HTMLStyleElement>(`style[${SHELL_INSET_STYLE_ATTR}="true"]`)
+    if (!hasBottomSlot) {
+      styleEl?.remove()
+      return
+    }
+    if (!styleEl) {
+      styleEl = document.createElement('style')
+      styleEl.setAttribute(SHELL_INSET_STYLE_ATTR, 'true')
+      document.head.appendChild(styleEl)
+    }
+    styleEl.textContent = ':root { --dkf-shell-bottom-inset: 68px; }'
+    return () => {
+      styleEl?.remove()
+    }
+  }, [hasBottomSlot])
+
+  const persistRecentSearches = useCallback(
+    (next: readonly string[]) => {
+      setRecentSearches(next)
+      void ports.storage.setJSON(RECENT_SEARCH_STORAGE_KEY, next)
+    },
+    [ports.storage],
+  )
+
   const updateSearch = (next: string) => {
     setLocalSearch(next)
     onSearchQueryChange?.(next)
   }
+
+  const handleCommitSearch = (rawQuery: string) => {
+    const trimmed = rawQuery.trim()
+    if (trimmed.length > 0) {
+      const deduped = [trimmed, ...recentSearches.filter(q => q !== trimmed)].slice(0, 6)
+      persistRecentSearches(deduped)
+    }
+    onSearchSubmit?.(trimmed)
+  }
+
+  const searchGroups = useMemo<readonly AutocompleteSuggestionGroup[]>(() => {
+    const groups: AutocompleteSuggestionGroup[] = []
+    if (recentSearches.length > 0) {
+      groups.push({
+        id: 'recent',
+        label: t('search.recent'),
+        action: (
+          <Button
+            size="sm"
+            variant="tertiary"
+            testId="shell-search-clear-history"
+            onMouseDown={e => e.preventDefault()}
+            onClick={() => persistRecentSearches([])}
+            style={{ minHeight: '22px', padding: '0 6px', fontSize: '11.5px' }}
+          >
+            {t('search.clearHistory')}
+          </Button>
+        ),
+        items: recentSearches.map(term => ({
+          id: `recent-${term}`,
+          value: term,
+          leading: <History size={14} />,
+          removeLabel: `${t('common.clearInput')} ${term}`,
+          onRemove: () => persistRecentSearches(recentSearches.filter(x => x !== term)),
+        })),
+      })
+    }
+
+    if (!browsingPrefs.hideTrending) {
+      groups.push({
+        id: 'trending',
+        label: t('search.trending'),
+        items: TRENDING_TOPICS.map((topic, idx) => ({
+          id: `trend-${idx}`,
+          value: topic,
+          leading: <Flame size={14} style={{ color: 'var(--dkf-accent-text)' }} />,
+        })),
+      })
+    }
+    return groups
+  }, [browsingPrefs.hideTrending, persistRecentSearches, recentSearches, t])
+
+  const localeMenuItems = useMemo<readonly MenuEntry[]>(
+    () => [
+      {
+        type: 'radio-group',
+        id: 'locale-radios',
+        label: t('common.language'),
+        value: locale,
+        onValueChange: next => setLocale(next as SupportedLocale),
+        options: SUPPORTED_LOCALES.map(code => ({
+          value: code,
+          label: LOCALE_LABELS[code],
+        })),
+      },
+    ],
+    [locale, setLocale, t],
+  )
+
+  const accountMenuItems = useMemo<readonly MenuEntry[]>(
+    () => [
+      {
+        id: 'watch-later',
+        label: t('account.watchLater'),
+        icon: <FolderHeart size={15} />,
+        onSelect: () => onSelectNav?.('library'),
+      },
+      {
+        id: 'studio',
+        label: t('account.studio'),
+        icon: <Upload size={15} />,
+        onSelect: () => onSelectNav?.('studio'),
+      },
+      {
+        id: 'settings',
+        label: t('account.settings'),
+        icon: <Settings size={15} />,
+        onSelect: () => openSettingsCenter('appearance'),
+      },
+      {
+        id: 'shortcuts',
+        label: t('account.shortcuts'),
+        icon: <Keyboard size={15} />,
+        shortcut: '?',
+        onSelect: () => openSettingsCenter('shortcuts'),
+      },
+      { type: 'separator', id: 'account-sep' },
+      {
+        id: 'logout',
+        label: t('nav.logout'),
+        icon: <LogOut size={15} />,
+        danger: true,
+        onSelect: signOut,
+      },
+    ],
+    [onSelectNav, openSettingsCenter, signOut, t],
+  )
 
   const handleToggleDark = (event: MouseEvent<HTMLButtonElement>) => {
     void toggleDarkMode(resolveTransitionOriginFromEvent(event))
   }
 
   return (
-    <div className="dkf-shell">
+    <div className="dkf-shell" data-layout={layout} data-has-bottom-slot={hasBottomSlot ? 'true' : undefined}>
+      <TopRouteProgressBar active={routeLoading} />
+
       <header className="dkf-shell-topbar">
-        <AcrylicSurface tier="floating" radius="pill" className="dkf-shell-topbar__bar" data-testid="shell-topbar">
+        <AcrylicSurface
+          tier="floating"
+          radius="pill"
+          className="dkf-shell-topbar__bar"
+          data-testid="shell-topbar"
+        >
           <a
             href="/"
             className="dkf-shell-brand"
@@ -109,51 +300,40 @@ export function CommunityAppShell({
               }
             }}
           >
-            <span className="dkf-shell-brand__mark" aria-hidden="true">
-              <Sparkles size={15} />
-            </span>
-            <span className="dkf-shell-brand__wordmark">DokiDoki</span>
+            <BrandLogo collapsed={compactBrand} />
           </a>
 
           <div className="dkf-shell-search">
-            <TextField
+            <Autocomplete
+              inputRef={registerSearchInput}
               value={searchValue}
               onValueChange={updateSearch}
-              onSubmitEnter={val => onSearchSubmit?.(val.trim())}
+              onSubmit={handleCommitSearch}
+              groups={searchGroups}
+              shortcutHint="/"
               placeholder={t('common.searchPlaceholder')}
               clearLabel={t('common.clearInput')}
               leadingIcon={<Search size={15} />}
-              aria-label={t('common.searchPlaceholder')}
-              data-testid="shell-search-input"
+              ariaLabel={t('common.searchPlaceholder')}
+              testId="shell-search-input"
             />
           </div>
 
           <div className="dkf-shell-actions">
-            <Popover
+            <DropdownMenu
+              align="end"
+              testId="locale-menu"
+              items={localeMenuItems}
               trigger={
                 <SoftIconButton label={t('common.language')} data-testid="locale-popover-trigger">
                   <Globe size={18} />
                 </SoftIconButton>
               }
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                {SUPPORTED_LOCALES.map(code => (
-                  <Button
-                    key={code}
-                    size="sm"
-                    variant={locale === code ? 'tonal' : 'ghost'}
-                    onClick={() => setLocale(code)}
-                    style={{ justifyContent: 'flex-start' }}
-                  >
-                    {LOCALE_LABELS[code]}
-                  </Button>
-                ))}
-              </div>
-            </Popover>
+            />
 
             <SoftIconButton
               label={t('nav.appearance')}
-              onClick={() => setAppearanceOpen(true)}
+              onClick={() => openSettingsCenter('appearance')}
               data-testid="open-appearance-btn"
             >
               <Palette size={18} />
@@ -168,21 +348,35 @@ export function CommunityAppShell({
             </SoftIconButton>
 
             {session.authenticated ? (
-              <Button
-                size="sm"
-                variant="tonal"
-                shape="capsule"
-                onClick={signOut}
-                data-testid="shell-account-btn"
-              >
-                <User size={14} />
-                <span>{session.displayName}</span>
-                <LogOut size={13} />
-              </Button>
+              <DropdownMenu
+                align="end"
+                testId="shell-account-menu"
+                items={accountMenuItems}
+                header={
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Avatar size="xs" fallback={session.displayName} />
+                    <span style={{ fontSize: '13px', fontWeight: 750, color: 'var(--dkf-text-1)' }}>
+                      {session.displayName}
+                    </span>
+                  </div>
+                }
+                trigger={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    shape="capsule"
+                    aria-label={t('account.menuLabel')}
+                    data-testid="shell-account-btn"
+                  >
+                    <Avatar size="xs" fallback={session.displayName} />
+                    <span>{session.displayName}</span>
+                  </Button>
+                }
+              />
             ) : (
               <Button
                 size="sm"
-                variant="filled"
+                variant="primary"
                 shape="capsule"
                 onClick={openLoginModal}
                 data-testid="shell-login-btn"
@@ -195,70 +389,87 @@ export function CommunityAppShell({
         </AcrylicSurface>
       </header>
 
-      <nav aria-label="Primary Desktop Dock">
-        <AcrylicSurface
-          tier="floating"
-          radius="pill"
-          tinted={visualPrefs.coloredDock}
-          className="dkf-shell-dock"
-          data-testid="shell-desktop-dock"
-        >
-          {NAV_DESTINATIONS.map(item => (
-            <SoftIconButton
-              key={item.id}
-              label={t(item.labelKey)}
-              active={activeNav === item.id}
-              onTinted={visualPrefs.coloredDock}
-              dockIndicator="left"
-              onClick={() => onSelectNav?.(item.id)}
-              data-testid={`dock-item-${item.id}`}
+      {layout !== 'immersive' ? (
+        <>
+          <nav aria-label="Primary Desktop Dock">
+            <AcrylicSurface
+              tier="floating"
+              radius="pill"
+              tinted={visualPrefs.coloredDock}
+              className="dkf-shell-dock"
+              data-testid="shell-desktop-dock"
             >
-              {item.icon}
-            </SoftIconButton>
-          ))}
-          <span className="dkf-shell-dock__divider" aria-hidden="true" />
-          <SoftIconButton
-            label={t('nav.appearance')}
-            onTinted={visualPrefs.coloredDock}
-            onClick={() => setAppearanceOpen(true)}
-            data-testid="dock-appearance-btn"
-          >
-            <Palette size={18} />
-          </SoftIconButton>
-          <SoftIconButton
-            label={isDark ? t('appearance.light') : t('appearance.dark')}
-            onTinted={visualPrefs.coloredDock}
-            onClick={handleToggleDark}
-          >
-            {isDark ? <Sun size={18} /> : <Moon size={18} />}
-          </SoftIconButton>
-        </AcrylicSurface>
-      </nav>
+              {NAV_DESTINATIONS.map(item => (
+                <Tooltip key={item.id} side="right" content={t(item.labelKey)}>
+                  <SoftIconButton
+                    label={t(item.labelKey)}
+                    active={activeNav === item.id}
+                    onTinted={visualPrefs.coloredDock}
+                    dockIndicator="left"
+                    onClick={() => onSelectNav?.(item.id)}
+                    data-testid={`dock-item-${item.id}`}
+                  >
+                    {item.icon}
+                  </SoftIconButton>
+                </Tooltip>
+              ))}
+              <span className="dkf-shell-dock__divider" aria-hidden="true" />
+              <Tooltip side="right" content={t('nav.appearance')}>
+                <SoftIconButton
+                  label={t('nav.appearance')}
+                  onTinted={visualPrefs.coloredDock}
+                  onClick={() => openSettingsCenter('appearance')}
+                  data-testid="dock-appearance-btn"
+                >
+                  <Palette size={18} />
+                </SoftIconButton>
+              </Tooltip>
+              <Tooltip side="right" content={isDark ? t('appearance.light') : t('appearance.dark')}>
+                <SoftIconButton
+                  label={isDark ? t('appearance.light') : t('appearance.dark')}
+                  onTinted={visualPrefs.coloredDock}
+                  onClick={handleToggleDark}
+                >
+                  {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                </SoftIconButton>
+              </Tooltip>
+            </AcrylicSurface>
+          </nav>
 
-      <nav aria-label="Primary Mobile Dock">
-        <AcrylicSurface
-          tier="floating"
-          radius="pill"
-          tinted={visualPrefs.coloredDock}
-          className="dkf-shell-mobile-dock"
-          data-testid="shell-mobile-dock"
-        >
-          {NAV_DESTINATIONS.map(item => (
-            <SoftIconButton
-              key={item.id}
-              label={t(item.labelKey)}
-              active={activeNav === item.id}
-              onTinted={visualPrefs.coloredDock}
-              dockIndicator="bottom"
-              onClick={() => onSelectNav?.(item.id)}
+          <nav aria-label="Primary Mobile Dock">
+            <AcrylicSurface
+              tier="floating"
+              radius="pill"
+              tinted={visualPrefs.coloredDock}
+              className="dkf-shell-mobile-dock"
+              data-testid="shell-mobile-dock"
             >
-              {item.icon}
-            </SoftIconButton>
-          ))}
-        </AcrylicSurface>
-      </nav>
+              {NAV_DESTINATIONS.map(item => (
+                <SoftIconButton
+                  key={item.id}
+                  label={t(item.labelKey)}
+                  active={activeNav === item.id}
+                  onTinted={visualPrefs.coloredDock}
+                  dockIndicator="bottom"
+                  onClick={() => onSelectNav?.(item.id)}
+                >
+                  {item.icon}
+                </SoftIconButton>
+              ))}
+            </AcrylicSurface>
+          </nav>
+        </>
+      ) : null}
 
       <main className="dkf-shell-main">{children}</main>
+
+      {bottomSlot ? (
+        <aside className="dkf-shell-bottom-slot" data-testid="shell-bottom-slot">
+          <AcrylicSurface tier="floating" radius="lg" className="dkf-shell-bottom-slot__bar">
+            {bottomSlot}
+          </AcrylicSurface>
+        </aside>
+      ) : null}
     </div>
   )
 }

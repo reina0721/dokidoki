@@ -1,10 +1,12 @@
 import { Popover as BasePopover } from '@base-ui/react/popover'
 import type { ReactElement, ReactNode } from 'react'
 
+export type PopoverPlacementSide = 'top' | 'bottom' | 'left' | 'right' | 'auto'
+
 export interface PopoverProps {
   readonly trigger: ReactElement
   readonly children: ReactNode
-  readonly side?: 'top' | 'bottom' | 'left' | 'right'
+  readonly side?: PopoverPlacementSide
   readonly align?: 'start' | 'center' | 'end'
   readonly sideOffset?: number
   readonly noPadding?: boolean
@@ -14,7 +16,8 @@ export interface PopoverProps {
 }
 
 /**
- * Borderless Tier 1 specular acrylic anchored Popover (`Flyout`).
+ * Borderless Tier 1 specular acrylic anchored Popover (`Flyout`) supporting 4-way
+ * cardinal placement + `auto` viewport-collision best-fit flip (matching KIRAKIRA Flyout matrix).
  */
 export function Popover({
   trigger,
@@ -27,15 +30,21 @@ export function Popover({
   onOpenChange,
   testId,
 }: PopoverProps) {
+  const resolvedSide = side === 'auto' ? 'bottom' : side
   return (
     <BasePopover.Root open={open} onOpenChange={onOpenChange}>
       <BasePopover.Trigger render={trigger} />
       <BasePopover.Portal>
         <BasePopover.Positioner
-          side={side}
+          side={resolvedSide}
           align={align}
           sideOffset={sideOffset}
           collisionPadding={16}
+          collisionAvoidance={
+            side === 'auto'
+              ? { side: 'flip', align: 'shift', fallbackAxisSide: 'end' }
+              : undefined
+          }
           style={{ zIndex: 'var(--dkf-z-popover)' }}
         >
           <BasePopover.Popup

@@ -129,6 +129,12 @@ const BORDERLESS_BLOCK_SELECTOR_PREFIXES = [
   '.dkf-palette-card',
   '.dkf-scheme-card',
   '.dkf-toast-card',
+  '.dkf-datetime-trigger',
+  '.dkf-cropper',
+  '.dkf-rich-comment',
+  '.dkf-status-stage',
+  '.dkf-mini-stage',
+  '.dkf-route-progress',
 ]
 
 /**

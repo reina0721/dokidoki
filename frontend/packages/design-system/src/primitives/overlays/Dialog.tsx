@@ -2,6 +2,8 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
+import { useDesignSystemMessages } from '../control-contract.ts'
+import { ScrollArea } from '../navigation/ScrollArea.tsx'
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl'
 
@@ -13,6 +15,7 @@ export interface DialogProps {
   readonly closeLabel?: string
   readonly size?: DialogSize
   readonly compact?: boolean
+  readonly noBodyPadding?: boolean
   readonly footer?: ReactNode
   readonly testId?: string
   readonly children: ReactNode
@@ -20,20 +23,22 @@ export interface DialogProps {
 
 /**
  * Borderless Tier 2 specular acrylic Modal Dialog with non-swallowing exit backdrop,
- * supporting `sm | md | lg | xl` widths and an optional action footer slot.
+ * fixed header/footer chrome, and internal `ScrollArea` body scrolling.
  */
 export function Dialog({
   open,
   onOpenChange,
   title,
   description,
-  closeLabel = 'Close',
+  closeLabel,
   size,
   compact = false,
+  noBodyPadding = false,
   footer,
   testId,
   children,
 }: DialogProps) {
+  const messages = useDesignSystemMessages()
   const resolvedSize: DialogSize = size ?? (compact ? 'sm' : 'md')
   const sizeClass =
     resolvedSize === 'sm'
@@ -65,16 +70,8 @@ export function Dialog({
               'opacity 210ms var(--dkf-ease-out-max), transform 230ms var(--dkf-ease-out-damped)',
           }}
         >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              justifyContent: 'space-between',
-              gap: '16px',
-              marginBottom: '16px',
-            }}
-          >
-            <div>
+          <div className="dkf-dialog-popup__header">
+            <div style={{ minWidth: 0 }}>
               <BaseDialog.Title style={{ margin: 0, fontSize: '18px', fontWeight: 750, letterSpacing: '-0.01em' }}>
                 {title}
               </BaseDialog.Title>
@@ -86,18 +83,18 @@ export function Dialog({
             </div>
             <BaseDialog.Close
               render={
-                <SoftIconButton size="sm" label={closeLabel}>
+                <SoftIconButton size="sm" label={closeLabel ?? messages.close}>
                   <X size={17} />
                 </SoftIconButton>
               }
             />
           </div>
-          <div>{children}</div>
-          {footer ? (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
-              {footer}
-            </div>
-          ) : null}
+
+          <ScrollArea className="dkf-dialog-popup__body">
+            <div style={noBodyPadding ? undefined : { paddingRight: '2px' }}>{children}</div>
+          </ScrollArea>
+
+          {footer ? <div className="dkf-dialog-popup__footer">{footer}</div> : null}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>

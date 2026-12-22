@@ -1,25 +1,26 @@
 import { Loader2 } from 'lucide-react'
 import {
-  forwardRef,
   useEffect,
-  useImperativeHandle,
   useRef,
   useState,
-  type ComponentPropsWithoutRef,
+  type ComponentPropsWithRef,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { fireConfetti } from '../../motion/confetti.ts'
 import { attachRipple } from '../../motion/ripple.ts'
+import { resolveTestId, type ControlSize } from '../control-contract.ts'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'filled' | 'tonal' | 'ghost'
+export type ButtonVariant = 'primary' | 'secondary' | 'tertiary'
 export type ButtonSeverity = 'default' | 'success' | 'warning' | 'danger'
 
-export interface ButtonProps extends ComponentPropsWithoutRef<'button'> {
+export interface ButtonProps extends Omit<ComponentPropsWithRef<'button'>, 'ref'> {
+  readonly ref?: Ref<HTMLButtonElement | HTMLAnchorElement>
   readonly variant?: ButtonVariant
   readonly severity?: ButtonSeverity
   readonly shape?: 'rounded' | 'capsule'
-  readonly size?: 'sm' | 'md' | 'lg'
+  readonly size?: ControlSize
   readonly leadingIcon?: ReactNode
   readonly trailingIcon?: ReactNode
   readonly loading?: boolean
@@ -32,66 +33,78 @@ export interface ButtonProps extends ComponentPropsWithoutRef<'button'> {
   readonly children: ReactNode
 }
 
-function normalizeVariant(variant: ButtonVariant): 'filled' | 'tonal' | 'ghost' {
-  if (variant === 'primary' || variant === 'filled') return 'filled'
-  if (variant === 'secondary' || variant === 'tonal') return 'tonal'
+function variantCssSuffix(variant: ButtonVariant): 'filled' | 'tonal' | 'ghost' {
+  if (variant === 'primary') return 'filled'
+  if (variant === 'secondary') return 'tonal'
   return 'ghost'
 }
 
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (!ref) return
+  if (typeof ref === 'function') {
+    ref(value)
+  } else {
+    ;(ref as { current: T | null }).current = value
+  }
+}
+
 /**
- * Borderless, stable-corner tactile button (KIRAKIRA hierarchy + severities):
- * - Constant warm corner radius (`10px`/`12px` rounded or geometric capsule — never collapses to square).
- * - Supports `primary (filled)` / `secondary (tonal)` / `tertiary (ghost)` × `default / success / warning / danger`.
+ * Borderless, stable-corner tactile button with unified `primary | secondary | tertiary` vocabulary:
+ * - Constant warm corner radius (`32 / 38 / 44px` height grid or geometric capsule — never collapses to square).
+ * - Supports `primary` / `secondary` / `tertiary` × `default / success / warning / danger`.
  * - Preserves exact label box width (`0px` shift) during async loading with automatic re-entry lock.
- * - Optional `confetti` micro-delight burst and native `<a>` link rendering (`href`) for middle-click support.
+ * - Attaches feathered water ripples and native React 19 `ref` consistently on both `<button>` and `<a href>`.
  */
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  {
-    variant = 'tonal',
-    severity = 'default',
-    shape = 'rounded',
-    size = 'md',
-    leadingIcon,
-    trailingIcon,
-    loading = false,
-    confetti = false,
-    href,
-    target,
-    rel,
-    testId,
-    onAsyncClick,
-    onClick,
-    disabled,
-    type = 'button',
-    className,
-    children,
-    ...rest
-  },
-  forwardedRef,
-) {
-  const localRef = useRef<HTMLButtonElement>(null)
-  useImperativeHandle(forwardedRef, () => localRef.current as HTMLButtonElement)
+export function Button({
+  ref: externalRef,
+  variant = 'secondary',
+  severity = 'default',
+  shape = 'rounded',
+  size = 'md',
+  leadingIcon,
+  trailingIcon,
+  loading = false,
+  confetti = false,
+  href,
+  target,
+  rel,
+  testId,
+  onAsyncClick,
+  onClick,
+  disabled,
+  type = 'button',
+  className,
+  children,
+  ...rest
+}: ButtonProps) {
+  const hostRef = useRef<HTMLButtonElement | HTMLAnchorElement | null>(null)
   const [asyncPending, setAsyncPending] = useState(false)
   const isBusy = loading || asyncPending
   const isDisabled = Boolean(disabled || isBusy)
-  const resolvedVariant = normalizeVariant(variant)
+  const cssVariant = variantCssSuffix(variant)
+  const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
 
   useEffect(() => {
-    if (!localRef.current) return
-    return attachRipple(localRef.current, {
+    if (!hostRef.current) return
+    return attachRipple(hostRef.current, {
       disabled: isDisabled,
       tone:
-        resolvedVariant === 'filled'
+        cssVariant === 'filled'
           ? 'on-accent'
-          : resolvedVariant === 'tonal'
+          : cssVariant === 'tonal'
             ? 'tinted'
             : 'neutral',
     })
-  }, [isDisabled, resolvedVariant])
+  }, [cssVariant, isDisabled, href])
+
+  const setHostNode = (node: HTMLButtonElement | HTMLAnchorElement | null) => {
+    hostRef.current = node
+    assignRef(externalRef, node)
+  }
 
   const classes = [
     'dkf-btn',
-    `dkf-btn--${resolvedVariant}`,
+    `dkf-btn--${cssVariant}`,
     severity !== 'default' ? `dkf-btn--sev-${severity}` : null,
     shape === 'capsule' ? 'dkf-btn--capsule' : null,
     size === 'sm' ? 'dkf-btn--sm' : size === 'lg' ? 'dkf-btn--lg' : null,
@@ -101,23 +114,31 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     .join(' ')
 
   const triggerConfetti = () => {
-    if (!confetti || !localRef.current) return
-    const rect = localRef.current.getBoundingClientRect()
+    if (!confetti || !hostRef.current) return
+    const rect = hostRef.current.getBoundingClientRect()
     fireConfetti({
       originX: rect.left + rect.width / 2,
       originY: rect.top + rect.height / 2,
     })
   }
 
-  if (href && !isDisabled) {
+  if (href) {
     return (
       <a
-        href={href}
+        ref={setHostNode}
+        href={isDisabled ? undefined : href}
         target={target}
         rel={rel}
-        data-testid={testId}
+        aria-disabled={isDisabled || undefined}
+        tabIndex={isDisabled ? -1 : rest.tabIndex}
+        data-testid={resolvedTestId}
         className={classes}
+        style={isDisabled ? { opacity: 0.56, pointerEvents: 'none', ...rest.style } : rest.style}
         onClick={e => {
+          if (isDisabled) {
+            e.preventDefault()
+            return
+          }
           triggerConfetti()
           onClick?.(e as unknown as MouseEvent<HTMLButtonElement>)
         }}
@@ -145,14 +166,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
   return (
     <button
-      ref={localRef}
+      {...rest}
+      ref={setHostNode}
       type={type}
       disabled={isDisabled}
       aria-busy={isBusy || undefined}
-      data-testid={testId}
+      data-testid={resolvedTestId}
       className={classes}
       onClick={handleClick}
-      {...rest}
     >
       <span className={['dkf-btn__label', isBusy ? 'dkf-btn__label--hidden' : null].filter(Boolean).join(' ')}>
         {leadingIcon}
@@ -166,4 +187,4 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ) : null}
     </button>
   )
-})
+}

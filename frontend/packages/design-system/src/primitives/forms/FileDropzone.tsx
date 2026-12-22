@@ -2,84 +2,131 @@ import { FileUp, Image as ImageIcon, RefreshCw, X } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { attachRipple } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
+import { useDesignSystemMessages, useFieldControl } from '../control-contract.ts'
 
 export interface FileDropzoneProps {
   readonly accept?: string
+  readonly multiple?: boolean
+  readonly maxSizeBytes?: number
   readonly hintText?: string
   readonly subHintText?: string
   readonly rechooseLabel?: string
   readonly removeLabel?: string
   readonly previewSrc?: string | null
   readonly fileName?: string | null
+  readonly invalid?: boolean
   readonly disabled?: boolean
   readonly testId?: string
   readonly onFilesSelected?: (files: File[]) => void
+  readonly onValidationError?: (reason: string) => void
   readonly onClear?: () => void
 }
 
+interface LocalPickedItem {
+  readonly name: string
+  readonly previewUrl: string | null
+}
+
 /**
- * Borderless recessed file & cover dropzone inspired by KIRAKIRA `FilePicker.vue`.
- * Encapsulates hidden `<input type="file">` inside `@dokidoki/design-system` so no domain
- * ever needs raw `<input>` tags.
+ * Borderless recessed file & cover dropzone inspired by KIRAKIRA `FilePicker.vue`,
+ * integrated with `<Field>`, supporting single & `multiple` image grid previews,
+ * `maxSizeBytes` validation with 2px coral-red error stripe, and full keyboard flow.
  */
 export function FileDropzone({
   accept = 'image/*',
-  hintText = '点击选择或将文件拖拽至此处',
+  multiple = false,
+  maxSizeBytes,
+  hintText,
   subHintText,
-  rechooseLabel = 'Rechoose',
-  removeLabel = 'Remove',
+  rechooseLabel,
+  removeLabel,
   previewSrc: controlledPreview,
   fileName: controlledName,
-  disabled = false,
+  invalid: propInvalid,
+  disabled: propDisabled,
   testId = 'file-dropzone',
   onFilesSelected,
+  onValidationError,
   onClear,
 }: FileDropzoneProps) {
+  const messages = useDesignSystemMessages()
+  const [sizeError, setSizeError] = useState<string | null>(null)
+  const fieldCtrl = useFieldControl({
+    invalid: propInvalid || Boolean(sizeError),
+    disabled: propDisabled,
+  })
   const hostRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const rechooseBtnRef = useRef<HTMLButtonElement>(null)
   const [dragover, setDragover] = useState(false)
-  const [localName, setLocalName] = useState<string | null>(null)
-  const [localPreview, setLocalPreview] = useState<string | null>(null)
+  const [localItems, setLocalItems] = useState<readonly LocalPickedItem[]>([])
 
-  const activeName = controlledName ?? localName
-  const activePreview = controlledPreview ?? localPreview
-  const isPicked = Boolean(activeName || activePreview)
+  const hasControlled = Boolean(controlledName || controlledPreview)
+  const isPicked = hasControlled || localItems.length > 0
+  const isDisabled = fieldCtrl.disabled
+
+  useEffect(() => {
+    fieldCtrl.bindFocusTarget(isPicked ? rechooseBtnRef.current : hostRef.current)
+  }, [fieldCtrl, isPicked])
 
   useEffect(() => {
     if (!hostRef.current) return
-    return attachRipple(hostRef.current, { disabled: disabled || isPicked, tone: 'tinted' })
-  }, [disabled, isPicked])
+    return attachRipple(hostRef.current, { disabled: isDisabled || isPicked, tone: 'tinted' })
+  }, [isDisabled, isPicked])
 
   useEffect(() => {
     return () => {
-      if (localPreview && localPreview.startsWith('blob:')) {
-        URL.revokeObjectURL(localPreview)
+      for (const item of localItems) {
+        if (item.previewUrl?.startsWith('blob:')) {
+          URL.revokeObjectURL(item.previewUrl)
+        }
       }
     }
-  }, [localPreview])
+  }, [localItems])
+
+  const revokeItems = (items: readonly LocalPickedItem[]) => {
+    for (const item of items) {
+      if (item.previewUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(item.previewUrl)
+      }
+    }
+  }
 
   const acceptFiles = (list: FileList | null | undefined) => {
     if (!list || list.length === 0) return
-    const files = Array.from(list)
-    const first = files[0]
-    if (!first) return
-    setLocalName(first.name)
-    if (first.type.startsWith('image/') && typeof URL.createObjectURL === 'function') {
-      setLocalPreview(prev => {
-        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev)
-        return URL.createObjectURL(first)
-      })
-    } else {
-      setLocalPreview(null)
+    const files = multiple ? Array.from(list) : [list[0]!].filter(Boolean)
+    if (files.length === 0) return
+
+    if (typeof maxSizeBytes === 'number' && maxSizeBytes > 0) {
+      const oversized = files.find(f => f.size > maxSizeBytes)
+      if (oversized) {
+        setSizeError(messages.fileTooLarge)
+        onValidationError?.(messages.fileTooLarge)
+        return
+      }
     }
+
+    setSizeError(null)
+    const nextItems: LocalPickedItem[] = files.map(file => ({
+      name: file.name,
+      previewUrl:
+        file.type.startsWith('image/') && typeof URL.createObjectURL === 'function'
+          ? URL.createObjectURL(file)
+          : null,
+    }))
+
+    setLocalItems(prev => {
+      revokeItems(prev)
+      return nextItems
+    })
     onFilesSelected?.(files)
   }
 
   const handleClear = () => {
-    setLocalName(null)
-    setLocalPreview(prev => {
-      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev)
-      return null
+    setSizeError(null)
+    setLocalItems(prev => {
+      revokeItems(prev)
+      return []
     })
     if (inputRef.current) inputRef.current.value = ''
     onClear?.()
@@ -89,31 +136,41 @@ export function FileDropzone({
     event.preventDefault()
     event.stopPropagation()
     setDragover(false)
-    if (disabled) return
+    if (isDisabled) return
     acceptFiles(event.dataTransfer?.files)
   }
+
+  const displayItems: readonly LocalPickedItem[] = hasControlled
+    ? [{ name: controlledName ?? 'Selected file', previewUrl: controlledPreview ?? null }]
+    : localItems
 
   return (
     <div
       ref={hostRef}
+      id={!isPicked ? fieldCtrl.id : undefined}
       role={isPicked ? undefined : 'button'}
-      tabIndex={isPicked || disabled ? undefined : 0}
+      tabIndex={isPicked || isDisabled ? undefined : 0}
+      aria-invalid={fieldCtrl.invalid || undefined}
+      aria-describedby={fieldCtrl.ariaDescribedBy}
       data-testid={testId}
       data-dragover={dragover ? 'true' : undefined}
       data-picked={isPicked ? 'true' : undefined}
+      data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+      data-disabled={isDisabled ? 'true' : undefined}
       className="dkf-dropzone"
+      style={isDisabled ? { opacity: 0.52, pointerEvents: 'none' } : undefined}
       onClick={() => {
-        if (!isPicked && !disabled) inputRef.current?.click()
+        if (!isPicked && !isDisabled) inputRef.current?.click()
       }}
       onKeyDown={e => {
-        if (!isPicked && !disabled && (e.key === 'Enter' || e.key === ' ')) {
+        if (!isPicked && !isDisabled && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault()
           inputRef.current?.click()
         }
       }}
       onDragOver={e => {
         e.preventDefault()
-        if (!disabled) setDragover(true)
+        if (!isDisabled) setDragover(true)
       }}
       onDragLeave={e => {
         e.preventDefault()
@@ -126,7 +183,8 @@ export function FileDropzone({
         hidden
         type="file"
         accept={accept}
-        disabled={disabled}
+        multiple={multiple}
+        disabled={isDisabled}
         onChange={e => acceptFiles(e.target.files)}
       />
 
@@ -146,8 +204,16 @@ export function FileDropzone({
           >
             <FileUp size={19} />
           </span>
-          <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--dkf-text-1)' }}>{hintText}</div>
-          {subHintText ? <div style={{ fontSize: '12px', color: 'var(--dkf-text-3)' }}>{subHintText}</div> : null}
+          <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--dkf-text-1)' }}>
+            {hintText ?? messages.dropFileHint}
+          </div>
+          {sizeError ? (
+            <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--dkf-danger-text)' }}>
+              {sizeError}
+            </div>
+          ) : subHintText ? (
+            <div style={{ fontSize: '12px', color: 'var(--dkf-text-3)' }}>{subHintText}</div>
+          ) : null}
         </>
       ) : (
         <div className="dkf-dropzone__preview">
@@ -155,13 +221,17 @@ export function FileDropzone({
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
               <ImageIcon size={15} style={{ color: 'var(--dkf-accent-text)', flexShrink: 0 }} />
               <span style={{ overflow: 'clip', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {activeName ?? 'Selected file'}
+                {displayItems.length > 1
+                  ? `${displayItems[0]?.name} (+${displayItems.length - 1})`
+                  : (displayItems[0]?.name ?? 'Selected file')}
               </span>
             </span>
             <span style={{ display: 'inline-flex', gap: '2px', flexShrink: 0 }}>
               <SoftIconButton
+                ref={rechooseBtnRef}
+                id={fieldCtrl.id}
                 size="sm"
-                label={rechooseLabel}
+                label={rechooseLabel ?? messages.rechooseFile}
                 onClick={() => inputRef.current?.click()}
                 style={{ width: '28px', height: '28px' }}
               >
@@ -169,7 +239,7 @@ export function FileDropzone({
               </SoftIconButton>
               <SoftIconButton
                 size="sm"
-                label={removeLabel}
+                label={removeLabel ?? messages.removeFile}
                 onClick={handleClear}
                 style={{ width: '28px', height: '28px' }}
               >
@@ -177,11 +247,31 @@ export function FileDropzone({
               </SoftIconButton>
             </span>
           </div>
-          {activePreview ? (
-            <img src={activePreview} alt={activeName ?? 'Preview'} className="dkf-dropzone__img" />
+          {displayItems.some(i => i.previewUrl) ? (
+            displayItems.length > 1 ? (
+              <div className="dkf-dropzone__grid">
+                {displayItems.map((item, idx) =>
+                  item.previewUrl ? (
+                    <img
+                      key={`${item.name}-${idx}`}
+                      src={item.previewUrl}
+                      alt={item.name}
+                      className="dkf-dropzone__grid-img"
+                    />
+                  ) : null,
+                )}
+              </div>
+            ) : displayItems[0]?.previewUrl ? (
+              <img
+                src={displayItems[0].previewUrl}
+                alt={displayItems[0].name}
+                className="dkf-dropzone__img"
+              />
+            ) : null
           ) : null}
         </div>
       )}
+      <span className="dkf-field__stripe" aria-hidden="true" />
     </div>
   )
 }

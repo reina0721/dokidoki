@@ -1,60 +1,120 @@
 import { Select as BaseSelect } from '@base-ui/react/select'
 import { Check, ChevronDown } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { useFieldControl, type ControlSize } from '../control-contract.ts'
+import { ScrollArea } from '../navigation/ScrollArea.tsx'
 
 export interface SelectOption<T extends string = string> {
   readonly value: T
   readonly label: string
+  readonly subtitle?: string
   readonly icon?: ReactNode
   readonly disabled?: boolean
 }
 
-export interface SelectProps<T extends string = string> {
+export interface SelectOptionGroup<T extends string = string> {
+  readonly id?: string
+  readonly label: string
   readonly options: readonly SelectOption<T>[]
+}
+
+export interface SelectProps<T extends string = string> {
+  readonly id?: string
+  readonly options?: readonly SelectOption<T>[]
+  readonly groups?: readonly SelectOptionGroup<T>[]
   readonly value: T
   readonly onValueChange: (next: T) => void
   readonly placeholder?: string
-  readonly size?: 'sm' | 'md' | 'lg'
+  readonly size?: ControlSize
+  readonly fullWidth?: boolean
+  readonly invalid?: boolean
   readonly disabled?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
 
 /**
- * Borderless recessed Select trigger paired with a Tier 1 acrylic dropdown popup
+ * Borderless recessed Select trigger paired with a Tier 1 acrylic dropdown popup,
+ * custom thin `ScrollArea`, option group support, `<Field>` integration (error stripe + label focus),
  * and KIRAKIRA's 3px left active accent pill indicator.
  */
 export function Select<T extends string = string>({
+  id: propId,
   options,
+  groups,
   value,
   onValueChange,
   placeholder = 'Select…',
   size = 'md',
-  disabled = false,
+  fullWidth = false,
+  invalid: propInvalid,
+  disabled: propDisabled,
   ariaLabel,
   testId,
 }: SelectProps<T>) {
-  const selected = options.find(opt => opt.value === value)
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+  })
+
+  const flatOptions = useMemo<readonly SelectOption<T>[]>(() => {
+    if (groups && groups.length > 0) {
+      return groups.flatMap(g => g.options)
+    }
+    return options ?? []
+  }, [groups, options])
+
+  const selected = flatOptions.find(opt => opt.value === value)
   const triggerClass = [
     'dkf-select-trigger',
     size === 'sm' ? 'dkf-select-trigger--sm' : size === 'lg' ? 'dkf-select-trigger--lg' : null,
+    fullWidth ? 'dkf-select-trigger--full' : null,
   ]
     .filter(Boolean)
     .join(' ')
 
+  const renderItem = (opt: SelectOption<T>) => (
+    <BaseSelect.Item
+      key={opt.value}
+      value={opt.value}
+      disabled={opt.disabled}
+      data-testid={testId ? `${testId}-option-${opt.value}` : undefined}
+      className="dkf-option-item"
+    >
+      <BaseSelect.ItemText>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          {opt.icon}
+          <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <span className="dkf-option-item__label">{opt.label}</span>
+            {opt.subtitle ? <span className="dkf-option-item__subtitle">{opt.subtitle}</span> : null}
+          </span>
+        </span>
+      </BaseSelect.ItemText>
+      <BaseSelect.ItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)', flexShrink: 0 }}>
+        <Check size={14} strokeWidth={2.6} />
+      </BaseSelect.ItemIndicator>
+    </BaseSelect.Item>
+  )
+
   return (
     <BaseSelect.Root
+      id={fieldCtrl.id}
       value={value}
-      disabled={disabled}
+      disabled={fieldCtrl.disabled}
       onValueChange={next => {
         if (next !== null) onValueChange(next as T)
       }}
     >
       <BaseSelect.Trigger
+        ref={el => fieldCtrl.bindFocusTarget(el)}
         aria-label={ariaLabel}
+        aria-invalid={fieldCtrl.invalid || undefined}
+        aria-describedby={fieldCtrl.ariaDescribedBy}
+        data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         data-testid={testId}
         className={triggerClass}
-        style={disabled ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+        style={fieldCtrl.disabled ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
       >
         <span
           style={{
@@ -74,6 +134,7 @@ export function Select<T extends string = string>({
         <BaseSelect.Icon className="dkf-select-trigger__chevron">
           <ChevronDown size={15} />
         </BaseSelect.Icon>
+        <span className="dkf-field__stripe" aria-hidden="true" />
       </BaseSelect.Trigger>
 
       <BaseSelect.Portal>
@@ -84,27 +145,20 @@ export function Select<T extends string = string>({
           style={{ zIndex: 'var(--dkf-z-popover)' }}
         >
           <BaseSelect.Popup className="dkf-acrylic dkf-acrylic--radius-md dkf-select-popup">
-            <BaseSelect.List>
-              {options.map(opt => (
-                <BaseSelect.Item
-                  key={opt.value}
-                  value={opt.value}
-                  disabled={opt.disabled}
-                  data-testid={testId ? `${testId}-option-${opt.value}` : undefined}
-                  className="dkf-option-item"
-                >
-                  <BaseSelect.ItemText>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                      {opt.icon}
-                      <span>{opt.label}</span>
-                    </span>
-                  </BaseSelect.ItemText>
-                  <BaseSelect.ItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)' }}>
-                    <Check size={14} strokeWidth={2.6} />
-                  </BaseSelect.ItemIndicator>
-                </BaseSelect.Item>
-              ))}
-            </BaseSelect.List>
+            <ScrollArea maxHeight={264}>
+              <BaseSelect.List>
+                {groups && groups.length > 0
+                  ? groups.map(group => (
+                      <BaseSelect.Group key={group.id ?? group.label}>
+                        <BaseSelect.GroupLabel className="dkf-option-group-label">
+                          {group.label}
+                        </BaseSelect.GroupLabel>
+                        {group.options.map(renderItem)}
+                      </BaseSelect.Group>
+                    ))
+                  : flatOptions.map(renderItem)}
+              </BaseSelect.List>
+            </ScrollArea>
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
       </BaseSelect.Portal>

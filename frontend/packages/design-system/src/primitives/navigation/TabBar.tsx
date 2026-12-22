@@ -25,12 +25,14 @@ export interface TabBarProps<T extends string = string> {
   readonly onValueChange: (id: T, direction: TabSlideDirection) => void
   readonly ariaLabel: string
   readonly orientation?: 'horizontal' | 'vertical'
+  readonly getPanelId?: (id: T) => string
   readonly testId?: string
 }
 
 /**
  * KIRAKIRA open borderless TabBar (horizontal & vertical) with a sliding 3px rounded accent capsule indicator,
- * per-tab icon/badge slots, and full roving keyboard arrow navigation.
+ * automatic narrow-screen centering scroll + overflow fade hints, `aria-controls` panel linkage,
+ * and roving keyboard arrow navigation.
  */
 export function TabBar<T extends string = string>({
   items,
@@ -38,6 +40,7 @@ export function TabBar<T extends string = string>({
   onValueChange,
   ariaLabel,
   orientation = 'horizontal',
+  getPanelId,
   testId,
 }: TabBarProps<T>) {
   const railRef = useRef<HTMLDivElement>(null)
@@ -47,6 +50,25 @@ export function TabBar<T extends string = string>({
     size: 0,
     ready: false,
   })
+  const [overflowState, setOverflowState] = useState<'none' | 'left' | 'right' | 'both'>('none')
+
+  const updateOverflowMask = useCallback(() => {
+    const rail = railRef.current
+    if (!rail || orientation === 'vertical') {
+      setOverflowState('none')
+      return
+    }
+    const maxScroll = rail.scrollWidth - rail.clientWidth
+    if (maxScroll <= 2) {
+      setOverflowState('none')
+      return
+    }
+    const hasLeft = rail.scrollLeft > 3
+    const hasRight = rail.scrollLeft < maxScroll - 3
+    setOverflowState(
+      hasLeft && hasRight ? 'both' : hasLeft ? 'left' : hasRight ? 'right' : 'none',
+    )
+  }, [orientation])
 
   const measure = useCallback(() => {
     const activeEl = itemRefs.current[value]
@@ -58,15 +80,27 @@ export function TabBar<T extends string = string>({
       setIndicator({ pos: y, size: pillHeight, ready: true })
     } else {
       const itemWidth = activeEl.offsetWidth
-      const pillWidth = Math.min(26, Math.max(18, Math.round(itemWidth * 0.44)))
+      const pillWidth = Math.min(28, Math.max(18, Math.round(itemWidth * 0.44)))
       const x = activeEl.offsetLeft + (itemWidth - pillWidth) / 2
       setIndicator({ pos: x, size: pillWidth, ready: true })
     }
-  }, [orientation, value])
+    updateOverflowMask()
+  }, [orientation, updateOverflowMask, value])
 
   useLayoutEffect(() => {
     measure()
   }, [measure, items])
+
+  useEffect(() => {
+    if (orientation !== 'horizontal') return
+    const rail = railRef.current
+    const activeEl = itemRefs.current[value]
+    if (!rail || !activeEl || rail.scrollWidth <= rail.clientWidth + 2) return
+    const targetScroll = activeEl.offsetLeft - (rail.clientWidth - activeEl.offsetWidth) / 2
+    if (typeof rail.scrollTo === 'function') {
+      rail.scrollTo({ left: Math.max(0, targetScroll), behavior: 'smooth' })
+    }
+  }, [orientation, value])
 
   useEffect(() => {
     if (!railRef.current || typeof ResizeObserver === 'undefined') return
@@ -120,9 +154,11 @@ export function TabBar<T extends string = string>({
       aria-label={ariaLabel}
       aria-orientation={orientation}
       data-testid={testId}
+      data-overflow={overflowState !== 'none' ? overflowState : undefined}
       className={['dkf-tabbar', orientation === 'vertical' ? 'dkf-tabbar--vertical' : null]
         .filter(Boolean)
         .join(' ')}
+      onScroll={updateOverflowMask}
       onKeyDown={handleKeyDown}
     >
       {items.map(item => (
@@ -130,6 +166,7 @@ export function TabBar<T extends string = string>({
           key={item.id}
           item={item}
           selected={item.id === value}
+          panelId={getPanelId ? getPanelId(item.id) : undefined}
           onSelect={() => handleSelect(item.id)}
           bindRef={el => {
             itemRefs.current[item.id] = el
@@ -162,11 +199,13 @@ export function TabBar<T extends string = string>({
 function TabTrigger({
   item,
   selected,
+  panelId,
   onSelect,
   bindRef,
 }: {
   readonly item: TabBarItem
   readonly selected: boolean
+  readonly panelId?: string
   readonly onSelect: () => void
   readonly bindRef: (el: HTMLButtonElement | null) => void
 }) {
@@ -189,6 +228,7 @@ function TabTrigger({
       tabIndex={selected ? 0 : -1}
       disabled={item.disabled}
       aria-selected={selected}
+      aria-controls={panelId}
       data-testid={`tab-item-${item.id}`}
       className="dkf-tab-item"
       onClick={onSelect}

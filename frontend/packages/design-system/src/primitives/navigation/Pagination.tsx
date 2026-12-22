@@ -1,6 +1,15 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
+import { useDesignSystemMessages } from '../control-contract.ts'
 
 export type PaginationSlot = number | 'left-ellipsis' | 'right-ellipsis'
 
@@ -46,7 +55,9 @@ export interface PaginationProps {
   readonly totalPages: number
   readonly onPageChange: (nextPage: number) => void
   readonly displayCount?: number
+  readonly fastJumpStep?: number
   readonly disabled?: boolean
+  readonly ariaLabel?: string
   readonly prevLabel?: string
   readonly nextLabel?: string
   readonly jumpAriaLabel?: string
@@ -55,21 +66,26 @@ export interface PaginationProps {
 
 /**
  * KIRAKIRA-Cerasus `Pagination.vue`-inspired borderless recessed Pagination:
- * - Constant-slot window algorithm keeps rail width stable while turning pages.
- * - Smooth sliding accent thumb glides across the active page index (`34px` cell pitch).
- * - Clicking the active thumb turns it into an inline numeric jump input (`Enter` / blur clamps to `[1, totalPages]`).
+ * - Real DOM slot measurement via `ResizeObserver` (`offsetLeft` + `offsetWidth`), keeping the
+ *   accent thumb `0px` aligned even across 3–4 digit page numbers (`100`–`9999`).
+ * - Directional page-number roll animation inside the active thumb (`forward` vs `backward`).
+ * - Interactive `…` ellipsis buttons (`«` / `»` jumping `±fastJumpStep` pages).
+ * - Inline numeric jump input when clicking the active thumb + `ArrowLeft / ArrowRight` keyboard paging.
  */
 export function Pagination({
   page,
   totalPages,
   onPageChange,
   displayCount = 7,
+  fastJumpStep = 5,
   disabled = false,
-  prevLabel = 'Previous page',
-  nextLabel = 'Next page',
-  jumpAriaLabel = 'Jump to page',
+  ariaLabel,
+  prevLabel,
+  nextLabel,
+  jumpAriaLabel,
   testId = 'pagination',
 }: PaginationProps) {
+  const messages = useDesignSystemMessages()
   const safeTotal = Math.max(1, Math.floor(totalPages))
   const clampedPage = Math.max(1, Math.min(safeTotal, Math.floor(page)))
   const slots = useMemo(
@@ -77,6 +93,52 @@ export function Pagination({
     [clampedPage, displayCount, safeTotal],
   )
   const activeSlotIndex = Math.max(0, slots.indexOf(clampedPage))
+
+  const railRef = useRef<HTMLDivElement>(null)
+  const slotRefs = useRef<Record<string, HTMLElement | null>>({})
+  const prevPageRef = useRef(clampedPage)
+  const [rollDir, setRollDir] = useState<'up' | 'down'>('up')
+  const [thumbGeom, setThumbGeom] = useState<{ left: number; width: number; ready: boolean }>({
+    left: activeSlotIndex * 34 + 3,
+    width: 34,
+    ready: false,
+  })
+
+  if (prevPageRef.current !== clampedPage) {
+    const dir = clampedPage >= prevPageRef.current ? 'up' : 'down'
+    prevPageRef.current = clampedPage
+    if (dir !== rollDir) {
+      setRollDir(dir)
+    }
+  }
+
+  const measureThumb = useCallback(() => {
+    const el = slotRefs.current[`page-${clampedPage}`]
+    if (el && el.offsetWidth > 0) {
+      setThumbGeom({
+        left: el.offsetLeft,
+        width: el.offsetWidth,
+        ready: true,
+      })
+    } else {
+      setThumbGeom({
+        left: activeSlotIndex * 34 + 3,
+        width: 34,
+        ready: true,
+      })
+    }
+  }, [activeSlotIndex, clampedPage])
+
+  useLayoutEffect(() => {
+    measureThumb()
+  }, [measureThumb, slots])
+
+  useEffect(() => {
+    if (!railRef.current || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => measureThumb())
+    ro.observe(railRef.current)
+    return () => ro.disconnect()
+  }, [measureThumb])
 
   const [editingJump, setEditingJump] = useState(false)
   const [jumpDraft, setJumpDraft] = useState(String(clampedPage))
@@ -95,6 +157,13 @@ export function Pagination({
     }
   }, [editingJump])
 
+  const goToPage = (targetPage: number) => {
+    const next = Math.max(1, Math.min(safeTotal, Math.floor(targetPage)))
+    if (next !== clampedPage) {
+      onPageChange(next)
+    }
+  }
+
   const commitJump = () => {
     const parsed = Number.parseInt(jumpDraft.trim(), 10)
     setEditingJump(false)
@@ -109,42 +178,68 @@ export function Pagination({
     }
   }
 
+  const handleNavKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (disabled || editingJump) return
+    if (e.key === 'ArrowLeft' && clampedPage > 1) {
+      e.preventDefault()
+      goToPage(clampedPage - 1)
+    } else if (e.key === 'ArrowRight' && clampedPage < safeTotal) {
+      e.preventDefault()
+      goToPage(clampedPage + 1)
+    }
+  }
+
   return (
     <nav
-      aria-label="Pagination"
+      aria-label={ariaLabel ?? messages.paginationLabel}
       data-testid={testId}
       data-disabled={disabled ? 'true' : undefined}
       className="dkf-pagination"
+      onKeyDown={handleNavKeyDown}
     >
       <SoftIconButton
         size="sm"
-        label={prevLabel}
+        label={prevLabel ?? messages.prevPage}
         disabled={disabled || clampedPage <= 1}
         data-testid={`${testId}-prev`}
-        onClick={() => {
-          if (clampedPage > 1) onPageChange(clampedPage - 1)
-        }}
+        onClick={() => goToPage(clampedPage - 1)}
       >
         <ChevronLeft size={16} />
       </SoftIconButton>
 
-      <div className="dkf-pagination__rail">
+      <div ref={railRef} className="dkf-pagination__rail">
         {slots.map(slot => {
           if (typeof slot !== 'number') {
+            const isLeft = slot === 'left-ellipsis'
             return (
-              <span
+              <button
                 key={slot}
-                aria-hidden="true"
+                type="button"
+                disabled={disabled}
+                aria-label={isLeft ? messages.fastPrevPages : messages.fastNextPages}
+                data-testid={`${testId}-${slot}`}
                 className="dkf-pagination__cell dkf-pagination__cell--ellipsis"
+                onClick={() => {
+                  setEditingJump(false)
+                  goToPage(isLeft ? clampedPage - fastJumpStep : clampedPage + fastJumpStep)
+                }}
               >
-                …
-              </span>
+                <span className="dkf-pagination__ellipsis-dots" aria-hidden="true">
+                  …
+                </span>
+                <span className="dkf-pagination__ellipsis-jump" aria-hidden="true">
+                  {isLeft ? <ChevronsLeft size={14} /> : <ChevronsRight size={14} />}
+                </span>
+              </button>
             )
           }
           const isCurrent = slot === clampedPage
           return (
             <button
               key={`slot-${slot}`}
+              ref={el => {
+                slotRefs.current[`page-${slot}`] = el
+              }}
               type="button"
               disabled={disabled}
               aria-current={isCurrent ? 'page' : undefined}
@@ -159,7 +254,7 @@ export function Pagination({
                   }
                 } else {
                   setEditingJump(false)
-                  onPageChange(slot)
+                  goToPage(slot)
                 }
               }}
             >
@@ -172,7 +267,8 @@ export function Pagination({
           className="dkf-pagination__thumb"
           data-testid={`${testId}-thumb`}
           style={{
-            transform: `translate3d(${activeSlotIndex * 34}px, 0, 0)`,
+            width: `${thumbGeom.width}px`,
+            transform: `translate3d(${thumbGeom.left - 3}px, 0, 0)`,
             cursor: safeTotal > 1 ? 'text' : 'default',
           }}
           onClick={() => {
@@ -187,13 +283,14 @@ export function Pagination({
               ref={jumpInputRef}
               type="text"
               inputMode="numeric"
-              aria-label={jumpAriaLabel}
+              aria-label={jumpAriaLabel ?? messages.jumpToPage}
               data-testid={`${testId}-jump-input`}
               value={jumpDraft}
               className="dkf-pagination__jump-input"
               onChange={e => setJumpDraft(e.target.value.replace(/[^0-9]/g, ''))}
               onBlur={commitJump}
               onKeyDown={e => {
+                e.stopPropagation()
                 if (e.key === 'Enter') {
                   e.preventDefault()
                   commitJump()
@@ -205,7 +302,11 @@ export function Pagination({
               }}
             />
           ) : (
-            <span className="dkf-tabular" style={{ fontSize: '13px', fontWeight: 750 }}>
+            <span
+              key={clampedPage}
+              data-roll={rollDir}
+              className="dkf-pagination__roll-num dkf-tabular"
+            >
               {clampedPage}
             </span>
           )}
@@ -214,12 +315,10 @@ export function Pagination({
 
       <SoftIconButton
         size="sm"
-        label={nextLabel}
+        label={nextLabel ?? messages.nextPage}
         disabled={disabled || clampedPage >= safeTotal}
         data-testid={`${testId}-next`}
-        onClick={() => {
-          if (clampedPage < safeTotal) onPageChange(clampedPage + 1)
-        }}
+        onClick={() => goToPage(clampedPage + 1)}
       >
         <ChevronRight size={16} />
       </SoftIconButton>

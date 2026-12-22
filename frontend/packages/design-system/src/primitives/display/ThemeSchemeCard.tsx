@@ -1,22 +1,27 @@
 import { CheckCircle2 } from 'lucide-react'
-import { useEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useRef, type MouseEvent, type Ref } from 'react'
 import { attachRipple } from '../../motion/ripple.ts'
 
 export interface ThemeSchemeCardProps {
+  readonly ref?: Ref<HTMLButtonElement>
   readonly mode: 'light' | 'dark' | 'system'
   readonly label: string
   readonly selected: boolean
+  readonly tabIndex?: number
   readonly onSelect: (event: MouseEvent<HTMLButtonElement>) => void
   readonly testId?: string
 }
 
 /**
- * KIRAKIRA-inspired miniature window scheme preview card (Light / Dark / Auto).
+ * KIRAKIRA-inspired miniature window scheme preview card (Light / Dark / Auto)
+ * with roving WAI-ARIA `radiogroup` `tabIndex` support.
  */
 export function ThemeSchemeCard({
+  ref,
   mode,
   label,
   selected,
+  tabIndex,
   onSelect,
   testId,
 }: ThemeSchemeCardProps) {
@@ -29,8 +34,10 @@ export function ThemeSchemeCard({
 
   return (
     <button
+      ref={ref}
       type="button"
       role="radio"
+      tabIndex={tabIndex ?? (selected ? 0 : -1)}
       aria-checked={selected}
       data-testid={testId}
       className="dkf-scheme-card"

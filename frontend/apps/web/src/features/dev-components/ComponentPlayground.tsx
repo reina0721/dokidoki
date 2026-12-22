@@ -3,13 +3,17 @@ import {
   Accordion,
   AcrylicSurface,
   AlertDialog,
+  AnimatedStateIcon,
+  Autocomplete,
   Avatar,
   AvatarGroup,
   Badge,
   Bell,
   Bookmark,
+  BrandLogo,
   Breadcrumb,
   Button,
+  Calendar,
   CapsuleSlider,
   CheckCard,
   Checkbox,
@@ -20,7 +24,10 @@ import {
   CopyButton,
   CountdownCodeButton,
   CoverSceneArt,
+  Crop,
   DEFAULT_SEED_HEX,
+  DatePicker,
+  DateTimePicker,
   Dialog,
   Divider,
   Drawer,
@@ -33,8 +40,10 @@ import {
   FileDropzone,
   Flyout,
   Gift,
+  Grid,
   Heart,
   HoverCard,
+  ImageCropper,
   ImageIcon,
   InlineAlert,
   Kbd,
@@ -43,7 +52,6 @@ import {
   Lightbox,
   MessageCircle,
   MoreHorizontal,
-  Music,
   NumberField,
   OtpInput,
   PRESET_THEME_PALETTES,
@@ -56,6 +64,7 @@ import {
   ProgressRing,
   RadioGroup,
   RefreshCw,
+  RichCommentBox,
   ScrollArea,
   SectionHeader,
   Segmented,
@@ -72,13 +81,16 @@ import {
   SortControl,
   Sparkles,
   Spoiler,
+  StatusStage,
   Switch,
   TabBar,
   Tag,
   TagInput,
   TextField,
   Textarea,
+  ThumbCard,
   ThumbsUp,
+  TimecodePicker,
   ToggleButton,
   ToggleGroup,
   Tooltip,
@@ -86,13 +98,20 @@ import {
   UserPlus,
   Volume2,
   formatHexWithAlpha,
+  formatTimecode,
+  hexToHsl,
+  hexToHsv,
+  hexToRgbBytes,
   type CoverSceneId,
+  type ImageCropResult,
   type LightboxItem,
   type MenuEntry,
   type SortDirection,
+  type StatusStageCode,
+  type ThumbCardLayout,
 } from '@dokidoki/design-system'
 import { SUPPORTED_LOCALES, type SupportedLocale } from '@dokidoki/i18n'
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 
 type FamilySectionId =
   | 'actions'
@@ -119,6 +138,28 @@ const CREATOR_OPTIONS = [
   { value: 'pixel', label: '@Pixel Harbor', subtitle: '独立像素音游制作组 · 7.2万关注', keywords: ['game', 'chiptune'] },
 ] as const
 
+const STRESS_CREATOR_OPTIONS = [
+  {
+    value: 'hoshino',
+    label: '@สวัสดีชาวโลก · น้ำใสไหลเย็นเห็นตัวปลา',
+    subtitle: '泰语上下标组合字符零裁切行高检验',
+    keywords: ['thai'],
+  },
+  {
+    value: 'aoisynth',
+    label: '@襫禰覕橾襪襱誽覽諄訓 · 鬱驫麤鸞',
+    subtitle: '高笔画生僻汉字与多音节字形抗压',
+    keywords: ['kanji'],
+  },
+  {
+    value: 'shiraha',
+    label: '@Donaudampfschifffahrtsgesellschaftskapitän',
+    subtitle: '超长无空格德语复合词自适应换行检验',
+    keywords: ['german'],
+  },
+] as const
+
+const TAG_SUGGESTIONS = ['手书动画', '透明水彩', '原创编曲', '4K 60fps', '圣地巡礼', '独立音游'] as const
 const ALL_SYNC_KEYS = ['timeline', 'danmakuGuard', 'remixLicense'] as const
 
 const LIGHTBOX_GALLERY: readonly { id: string; title: string; subtitle: string; scene: CoverSceneId }[] = [
@@ -148,12 +189,13 @@ export default function ComponentPlayground() {
     locale,
     setLocale,
     visualPrefs,
+    effectiveSeedHex,
     isDark,
     toggleDarkMode,
     selectPalette,
     setAcrylicEnabled,
     setReducedMotion,
-    setAppearanceOpen,
+    openSettingsCenter,
     pushToast,
   } = useAppShell()
 
@@ -161,10 +203,27 @@ export default function ComponentPlayground() {
   const [searchQuery, setSearchQuery] = useState('')
   const [activeFamily, setActiveFamily] = useState<FamilySectionId>('actions')
   const [globalDisabled, setGlobalDisabled] = useState(false)
+  const [stressMode, setStressMode] = useState(false)
+  const [pointerInfo, setPointerInfo] = useState<{ type: string; touchPoints: number }>({
+    type: 'mouse / fine',
+    touchPoints: 0,
+  })
+
+  // Toolbar co-linear baseline state
+  const [barText, setBarText] = useState('星夜歌会 4K')
+  const [barSelect, setBarSelect] = useState<'all' | 'video' | 'illust'>('all')
+  const [barCreator, setBarCreator] = useState<string | null>('hoshino')
+  const [barSeg, setBarSeg] = useState<'grid' | 'list'>('grid')
+  const [barTimecode, setBarTimecode] = useState(135)
 
   // Family 1 state
   const [reactions, setReactions] = useState<readonly string[]>(['up', 'sakura'])
   const [alphaColor, setAlphaColor] = useState<string>(() => formatHexWithAlpha(DEFAULT_SEED_HEX, 0.82))
+  const [logoCollapsed, setLogoCollapsed] = useState(false)
+  const [animPlaying, setAnimPlaying] = useState(true)
+  const [animHeart, setAnimHeart] = useState(true)
+  const [animSaved, setAnimSaved] = useState(false)
+  const [animVolume, setAnimVolume] = useState(true)
 
   // Family 2 state
   const [handleText, setHandleText] = useState('hoshino_erika')
@@ -172,6 +231,12 @@ export default function ComponentPlayground() {
   const [invalidSlug, setInvalidSlug] = useState('admin')
   const [otpCode, setOtpCode] = useState('28')
   const [commentDraft, setCommentDraft] = useState('这段海边列车驶过花瓣雨的分镜节奏太灵动了！ ')
+  const [richComment, setRichComment] = useState(
+    '高能空降 02:15 ！列车冲出隧道时的 **水彩体积光** 与 ||片尾第十七封回信彩蛋|| 太戳人了 @星野绘梨香 (≧∇≦)ﾉ',
+  )
+  const [chapterSeconds, setChapterSeconds] = useState(83)
+  const [scheduleDate, setScheduleDate] = useState('2026-12-24')
+  const [scheduleDateTime, setScheduleDateTime] = useState('2026-12-31T20:00')
   const [coinCount, setCoinCount] = useState(2)
   const [tags, setTags] = useState<string[]>(['手书动画', '原创编曲', '夏日海风'])
   const [pickedFile, setPickedFile] = useState<File | null>(null)
@@ -184,19 +249,24 @@ export default function ComponentPlayground() {
   const [sponsorTier, setSponsorTier] = useState<'monthly' | 'season' | 'annual'>('season')
   const [quality, setQuality] = useState<'4k' | '1080p60' | '720p'>('1080p60')
   const [coCreator, setCoCreator] = useState<string | null>('hoshino')
+  const [multiCreators, setMultiCreators] = useState<string[]>(['hoshino', 'aoisynth'])
+  const [autoQuery, setAutoQuery] = useState('')
   const [volume, setVolume] = useState(68)
+  const [pitchShift, setPitchShift] = useState(4)
   const [durationRange, setDurationRange] = useState<readonly [number, number]>([10, 75])
   const [danmakuOpacity, setDanmakuOpacity] = useState(62)
 
   // Family 4 state
   const [hTab, setHTab] = useState<'all' | 'video' | 'illust' | 'article' | 'locked'>('all')
   const [vTab, setVTab] = useState<'profile' | 'notifications' | 'privacy' | 'playback'>('notifications')
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [viewMode, setViewMode] = useState<ThumbCardLayout>('grid')
   const [page3, setPage3] = useState(2)
   const [page6, setPage6] = useState(3)
   const [page99, setPage99] = useState(5)
+  const [page1024, setPage1024] = useState(1020)
   const [sortBy, setSortBy] = useState<'hot' | 'newest' | 'favorites'>('hot')
   const [sortOrder, setSortOrder] = useState<SortDirection>('desc')
+  const [accordionVariant, setAccordionVariant] = useState<'unified' | 'separated'>('unified')
 
   // Family 5 state
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -213,22 +283,49 @@ export default function ComponentPlayground() {
   const [ringSize, setRingSize] = useState(52)
   const [ringThickness, setRingThickness] = useState(5)
   const [bannerVisible, setBannerVisible] = useState(true)
+  const [statusPreviewCode, setStatusPreviewCode] = useState<StatusStageCode>(404)
 
   // Family 7 state
   const [checkedTags, setCheckedTags] = useState<readonly string[]>(['sakura', 'synth'])
+  const [editableTagLabel, setEditableTagLabel] = useState('点击原位改名标签')
+  const [cropResult, setCropResult] = useState<ImageCropResult | null>(null)
+  const [diagColor, setDiagColor] = useState(effectiveSeedHex)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [lightboxIdx, setLightboxIdx] = useState(0)
+
+  useEffect(() => {
+    setDiagColor(effectiveSeedHex)
+  }, [effectiveSeedHex])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
+    setPointerInfo({
+      type: coarse ? 'touch / coarse' : 'mouse / fine',
+      touchPoints: typeof navigator !== 'undefined' ? (navigator.maxTouchPoints ?? 0) : 0,
+    })
+    const onPointerDown = (e: globalThis.PointerEvent) => {
+      setPointerInfo({
+        type: `${e.pointerType} (${e.pointerType === 'touch' ? 'coarse' : 'fine'})`,
+        touchPoints: typeof navigator !== 'undefined' ? (navigator.maxTouchPoints ?? 0) : 0,
+      })
+    }
+    window.addEventListener('pointerdown', onPointerDown, { passive: true })
+    return () => window.removeEventListener('pointerdown', onPointerDown)
+  }, [])
+
+  const activeCreatorOptions = stressMode ? STRESS_CREATOR_OPTIONS : CREATOR_OPTIONS
 
   const familyTabs = useMemo(
     () =>
       [
-        { id: 'actions', label: '动作与庆典' },
-        { id: 'forms', label: '表单与验证' },
-        { id: 'selection', label: '选择与滑条' },
+        { id: 'actions', label: '动作与品牌' },
+        { id: 'forms', label: '表单、时间与富文本' },
+        { id: 'selection', label: '选择与双极滑条' },
         { id: 'navigation', label: '导航与分页' },
-        { id: 'overlays', label: '浮层与抽屉' },
-        { id: 'feedback', label: '进度与反馈' },
-        { id: 'display', label: '社区与媒体' },
+        { id: 'overlays', label: '8方位浮层与抽屉' },
+        { id: 'feedback', label: '进度、通知与状态页' },
+        { id: 'display', label: '裁剪、三态卡与色彩实验室' },
       ] as const,
     [],
   )
@@ -329,6 +426,10 @@ export default function ComponentPlayground() {
     [],
   )
 
+  const diagRgb = useMemo(() => hexToRgbBytes(diagColor), [diagColor])
+  const diagHsl = useMemo(() => hexToHsl(diagColor), [diagColor])
+  const diagHsv = useMemo(() => hexToHsv(diagColor), [diagColor])
+
   const handleJumpFamily = (id: FamilySectionId) => {
     setActiveFamily(id)
     if (typeof document !== 'undefined') {
@@ -349,7 +450,7 @@ export default function ComponentPlayground() {
       onSearchSubmit={q => pushToast(`检索演示：${q}`, 'info')}
     >
       <div className="dkf-pg" data-testid="dev-components-stage">
-        {/* Top Hero & Live Environment Controls */}
+        {/* Top Hero, Stress Mode Switch, Live Pointer Probe & Co-Linear Toolbar Audit */}
         <section className="dkf-pg-hero">
           <div className="dkf-pg-hero__top">
             <div>
@@ -359,12 +460,15 @@ export default function ComponentPlayground() {
                   { id: 'playground', label: t('nav.devComponents') },
                 ]}
               />
-              <h1 className="dkf-pg-hero__title">DokiDoki 基础组件与全状态交互演练场</h1>
+              <h1 className="dkf-pg-hero__title">DokiDoki 全生态组件与交互诊断实验室</h1>
               <p className="dkf-pg-hero__subtitle">
-                收纳 7 大组件族共 50 项无框通透原语，实时检验浅色净白与深色曜黑秩序、角色个性色、微沉波纹与无障碍焦点细节。
+                收纳 7 大组件族共 58 项无框通透原语与交互实验室，覆盖时间码滚轮、图像裁剪器、多色彩空间拾色器、三态作品卡、富文本微排版与极端多语种字形抗压核验。
               </p>
             </div>
             <div className="dkf-pg-row">
+              <Badge tone="neutral" testId="playground-pointer-probe">
+                指针：{pointerInfo.type} · 触点 {pointerInfo.touchPoints}
+              </Badge>
               <Button variant="tertiary" shape="capsule" href="/">
                 返回社区首页
               </Button>
@@ -372,14 +476,14 @@ export default function ComponentPlayground() {
                 variant="secondary"
                 shape="capsule"
                 leadingIcon={<Palette size={15} />}
-                onClick={() => setAppearanceOpen(true)}
+                onClick={() => openSettingsCenter('appearance')}
               >
                 {t('nav.appearance')}
               </Button>
               <Button
                 variant="primary"
                 shape="capsule"
-                leadingIcon={<SunMoonIcon isDark={isDark} />}
+                leadingIcon={<AnimatedStateIcon kind="sun-moon" active={isDark} size={15} />}
                 data-testid="playground-theme-toggle"
                 onClick={handleThemeToggleClick}
               >
@@ -401,7 +505,7 @@ export default function ComponentPlayground() {
                 </Tag>
               ))}
               <Flyout
-                side="bottom"
+                side="auto"
                 align="start"
                 trigger={
                   <Button
@@ -411,13 +515,13 @@ export default function ComponentPlayground() {
                     leadingIcon={<Palette size={14} />}
                     data-testid="playground-alpha-picker-trigger"
                   >
-                    透明拾色器
+                    多空间透明拾色器
                   </Button>
                 }
               >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--dkf-text-1)' }}>
-                    2D 光谱与不透明度滑轨
+                    2D 光谱 · HSB / HSL / RGB 三模式与不透明度
                   </div>
                   <ColorPicker
                     enableAlpha
@@ -461,6 +565,16 @@ export default function ComponentPlayground() {
               <span className="dkf-pg-inline-switch">
                 <Switch
                   size="sm"
+                  testId="playground-stress-switch"
+                  ariaLabel="极端字形抗压模式"
+                  checked={stressMode}
+                  onCheckedChange={setStressMode}
+                />
+                <span>极端字形抗压</span>
+              </span>
+              <span className="dkf-pg-inline-switch">
+                <Switch
+                  size="sm"
                   testId="playground-global-disabled-switch"
                   ariaLabel="全局禁用预览"
                   checked={globalDisabled}
@@ -469,6 +583,65 @@ export default function ComponentPlayground() {
                 <span>全局禁用态</span>
               </span>
             </div>
+          </div>
+
+          {/* 38px Co-Linear Toolbar Baseline Strip */}
+          <div className="dkf-pg-colinear-bar" data-testid="playground-colinear-toolbar">
+            <Button size="md" variant="primary" disabled={globalDisabled} testId="colinear-btn">
+              38px 按钮
+            </Button>
+            <div style={{ width: '176px' }}>
+              <TextField
+                size="md"
+                value={barText}
+                onValueChange={setBarText}
+                disabled={globalDisabled}
+                testId="colinear-textfield"
+              />
+            </div>
+            <Select
+              size="md"
+              value={barSelect}
+              onValueChange={setBarSelect}
+              disabled={globalDisabled}
+              ariaLabel="共线分区下拉"
+              testId="colinear-select"
+              options={[
+                { value: 'all', label: '全部体裁' },
+                { value: 'video', label: '视频稿件' },
+                { value: 'illust', label: '插画图集' },
+              ]}
+            />
+            <div style={{ width: '204px' }}>
+              <Combobox
+                size="md"
+                items={activeCreatorOptions}
+                value={barCreator}
+                onValueChange={setBarCreator}
+                disabled={globalDisabled}
+                ariaLabel="共线联想选择"
+                testId="colinear-combobox"
+              />
+            </div>
+            <Segmented
+              size="md"
+              ariaLabel="共线分段器"
+              value={barSeg}
+              onValueChange={setBarSeg}
+              disabled={globalDisabled}
+              testId="colinear-segmented"
+              options={[
+                { id: 'grid', label: '网格' },
+                { id: 'list', label: '列表' },
+              ]}
+            />
+            <TimecodePicker
+              size="md"
+              valueSeconds={barTimecode}
+              onValueSecondsChange={setBarTimecode}
+              disabled={globalDisabled}
+              testId="colinear-timecode"
+            />
           </div>
         </section>
 
@@ -484,21 +657,22 @@ export default function ComponentPlayground() {
         </AcrylicSurface>
 
         {/* ================================================================
-            FAMILY 1: Actions & Micro-Celebration
+            FAMILY 1: Actions, BrandLogo & AnimatedStateIcon
             ================================================================ */}
         <section id="section-actions" data-testid="section-actions" className="dkf-pg-section">
           <SectionHeader
             icon={<Sparkles size={18} />}
-            title="动作触发与微庆典反馈"
-            badge="6 项原语"
+            title="动作触发、动态品牌字标与状态过渡图标"
+            watermark="ACTIONS"
+            badge="8 项原语"
           />
 
           <div className="dkf-pg-grid-2">
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">三级视觉权重 × 四级语义状态 × 保宽加载</div>
+              <div className="dkf-pg-card__title">单一三级词表（primary / secondary / tertiary）× 四级语义 × 保宽异步</div>
               <div className="dkf-pg-row">
                 <Button variant="primary" disabled={globalDisabled}>
-                  主要强调
+                  {stressMode ? 'สวัสดี · 主要强调' : '主要强调'}
                 </Button>
                 <Button variant="primary" severity="success" disabled={globalDisabled}>
                   发布成功
@@ -528,13 +702,13 @@ export default function ComponentPlayground() {
 
               <div className="dkf-pg-row">
                 <Button variant="tertiary" size="sm" disabled={globalDisabled}>
-                  紧凑小号
+                  紧凑 32px
                 </Button>
                 <Button variant="tertiary" size="md" leadingIcon={<Send size={14} />} disabled={globalDisabled}>
-                  从要带图标
+                  标准 38px
                 </Button>
                 <Button variant="primary" size="lg" shape="capsule" disabled={globalDisabled}>
-                  胶囊大号按钮
+                  胶囊 44px
                 </Button>
                 <Button variant="secondary" loading>
                   静态加载态
@@ -550,14 +724,63 @@ export default function ComponentPlayground() {
                 >
                   点击实测保宽异步
                 </Button>
-                <Button variant="primary" disabled>
-                  固定禁用
-                </Button>
+              </div>
+
+              <Divider label="流星品牌字标折叠展开 & 矢量状态动效图标" />
+
+              <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
+                <div className="dkf-pg-row">
+                  <BrandLogo collapsed={logoCollapsed} showStripes testId="playground-brand-logo" />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    shape="capsule"
+                    testId="playground-brand-collapse-btn"
+                    onClick={() => setLogoCollapsed(v => !v)}
+                  >
+                    {logoCollapsed ? '展开字标' : '折叠字标'}
+                  </Button>
+                </div>
+
+                <div className="dkf-pg-row">
+                  <SoftIconButton
+                    size="sm"
+                    active={animPlaying}
+                    label="播放或暂停状态图标"
+                    onClick={() => setAnimPlaying(v => !v)}
+                  >
+                    <AnimatedStateIcon kind="play-pause" active={animPlaying} />
+                  </SoftIconButton>
+                  <SoftIconButton
+                    size="sm"
+                    active={animHeart}
+                    label="喜爱状态图标"
+                    onClick={() => setAnimHeart(v => !v)}
+                  >
+                    <AnimatedStateIcon kind="heart" active={animHeart} />
+                  </SoftIconButton>
+                  <SoftIconButton
+                    size="sm"
+                    active={animSaved}
+                    label="收藏状态图标"
+                    onClick={() => setAnimSaved(v => !v)}
+                  >
+                    <AnimatedStateIcon kind="bookmark" active={animSaved} />
+                  </SoftIconButton>
+                  <SoftIconButton
+                    size="sm"
+                    active={animVolume}
+                    label="音量状态图标"
+                    onClick={() => setAnimVolume(v => !v)}
+                  >
+                    <AnimatedStateIcon kind="volume" active={animVolume} />
+                  </SoftIconButton>
+                </div>
               </div>
             </div>
 
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">五彩纸屑礼花、软图标角标、表态组、复制与悬浮按钮</div>
+              <div className="dkf-pg-card__title">五彩纸屑礼花、双层锁宽 CopyButton、软图标角标、表态组与悬浮按钮</div>
               <div className="dkf-pg-row">
                 <Button
                   variant="primary"
@@ -573,8 +796,8 @@ export default function ComponentPlayground() {
 
                 <CopyButton
                   text="https://dokidoki.moe/v/DK1x9A2k"
-                  label="复制短链"
-                  copiedLabel="已复制短链"
+                  label="复制"
+                  copiedLabel="已复制完整分享短链"
                   disabled={globalDisabled}
                   testId="playground-copy-btn"
                 />
@@ -639,18 +862,24 @@ export default function ComponentPlayground() {
         </section>
 
         {/* ================================================================
-            FAMILY 2: Form Fields, OTP, Multi-Tag & File Dropzone
+            FAMILY 2: Form Fields, DateTime/Timecode, OTP, TagInput & RichCommentBox
             ================================================================ */}
         <section id="section-forms" data-testid="section-forms" className="dkf-pg-section">
           <SectionHeader
-            icon={<MessageCircle size={18} />}
-            title="文本、密码、验证码与多标签输入"
-            badge="7 项原语"
+            icon={<Calendar size={18} />}
+            title="全链路 Field 绑定、时间码/日期滚轮、多标签联想与富文本微排版"
+            watermark="FORMS & TIME"
+            badge="10 项原语"
           />
 
           <div className="dkf-pg-grid-2">
             <div className="dkf-pg-card">
-              <Field label="创作者主页标识" required description="支持字母、数字与下划线" counter={`${handleText.length}/24`}>
+              <Field
+                label="创作者主页标识（点击标题自动聚焦输入框）"
+                required
+                description="支持字母、数字与下划线"
+                counter={`${handleText.length}/24`}
+              >
                 <TextField
                   value={handleText}
                   onValueChange={setHandleText}
@@ -658,6 +887,16 @@ export default function ComponentPlayground() {
                   maxLength={24}
                   disabled={globalDisabled}
                   clearLabel={t('common.clearInput')}
+                  trailingAction={
+                    <EmojiKaomojiPicker
+                      onSelect={token => setHandleText(prev => `${prev}${token}`.slice(0, 24))}
+                      trigger={
+                        <SoftIconButton size="sm" label="插入表情" style={{ width: '26px', height: '26px' }}>
+                          <Smile size={14} />
+                        </SoftIconButton>
+                      }
+                    />
+                  }
                 />
               </Field>
 
@@ -674,10 +913,10 @@ export default function ComponentPlayground() {
                   />
                 </Field>
 
-                <Field label="保留短链校验（错误红底条）" required error="该系统保留标识不可注册">
+                <Field label="保留短链校验（自动传导红底条 + 内联气泡）" required error="该系统保留标识不可注册">
                   <TextField
                     size="md"
-                    invalid
+                    showInlineErrorIcon
                     value={invalidSlug}
                     onValueChange={setInvalidSlug}
                     suffix=".moe"
@@ -687,7 +926,38 @@ export default function ComponentPlayground() {
                 </Field>
               </div>
 
-              <Field label="六位安全验证码（支持整串粘贴与倒计时重发）" description="可尝试复制 648291 后直接在首格粘贴">
+              <div className="dkf-pg-grid-3">
+                <Field label={`章节时间码（${formatTimecode(chapterSeconds)}）`}>
+                  <TimecodePicker
+                    valueSeconds={chapterSeconds}
+                    onValueSecondsChange={setChapterSeconds}
+                    disabled={globalDisabled}
+                    testId="playground-timecode-picker"
+                  />
+                </Field>
+
+                <Field label="纪念日选择（日历/滚轮）">
+                  <DatePicker
+                    locale={locale}
+                    value={scheduleDate}
+                    onValueChange={setScheduleDate}
+                    disabled={globalDisabled}
+                    testId="playground-date-picker"
+                  />
+                </Field>
+
+                <Field label="定时投稿排期">
+                  <DateTimePicker
+                    locale={locale}
+                    value={scheduleDateTime}
+                    onValueChange={setScheduleDateTime}
+                    disabled={globalDisabled}
+                    testId="playground-datetime-picker"
+                  />
+                </Field>
+              </div>
+
+              <Field label="六位安全验证码（支持整串粘贴与倒计时重发）">
                 <div className="dkf-otp-row">
                   <OtpInput
                     value={otpCode}
@@ -712,31 +982,37 @@ export default function ComponentPlayground() {
             </div>
 
             <div className="dkf-pg-card">
-              <Field label="评论与动态多行输入（自动长高 + 颜文字浮窗直插）">
+              <Field label="社区评论富文本微排版框（粗斜体 / 黑幕 / @提及 / 时间码空降 / 实时预览）">
+                <RichCommentBox
+                  value={richComment}
+                  onValueChange={setRichComment}
+                  mentionOptions={activeCreatorOptions}
+                  disabled={globalDisabled}
+                  testId="playground-rich-comment"
+                  onTimecodeClick={secs =>
+                    pushToast(`已空降跳转至 ${formatTimecode(secs, false)}`, 'info')
+                  }
+                  onSubmit={text => {
+                    pushToast(`已发布评论（${text.length} 字）`, 'success')
+                  }}
+                />
+              </Field>
+
+              <Field label="基础多行输入（自动长高 + 颜文字浮窗直插）">
                 <Textarea
                   value={commentDraft}
                   onValueChange={setCommentDraft}
-                  minRows={3}
-                  maxRows={6}
+                  minRows={2}
+                  maxRows={5}
                   maxLength={200}
                   disabled={globalDisabled}
                   testId="playground-textarea"
                   onSubmitShortcut={() => pushToast('已通过快捷键发送评论', 'success')}
-                  toolbar={
-                    <EmojiKaomojiPicker
-                      onSelect={token => setCommentDraft(prev => `${prev}${token}`)}
-                      trigger={
-                        <Button size="sm" variant="tertiary" shape="capsule" leadingIcon={<Smile size={14} />}>
-                          颜文字 / 表情
-                        </Button>
-                      }
-                    />
-                  }
                 />
               </Field>
 
               <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
-                <Field label="投币 / 充电电池数">
+                <Field label="投币 / 电池数">
                   <NumberField
                     value={coinCount}
                     onValueChange={next => setCoinCount(next ?? 1)}
@@ -747,10 +1023,12 @@ export default function ComponentPlayground() {
                   />
                 </Field>
                 <div style={{ flex: 1, minWidth: '220px' }}>
-                  <Field label="稿件多标签编辑（回车添加 / 退格移除）">
+                  <Field label="多标签编辑（候选联想 + 批量逗号粘贴 + 原位改名）">
                     <TagInput
                       tags={tags}
                       onTagsChange={setTags}
+                      suggestions={TAG_SUGGESTIONS}
+                      editableTags
                       disabled={globalDisabled}
                       testId="playground-tag-input"
                     />
@@ -758,13 +1036,14 @@ export default function ComponentPlayground() {
                 </div>
               </div>
 
-              <Field label="投稿封面或举证截图拖拽区">
+              <Field label="投稿封面或举证多图拖拽区">
                 <FileDropzone
+                  multiple
                   fileName={pickedFile?.name ?? null}
                   onFilesSelected={files => setPickedFile(files[0] ?? null)}
                   onClear={() => setPickedFile(null)}
                   hintText={t('common.dropFileHint')}
-                  subHintText="支持 PNG / WebP / AVIF 高清封面，零外框柔和内衬"
+                  subHintText="支持 PNG / WebP / AVIF 高清多图网格预览，零外框柔和内衬"
                   rechooseLabel={t('common.rechooseFile')}
                   removeLabel={t('common.removeFile')}
                   disabled={globalDisabled}
@@ -776,13 +1055,14 @@ export default function ComponentPlayground() {
         </section>
 
         {/* ================================================================
-            FAMILY 3: Selection & Elastic Sliders
+            FAMILY 3: Selection, Combobox, Autocomplete & Bipolar Sliders
             ================================================================ */}
         <section id="section-selection" data-testid="section-selection" className="dkf-pg-section">
           <SectionHeader
             icon={<SlidersHorizontal size={18} />}
-            title="全选/半选复选框、单选卡、联想检索与双层弹性滑条"
-            badge="7 项原语"
+            title="全选/半选复选框、单选/多选联想检索与双极性零点滑条"
+            watermark="SELECTION"
+            badge="8 项原语"
           />
 
           <div className="dkf-pg-grid-2">
@@ -831,7 +1111,7 @@ export default function ComponentPlayground() {
             </div>
 
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">内联开关、赞助档位单选卡、下拉框与创作者联想检索</div>
+              <div className="dkf-pg-card__title">无头 Combobox（单选 / 多选标签）与自由输入 Autocomplete</div>
               <div className="dkf-pg-row">
                 <span className="dkf-pg-inline-switch">
                   <Switch checked={autoplayOn} onCheckedChange={setAutoplayOn} ariaLabel="自动连播" disabled={globalDisabled} />
@@ -848,7 +1128,7 @@ export default function ComponentPlayground() {
                   ariaLabel="清晰度选择"
                   testId="playground-select-quality"
                   options={[
-                    { value: '4k', label: '4K 臻彩高码率' },
+                    { value: '4k', label: stressMode ? '4K · สวัสดีชาวโลก' : '4K 臻彩高码率' },
                     { value: '1080p60', label: '1080P 60帧高帧率' },
                     { value: '720p', label: '720P 省流流畅' },
                   ]}
@@ -884,23 +1164,51 @@ export default function ComponentPlayground() {
                 ]}
               />
 
-              <Field label="联合投稿创作者检索（Combobox 实时过滤）">
+              <div className="dkf-pg-grid-2">
+                <Field label="主创单选检索（Combobox）">
+                  <Combobox
+                    items={activeCreatorOptions}
+                    value={coCreator}
+                    onValueChange={setCoCreator}
+                    emptyText={t('common.noMatches')}
+                    disabled={globalDisabled}
+                    testId="playground-combobox"
+                  />
+                </Field>
+
+                <Field label="自由搜索建议（Autocomplete）">
+                  <Autocomplete
+                    value={autoQuery}
+                    onValueChange={setAutoQuery}
+                    onSubmit={q => pushToast(`自由提交：${q}`, 'info')}
+                    disabled={globalDisabled}
+                    testId="playground-autocomplete"
+                    suggestions={[
+                      { id: 's1', value: '手书动画分镜集', subtitle: '热门创作话题' },
+                      { id: 's2', value: '透明水彩云层笔刷', subtitle: '插画技法教程' },
+                      { id: 's3', value: '夜色合成器干声分轨', subtitle: '音频工程' },
+                    ]}
+                  />
+                </Field>
+              </div>
+
+              <Field label="联合制作组多选 Chips（Combobox multiple）">
                 <Combobox
-                  items={CREATOR_OPTIONS}
-                  value={coCreator}
-                  onValueChange={setCoCreator}
-                  emptyText={t('common.noMatches')}
+                  multiple
+                  items={activeCreatorOptions}
+                  value={multiCreators}
+                  onValueChange={setMultiCreators}
                   disabled={globalDisabled}
-                  testId="playground-combobox"
+                  testId="playground-multi-combobox"
                 />
               </Field>
             </div>
           </div>
 
           <div className="dkf-pg-card">
-            <div className="dkf-pg-card__title">跟手弹性滑条（缓冲段 + 光标悬浮气泡 + 区间双滑块）与双层反白胶囊滑条</div>
-            <div className="dkf-pg-grid-3">
-              <Field label={`主音量（悬停预览 · 中键复位 68%）：${volume}%`}>
+            <div className="dkf-pg-card__title">弹性滑条（缓冲段 / 双极性中心零点 `-24..+24` / 双滑块区间 / 触屏长按与中键复位）与胶囊滑条</div>
+            <div className="dkf-pg-grid-2">
+              <Field label={`主音量（悬停预览 · 中键或长按复位 68%）：${volume}%`}>
                 <Slider
                   value={volume}
                   onValueChange={setVolume}
@@ -911,6 +1219,21 @@ export default function ComponentPlayground() {
                   disabled={globalDisabled}
                   ariaLabel="主音量"
                   testId="playground-slider-buffered"
+                />
+              </Field>
+
+              <Field label={`双极性音频变调（中心 0 半音双向展开 · 双击复位）：${pitchShift > 0 ? `+${pitchShift}` : pitchShift} st`}>
+                <Slider
+                  value={pitchShift}
+                  onValueChange={setPitchShift}
+                  min={-24}
+                  max={24}
+                  origin={0}
+                  resetValue={0}
+                  formatValue={v => `${v > 0 ? `+${v}` : v} st`}
+                  disabled={globalDisabled}
+                  ariaLabel="音频变调"
+                  testId="playground-slider-bipolar"
                 />
               </Field>
 
@@ -943,24 +1266,25 @@ export default function ComponentPlayground() {
         </section>
 
         {/* ================================================================
-            FAMILY 4: Navigation, Pagination, Accordion & ScrollArea
+            FAMILY 4: Navigation, Real-Measured Pagination & Unified Accordion
             ================================================================ */}
         <section id="section-navigation" data-testid="section-navigation" className="dkf-pg-section">
           <SectionHeader
             icon={<LayoutGrid size={18} />}
-            title="水平/垂直页签、滑动色块分页器、翻转排序与无框手风琴"
+            title="自适应页签、实测滑块四位数分页器、翻转排序与一体式无框手风琴"
+            watermark="NAVIGATION"
             badge="7 项原语"
           />
 
           <div className="dkf-pg-grid-2">
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">带角标水平 / 垂直 TabBar、分段器与翻转排序条</div>
+              <div className="dkf-pg-card__title">带角标水平 / 垂直 TabBar、三态视图分段器与翻转排序条</div>
               <TabBar
                 ariaLabel="投稿体裁分栏"
                 value={hTab}
                 onValueChange={id => setHTab(id)}
                 items={[
-                  { id: 'all', label: '全部动态', badge: 42 },
+                  { id: 'all', label: stressMode ? 'สวัสดี · 全部动态' : '全部动态', badge: 42 },
                   { id: 'video', label: '视频稿件', badge: 18 },
                   { id: 'illust', label: '插画图集', icon: <ImageIcon size={14} /> },
                   { id: 'article', label: '专栏长文' },
@@ -969,14 +1293,16 @@ export default function ComponentPlayground() {
               />
 
               <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
-                <Segmented
+                <Segmented<ThumbCardLayout>
                   ariaLabel="视图排版模式"
                   value={viewMode}
                   onValueChange={setViewMode}
                   disabled={globalDisabled}
+                  testId="playground-view-segmented"
                   options={[
-                    { id: 'grid', label: '画廊网格', icon: <LayoutGrid size={14} /> },
-                    { id: 'list', label: '紧凑列表', icon: <LayoutList size={14} /> },
+                    { id: 'list', label: '列表', icon: <LayoutList size={14} /> },
+                    { id: 'grid', label: '网格', icon: <LayoutGrid size={14} /> },
+                    { id: 'tile', label: '磁贴', icon: <Grid size={14} /> },
                   ]}
                 />
 
@@ -1030,15 +1356,13 @@ export default function ComponentPlayground() {
             </div>
 
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">多页数边界滑动分页器（点击当前高亮页可直接输入跳页）与无框手风琴</div>
+              <div className="dkf-pg-card__title">实测滑块多边界分页器（含 1024 四位页码、省略号快跳与直输跳页）与一体式无框手风琴</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div className="dkf-pg-row">
                   <Pagination
                     page={1}
                     totalPages={1}
                     onPageChange={() => {}}
-                    prevLabel={t('common.prevPage')}
-                    nextLabel={t('common.nextPage')}
                     disabled={globalDisabled}
                     testId="playground-pagination-1"
                   />
@@ -1046,8 +1370,6 @@ export default function ComponentPlayground() {
                     page={page3}
                     totalPages={3}
                     onPageChange={setPage3}
-                    prevLabel={t('common.prevPage')}
-                    nextLabel={t('common.nextPage')}
                     disabled={globalDisabled}
                     testId="playground-pagination-3"
                   />
@@ -1056,8 +1378,6 @@ export default function ComponentPlayground() {
                   page={page6}
                   totalPages={6}
                   onPageChange={setPage6}
-                  prevLabel={t('common.prevPage')}
-                  nextLabel={t('common.nextPage')}
                   disabled={globalDisabled}
                   testId="playground-pagination-6"
                 />
@@ -1065,21 +1385,43 @@ export default function ComponentPlayground() {
                   page={page99}
                   totalPages={99}
                   onPageChange={setPage99}
-                  prevLabel={t('common.prevPage')}
-                  nextLabel={t('common.nextPage')}
                   disabled={globalDisabled}
                   testId="playground-pagination-99"
+                />
+                <Pagination
+                  page={page1024}
+                  totalPages={1024}
+                  onPageChange={setPage1024}
+                  disabled={globalDisabled}
+                  testId="playground-pagination-1024"
+                />
+              </div>
+
+              <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '12.5px', fontWeight: 650, color: 'var(--dkf-text-2)' }}>
+                  无框手风琴容器样式
+                </span>
+                <Segmented<'unified' | 'separated'>
+                  size="sm"
+                  ariaLabel="手风琴容器形态"
+                  value={accordionVariant}
+                  onValueChange={setAccordionVariant}
+                  options={[
+                    { id: 'unified', label: '一体式浮层' },
+                    { id: 'separated', label: '独立分卡' },
+                  ]}
                 />
               </div>
 
               <Accordion
+                variant={accordionVariant}
                 defaultValue={['ep-notes']}
                 disabled={globalDisabled}
                 testId="playground-accordion"
                 items={[
                   {
                     id: 'ep-notes',
-                    title: '制作手记与分集时间轴说明（默认展开零分割线）',
+                    title: '制作手记与分集时间轴说明（展开项通栏柔光高亮）',
                     content: '全片共绘制 142 张原画卡，背景采用纯手工水彩扫描后叠加柔和体积光，零生硬黑线勾边。',
                   },
                   {
@@ -1094,18 +1436,19 @@ export default function ComponentPlayground() {
         </section>
 
         {/* ================================================================
-            FAMILY 5: Acrylic Overlays, AlertDialog, Drawer, Menus & Tooltips
+            FAMILY 5: Acrylic Overlays, 8-Way Placement Matrix, Drawer & Menus
             ================================================================ */}
         <section id="section-overlays" data-testid="section-overlays" className="dkf-pg-section">
           <SectionHeader
             icon={<Palette size={18} />}
-            title="亚克力模态窗、安全确认框、阻尼抽屉、颜文字浮窗与瞬发右键菜单"
+            title="模态窗、阻尼抽屉、瞬发右键菜单与 8 方位碰撞翻转矩阵"
+            watermark="OVERLAYS"
             badge="9 项原语"
           />
 
           <div className="dkf-pg-grid-2">
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">模态弹窗、默认聚焦取消钮的警告确认框、侧边与底部跟手抽屉</div>
+              <div className="dkf-pg-card__title">模态弹窗、安全确认框、Base UI 全方向阻尼抽屉与瞬发右键菜单</div>
               <div className="dkf-pg-row">
                 <Button
                   variant="secondary"
@@ -1193,26 +1536,58 @@ export default function ComponentPlayground() {
             </div>
 
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">相邻 0ms 热交接气泡提示排（Warm Handoff）与创作者悬浮名片 HoverCard</div>
-              <div className="dkf-pg-row">
-                <Tooltip content="上方气泡：加入稍后再看 (W)" side="top" testId="tooltip-popup-top">
+              <div className="dkf-pg-card__title">8 方位自适应碰撞翻转气泡矩阵（0ms 热交接）与创作者悬浮名片</div>
+              <div className="dkf-pg-placement-grid">
+                <Tooltip content="左上对齐气泡（视口边缘自动翻转）" side="top" align="start" testId="tooltip-popup-top">
                   <Button variant="tertiary" size="sm" testId="tooltip-trigger-top">
-                    上方提示
+                    上左 Top-Start
                   </Button>
                 </Tooltip>
-                <Tooltip content="下方气泡：连续滑过相邻按钮 0ms 热交接" side="bottom" testId="tooltip-popup-bottom">
+                <Tooltip content="正上方居中气泡" side="top" align="center">
+                  <Button variant="tertiary" size="sm">
+                    正上 Top
+                  </Button>
+                </Tooltip>
+                <Tooltip content="右上对齐气泡" side="top" align="end">
+                  <Button variant="tertiary" size="sm">
+                    上右 Top-End
+                  </Button>
+                </Tooltip>
+                <Tooltip content="左侧居中气泡：全屏沉浸观影 (F)" side="left">
+                  <Button variant="tertiary" size="sm">
+                    正左 Left
+                  </Button>
+                </Tooltip>
+                <Flyout
+                  side="auto"
+                  trigger={
+                    <Button variant="secondary" size="sm">
+                      中心自适应浮窗
+                    </Button>
+                  }
+                >
+                  <div style={{ fontSize: '12.5px', maxWidth: '220px', color: 'var(--dkf-text-2)' }}>
+                    自动测算上下左右剩余视口空间，空间不足时即时翻转朝向。
+                  </div>
+                </Flyout>
+                <Tooltip content="右侧居中气泡：开启高能弹幕护盾" side="right">
+                  <Button variant="tertiary" size="sm">
+                    正右 Right
+                  </Button>
+                </Tooltip>
+                <Tooltip content="左下对齐气泡：连续滑过 0ms 热交接" side="bottom" align="start" testId="tooltip-popup-bottom">
                   <Button variant="tertiary" size="sm" testId="tooltip-trigger-bottom">
-                    下方热交接
+                    下左 Bottom-Start
                   </Button>
                 </Tooltip>
-                <Tooltip content="左侧气泡：全屏沉浸观影 (F)" side="left">
+                <Tooltip content="正下方居中气泡" side="bottom" align="center">
                   <Button variant="tertiary" size="sm">
-                    左侧提示
+                    正下 Bottom
                   </Button>
                 </Tooltip>
-                <Tooltip content="右侧气泡：开启高能弹幕护盾" side="right">
+                <Tooltip content="右下对齐气泡" side="bottom" align="end">
                   <Button variant="tertiary" size="sm">
-                    右侧提示
+                    下右 Bottom-End
                   </Button>
                 </Tooltip>
               </div>
@@ -1267,11 +1642,6 @@ export default function ComponentPlayground() {
                     <div style={{ fontSize: '12.5px', lineHeight: 1.5, color: 'var(--dkf-text-2)' }}>
                       专注于海滨列车、四季风物与透明水彩质感的短篇动画创作，每周六晚更新制作手记。
                     </div>
-                    <div style={{ display: 'flex', gap: '14px', fontSize: '12px', color: 'var(--dkf-text-2)' }}>
-                      <span><strong className="dkf-tabular">48</strong> 投稿</span>
-                      <span><strong className="dkf-tabular">12.8万</strong> 粉丝</span>
-                      <span><strong className="dkf-tabular">96.4万</strong> 获赞</span>
-                    </div>
                   </div>
                 </HoverCard>
               </div>
@@ -1280,18 +1650,19 @@ export default function ComponentPlayground() {
         </section>
 
         {/* ================================================================
-            FAMILY 6: ToastStack, InlineAlert, Progress, Skeleton & States
+            FAMILY 6: ToastStack, Progress, Skeleton & HTTP StatusStage
             ================================================================ */}
         <section id="section-feedback" data-testid="section-feedback" className="dkf-pg-section">
           <SectionHeader
             icon={<Bell size={18} />}
-            title="四级叠卡通知、可调定值/不定态进度环、净灰骨架屏与空/错状态"
-            badge="7 项原语"
+            title="悬停暂停叠卡通知、定值/不定态进度环、三态骨架屏与 HTTP 状态舞台"
+            watermark="FEEDBACK"
+            badge="8 项原语"
           />
 
           <div className="dkf-pg-grid-2">
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">四级语义 Toast 叠卡发射台（含行内撤销）与无框 InlineAlert 横幅</div>
+              <div className="dkf-pg-card__title">Base UI 悬停冻结计时器叠卡通知（自适应多行零叠压）与无框 InlineAlert</div>
               <div className="dkf-pg-row">
                 <Button
                   size="sm"
@@ -1312,9 +1683,14 @@ export default function ComponentPlayground() {
                   size="sm"
                   variant="secondary"
                   severity="warning"
-                  onClick={() => pushToast('当前网络波动，已自动平滑切至 720P', 'warning')}
+                  onClick={() =>
+                    pushToast(
+                      '多行自适应高度检验：检测到当前移动网络出现短时抖动，已平滑切换至 720P 缓冲轨并在恢复后无缝切回 4K 原画',
+                      'warning',
+                    )
+                  }
                 >
-                  警告提示
+                  多行警告提示
                 </Button>
                 <Button
                   size="sm"
@@ -1339,8 +1715,15 @@ export default function ComponentPlayground() {
                   testId="burst-toasts-btn"
                   onClick={() => {
                     pushToast('第一条：草稿已自动保存至本地', 'info')
-                    setTimeout(() => pushToast('第二条：音频响度标准化完成', 'success'), 60)
-                    setTimeout(() => pushToast('第三条：悬停右下角可扇形展开全部通知', 'warning'), 120)
+                    setTimeout(
+                      () =>
+                        pushToast(
+                          '第二条（多行高度测算）：音频响度标准化与双声道峰值保护已完成校验，零重叠展开',
+                          'success',
+                        ),
+                      60,
+                    )
+                    setTimeout(() => pushToast('第三条：悬停右下角自动冻结倒计时并展开全部通知', 'warning'), 120)
                   }}
                 >
                   连发 3 层叠卡
@@ -1364,9 +1747,6 @@ export default function ComponentPlayground() {
 
               <InlineAlert tone="success" title="分片极速秒传就绪">
                 4K 60帧视频母带哈希校验完成，随时可定时排期发布。
-              </InlineAlert>
-              <InlineAlert tone="warning" title="创作版权温馨提示">
-                引用外部配乐请先在音乐库关联授权曲目编号。
               </InlineAlert>
             </div>
 
@@ -1401,7 +1781,6 @@ export default function ComponentPlayground() {
                 showValueLabel
                 testId="playground-progress-bar-main"
               />
-              <ProgressBar value={null} height={5} tone="success" ariaLabel="双波浪不定进度条" />
 
               <div className="dkf-pg-grid-3">
                 <Field label={`进度值：${progressValue}%`}>
@@ -1419,8 +1798,8 @@ export default function ComponentPlayground() {
 
           <div className="dkf-pg-grid-3">
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">净灰零染脏 Skeleton 骨架占位</div>
-              <SkeletonThumbCard testId="playground-skeleton-card" />
+              <div className="dkf-pg-card__title">净灰零染脏 Skeleton 骨架占位（同步跟随三态视图）</div>
+              <SkeletonThumbCard layout={viewMode} testId="playground-skeleton-card" />
               <div className="dkf-pg-row">
                 <SkeletonAvatar size={38} />
                 <div style={{ flex: 1 }}>
@@ -1451,21 +1830,156 @@ export default function ComponentPlayground() {
               }}
             />
           </div>
+
+          <div className="dkf-pg-card">
+            <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
+              <span className="dkf-pg-card__title">全站异常与受挫恢复舞台 StatusStage（403 / 404 / 500 / 离线）</span>
+              <Segmented<'403' | '404' | '500' | 'offline'>
+                size="sm"
+                ariaLabel="HTTP 状态码切换"
+                value={String(statusPreviewCode) as '403' | '404' | '500' | 'offline'}
+                onValueChange={val =>
+                  setStatusPreviewCode(val === 'offline' ? 'offline' : (Number(val) as 403 | 404 | 500))
+                }
+                options={[
+                  { id: '403', label: '403' },
+                  { id: '404', label: '404' },
+                  { id: '500', label: '500' },
+                  { id: 'offline', label: 'Offline' },
+                ]}
+              />
+            </div>
+            <StatusStage
+              code={statusPreviewCode}
+              testId="playground-status-stage"
+              title={
+                statusPreviewCode === 403
+                  ? t('status.403.title')
+                  : statusPreviewCode === 500
+                    ? t('status.500.title')
+                    : statusPreviewCode === 'offline'
+                      ? t('status.offline.title')
+                      : t('status.404.title')
+              }
+              description={
+                statusPreviewCode === 403
+                  ? t('status.403.desc')
+                  : statusPreviewCode === 500
+                    ? t('status.500.desc')
+                    : statusPreviewCode === 'offline'
+                      ? t('status.offline.desc')
+                      : t('status.404.desc')
+              }
+              action={
+                <Button variant="primary" shape="capsule" onClick={() => pushToast('已触发状态舞台主恢复动作', 'info')}>
+                  {t('status.backHome')}
+                </Button>
+              }
+            />
+          </div>
         </section>
 
         {/* ================================================================
-            FAMILY 7: Community & Media Display Primitives
+            FAMILY 7: ImageCropper, Multi-Mode ThumbCard, Editable Tag & Color Lab
             ================================================================ */}
         <section id="section-display" data-testid="section-display" className="dkf-pg-section">
           <SectionHeader
-            icon={<Music size={18} />}
-            title="数字装扮头像环、计数标题、可选中标签、萌娘黑幕与无极缩放灯箱"
+            icon={<Crop size={18} />}
+            title="交互式图像裁剪器、三态作品卡、原位可编辑标签、焦点缩放灯箱与色彩字阶诊断台"
+            watermark="MEDIA & LABS"
             badge={233}
           />
 
+          {/* Interactive ImageCropper Lab */}
           <div className="dkf-pg-grid-2">
             <div className="dkf-pg-card">
-              <div className="dkf-pg-card__title">五尺寸无框头像、在线绿点、官方认证 V 标、头像框光环与多人叠放组</div>
+              <div className="dkf-pg-card__title">
+                交互式图像裁剪器 ImageCropper（纯 CSS 棋盘格 · 8 点樱花控制柄 · 三分构图线 · 比例切换）
+              </div>
+              <ImageCropper
+                defaultAspectPreset="16:9"
+                testId="playground-image-cropper"
+                onCropConfirm={res => {
+                  setCropResult(res)
+                  pushToast(`已完成 ${res.aspectPreset} 裁剪导出`, 'success')
+                }}
+              >
+                <CoverSceneArt scene="sakura-train" />
+              </ImageCropper>
+            </div>
+
+            <div className="dkf-pg-card">
+              <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
+                <span className="dkf-pg-card__title">三态作品卡片（列表 / 网格 / 磁贴）与裁剪产物实时预览</span>
+                <Segmented<ThumbCardLayout>
+                  size="sm"
+                  ariaLabel="卡片三态切换"
+                  value={viewMode}
+                  onValueChange={setViewMode}
+                  testId="playground-card-layout-switch"
+                  options={[
+                    { id: 'list', label: '列表', icon: <LayoutList size={14} /> },
+                    { id: 'grid', label: '网格', icon: <LayoutGrid size={14} /> },
+                    { id: 'tile', label: '磁贴', icon: <Grid size={14} /> },
+                  ]}
+                />
+              </div>
+
+              <div
+                className="dkf-video-grid"
+                data-view={viewMode}
+                data-testid="playground-card-showcase"
+                style={viewMode === 'grid' ? { gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' } : undefined}
+              >
+                <ThumbCard
+                  layout={viewMode}
+                  testId="playground-thumb-card-1"
+                  cover={<CoverSceneArt scene="sakura-train" />}
+                  title={stressMode ? 'สวัสดีชาวโลก · 春风穿过海边高架线时的第十七封信' : '【手书动画】春风穿过海边高架线时的第十七封信'}
+                  description="142 张水彩原画扫描合成，记录海湾樱花雨午后光影。"
+                  tags={['手书动画', '4K']}
+                  creator="星野绘梨香"
+                  viewsText="12.8万"
+                  duration="04:18"
+                  badge="动画"
+                  onClick={() => pushToast('点击了三态演示卡片 #1', 'info')}
+                />
+                <ThumbCard
+                  layout={viewMode}
+                  testId="playground-thumb-card-2"
+                  cover={<CoverSceneArt scene="starlight-live" />}
+                  title="【原创曲】夜色星轨与不眠合成器 · Starlight Reverie"
+                  description="双合成器琶音与清透人声叠录，附干声分轨下载。"
+                  tags={['Synthpop', '原创曲']}
+                  creator="AoiSynth"
+                  viewsText="8.4万"
+                  duration="03:52"
+                  badge="音乐"
+                  onClick={() => pushToast('点击了三态演示卡片 #2', 'info')}
+                />
+              </div>
+
+              {cropResult?.previewDataUrl ? (
+                <div className="dkf-pg-crop-output" data-testid="playground-crop-preview">
+                  <img
+                    src={cropResult.previewDataUrl}
+                    alt="Cropped output preview"
+                    className="dkf-pg-crop-output__img"
+                  />
+                  <div style={{ fontSize: '12.5px', color: 'var(--dkf-text-2)' }}>
+                    <strong>最近一次裁剪产物</strong>
+                    <div className="dkf-tabular">
+                      比例 {cropResult.aspectPreset} · 缩放 {Math.round(cropResult.zoom * 100)}% · 旋转 {cropResult.rotationDeg}°
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="dkf-pg-grid-2">
+            <div className="dkf-pg-card">
+              <div className="dkf-pg-card__title">五尺寸头像、原位可编辑动态 Tag、萌娘黑幕与 60fps 焦点缩放胶片条灯箱</div>
               <div className="dkf-pg-row">
                 <Avatar size="xs" fallback="心" illustrationSeed="pink" />
                 <Avatar size="sm" fallback="智" illustrationSeed="blue" online />
@@ -1486,14 +2000,25 @@ export default function ComponentPlayground() {
                 </div>
               </div>
 
-              <Divider label="上次看到这里 · 点击下方胶囊标签切换筛选" />
+              <Divider label="点击第一个胶囊可原位编辑文字 · 其余标签支持选中切换" />
 
               <div className="dkf-pg-row">
+                <Tag
+                  editable
+                  disabled={globalDisabled}
+                  testId="playground-editable-tag"
+                  onEditCommit={next => {
+                    setEditableTagLabel(next)
+                    pushToast(`标签已原位更新为：${next}`, 'success')
+                  }}
+                >
+                  {editableTagLabel}
+                </Tag>
+
                 {[
                   { id: 'sakura', label: '手书动画', original: true },
                   { id: 'synth', label: '合成器流行', original: false },
                   { id: 'watercolor', label: '透明水彩', original: false },
-                  { id: 'lighthouse', label: '圣地巡礼', original: false },
                 ].map(item => (
                   <Tag
                     key={item.id}
@@ -1512,31 +2037,27 @@ export default function ComponentPlayground() {
                 ))}
                 <Badge count={8} />
                 <Badge count={256} max={99} tone="soft" />
-                <Badge tone="success">4K 臻彩</Badge>
-                <Badge tone="warning">限时连载</Badge>
               </div>
 
               <div style={{ fontSize: '13.5px', lineHeight: 1.85, color: 'var(--dkf-text-1)' }}>
-                剧透防雷测试：第十二话片尾曲响起时，列车最终停靠在{' '}
+                剧透防雷测试：列车最终停靠在{' '}
                 <Spoiler testId="playground-spoiler-dark">
                   <ruby>
                     星野海岬<rt>ほしのみさき</rt>
                   </ruby>
                   第三站台
                 </Spoiler>{' '}
-                ，而信封里夹着的那张车票背面写着{' '}
+                ，车票背面写着{' '}
                 <Spoiler tone="accent" testId="playground-spoiler-accent">
                   明年樱花盛开时再见
-                </Spoiler>{' '}
-                （悬停或点击黑幕/彩幕均可揭晓）。快捷键操作：<Kbd>Space</Kbd> 播放暂停 · <Kbd>⌘ K</Kbd> 全局检索 · <Kbd>Esc</Kbd> 退出灯箱。
+                </Spoiler>
+                。快捷键：<Kbd>/</Kbd> 搜索 · <Kbd>?</Kbd> 速查表 · <Kbd>Esc</Kbd> 退出灯箱。
               </div>
-            </div>
 
-            <div className="dkf-pg-card">
-              <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
-                <div className="dkf-pg-card__title" style={{ margin: 0 }}>
-                  多图无极缩放看图灯箱（支持滚轮/双击缩放、拖拽平移与键盘翻页）
-                </div>
+              <div className="dkf-pg-row" style={{ justifyContent: 'space-between', paddingTop: '4px' }}>
+                <span style={{ fontSize: '12.5px', fontWeight: 650, color: 'var(--dkf-text-2)' }}>
+                  60fps 焦点缩放 + 边界钳制 + 底部胶片缩略图条灯箱
+                </span>
                 <Button
                   size="sm"
                   variant="primary"
@@ -1569,6 +2090,62 @@ export default function ComponentPlayground() {
                 ))}
               </div>
             </div>
+
+            {/* Color Space & Tabular Typography Diagnostic Panel */}
+            <div className="dkf-pg-card" data-testid="playground-color-font-lab">
+              <div className="dkf-pg-card__title">
+                多色彩空间（HSB / HSL / RGB）实时互转与等宽数字字阶诊断台
+              </div>
+              <div className="dkf-pg-diag-split">
+                <ColorPicker
+                  showPresets
+                  showChannels
+                  value={diagColor}
+                  onValueChange={setDiagColor}
+                  testId="playground-lab-color-picker"
+                />
+
+                <div className="dkf-pg-diag-metrics">
+                  <div className="dkf-pg-diag-chip">
+                    <span>HEX</span>
+                    <strong className="dkf-tabular">{diagColor.toUpperCase()}</strong>
+                  </div>
+                  <div className="dkf-pg-diag-chip">
+                    <span>RGB</span>
+                    <strong className="dkf-tabular">
+                      {diagRgb.r}, {diagRgb.g}, {diagRgb.b}
+                    </strong>
+                  </div>
+                  <div className="dkf-pg-diag-chip">
+                    <span>HSL</span>
+                    <strong className="dkf-tabular">
+                      {Math.round(diagHsl.h)}°, {Math.round(diagHsl.s * 100)}%, {Math.round(diagHsl.l * 100)}%
+                    </strong>
+                  </div>
+                  <div className="dkf-pg-diag-chip">
+                    <span>HSB</span>
+                    <strong className="dkf-tabular">
+                      {Math.round(diagHsv.h)}°, {Math.round(diagHsv.s * 100)}%, {Math.round(diagHsv.v * 100)}%
+                    </strong>
+                  </div>
+
+                  <div className="dkf-pg-type-scale">
+                    <div style={{ fontSize: '20px', fontWeight: 800 }}>
+                      20px 舞台主标题 · <span className="dkf-tabular">128,490</span>
+                    </div>
+                    <div style={{ fontSize: '16.5px', fontWeight: 750 }}>
+                      16.5px 章节标题 · <span className="dkf-tabular">00:02:15</span>
+                    </div>
+                    <div style={{ fontSize: '14px', fontWeight: 500, color: 'var(--dkf-text-2)' }}>
+                      14px 社区正文与多语种混排 · 桜色の風 · <span className="dkf-tabular">99.98%</span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--dkf-text-3)' }}>
+                      12px 辅助时间码与计数元数据 · <span className="dkf-tabular">2026-12-22 20:30:00</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1577,7 +2154,7 @@ export default function ComponentPlayground() {
           open={dialogOpen}
           onOpenChange={setDialogOpen}
           title="编辑精选播单信息"
-          description="修改收藏夹标题与公开可见范围，所有块面保持零外框线与二级毛玻璃通透感。"
+          description="修改收藏夹标题与公开可见范围，所有块面保持零外框线与高透毛玻璃质感。"
           closeLabel={t('common.close')}
           testId="playground-demo-dialog"
           footer={
@@ -1630,7 +2207,7 @@ export default function ComponentPlayground() {
           onOpenChange={setRightDrawerOpen}
           side="right"
           title="稍后再看连播队列"
-          description="共 3 部待看作品 · 支持跨路由迷你窗不断流播放"
+          description="共 3 部待看作品 · 支持手势右滑收起与跨路由迷你窗不断流播放"
           closeLabel={t('common.close')}
           testId="playground-right-drawer"
           footer={
@@ -1673,7 +2250,7 @@ export default function ComponentPlayground() {
           onOpenChange={setBottomDrawerOpen}
           side="bottom"
           title="全站分区与清晰度筛选抽屉"
-          description="向下跟手拖拽顶部抓手条即可阻尼回弹或平滑收起关闭"
+          description="支持全表面向下手势拖拽阻尼回弹或平滑收起关闭"
           closeLabel={t('common.close')}
           testId="playground-bottom-drawer"
           footer={
@@ -1713,8 +2290,4 @@ export default function ComponentPlayground() {
       </div>
     </CommunityAppShell>
   )
-}
-
-function SunMoonIcon({ isDark }: { readonly isDark: boolean }) {
-  return <Sparkles size={14} style={{ opacity: isDark ? 1 : 0.9 }} />
 }

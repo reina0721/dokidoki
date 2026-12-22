@@ -311,4 +311,44 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     expect(mobileGeometry.dockBottom).toBeGreaterThanOrEqual(780)
     expect(mobileGeometry.dockCenterOffsetPx).toBeLessThanOrEqual(2)
   })
+
+  test('synchronizes 3-mode view, channel, and search query with URL across reload, plus searchable Settings Workbench and shortcuts', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+
+    // Switch card layout to List and category to Music
+    await page.getByTestId('stage-view-segmented-list').click()
+    await page.getByTestId('tab-item-music').click()
+
+    // Press `/` global shortcut to focus TopBar Autocomplete search and submit query
+    await page.keyboard.press('/')
+    const searchInput = page.getByTestId('shell-search-input')
+    await expect(searchInput).toBeFocused()
+    await searchInput.fill('AoiSynth')
+    await searchInput.press('Enter')
+
+    await expect(page).toHaveURL(/cat=music/)
+    await expect(page).toHaveURL(/view=list/)
+    await expect(page).toHaveURL(/q=AoiSynth/)
+    await expect(page.getByTestId('discover-video-grid')).toHaveAttribute('data-view', 'list')
+
+    // Reload page and confirm URL remains the single source of truth
+    await page.reload()
+    await expect(page.getByTestId('discover-video-grid')).toHaveAttribute('data-view', 'list')
+    await expect(page.getByTestId('active-search-banner')).toContainText('AoiSynth')
+
+    // Open searchable Settings Workbench, verify Live Mini-Stage Preview & live search filter
+    await page.getByTestId('open-appearance-btn').click()
+    await expect(page.getByTestId('settings-mini-stage-preview')).toBeVisible()
+    const settingsSearch = page.getByTestId('settings-search-input')
+    await settingsSearch.fill('省流')
+    await expect(page.getByTestId('settings-quality-segmented')).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // Press `?` shortcut to jump directly to Keyboard Shortcut Guide
+    await page.keyboard.press('?')
+    await expect(page.getByTestId('settings-shortcuts-panel')).toBeVisible()
+  })
 })

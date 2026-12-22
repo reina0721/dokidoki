@@ -1,14 +1,21 @@
 import { Slider as BaseSlider } from '@base-ui/react/slider'
-import { useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useFieldControl } from '../control-contract.ts'
 
 export type SliderBufferedSegment = readonly [startRatio: number, endRatio: number]
 
 export interface SliderProps<V extends number | readonly [number, number] = number> {
+  readonly id?: string
   readonly value: V
   readonly onValueChange: (next: V) => void
   readonly min?: number
   readonly max?: number
   readonly step?: number
+  /**
+   * Optional bipolar origin (e.g. `origin={0}` for audio pitch `-24 .. +24`),
+   * expanding the accent fill leftward or rightward from `origin` rather than always from `min`.
+   */
+  readonly origin?: number
   readonly resetValue?: V
   readonly size?: 'md' | 'lg'
   readonly buffered?: readonly SliderBufferedSegment[]
@@ -23,40 +30,70 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
 }
 
+const TOUCH_LONG_PRESS_RESET_MS = 500
+
 /**
  * KIRAKIRA-inspired elastic Slider wrapping `@base-ui/react/slider`:
- * - Supports both single-thumb scalar values and dual-thumb `[min, max]` range intervals.
- * - Supports normalized `[0..1, 0..1]` media `buffered` segments and hover/drag value preview bubble.
- * - Middle-click or double-click resets to `resetValue` when configured.
+ * - Supports single-thumb scalar values, dual-thumb `[min, max]` range intervals, and
+ *   bipolar centered-zero fills (`origin={0}`, e.g. audio pitch `-24 .. +24`).
+ * - Supports normalized `[0..1, 0..1]` media `buffered` segments and edge-clamped hover preview bubble.
+ * - Middle-click, double-click, OR `500ms` touch long-press resets to `resetValue` (matching KIRAKIRA spec).
  */
 export function Slider<V extends number | readonly [number, number] = number>({
+  id: propId,
   value,
   onValueChange,
   min = 0,
   max = 100,
   step = 1,
+  origin,
   resetValue,
   size = 'md',
   buffered,
   tooltip = 'current',
   formatValue = v => String(Math.round(v * 100) / 100),
-  disabled = false,
+  disabled: propDisabled,
   ariaLabel = 'Slider',
   testId,
 }: SliderProps<V>) {
+  const fieldCtrl = useFieldControl({ id: propId, disabled: propDisabled })
+  const isDisabled = fieldCtrl.disabled
   const controlRef = useRef<HTMLDivElement>(null)
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null)
+
   const [hoverRatio, setHoverRatio] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
 
   const isRange = Array.isArray(value)
   const span = Math.max(1e-6, max - min)
 
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current)
+      longPressTimerRef.current = null
+    }
+    longPressStartRef.current = null
+  }
+
+  useEffect(() => cancelLongPress, [])
+
   const handleReset = () => {
-    if (disabled || resetValue === undefined) return
+    if (isDisabled || resetValue === undefined) return
     onValueChange(resetValue)
   }
 
-  const handlePointerMove = (e: MouseEvent<HTMLDivElement>) => {
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (longPressStartRef.current) {
+      const moved = Math.hypot(
+        e.clientX - longPressStartRef.current.x,
+        e.clientY - longPressStartRef.current.y,
+      )
+      if (moved > 8) {
+        cancelLongPress()
+      }
+    }
+    if (e.pointerType === 'touch') return
     if (!controlRef.current) return
     const rect = controlRef.current.getBoundingClientRect()
     if (rect.width <= 0) return
@@ -85,13 +122,24 @@ export function Slider<V extends number | readonly [number, number] = number>({
     }
   }
 
+  // Bipolar fill segment (when `origin` is provided for scalar sliders, e.g. -24..+24 around 0)
+  const hasBipolarOrigin = !isRange && typeof origin === 'number' && origin > min && origin < max
+  const bipolarStartRatio = hasBipolarOrigin
+    ? Math.min(clamp(((value as number) - min) / span, 0, 1), clamp((origin - min) / span, 0, 1))
+    : 0
+  const bipolarEndRatio = hasBipolarOrigin
+    ? Math.max(clamp(((value as number) - min) / span, 0, 1), clamp((origin - min) / span, 0, 1))
+    : 0
+  const originRatio = hasBipolarOrigin ? clamp((origin - min) / span, 0, 1) : null
+
   return (
     <BaseSlider.Root
+      id={fieldCtrl.id}
       value={value as number | readonly number[]}
       min={min}
       max={max}
       step={step}
-      disabled={disabled}
+      disabled={isDisabled}
       thumbAlignment="edge"
       data-testid={testId}
       className={['dkf-slider', size === 'lg' ? 'dkf-slider--lg' : null].filter(Boolean).join(' ')}
@@ -106,18 +154,36 @@ export function Slider<V extends number | readonly [number, number] = number>({
       <BaseSlider.Control
         ref={controlRef}
         className="dkf-slider__control"
-        onMouseMove={handlePointerMove}
-        onMouseLeave={() => setHoverRatio(null)}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={() => {
+          setHoverRatio(null)
+          cancelLongPress()
+        }}
         onPointerDown={e => {
           if (e.button === 1) {
             e.preventDefault()
             handleReset()
             return
           }
+          if (e.pointerType === 'touch' && resetValue !== undefined && !isDisabled) {
+            longPressStartRef.current = { x: e.clientX, y: e.clientY }
+            longPressTimerRef.current = setTimeout(() => {
+              longPressTimerRef.current = null
+              longPressStartRef.current = null
+              setDragging(false)
+              handleReset()
+            }, TOUCH_LONG_PRESS_RESET_MS)
+          }
           setDragging(true)
         }}
-        onPointerUp={() => setDragging(false)}
-        onPointerCancel={() => setDragging(false)}
+        onPointerUp={() => {
+          cancelLongPress()
+          setDragging(false)
+        }}
+        onPointerCancel={() => {
+          cancelLongPress()
+          setDragging(false)
+        }}
         onDoubleClick={handleReset}
       >
         <BaseSlider.Track className="dkf-slider__track">
@@ -136,7 +202,25 @@ export function Slider<V extends number | readonly [number, number] = number>({
               />
             )
           })}
-          <BaseSlider.Indicator className="dkf-slider__indicator" />
+          {originRatio !== null ? (
+            <span
+              aria-hidden="true"
+              className="dkf-slider__origin-tick"
+              style={{ left: `${(originRatio * 100).toFixed(2)}%` }}
+            />
+          ) : null}
+          {hasBipolarOrigin ? (
+            <span
+              aria-hidden="true"
+              className="dkf-slider__bipolar-fill"
+              style={{
+                left: `${(bipolarStartRatio * 100).toFixed(2)}%`,
+                width: `${((bipolarEndRatio - bipolarStartRatio) * 100).toFixed(2)}%`,
+              }}
+            />
+          ) : (
+            <BaseSlider.Indicator className="dkf-slider__indicator" />
+          )}
           {isRange ? (
             <>
               <BaseSlider.Thumb
@@ -162,7 +246,7 @@ export function Slider<V extends number | readonly [number, number] = number>({
           <span
             aria-hidden="true"
             className="dkf-slider__bubble"
-            style={{ left: `${(bubbleRatio * 100).toFixed(2)}%` }}
+            style={{ left: `${(clamp(bubbleRatio, 0.04, 0.96) * 100).toFixed(2)}%` }}
           >
             {bubbleText}
           </span>

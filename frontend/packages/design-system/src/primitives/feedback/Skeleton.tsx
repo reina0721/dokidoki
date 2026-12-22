@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import type { ThumbCardLayout } from '../display/ThumbCard.tsx'
 
 export interface SkeletonProps {
   readonly width?: number | string
@@ -62,11 +63,57 @@ export function SkeletonText({
 }
 
 /**
- * Geometry-matched 16:9 `ThumbCard` skeleton placeholder guaranteeing `0.00 CLS` on initial load.
+ * Geometry-matched 3-mode (`grid | list | tile`) `ThumbCard` skeleton placeholder
+ * guaranteeing `0.00 CLS` across all view modes.
  */
-export function SkeletonThumbCard({ testId }: { readonly testId?: string }) {
+export function SkeletonThumbCard({
+  layout = 'grid',
+  testId,
+}: {
+  readonly layout?: ThumbCardLayout
+  readonly testId?: string
+}) {
+  if (layout === 'tile') {
+    return (
+      <div aria-hidden="true" data-testid={testId} data-layout="tile">
+        <Skeleton
+          width="100%"
+          height="auto"
+          radius="var(--dkf-radius-card)"
+          style={{ aspectRatio: '16 / 9' }}
+        />
+      </div>
+    )
+  }
+
+  if (layout === 'list') {
+    return (
+      <div
+        aria-hidden="true"
+        data-testid={testId}
+        data-layout="list"
+        style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}
+      >
+        <Skeleton
+          width={210}
+          height="auto"
+          radius="var(--dkf-radius-card)"
+          style={{ aspectRatio: '16 / 9', flexShrink: 0 }}
+        />
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '4px' }}>
+          <Skeleton height={17} width="78%" />
+          <Skeleton height={13} width="94%" />
+          <div style={{ display: 'flex', gap: '12px', marginTop: '6px' }}>
+            <Skeleton height={12} width="26%" />
+            <Skeleton height={12} width="18%" />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div aria-hidden="true" data-testid={testId} style={{ display: 'flex', flexDirection: 'column' }}>
+    <div aria-hidden="true" data-testid={testId} data-layout="grid" style={{ display: 'flex', flexDirection: 'column' }}>
       <Skeleton
         width="100%"
         height="auto"
