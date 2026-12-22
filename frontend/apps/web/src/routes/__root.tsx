@@ -1,12 +1,17 @@
 import { AppShellProvider, CommunityAppShell, useAppShell } from '@dokidoki/app-shell'
-import { Button, StatusStage, getThemeBootInlineScript } from '@dokidoki/design-system'
+import {
+  Button,
+  StatusStage,
+  getThemeBootInlineScript,
+  type DesignSystemLinkRenderer,
+} from '@dokidoki/design-system'
 import { createWebHostPorts } from '@dokidoki/host-ports'
 import { negotiateAcceptLanguage, resolveTextDirection, type SupportedLocale } from '@dokidoki/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
+import { HeadContent, Outlet, Scripts, createRootRoute, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader } from '@tanstack/react-start/server'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import appCss from '../styles.css?url'
 
 const getBootstrapRequestContext = createServerFn({ method: 'GET' }).handler(async () => {
@@ -62,6 +67,7 @@ function RootNotFound() {
 
 function RootComponent() {
   const { locale, dir } = Route.useLoaderData()
+  const router = useRouter()
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -75,10 +81,37 @@ function RootComponent() {
   )
   const [ports] = useState(() => createWebHostPorts())
 
+  const renderRouterLink = useCallback<DesignSystemLinkRenderer>(
+    ({ href, onClick, children, ...rest }) => (
+      <a
+        {...rest}
+        href={href}
+        onClick={event => {
+          onClick?.(event)
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          ) {
+            return
+          }
+          event.preventDefault()
+          void router.navigate({ href })
+        }}
+      >
+        {children}
+      </a>
+    ),
+    [router],
+  )
+
   return (
     <RootDocument locale={locale} dir={dir}>
       <QueryClientProvider client={queryClient}>
-        <AppShellProvider ports={ports} initialLocale={locale}>
+        <AppShellProvider ports={ports} initialLocale={locale} renderLink={renderRouterLink}>
           <Outlet />
         </AppShellProvider>
       </QueryClientProvider>

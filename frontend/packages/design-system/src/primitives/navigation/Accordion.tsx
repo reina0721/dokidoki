@@ -1,8 +1,8 @@
 import { Accordion as BaseAccordion } from '@base-ui/react/accordion'
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible'
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import type { ReactNode } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 
 export interface AccordionEntry {
   readonly id: string
@@ -23,42 +23,9 @@ export interface AccordionProps {
   readonly testId?: string
 }
 
-function RippleAccordionTrigger({
-  testId,
-  chevronPlacement,
-  disabled,
-  children,
-}: {
-  readonly testId?: string
-  readonly chevronPlacement: 'start' | 'end'
-  readonly disabled?: boolean
-  readonly children: ReactNode
-}) {
-  const ref = useRef<HTMLButtonElement | null>(null)
-
-  useEffect(() => {
-    if (!ref.current) return
-    return attachRipple(ref.current, { disabled, tone: 'tinted' })
-  }, [disabled])
-
-  return (
-    <BaseAccordion.Trigger
-      ref={ref}
-      data-testid={testId}
-      data-chevron={chevronPlacement}
-      className="dkf-accordion__trigger"
-    >
-      {children}
-    </BaseAccordion.Trigger>
-  )
-}
-
 /**
- * Borderless KIRAKIRA Accordion (`border: 0` across every item and header, zero 1px divider lines):
- * - Full-width header water ripple (`attachRipple`) matching KIRAKIRA's `.header.ripple-button`.
- * - `variant="unified"` (default, matching `kirakira.moe/dev/components`): single pure-white/elevated
- *   air-halo surface where open item headers softly fill edge-to-edge with `--dkf-accent-soft`.
- * - `variant="separated"`: individual soft luminance cards.
+ * Borderless KIRAKIRA Accordion (`border: 0` across every item and header, zero 1px divider lines),
+ * powered by O(1) document-delegated header water ripples.
  */
 export function Accordion({
   items,
@@ -92,10 +59,11 @@ export function Accordion({
           className="dkf-accordion__item"
         >
           <BaseAccordion.Header className="dkf-accordion__header">
-            <RippleAccordionTrigger
-              testId={testId ? `${testId}-trigger-${item.id}` : undefined}
-              chevronPlacement={chevronPlacement}
-              disabled={disabled || item.disabled}
+            <BaseAccordion.Trigger
+              {...rippleProps({ disabled: disabled || item.disabled, tone: 'tinted' })}
+              data-testid={testId ? `${testId}-trigger-${item.id}` : undefined}
+              data-chevron={chevronPlacement}
+              className="dkf-accordion__trigger"
             >
               {chevronPlacement === 'start' ? (
                 <span aria-hidden="true" className="dkf-accordion__chevron">
@@ -108,7 +76,7 @@ export function Accordion({
                   <ChevronDown size={16} />
                 </span>
               ) : null}
-            </RippleAccordionTrigger>
+            </BaseAccordion.Trigger>
           </BaseAccordion.Header>
           <BaseAccordion.Panel className="dkf-accordion__panel">
             <div className="dkf-accordion__content">{item.content}</div>
@@ -138,13 +106,6 @@ export function Collapsible({
   testId,
   children,
 }: CollapsibleProps) {
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-
-  useEffect(() => {
-    if (!triggerRef.current) return
-    return attachRipple(triggerRef.current, { disabled, tone: 'tinted' })
-  }, [disabled])
-
   return (
     <BaseCollapsible.Root
       open={open}
@@ -154,7 +115,10 @@ export function Collapsible({
       data-testid={testId}
       className="dkf-accordion__item dkf-accordion__item--standalone"
     >
-      <BaseCollapsible.Trigger ref={triggerRef} className="dkf-accordion__trigger">
+      <BaseCollapsible.Trigger
+        {...rippleProps({ disabled, tone: 'tinted' })}
+        className="dkf-accordion__trigger"
+      >
         <span aria-hidden="true" className="dkf-accordion__chevron">
           <ChevronDown size={15} />
         </span>

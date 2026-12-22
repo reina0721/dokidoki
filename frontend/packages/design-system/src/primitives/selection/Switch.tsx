@@ -1,6 +1,6 @@
 import { Switch as BaseSwitch } from '@base-ui/react/switch'
-import { useEffect, useId, useRef } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { useId } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 
 export interface SwitchProps {
   readonly checked: boolean
@@ -16,7 +16,7 @@ export interface SwitchProps {
 /**
  * KIRAKIRA-inspired borderless floating-ball switch:
  * - Supports standalone compact inline toggle when `label` is omitted.
- * - Supports full settings row with feathered neutral ripple when `label` is provided.
+ * - Supports full settings row with O(1) delegated feathered neutral ripple when `label` is provided.
  */
 export function Switch({
   checked,
@@ -29,12 +29,6 @@ export function Switch({
   testId,
 }: SwitchProps) {
   const id = useId()
-  const rowRef = useRef<HTMLLabelElement>(null)
-
-  useEffect(() => {
-    if (!label || !rowRef.current) return
-    return attachRipple(rowRef.current, { disabled, tone: 'neutral' })
-  }, [disabled, label])
 
   const control = (
     <BaseSwitch.Root
@@ -44,6 +38,7 @@ export function Switch({
       onCheckedChange={next => onCheckedChange(next)}
       disabled={disabled}
       data-testid={testId}
+      data-dkf-ripple-passthrough={label ? 'true' : undefined}
       className="dkf-switch"
       style={size === 'sm' ? { transform: 'scale(0.86)', transformOrigin: 'center' } : undefined}
     >
@@ -57,7 +52,7 @@ export function Switch({
 
   return (
     <label
-      ref={rowRef}
+      {...rippleProps({ disabled, tone: 'neutral' })}
       className="dkf-switch-row"
       htmlFor={id}
       data-disabled={disabled ? 'true' : undefined}

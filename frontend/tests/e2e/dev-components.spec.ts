@@ -108,7 +108,9 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/dev/components', { waitUntil: 'networkidle' })
-    await expect(page.getByTestId('dev-components-stage')).toBeVisible()
+    const stage = page.getByTestId('dev-components-stage')
+    await expect(stage).toBeVisible()
+    await expect(stage).toHaveAttribute('data-hydrated', 'true')
 
     const noOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -337,6 +339,167 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
       page.getByTestId('playground-danger-emblem-btn').locator('.dkf-btn__decoration .dkf-btn__emblem'),
     ).toHaveCount(5)
     await expect(page.locator('.dkf-segmented .dkf-segmented__overlay').first()).toBeVisible()
+    expect(errors).toEqual([])
+  })
+
+  test('verifies Dialog nested TagInput Portal + unsavedChanges guard, landscape-phone AlertModal/Drawer scroll, 24-item Menu containment, O(1) ripples, MediaImage spoiler, and SPA soft navigation', async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on('pageerror', err => errors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+
+    // 1. SPA Soft Navigation continuity across /dev -> /dev/components -> /dev -> / (zero hard reloads)
+    await page.setViewportSize({ width: 1280, height: 620 })
+    await page.goto('/dev', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-hub-ripple-delegation-count')).toHaveText('1')
+
+    // Verify RTL toggle mirrors CapsuleSlider fill bar from right edge natively via CSS
+    await page.getByTestId('dev-hub-dir-toggle-rtl').click()
+    const rtlClip = await page
+      .getByTestId('dev-hub-rtl-slider-stage')
+      .locator('.dkf-capsule-slider__layer--fill')
+      .evaluate(el => getComputedStyle(el).clipPath)
+    expect(rtlClip).toMatch(/inset\(0(?:px)? 0(?:%|px) 0(?:px)? 28%\)/)
+    await page.getByTestId('dev-hub-dir-toggle-ltr').click()
+
+    await page.evaluate(() => {
+      ;(window as unknown as { __dkfSpaAlive?: string }).__dkfSpaAlive = 'yes'
+    })
+    await page.getByTestId('dev-hub-goto-components').click()
+    await expect(page.getByTestId('dev-components-stage')).toBeVisible()
+    expect(
+      await page.evaluate(() => (window as unknown as { __dkfSpaAlive?: string }).__dkfSpaAlive),
+    ).toBe('yes')
+
+    await page.getByTestId('playground-goto-dev-hub').click()
+    await expect(page.getByTestId('dev-hub-stage')).toBeVisible()
+    expect(
+      await page.evaluate(() => (window as unknown as { __dkfSpaAlive?: string }).__dkfSpaAlive),
+    ).toBe('yes')
+
+    await page.getByTestId('dev-hub-goto-components').click()
+    await expect(page.getByTestId('dev-components-stage')).toBeVisible()
+    expect(
+      await page.evaluate(() => (window as unknown as { __dkfSpaAlive?: string }).__dkfSpaAlive),
+    ).toBe('yes')
+
+    // 2. Dialog with nested TagInput Portal suggestions (escapes overflow: clip) & unsavedChanges swing guard
+    await page.getByTestId('open-demo-dialog-btn').click()
+    const demoDialog = page.getByTestId('playground-demo-dialog')
+    await expect(demoDialog).toBeVisible()
+
+    const nestedTagEntry = page.getByTestId('dialog-nested-tag-input-entry')
+    await nestedTagEntry.focus()
+    const nestedSuggestions = page.getByTestId('dialog-nested-tag-input-suggestions')
+    await expect(nestedSuggestions).toBeVisible()
+    const suggestBox = await nestedSuggestions.boundingBox()
+    expect(suggestBox).not.toBeNull()
+    expect(suggestBox!.height).toBeGreaterThan(36)
+    await page.getByTestId('dialog-nested-tag-input-suggest-透明水彩').dispatchEvent('mousedown')
+    await expect(page.getByTestId('dialog-nested-tag-input')).toContainText('透明水彩')
+
+    // Pressing Escape dismisses nested TagInput suggestions WITHOUT closing parent Dialog
+    await page.keyboard.press('Escape')
+    await expect(nestedSuggestions).toBeHidden()
+    await expect(demoDialog).toBeVisible()
+
+    // Toggle unsavedChanges on -> blank-space backdrop click swings instead of dismissing
+    await page.getByTestId('dialog-unsaved-switch').click()
+    await page.mouse.click(20, 20)
+    await expect(demoDialog).toBeVisible()
+    await expect(demoDialog).toHaveAttribute('data-swing-count', '1')
+    await page.getByTestId('dialog-force-cancel-btn').click()
+    await expect(demoDialog).toBeHidden()
+
+    // 3. 24-item DropdownMenu stays viewport-bounded and scrollable
+    await page.getByTestId('open-long-dropdown-btn').click()
+    const longMenu = page.getByTestId('playground-long-dropdown-menu')
+    await expect(longMenu).toBeVisible()
+    const menuMetrics = await longMenu.evaluate(el => ({
+      h: Math.round(el.getBoundingClientRect().height),
+      scrollH: el.scrollHeight,
+      clientH: el.clientHeight,
+    }))
+    expect(menuMetrics.h).toBeLessThanOrEqual(600)
+    expect(menuMetrics.scrollH).toBeGreaterThan(menuMetrics.clientH)
+    await page.keyboard.press('Escape')
+
+    // 4. O(1) delegated ripple on removable Tag + DatePicker calendar day cell + MediaImage spoiler reveal
+    const removableTagAction = page.getByTestId('playground-removable-tag').locator('.dkf-tag__action')
+    await removableTagAction.scrollIntoViewIfNeeded()
+    const rBox = await removableTagAction.boundingBox()
+    expect(rBox).not.toBeNull()
+    await page.mouse.move(rBox!.x + rBox!.width / 2, rBox!.y + rBox!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(45)
+    expect(await removableTagAction.locator('.dkf-ripple-wave').count()).toBeGreaterThanOrEqual(1)
+    await page.mouse.up()
+
+    await page.getByTestId('playground-date-picker').scrollIntoViewIfNeeded()
+    await page.getByTestId('playground-date-picker').click()
+    const dayCell = page.getByTestId('playground-date-picker-day-25')
+    await expect(dayCell).toBeVisible()
+    await dayCell.scrollIntoViewIfNeeded()
+    const dBox = await dayCell.boundingBox()
+    expect(dBox).not.toBeNull()
+    await page.mouse.move(dBox!.x + dBox!.width / 2, dBox!.y + dBox!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(45)
+    expect(await dayCell.locator('.dkf-ripple-wave').count()).toBeGreaterThanOrEqual(1)
+    await page.mouse.up()
+    await page.keyboard.press('Escape')
+
+    const spoilerMedia = page.getByTestId('playground-media-spoiler')
+    await expect(spoilerMedia).toHaveAttribute('data-spoiler-hidden', 'true')
+    await expect(page.getByTestId('playground-media-normal')).toHaveAttribute('data-state', 'loaded')
+    await page.getByTestId('playground-media-spoiler-reveal').click()
+    await expect(spoilerMedia).not.toHaveAttribute('data-spoiler-hidden', 'true')
+    await expect(spoilerMedia).toHaveAttribute('data-state', 'loaded')
+
+    // 5. Landscape phone (844x390): long AlertModal keeps CTA inside viewport + bottom Drawer scrolls to last switch
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.getByTestId('open-long-alert-btn').click()
+    const longAlert = page.getByTestId('shell-alert-modal')
+    await expect(longAlert).toBeVisible()
+    const ackBtn = page.getByTestId('shell-alert-modal-ack')
+    await expect
+      .poll(async () => {
+        const b = await ackBtn.boundingBox()
+        return b ? b.y + b.height : 9999
+      })
+      .toBeLessThanOrEqual(390)
+    const alertScrollOk = await longAlert.locator('.dkf-alert-modal__scroll .dkf-scroll-area__viewport').evaluate(el => {
+      const sh = el.scrollHeight
+      const ch = el.clientHeight
+      el.scrollTop = sh - ch
+      return sh > ch + 10 && el.scrollTop > 10
+    })
+    expect(alertScrollOk).toBe(true)
+    await ackBtn.click()
+    await expect(longAlert).toBeHidden()
+
+    await page.getByTestId('open-bottom-drawer-btn').click()
+    const drawerViewport = page.getByTestId('playground-bottom-drawer-scroll-viewport')
+    await expect(drawerViewport).toBeVisible()
+    const drawerScrollOk = await drawerViewport.evaluate(el => {
+      const sh = el.scrollHeight
+      const ch = el.clientHeight
+      el.scrollTop = sh - ch
+      return sh > ch + 20 && el.scrollTop > 20
+    })
+    expect(drawerScrollOk).toBe(true)
+    await page.getByTestId('bottom-drawer-last-switch').click()
+    await page.keyboard.press('Escape')
+
+    // 6. Final SPA hop back to / via BrandLogo preserving in-memory marker
+    await page.locator('.dkf-shell-brand').first().click()
+    await expect(page).toHaveURL(/\/$/)
+    expect(
+      await page.evaluate(() => (window as unknown as { __dkfSpaAlive?: string }).__dkfSpaAlive),
+    ).toBe('yes')
     expect(errors).toEqual([])
   })
 })

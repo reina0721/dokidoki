@@ -1,4 +1,4 @@
-import { AlertCircle, Eye, EyeOff, X } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff } from 'lucide-react'
 import {
   useRef,
   useState,
@@ -12,9 +12,11 @@ import {
   resolveTestId,
   useDesignSystemMessages,
   useFieldControl,
+  useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
 import { Tooltip } from '../overlays/Tooltip.tsx'
+import { InputClearButton, InputShell } from './InputShell.tsx'
 
 export interface TextFieldProps extends Omit<ComponentPropsWithRef<'input'>, 'onChange' | 'prefix' | 'size' | 'ref'> {
   readonly ref?: Ref<HTMLInputElement>
@@ -43,11 +45,9 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
 }
 
 /**
- * Borderless recessed TextField (`sm 32px / md 38px / lg 44px`) integrated with `<Field>`:
- * - KIRAKIRA centered 2px focus/danger bottom stripe (`border: 0`).
- * - Inline error badge with hover Tooltip (matching KIRAKIRA `TextBox` inline error indicator),
- *   password reveal toggle, composite trailing slot (e.g. Kaomoji trigger + verification CountdownCodeButton),
- *   and CJK IME Enter guard.
+ * Borderless recessed TextField (`sm 32px / md 38px / lg 44px`) built on `InputShell`:
+ * - Unified focus tint, centered 2px accent/danger bottom stripe, damped validation headshake,
+ *   standard `xs` SoftIconButton clear & password reveal controls, inline error Tooltip, and CJK IME guard.
  */
 export function TextField({
   ref: externalRef,
@@ -86,10 +86,7 @@ export function TextField({
   const inputRef = useRef<HTMLInputElement | null>(null)
   const compositionEndedAtRef = useRef(-1000)
   const [passwordVisible, setPasswordVisible] = useState(false)
-  const [internalShake, setInternalShake] = useState(0)
-
-  const totalShakes = internalShake + (shakeTrigger > 0 ? shakeTrigger : 0)
-  const shakeParity = totalShakes > 0 ? (totalShakes % 2 === 1 ? 'odd' : 'even') : undefined
+  const { shakeParity, triggerShake } = useValidationShake(shakeTrigger)
 
   const isPassword = type === 'password'
   const resolvedType = isPassword ? (passwordVisible ? 'text' : 'password') : type
@@ -107,7 +104,7 @@ export function TextField({
         return
       }
       if (isInvalid) {
-        setInternalShake(c => c + 1)
+        triggerShake()
       }
       onSubmitEnter?.(value)
     }
@@ -121,22 +118,17 @@ export function TextField({
         : undefined
 
   return (
-    <div
-      data-invalid={isInvalid ? 'true' : undefined}
-      data-disabled={isDisabled ? 'true' : undefined}
-      data-dkf-shake={shakeParity}
+    <InputShell
+      size={size}
+      invalid={isInvalid}
+      disabled={isDisabled}
+      shakeParity={shakeParity}
+      className={className}
       onClick={e => {
         if (!isDisabled && e.target === e.currentTarget) {
           inputRef.current?.focus()
         }
       }}
-      className={[
-        'dkf-field',
-        size === 'sm' ? 'dkf-field--sm' : size === 'lg' ? 'dkf-field--lg' : null,
-        className,
-      ]
-        .filter(Boolean)
-        .join(' ')}
     >
       {leadingIcon ? (
         <span className="dkf-field__icon" aria-hidden="true">
@@ -186,22 +178,17 @@ export function TextField({
         )
       ) : null}
       {!hideClear && !isDisabled && value.length > 0 ? (
-        <SoftIconButton
-          size="sm"
+        <InputClearButton
           label={clearLabel ?? messages.clear}
-          tabIndex={-1}
           onClick={() => {
             onValueChange('')
             inputRef.current?.focus()
           }}
-          style={{ width: '26px', height: '26px' }}
-        >
-          <X size={13} />
-        </SoftIconButton>
+        />
       ) : null}
       {isPassword ? (
         <SoftIconButton
-          size="sm"
+          size="xs"
           disabled={isDisabled}
           label={
             passwordVisible
@@ -212,7 +199,6 @@ export function TextField({
             setPasswordVisible(v => !v)
             inputRef.current?.focus()
           }}
-          style={{ width: '28px', height: '28px' }}
         >
           <span
             key={passwordVisible ? 'eye-off' : 'eye-on'}
@@ -224,7 +210,6 @@ export function TextField({
         </SoftIconButton>
       ) : null}
       {trailingAction ? <span className="dkf-field__trailing">{trailingAction}</span> : null}
-      <span className="dkf-field__stripe" aria-hidden="true" />
-    </div>
+    </InputShell>
   )
 }

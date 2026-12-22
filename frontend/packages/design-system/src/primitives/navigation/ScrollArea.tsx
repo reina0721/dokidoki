@@ -1,25 +1,33 @@
 import { ScrollArea as BaseScrollArea } from '@base-ui/react/scroll-area'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, ReactNode, Ref } from 'react'
 
 export interface ScrollAreaProps {
   readonly maxHeight?: number | string
   readonly height?: number | string
   readonly className?: string
+  readonly viewportClassName?: string
+  readonly viewportRef?: Ref<HTMLDivElement>
   readonly style?: CSSProperties
   readonly testId?: string
+  readonly viewportTestId?: string
   readonly children: ReactNode
 }
 
 /**
  * Custom auto-hiding thin capsule ScrollArea wrapping `@base-ui/react/scroll-area`.
- * Hides chunky OS scrollbars and fades in a slim rounded thumb on hover or active scrolling.
+ * Uses a Flex vertical height chain (`display: flex; flex-direction: column; min-height: 0` on Root
+ * + `flex: 1 1 auto; min-height: 0; overflow: auto` on Viewport) so scrolling stays 100% functional
+ * inside both explicit `maxHeight` popups AND `max-height`-only Flex modals/drawers (`Dialog`, `Drawer`, `AlertModal`).
  */
 export function ScrollArea({
   maxHeight,
   height,
   className,
+  viewportClassName,
+  viewportRef,
   style,
   testId,
+  viewportTestId,
   children,
 }: ScrollAreaProps) {
   return (
@@ -29,10 +37,14 @@ export function ScrollArea({
       style={{ height, maxHeight, ...style }}
     >
       <BaseScrollArea.Viewport
-        className="dkf-scroll-area__viewport"
-        style={{ maxHeight }}
+        ref={viewportRef}
+        data-testid={viewportTestId ?? (testId ? `${testId}-viewport` : undefined)}
+        className={['dkf-scroll-area__viewport', viewportClassName].filter(Boolean).join(' ')}
+        style={maxHeight !== undefined ? { maxHeight } : undefined}
       >
-        <BaseScrollArea.Content>{children}</BaseScrollArea.Content>
+        <BaseScrollArea.Content className="dkf-scroll-area__content">
+          {children}
+        </BaseScrollArea.Content>
       </BaseScrollArea.Viewport>
       <BaseScrollArea.Scrollbar
         orientation="vertical"

@@ -1,9 +1,38 @@
 import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox'
 import { CheckboxGroup as BaseCheckboxGroup } from '@base-ui/react/checkbox-group'
 import { Field as BaseField } from '@base-ui/react/field'
-import { Check } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import type { ReactNode } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
+
+function AnimatedCheckGlyph({ indeterminate = false }: { readonly indeterminate?: boolean }) {
+  if (indeterminate) {
+    return (
+      <svg width={12} height={12} viewBox="0 0 12 12" fill="none" className="dkf-checkbox__svg">
+        <path
+          d="M2.5 6H9.5"
+          pathLength={1}
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          className="dkf-checkbox__stroke"
+        />
+      </svg>
+    )
+  }
+  return (
+    <svg width={12} height={12} viewBox="0 0 12 12" fill="none" className="dkf-checkbox__svg">
+      <path
+        d="M2.2 6.3L4.8 8.9L9.8 3.2"
+        pathLength={1}
+        stroke="currentColor"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="dkf-checkbox__stroke"
+      />
+    </svg>
+  )
+}
 
 export interface CheckboxProps {
   readonly checked?: boolean
@@ -21,8 +50,8 @@ export interface CheckboxProps {
 
 /**
  * KIRAKIRA-inspired 18px rounded square Checkbox:
- * - Smoothly fills inward via `inset 0 0 0 10px var(--dkf-accent)` with zero outer 1px borders.
- * - Supports `checked`, `unchecked`, and `indeterminate` (standalone or `parent` inside `CheckboxGroup`).
+ * - Smoothly fills inward via `inset 0 0 0 10px var(--dkf-accent)` with 2-beat SVG stroke draw-in.
+ * - Powered by O(1) delegated ripples on labelled rows with passthrough on the inner checkbox button.
  */
 export function Checkbox({
   checked,
@@ -37,13 +66,6 @@ export function Checkbox({
   disabled = false,
   testId,
 }: CheckboxProps) {
-  const rowRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!label || !rowRef.current) return
-    return attachRipple(rowRef.current, { disabled, tone: 'neutral' })
-  }, [disabled, label])
-
   const box = (
     <BaseCheckbox.Root
       aria-label={!label ? (ariaLabel ?? 'Checkbox') : undefined}
@@ -55,36 +77,14 @@ export function Checkbox({
       parent={parent}
       disabled={disabled}
       data-testid={testId}
+      data-dkf-ripple-passthrough={label ? 'true' : undefined}
       className="dkf-checkbox"
     >
       <BaseCheckbox.Indicator
         className="dkf-checkbox__indicator"
         render={(props, state) => (
           <span {...props}>
-            {state.indeterminate ? (
-              <svg width={12} height={12} viewBox="0 0 12 12" fill="none" className="dkf-checkbox__svg">
-                <path
-                  d="M2.5 6H9.5"
-                  pathLength={1}
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  className="dkf-checkbox__stroke"
-                />
-              </svg>
-            ) : (
-              <svg width={12} height={12} viewBox="0 0 12 12" fill="none" className="dkf-checkbox__svg">
-                <path
-                  d="M2.2 6.3L4.8 8.9L9.8 3.2"
-                  pathLength={1}
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="dkf-checkbox__stroke"
-                />
-              </svg>
-            )}
+            <AnimatedCheckGlyph indeterminate={state.indeterminate} />
           </span>
         )}
       />
@@ -98,7 +98,7 @@ export function Checkbox({
   return (
     <BaseField.Root disabled={disabled} style={{ display: 'contents' }}>
       <BaseField.Item
-        ref={rowRef}
+        {...rippleProps({ disabled, tone: 'neutral' })}
         disabled={disabled}
         className="dkf-checkbox-row"
         data-disabled={disabled ? 'true' : undefined}
@@ -112,7 +112,7 @@ export function Checkbox({
             gap: '2px',
             minWidth: 0,
             flex: 1,
-            paddingLeft: '9px',
+            paddingInlineStart: '9px',
             cursor: 'inherit',
           }}
         >
@@ -179,7 +179,8 @@ export interface CheckCardProps {
 }
 
 /**
- * KIRAKIRA `CheckCard.vue`-inspired batch-selectable media card with floating top-left check badge.
+ * KIRAKIRA `CheckCard.vue`-inspired batch-selectable media card with floating top-left check badge,
+ * sharing the exact same 2-beat SVG checkmark stroke animation as `Checkbox` and full-card O(1) ripples.
  */
 export function CheckCard({
   checked,
@@ -191,15 +192,9 @@ export function CheckCard({
   disabled = false,
   testId,
 }: CheckCardProps) {
-  const stageRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!stageRef.current) return
-    return attachRipple(stageRef.current, { disabled, tone: 'tinted' })
-  }, [disabled])
-
   return (
     <button
+      {...rippleProps({ disabled, tone: 'tinted' })}
       type="button"
       role="checkbox"
       aria-checked={checked}
@@ -213,7 +208,7 @@ export function CheckCard({
         if (!disabled) onCheckedChange(!checked)
       }}
     >
-      <div ref={stageRef} className="dkf-check-card__stage">
+      <div className="dkf-check-card__stage">
         {cover}
         <span aria-hidden="true" className="dkf-check-card__tint" />
         <span aria-hidden="true" className="dkf-check-card__badge">
@@ -224,7 +219,7 @@ export function CheckCard({
           >
             {checked ? (
               <span className="dkf-checkbox__indicator">
-                <Check size={12} strokeWidth={3} />
+                <AnimatedCheckGlyph />
               </span>
             ) : null}
           </span>

@@ -1,9 +1,10 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages } from '../control-contract.ts'
+import { useDesignSystemMessages, useVisualViewportOffset } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
+import { usePendulumSwing } from './ModalShell.tsx'
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl'
 
@@ -16,7 +17,18 @@ export interface DialogProps {
   readonly size?: DialogSize
   readonly compact?: boolean
   readonly dismissible?: boolean
+  /**
+   * Guards unsaved form edits inside the dialog: blocks accidental backdrop click or Escape
+   * dismissal, triggering `onBeforeDismiss` (if provided) or the signature pendulum swing.
+   */
+  readonly unsavedChanges?: boolean
+  readonly onBeforeDismiss?: () => boolean | Promise<boolean>
   readonly noBodyPadding?: boolean
+  /**
+   * Defaults to `true` (wraps body inside flex-aware `ScrollArea`). Set to `false` when a
+   * split-pane workspace (e.g. `SettingsCenterModal`) manages its own pinned nav & right-pane `ScrollArea`.
+   */
+  readonly scrollBody?: boolean
   readonly footer?: ReactNode
   readonly testId?: string
   readonly children: ReactNode
@@ -24,8 +36,8 @@ export interface DialogProps {
 
 /**
  * Borderless Tier 2 specular acrylic Modal Dialog with non-swallowing exit backdrop,
- * KIRAKIRA 90° rotating coral-red close button, optional non-dismissible outside-click swing,
- * fixed header/footer chrome, and internal `ScrollArea` body scrolling.
+ * KIRAKIRA 90° rotating coral-red close button, optional non-dismissible / dirty-form guard swing,
+ * mobile soft-keyboard viewport lift, fixed header/footer chrome, and internal `ScrollArea` body.
  */
 export function Dialog({
   open,
@@ -36,43 +48,42 @@ export function Dialog({
   size,
   compact = false,
   dismissible = true,
+  unsavedChanges = false,
+  onBeforeDismiss,
   noBodyPadding = false,
+  scrollBody = true,
   footer,
   testId,
   children,
 }: DialogProps) {
   const messages = useDesignSystemMessages()
   const resolvedSize: DialogSize = size ?? (compact ? 'sm' : 'md')
-  const [swingCount, setSwingCount] = useState(0)
-  const [isSwinging, setIsSwinging] = useState(false)
-  const swingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const { swingCount, isSwinging, swingParity, triggerSwing } = usePendulumSwing(open)
+  useVisualViewportOffset(open)
 
-  useEffect(() => {
-    if (!open) {
-      setSwingCount(0)
-      setIsSwinging(false)
-      if (swingTimerRef.current) {
-        clearTimeout(swingTimerRef.current)
-        swingTimerRef.current = null
+  const blockOutside = !dismissible || unsavedChanges
+
+  const attemptDismiss = (reason?: string) => {
+    if (!dismissible && reason === 'outside-press') {
+      triggerSwing()
+      return
+    }
+    if (unsavedChanges) {
+      if (onBeforeDismiss) {
+        void Promise.resolve(onBeforeDismiss()).then(allowed => {
+          if (allowed) {
+            onOpenChange(false)
+          } else {
+            triggerSwing()
+          }
+        })
+      } else {
+        triggerSwing()
       }
+      return
     }
-  }, [open])
-
-  useEffect(() => {
-    return () => {
-      if (swingTimerRef.current) clearTimeout(swingTimerRef.current)
-    }
-  }, [])
-
-  const triggerSwing = useCallback(() => {
-    setSwingCount(c => c + 1)
-    setIsSwinging(true)
-    if (swingTimerRef.current) clearTimeout(swingTimerRef.current)
-    swingTimerRef.current = setTimeout(() => {
-      setIsSwinging(false)
-      swingTimerRef.current = null
-    }, 520)
-  }, [])
+    onOpenChange(false)
+  }
 
   const sizeClass =
     resolvedSize === 'sm'
@@ -83,49 +94,45 @@ export function Dialog({
           ? 'dkf-dialog-popup--xl'
           : null
 
-  const swingParity = swingCount > 0 ? (swingCount % 2 === 1 ? 'odd' : 'even') : undefined
-
   return (
     <BaseDialog.Root
       open={open}
-      disablePointerDismissal={!dismissible}
+      disablePointerDismissal={blockOutside}
       onOpenChange={(nextOpen, details) => {
-        if (!nextOpen && !dismissible && details.reason === 'outside-press') {
-          triggerSwing()
+        if (!nextOpen) {
+          attemptDismiss(details.reason)
           return
         }
-        onOpenChange(nextOpen)
+        onOpenChange(true)
       }}
     >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop
+          data-testid={testId ? `${testId}-backdrop` : undefined}
           className={dismissible ? 'dkf-overlay-backdrop' : 'dkf-alert-backdrop'}
           onPointerDown={e => {
-            if (!dismissible && e.button === 0) {
-              triggerSwing()
+            if (blockOutside && e.button === 0) {
+              attemptDismiss('outside-press')
             }
           }}
         />
         <BaseDialog.Popup
           data-testid={testId}
+          data-unsaved={unsavedChanges ? 'true' : undefined}
           data-swinging={isSwinging ? 'true' : undefined}
-          data-swing-count={!dismissible ? String(swingCount) : undefined}
+          data-swing-count={blockOutside ? String(swingCount) : undefined}
           data-swing-parity={swingParity}
           className={[
             'dkf-acrylic',
             'dkf-acrylic--modal',
             'dkf-acrylic--radius-lg',
             'dkf-dialog-popup',
-            !dismissible ? 'dkf-dialog-popup--swingable' : null,
+            blockOutside ? 'dkf-dialog-popup--swingable' : null,
             compact ? 'dkf-dialog-popup--compact' : null,
             sizeClass,
           ]
             .filter(Boolean)
             .join(' ')}
-          style={{
-            transition:
-              'opacity 210ms var(--dkf-ease-out-max), transform 230ms var(--dkf-ease-out-damped)',
-          }}
         >
           <div className="dkf-dialog-popup__header">
             <div style={{ minWidth: 0 }}>
@@ -151,9 +158,16 @@ export function Dialog({
             />
           </div>
 
-          <ScrollArea className="dkf-dialog-popup__body">
-            <div style={noBodyPadding ? undefined : { paddingRight: '2px' }}>{children}</div>
-          </ScrollArea>
+          {scrollBody ? (
+            <ScrollArea
+              className="dkf-dialog-popup__body"
+              viewportTestId={testId ? `${testId}-scroll-viewport` : undefined}
+            >
+              <div style={noBodyPadding ? undefined : { paddingInlineEnd: '2px' }}>{children}</div>
+            </ScrollArea>
+          ) : (
+            <div className="dkf-dialog-popup__body--static">{children}</div>
+          )}
 
           {footer ? <div className="dkf-dialog-popup__footer">{footer}</div> : null}
         </BaseDialog.Popup>

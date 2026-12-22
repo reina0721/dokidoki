@@ -105,11 +105,19 @@
   --dkf-radius-xl: 22px;
   --dkf-radius-pill: 999px;
 
+  --dkf-control-h-xs: 26px;
   --dkf-control-h-sm: 32px;
   --dkf-control-h-md: 38px;
   --dkf-control-h-lg: 44px;
   --dkf-shell-bottom-inset: 0px;
+  --dkf-vkb-inset: 0px;
 
+  /* 3-Tier Unified Press-Scale System */
+  --dkf-press-card: 0.984;
+  --dkf-press-control: 0.972;
+  --dkf-press-icon: 0.90;
+
+  /* Named Semantic Motion Curves (zero anonymous cubic-bezier outside :root) */
   --dkf-ease-out-max: cubic-bezier(0, 0, 0, 1);
   --dkf-ease-expo-out: cubic-bezier(0.19, 1, 0.22, 1);
   --dkf-ease-out-smooth: cubic-bezier(0.1, 0.9, 0.2, 1);
@@ -117,6 +125,7 @@
   --dkf-ease-back-out: cubic-bezier(0.175, 0.885, 0.32, 1.275);
   --dkf-ease-swing: cubic-bezier(0.39, 0.575, 0.565, 1);
   --dkf-ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --dkf-ease-in-fast: cubic-bezier(0.6, 0, 1, 0.8);
   --dkf-ease-icon-spring: linear(
     0,
     0.009,
@@ -152,7 +161,10 @@
   --dkf-z-modal-backdrop: 90;
   --dkf-z-modal: 95;
   --dkf-z-popover: 112;
+  --dkf-z-alert-backdrop: 116;
+  --dkf-z-alert: 118;
   --dkf-z-toast: 125;
+  --dkf-z-tooltip: 130;
 }
 
 :root[data-theme='dark'] {
@@ -599,7 +611,7 @@ body {
 }
 
 .dkf-btn:not(:disabled):is([data-dkf-pressed='true'], :active) {
-  transform: scale(0.972);
+  transform: scale(var(--dkf-press-control));
 }
 
 .dkf-btn--filled:not(:disabled):is([data-dkf-pressed='true'], :active) {
@@ -633,15 +645,37 @@ body {
   pointer-events: none;
 }
 
-/* Focus rings — soft luminous halo instead of harsh dark outlines */
+/* Focus rings — soft luminous halo across EVERY interactive primitive */
 .dkf-btn:focus-visible,
 .dkf-soft-icon-btn:focus-visible,
+.dkf-fab:focus-visible,
+.dkf-toggle-btn:focus-visible,
 .dkf-tab-item:focus-visible,
+.dkf-segmented__item:focus-visible,
+.dkf-pagination__cell:focus-visible,
+.dkf-sort-item:focus-visible,
+.dkf-breadcrumb__link:focus-visible,
+.dkf-accordion__trigger:focus-visible,
+.dkf-tag:focus-visible,
+.dkf-tag__action:focus-visible,
+.dkf-tag__remove:focus-visible,
 .dkf-palette-card:focus-visible,
 .dkf-scheme-card:focus-visible,
-.dkf-thumb-card:focus-visible {
+.dkf-check-card:focus-visible,
+.dkf-radio-card:focus-visible,
+.dkf-thumb-card:focus-visible,
+.dkf-calendar-grid__day:focus-visible,
+.dkf-wheel-col__item:focus-visible,
+.dkf-kaomoji-btn:focus-visible,
+.dkf-color-picker__preset-dot:focus-visible,
+.dkf-lightbox__thumb:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--dkf-accent-ring);
+}
+
+.dkf-accordion--unified .dkf-accordion__trigger:focus-visible,
+.dkf-segmented__item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--dkf-accent-ring);
 }
 
 /* ==========================================================================
@@ -666,6 +700,19 @@ body {
     transform 160ms var(--dkf-ease-out-smooth);
 }
 
+.dkf-soft-icon-btn--xs {
+  width: var(--dkf-control-h-xs);
+  height: var(--dkf-control-h-xs);
+  border-radius: 13px;
+}
+
+.dkf-soft-icon-btn--xs::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+
 .dkf-soft-icon-btn--sm {
   width: var(--dkf-control-h-sm);
   height: var(--dkf-control-h-sm);
@@ -679,7 +726,7 @@ body {
 }
 
 .dkf-soft-icon-btn:not(:disabled):is([data-dkf-pressed='true'], :active) .dkf-soft-icon-btn__glyph {
-  transform: scale(0.89);
+  transform: scale(var(--dkf-press-icon));
 }
 
 .dkf-soft-icon-btn[data-active='true'] {
@@ -1100,7 +1147,7 @@ body {
 }
 
 .dkf-segmented__item:not(:disabled):is(:active, [data-dkf-pressed='true']) {
-  transform: scale(0.972);
+  transform: scale(var(--dkf-press-control));
 }
 
 /* Fallback active color before ResizeObserver locks dual-layer clip-path geometry */
@@ -1117,7 +1164,7 @@ body {
   padding: 3px;
   pointer-events: none;
   color: var(--dkf-on-accent);
-  transition: clip-path 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: clip-path 380ms var(--dkf-ease-expo-out);
 }
 
 .dkf-segmented:not([data-measured='true']) .dkf-segmented__overlay {
@@ -1152,8 +1199,8 @@ body {
   box-shadow: var(--dkf-shadow-accent);
   pointer-events: none;
   transition:
-    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 380ms var(--dkf-ease-expo-out),
+    width 380ms var(--dkf-ease-expo-out);
 }
 
 /* ==========================================================================
@@ -1190,7 +1237,7 @@ body {
 }
 
 .dkf-thumb-card[data-dkf-pressed='true'] {
-  transform: scale(0.982);
+  transform: scale(var(--dkf-press-card));
 }
 
 .dkf-thumb-card__cover {
@@ -1339,7 +1386,7 @@ body {
 
 .dkf-palette-card:active .dkf-palette-card__stage,
 .dkf-scheme-card:active .dkf-scheme-card__stage {
-  transform: scale(0.975);
+  transform: scale(var(--dkf-press-card));
 }
 
 .dkf-scheme-card__stage {
@@ -1550,11 +1597,11 @@ body {
   pointer-events: none;
 }
 
-/* KIRAKIRA grayscale focus veil for AlertModal & AlertDialog */
+/* KIRAKIRA grayscale focus veil for AlertModal & AlertDialog (always layers above Dialog & Popover) */
 .dkf-alert-backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--dkf-z-modal-backdrop);
+  z-index: var(--dkf-z-alert-backdrop);
   background-color: color-mix(in oklab, var(--dkf-bg), transparent 72%);
   -webkit-backdrop-filter: grayscale(0.55);
   backdrop-filter: grayscale(0.55);
@@ -1584,21 +1631,7 @@ body {
   }
 }
 
-/* Center-top pendulum swing for AlertModal & non-dismissible Dialog / AlertDialog */
-.dkf-dialog-popup.dkf-dialog-popup--swingable {
-  inset: 0;
-  margin: auto;
-  height: fit-content;
-  transform-origin: center top;
-  transform: scale(1);
-}
-
-.dkf-dialog-popup.dkf-dialog-popup--swingable[data-starting-style],
-.dkf-dialog-popup.dkf-dialog-popup--swingable[data-ending-style] {
-  opacity: 0;
-  transform: translate3d(0, 10px, 0) scale(0.96);
-}
-
+/* Center-top pendulum swing for non-dismissible / unsavedChanges Dialog */
 .dkf-dialog-popup--swingable[data-swing-parity='odd'] {
   animation: dkf-alert-swing-a 500ms var(--dkf-ease-swing);
 }
@@ -1607,16 +1640,18 @@ body {
   animation: dkf-alert-swing-b 500ms var(--dkf-ease-swing);
 }
 
-/* KIRAKIRA AlertModal ("DokiDoki 提示您" / "了然") */
+/* Unified Blocking Alert Shell (AlertModal & AlertDialog: two-tone body/footer + ScrollArea body) */
 .dkf-alert-modal {
   position: fixed;
-  top: clamp(24px, 11vh, 108px);
+  top: clamp(16px, 11vh, 108px);
   left: 0;
   right: 0;
   margin-inline: auto;
-  z-index: var(--dkf-z-modal);
+  z-index: var(--dkf-z-alert);
+  display: flex;
+  flex-direction: column;
   width: min(640px, calc(100vw - 32px));
-  max-height: calc(100dvh - 56px);
+  max-height: calc(100dvh - 36px - var(--dkf-vkb-inset, 0px));
   overflow: clip;
   border: 0;
   transform-origin: center top;
@@ -1625,6 +1660,10 @@ body {
   transition:
     opacity 220ms var(--dkf-ease-out-max),
     transform 360ms var(--dkf-ease-out-max);
+}
+
+.dkf-alert-modal--confirm {
+  width: min(460px, calc(100vw - 32px));
 }
 
 .dkf-alert-modal[data-starting-style] {
@@ -1636,8 +1675,8 @@ body {
   opacity: 0;
   transform: scale(0.92);
   transition:
-    opacity 150ms cubic-bezier(0.6, 0, 1, 0.8),
-    transform 150ms cubic-bezier(0.6, 0, 1, 0.8);
+    opacity 150ms var(--dkf-ease-in-fast),
+    transform 150ms var(--dkf-ease-in-fast);
 }
 
 .dkf-alert-modal[data-swing-parity='odd'] {
@@ -1648,12 +1687,17 @@ body {
   animation: dkf-alert-swing-b 500ms var(--dkf-ease-swing);
 }
 
+.dkf-alert-modal__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  background-color: color-mix(in oklab, var(--dkf-bg), transparent 14%);
+}
+
 .dkf-alert-modal__body {
   display: flex;
   align-items: flex-start;
   gap: 16px;
   padding: 24px 26px;
-  background-color: color-mix(in oklab, var(--dkf-bg), transparent 14%);
   animation: dkf-alert-body-in 380ms var(--dkf-ease-out-max) both;
 }
 
@@ -1720,6 +1764,7 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding: 16px 26px;
+  flex-shrink: 0;
   animation: dkf-alert-footer-in 380ms var(--dkf-ease-out-max) both;
 }
 
@@ -1739,17 +1784,23 @@ body {
 
 .dkf-dialog-popup {
   position: fixed;
-  top: 50%;
-  left: 50%;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
   z-index: var(--dkf-z-modal);
   display: flex;
   flex-direction: column;
   width: min(640px, calc(100vw - 32px));
-  max-height: min(840px, calc(100dvh - 36px));
+  max-height: min(840px, calc(100dvh - 36px - var(--dkf-vkb-inset, 0px)));
   overflow: clip;
   padding: 22px 24px;
-  transform: translate(-50%, -50%) scale(1);
+  transform-origin: center top;
+  translate: 0 calc(var(--dkf-vkb-inset, 0px) * -0.5);
+  transform: scale(1);
   opacity: 1;
+  transition:
+    opacity 210ms var(--dkf-ease-out-max),
+    transform 230ms var(--dkf-ease-out-damped);
 }
 
 .dkf-dialog-popup__header {
@@ -1764,6 +1815,14 @@ body {
 .dkf-dialog-popup__body {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+.dkf-dialog-popup__body--static {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: clip;
 }
 
 .dkf-dialog-popup__footer {
@@ -1782,17 +1841,23 @@ body {
 .dkf-dialog-popup[data-starting-style],
 .dkf-dialog-popup[data-ending-style] {
   opacity: 0;
-  transform: translate(-50%, -48.5%) scale(0.96);
+  transform: translate3d(0, 10px, 0) scale(0.96);
 }
 
 .dkf-popover-popup {
   z-index: var(--dkf-z-popover);
   min-width: 200px;
+  max-height: min(480px, var(--available-height, calc(100dvh - 32px)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px;
   box-shadow: var(--dkf-shadow-modal);
   transform-origin: var(--transform-origin, top center);
   transform: scale(1);
   opacity: 1;
+  transition:
+    opacity 180ms var(--dkf-ease-out-max),
+    transform 200ms var(--dkf-ease-out-damped);
 }
 
 .dkf-popover-popup[data-starting-style],

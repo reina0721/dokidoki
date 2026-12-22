@@ -2,7 +2,7 @@
 
 [← 上一篇：跨端架构与选型边界](overview-and-cross-platform.md) · [前端文档](../README.md) · [下一篇：契约、实时池与模块隔离 →](domain-isolation-and-contracts.md)
 
-`packages/design-system` 承载社区客户端全部色彩令牌、无框光学亚克力、水波纹、五彩纸屑微庆典、昼夜视图过渡、统一 `32 / 38 / 44px` 几何控制网格与七大通用无障碍组件族。`app-shell`、`domains/*` 与 `apps/*` 统一消费设计系统导出的受管原语（单一按钮权重词表 `primary | secondary | tertiary`）与 `--dkf-*` 语义令牌，静态守卫禁止在设计系统外散落裸色值或裸写原生 `<button>` / `<input>` / `<select>` / `<textarea>`。
+`packages/design-system` 承载社区客户端全部色彩令牌、无框光学亚克力、O(1) 委托跟色水波纹、五彩纸屑微庆典、昼夜视图过渡、统一 `26 / 32 / 38 / 44px` 几何控制网格与七大通用无障碍组件族。`app-shell`、`domains/*` 与 `apps/*` 统一消费设计系统导出的受管原语（单一按钮权重词表 `primary | secondary | tertiary`）与 `--dkf-*` 语义令牌，静态守卫禁止在设计系统外散落裸色值、裸写原生 `<button>` / `<input>` / `<select>` / `<textarea>` 或内联覆盖原语几何尺寸与过渡曲线。
 
 ## 净白画布、多空间色彩与可选柔光壁纸
 
@@ -25,6 +25,22 @@
 
 ## 触觉物理、四层立体反馈与昼夜圆切
 
-1. **统一曲线词汇、全组件跟色波纹与高危浮动装饰**：核心动效统一使用四条具名物理曲线——急速出鞘 `--dkf-ease-expo-out`（`cubic-bezier(0.16, 1, 0.3, 1)`）、弹性回弹 `--dkf-ease-back-out`（`cubic-bezier(0.175, 0.885, 0.32, 1.275)`）、钟摆摇晃 `--dkf-ease-swing`（`cubic-bezier(0.39, 0.575, 0.565, 1)`）与 27 节点线性弹簧 `--dkf-ease-icon-spring`。所有交互表面统一接入带 `70ms` 触屏滚动防误触与实时遥测（`subscribeRippleTelemetry`）的柔边跟色水波纹；主警告/危险按钮内嵌 5 枚漂浮半透明矢量角标（悬停膨大、危险态伴 `90deg` 旋转）与保宽底部双波浪加载条；`CopyButton` 采用双层 `inline-grid` 锁定最大标签宽度（`0.00px` CLS）；`fireConfetti` 与 `AnimatedStateIcon` 在 `reducedMotion` 下自动退化为瞬时无闪烁切换。
-2. **四层立体反馈体系**：按打断等级严格分工——（1）轻量非阻断提示由 `ToastStack` 承载，图标圆章、正文墨水、语义光晕与底部 `2px` 进度条全量随 `info / success / warning / danger / loading` 语义着色，悬停或聚焦自动冻结计时；（2）阻断式重要提醒由 `AlertModal`（`useAlertQueue` / `showAlert`）承载，以 `grayscale(0.4)` 失饱和幕布衬托三拍错峰入场卡片，点击弹窗外空白区域不静默忽略，而是围绕顶部中心轴心触发零回流双别名阻尼钟摆摇晃（`-5° → +4° → -3° → +2° → -1° → 0°`）；（3）不可逆危险操作由 `AlertDialog`（`useConfirmQueue` / `confirm`）承载，默认聚焦安全「取消」键并同样启用外部点击钟摆防呆；（4）表单校验失败（`TextField` / `OtpInput` / `TagInput` / `Autocomplete`）就地触发水平阻尼摇头（`headshake`）与底部珊瑚红指示条。
-3. **弹性微交互、实测几何与零残留昼夜圆切**：`TabBar` 指示条采用前进/回退非对称双端点拉伸（领先边急出 + 拖尾边 `42ms` 延迟弹簧追赶 + 按住挤压）；`Segmented` 采用双层同步 `clip-path` 反白文字覆层与 `ResizeObserver` 实测几何；`Checkbox` / `RadioGroup` / `Switch` / `Slider` 配备 `9px` 柔光触摸光环、两拍内填描边勾选与中心圆点微弹反馈；`ShadingIcon` 以 16 步 `22.5°` 弹性步进机械旋转点缀状态页与总控页角落；`syncDualThemePaletteStylesheet` 仅在种子色变化时预编译浅/深双态样式表，明暗切换退化为 `O(1)` 的 `data-theme` 单属性翻转与零残留圆形视图过渡（保持 `document.documentElement.style.length === 0`）。
+1. **统一曲线词汇、三档按压阻尼与 O(1) 全局委托跟色波纹**：核心动效统一消费五条具名令牌曲线——急速出鞘 `--dkf-ease-expo-out`（`cubic-bezier(0.16, 1, 0.3, 1)`）、弹性回弹 `--dkf-ease-back-out`（`cubic-bezier(0.175, 0.885, 0.32, 1.275)`）、钟摆摇晃 `--dkf-ease-swing`（`cubic-bezier(0.39, 0.575, 0.565, 1)`）、快收离场 `--dkf-ease-in-fast` 与 27 节点线性弹簧 `--dkf-ease-icon-spring`，样式表在 `:root` 外禁止散落匿名 `cubic-bezier(...)`。按压缩放严格收敛为三档语义令牌：`--dkf-press-card`（`0.984`，卡片与手风琴）、`--dkf-press-control`（`0.972`，按钮/标签/选项/分段/页码）、`--dkf-press-icon`（`0.90`，软图标按钮与微小热区）。水波纹采用 `document` 级单监听 O(1) 事件委托引擎（`rippleProps` / `data-dkf-ripple`），配合 `70ms` / `8px` 触屏滚动防误触、嵌套控件隔离（`closest('[data-dkf-ripple]')`）与实时遥测（`subscribeRippleTelemetry`），所有原语内部原生 `<button>` 均由静态守卫强制纳入水波纹体系；`fireConfetti` 与 `AnimatedStateIcon` 在 `reducedMotion` 下自动退化为瞬时无闪烁切换。
+2. **四层立体反馈与统一 `ModalShell` 骨架**：按打断等级严格分工——（1）轻量非阻断提示由 `ToastStack` 承载，图标圆章、正文墨水、语义光晕与底部 `2px` 进度条全量随 `info / success / warning / danger / loading` 语义着色，悬停或聚焦自动冻结计时；（2）阻断式重要提醒由 `AlertModal`（`useAlertQueue` / `showAlert`）承载；（3）不可逆危险操作由 `AlertDialog`（`useConfirmQueue` / `confirm`）承载，默认聚焦安全「取消」键；`AlertModal` 与 `AlertDialog` 共用同一 `BlockingAlertShell`（`--dkf-z-alert: 118` 高于常规弹窗 `--dkf-z-modal: 95` 与浮层 `--dkf-z-popover: 112`、双色面卡身、圆形语义图标、内部 `ScrollArea` 正文防溢与点击外部空白零回流双别名阻尼钟摆摇晃）；（4）表单校验失败（`TextField` / `Textarea` / `OtpInput` / `TagInput` / `Autocomplete` / `DateTimePicker` / `FileDropzone`）共用 `useValidationShake` 就地触发水平阻尼摇头与底部珊瑚红指示条。
+3. **弹性微交互、实测几何与零残留昼夜圆切**：`TabBar` 指示条采用前进/回退非对称双端点拉伸；`Segmented` 采用双层同步 `clip-path` 反白文字覆层与 `ResizeObserver` 实测几何；`Checkbox`、`CheckCard`、`RadioGroup`、`Switch`、`Slider` 共用 `9px` 柔光触摸光环与两拍内填描边勾选动画；`ShadingIcon` 以 16 步 `22.5°` 弹性步进机械旋转点缀状态页与总控页角落；`syncDualThemePaletteStylesheet` 仅在种子色变化时预编译浅/深双态样式表，明暗切换退化为 `O(1)` 的 `data-theme` 单属性翻转与零残留圆形视图过渡（保持 `document.documentElement.style.length === 0`）。
+
+## 组件职责正交选用矩阵
+
+| 交互问题域 | 推荐原语与严格边界 | 禁止混用模式 |
+|---|---|---|
+| 切换与分栏（5 项） | `TabBar`（内容分区切换）、`Segmented`（2–5 项紧凑视图/模式互斥切换）、`SortControl`（带升序/降序二次翻转的排序条）、`ToggleGroup`（多选/表态切换组）、`Button variant="primary/secondary"`（动作触发或主题预设选择） | 禁止用 `Tag checked` 充当单选主题预设按钮或视图模式分段器。 |
+| 选择与输入联想（4 项） | `Select`（少量固定枚举）、`Combobox`（可检索受控单选/多选枚举）、`Autocomplete`（自由文本输入 + 建议补全）、`TagInput`（自由创建、批量逗号粘贴与原位改名多标签） | 四类浮层共用 Portal 定位、`--available-height` 限高滚动与统一 `.dkf-option-item` 悬停逻辑微滑；禁止自建非 Portal 绝对定位下拉层。 |
+| 弹窗与抽屉（3 项） | `Dialog`（复合表单/工作台，支持 `scrollBody={false}` 分栏滚动与 `unsavedChanges` 钟摆防呆）、`BlockingAlertShell`（`AlertModal` 提示 / `AlertDialog` 高危确认，始终压在常规模态之上）、`Drawer`（侧边队列 / 底部筛选抽屉） | 禁止直接手写裸弹层或跳过 `ModalShell` 另起一套 z-index 与关闭动画。 |
+| 连续数值滑条（2 项） | `Slider`（常规表单、音量、时间区间、双极性中心零点与 RTL 镜像）、`CapsuleSlider`（仅限播放器与弹幕紧凑浮层的双层反白滑块） | 禁止在常规表单卡片中用 `CapsuleSlider` 替代 `Slider`。 |
+| 图标与图像载体 | `SoftIconButton` 提供 `xs (26px, 带外扩热区) / sm / md / lg` 四档；真实媒体封面与头像统一经 `MediaImage` 渲染（固有宽高比、渐显、断链降级、剧透遮罩） | 禁止在设计系统外写 `style={{ width: '26px', height: '26px' }}` 或裸 `<div onClick>` 充当可点击画廊卡片。 |
+
+## 容器滚动、浮层视口与 SPA 软导航红线
+
+1. **Flex 感知 `ScrollArea` 高度传导**：`.dkf-scroll-area` 固定为 `display: flex; flex-direction: column; min-height: 0; overflow: clip`，其视口 `.dkf-scroll-area__viewport` 为 `flex: 1 1 auto; min-height: 0; overflow: auto`，滚动轨为绝对定位且不占用流式高度。在 `Dialog`、`Drawer`、`AlertModal` 等仅约束 `max-height` 的柔性父容器中，禁止回退为 `display: block` + `height: 100%`（否则高度坍缩为 `auto` 导致矮屏锁死无法滚动）。
+2. **分栏工作台与移动软键盘避让**：`SettingsCenterModal` 采用 `Dialog scrollBody={false}` 固定顶部搜索栏与左侧分栏（窄屏切换为顶部固定横向 `TabBar`），右侧内容区与搜索结果各自独立包裹 `<ScrollArea>` 并懒加载拆分出首屏包；所有模态壳层与底部抽屉统一接入 `useVisualViewportOffset`（`--dkf-vkb-inset`）响应移动端软键盘视口收缩；桌面浮动 `Dock` 具备 `max-height: calc(100dvh - 32px); overflow-y: auto` 防截断，底部 `bottomSlot` 通过 `ResizeObserver` 实测让位；所有下拉浮层（`Select` / `Combobox` / `Autocomplete` / `TagInput` / `Menu` / `Popover` / `HoverCard`）均通过 Portal 脱离 `overflow: clip` 并遵循 `var(--available-height)` 限高滚动。
+3. **SPA 软路由桥、RTL 镜像与跨页签同步**：`DesignSystemProvider` / `AppShellProvider` 注入 `renderLink`，`Button href`、`Tag href`、`Breadcrumb` 与 `BrandLogo` 内部站内链接自动走路由器软跳转（保留内存状态与持续播放），外链自动识别保持原生 `<a>`；关键方向控件（`Slider`、`CapsuleSlider`、`Segmented`、`ScrollArea`、选项高亮条）全部采用 CSS 逻辑属性与运行时 `dir="rtl"` 方向感知；外观偏好通过 `storage` 事件实现跨浏览器页签实时同步。

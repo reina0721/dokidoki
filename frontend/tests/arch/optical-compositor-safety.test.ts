@@ -139,6 +139,8 @@ const BORDERLESS_BLOCK_SELECTOR_PREFIXES = [
   '.dkf-shading-icon',
   '.dkf-dev-ramp-swatch',
   '.dkf-dev-font-stage',
+  '.dkf-media-image',
+  '.dkf-input-shell',
 ]
 
 /**
@@ -208,6 +210,56 @@ const DEBUG_JARGON_REGEX = /\b(?:WAAPI|OKLCH|Tier\s*[12]|Proxy\s*Probe|IME\s*Ent
 /**
  * Prevents engineering debug jargon from leaking into user-facing community routes or locale files.
  */
+/**
+ * Enforces named motion curve tokens (`--dkf-ease-*`): anonymous `cubic-bezier(...)` literals
+ * are only permitted inside `:root` custom property definitions (`--dkf-*: cubic-bezier(...)`).
+ */
+export function findAnonymousCubicBezierViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  for (const file of cssFiles) {
+    const cleaned = stripCssComments(file.content)
+    const lines = cleaned.split(/\r?\n/)
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i] ?? ''
+      if (!/cubic-bezier\s*\(/i.test(line)) continue
+      if (/^\s*--dkf-[a-z0-9-]+\s*:\s*cubic-bezier\s*\(/i.test(line)) continue
+      violations.push(
+        `${file.relPath}:${i + 1}: anonymous cubic-bezier(...) literal detected outside --dkf-* token definition (${line.trim()})`,
+      )
+    }
+  }
+  return violations
+}
+
+/**
+ * Enforces Flex-aware vertical height propagation on `.dkf-scroll-area` so nested modals,
+ * drawers, and alert dialogs never regress back to `display: block` + `height: 100%` (which
+ * collapses to `auto` inside `max-height`-only flex parents and locks scrolling on short viewports).
+ */
+export function findScrollAreaFlexChainViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const scrollFile = cssFiles.find(f => f.relPath.endsWith('arsenal-nav-overlays-display.css'))
+  if (!scrollFile) {
+    return ['arsenal-nav-overlays-display.css not found while checking .dkf-scroll-area flex chain']
+  }
+  const cleaned = stripCssComments(scrollFile.content)
+  const blockMatch = cleaned.match(/(?:^|\})\s*\.dkf-scroll-area\s*\{([^{}]+)\}/)
+  if (!blockMatch) {
+    return [`${scrollFile.relPath}: missing .dkf-scroll-area rule block`]
+  }
+  const body = blockMatch[1] ?? ''
+  if (!/display\s*:\s*flex\b/i.test(body)) {
+    violations.push(`${scrollFile.relPath}: .dkf-scroll-area must declare display: flex`)
+  }
+  if (!/flex-direction\s*:\s*column\b/i.test(body)) {
+    violations.push(`${scrollFile.relPath}: .dkf-scroll-area must declare flex-direction: column`)
+  }
+  if (!/min-height\s*:\s*0\b/i.test(body)) {
+    violations.push(`${scrollFile.relPath}: .dkf-scroll-area must declare min-height: 0`)
+  }
+  return violations
+}
+
 export function findDebugJargonViolations(userFacingFiles: readonly FileSnapshot[]): string[] {
   const violations: string[] = []
   for (const file of userFacingFiles) {
@@ -253,6 +305,14 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
 
   it('enforces zero outer border strokes on core block surfaces, buttons, inputs, tabs, switches, and cards', () => {
     expect(findBlockBorderViolations(cssFiles)).toEqual([])
+  })
+
+  it('forbids anonymous cubic-bezier(...) literals outside :root --dkf-* token definitions', () => {
+    expect(findAnonymousCubicBezierViolations(cssFiles)).toEqual([])
+  })
+
+  it('enforces Flex-aware min-height: 0 scroll propagation on .dkf-scroll-area', () => {
+    expect(findScrollAreaFlexChainViolations(cssFiles)).toEqual([])
   })
 
   it('forbids raw hex/rgb/hsl color magic literals in app-shell, domains, and web host', () => {
@@ -311,12 +371,21 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
           .dkf-field {
             border: 1px solid #ccc;
           }
+          .rogue-curve {
+            transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+          }
         `,
+      },
+      {
+        relPath: 'packages/design-system/src/styles/arsenal-nav-overlays-display.css',
+        content: `.dkf-scroll-area { display: block; height: 100%; }`,
       },
     ]
     expect(findCompositorCssViolations(badCss)).toHaveLength(2)
     expect(findCornerMorphViolations(badCss)).toHaveLength(2)
     expect(findBlockBorderViolations(badCss)).toHaveLength(1)
+    expect(findAnonymousCubicBezierViolations(badCss)).toHaveLength(1)
+    expect(findScrollAreaFlexChainViolations(badCss)).toHaveLength(3)
 
     const badConsumer: FileSnapshot[] = [
       { relPath: 'packages/app-shell/src/bad.tsx', content: 'const style = { color: "#f06e8e" }' },

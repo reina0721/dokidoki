@@ -1,6 +1,6 @@
 import { Play, User } from 'lucide-react'
-import { useEffect, useRef, type ComponentPropsWithoutRef, type ReactNode } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { useRef, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import { Tag } from './Tag.tsx'
 
 export type ThumbCardLayout = 'grid' | 'list' | 'tile'
@@ -51,11 +51,6 @@ export function ThumbCard({
   const resolvedTestId =
     testId ?? (rest as Record<string, string | undefined>)['data-testid']
 
-  useEffect(() => {
-    if (!ref.current) return
-    return attachRipple(ref.current, { tone: 'tinted' })
-  }, [])
-
   const classes = [
     'dkf-thumb-card',
     layout !== 'grid' ? `dkf-thumb-card--${layout}` : null,
@@ -66,6 +61,7 @@ export function ThumbCard({
 
   return (
     <article
+      {...rippleProps({ tone: 'tinted' })}
       ref={ref}
       tabIndex={onClick ? 0 : undefined}
       role={onClick ? 'button' : undefined}

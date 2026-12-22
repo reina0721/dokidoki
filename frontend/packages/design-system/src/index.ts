@@ -14,6 +14,7 @@ export * from './primitives/actions/CopyButton.tsx'
 
 // Family 2: Form Fields, DateTime/Timecode, OTP, Multi-Tag & File Dropzone
 export * from './primitives/forms/Field.tsx'
+export * from './primitives/forms/InputShell.tsx'
 export * from './primitives/forms/TextField.tsx'
 export * from './primitives/forms/Textarea.tsx'
 export * from './primitives/forms/DateTimePicker.tsx'
@@ -44,6 +45,7 @@ export * from './primitives/navigation/ScrollArea.tsx'
 
 // Family 5: Acrylic Overlays, AlertDialog, Drawer, Menus, Tooltip & HoverCard
 export * from './primitives/overlays/AcrylicSurface.tsx'
+export * from './primitives/overlays/ModalShell.tsx'
 export * from './primitives/overlays/Dialog.tsx'
 export * from './primitives/overlays/AlertDialog.tsx'
 export * from './primitives/overlays/AlertModal.tsx'
@@ -69,6 +71,7 @@ export * from './primitives/display/Tag.tsx'
 export * from './primitives/display/Spoiler.tsx'
 export * from './primitives/display/Kbd.tsx'
 export * from './primitives/display/Lightbox.tsx'
+export * from './primitives/display/MediaImage.tsx'
 export * from './primitives/display/ImageCropper.tsx'
 export * from './primitives/display/ThumbCard.tsx'
 export * from './primitives/display/PaletteCard.tsx'

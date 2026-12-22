@@ -5,6 +5,7 @@ import {
   Accordion,
   AlertDialog,
   AlertModal,
+  Breadcrumb,
   Button,
   CapsuleSlider,
   Checkbox,
@@ -14,8 +15,11 @@ import {
   CopyButton,
   DEFAULT_SEED_HEX,
   DatePicker,
+  DesignSystemLinkProvider,
+  Dialog,
   Field,
   ImageCropper,
+  MediaImage,
   PRESET_THEME_PALETTES,
   Pagination,
   ProgressBar,
@@ -41,6 +45,7 @@ import {
   fireConfetti,
   formatHexWithAlpha,
   formatTimecode,
+  getDelegatedRippleDocumentCount,
   getThemeBootInlineScript,
   hexToHsl,
   hexToHsv,
@@ -709,5 +714,115 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     expect(ramp[9]?.step).toBe(90)
     expect(ramp[0]?.onHex).toBe('#18181b')
     expect(ramp[9]?.onHex).toBe('#ffffff')
+  })
+
+  it('drives 60 buttons and removable editable Tags via a single O(1) document ripple engine', () => {
+    render(
+      <div>
+        {Array.from({ length: 60 }, (_, idx) => (
+          <Button key={idx} size="sm" testId={`mass-btn-${idx}`}>
+            Btn {idx}
+          </Button>
+        ))}
+        <Tag editable removable testId="unit-combo-tag" onEditCommit={() => {}} onRemove={() => {}}>
+          可改可删
+        </Tag>
+      </div>,
+    )
+
+    expect(getDelegatedRippleDocumentCount()).toBe(1)
+
+    const comboTag = screen.getByTestId('unit-combo-tag')
+    const tagAction = comboTag.querySelector<HTMLButtonElement>('.dkf-tag__action')
+    const tagRemove = comboTag.querySelector<HTMLButtonElement>('.dkf-tag__remove')
+    expect(tagAction?.hasAttribute('data-dkf-ripple')).toBe(true)
+    expect(tagRemove?.hasAttribute('data-dkf-ripple')).toBe(true)
+
+    const btn = screen.getByTestId('mass-btn-42')
+    vi.spyOn(btn, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 96,
+      height: 32,
+      top: 0,
+      left: 0,
+      right: 96,
+      bottom: 32,
+      toJSON: () => ({}),
+    })
+    fireEvent.pointerDown(btn, { button: 0, pointerId: 11, pointerType: 'mouse', clientX: 40, clientY: 16 })
+    expect(btn.dataset.dkfPressed).toBe('true')
+    expect(btn.querySelectorAll('.dkf-ripple-wave').length).toBeGreaterThanOrEqual(1)
+    fireEvent.pointerUp(btn, { pointerId: 11, pointerType: 'mouse' })
+  })
+
+  it('guards unsavedChanges Dialog with pendulum swing on outside backdrop click', () => {
+    const onOpenChange = vi.fn()
+    render(
+      <Dialog open unsavedChanges onOpenChange={onOpenChange} title="未保存草稿" testId="unit-unsaved-dlg">
+        <div>编辑内容</div>
+      </Dialog>,
+    )
+
+    const dlg = screen.getByTestId('unit-unsaved-dlg')
+    const backdrop = screen.getByTestId('unit-unsaved-dlg-backdrop')
+    fireEvent.pointerDown(backdrop, { button: 0 })
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(dlg.getAttribute('data-swing-count')).toBe('1')
+    expect(dlg.getAttribute('data-swing-parity')).toBe('odd')
+  })
+
+  it('handles MediaImage loading/spoiler/error states and routes internal links via DesignSystemLinkProvider', () => {
+    const spaClicks: string[] = []
+
+    render(
+      <DesignSystemLinkProvider
+        renderLink={({ href, children, className, onClick, ...rest }) => (
+          <a
+            {...rest}
+            href={href}
+            className={className}
+            data-spa-bridge="true"
+            onClick={e => {
+              e.preventDefault()
+              spaClicks.push(href)
+              onClick?.(e)
+            }}
+          >
+            {children}
+          </a>
+        )}
+      >
+        <MediaImage src="https://cdn.example/demo.webp" alt="示范图" spoiler testId="unit-media" />
+        <Button href="/dev/components" testId="unit-spa-btn">
+          站内跳转
+        </Button>
+        <Button href="https://example.com" testId="unit-ext-btn">
+          外部链接
+        </Button>
+        <Breadcrumb items={[{ id: 'home', label: '首页', href: '/' }, { id: 'now', label: '当前' }]} />
+      </DesignSystemLinkProvider>,
+    )
+
+    // 1. MediaImage lifecycle: loading -> loaded -> reveal spoiler -> error fallback
+    const mediaRoot = screen.getByTestId('unit-media')
+    expect(mediaRoot.getAttribute('data-state')).toBe('loading')
+    expect(mediaRoot.getAttribute('data-spoiler-hidden')).toBe('true')
+    const img = mediaRoot.querySelector('img')!
+    fireEvent.load(img)
+    expect(mediaRoot.getAttribute('data-state')).toBe('loaded')
+    fireEvent.click(screen.getByTestId('unit-media-reveal'))
+    expect(mediaRoot.getAttribute('data-spoiler-hidden')).toBeNull()
+    fireEvent.error(img)
+    expect(mediaRoot.getAttribute('data-state')).toBe('error')
+
+    // 2. SPA link bridge intercepts internal hrefs, leaves external https:// as native <a>
+    const spaBtn = screen.getByTestId('unit-spa-btn')
+    const extBtn = screen.getByTestId('unit-ext-btn')
+    expect(spaBtn.getAttribute('data-spa-bridge')).toBe('true')
+    expect(extBtn.getAttribute('data-spa-bridge')).toBeNull()
+    fireEvent.click(spaBtn)
+    fireEvent.click(screen.getByRole('link', { name: '首页' }))
+    expect(spaClicks).toEqual(['/dev/components', '/'])
   })
 })

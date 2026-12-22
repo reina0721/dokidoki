@@ -320,10 +320,9 @@ function ToastViewportInner({
                 <BaseToast.Close
                   render={
                     <SoftIconButton
-                      size="sm"
+                      size="xs"
                       label={closeLabel}
                       className="dkf-toast-card__close"
-                      style={{ width: '24px', height: '24px', flexShrink: 0 }}
                     >
                       <X size={13} />
                     </SoftIconButton>

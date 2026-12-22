@@ -1,71 +1,17 @@
 import { Autocomplete as BaseAutocomplete } from '@base-ui/react/autocomplete'
 import { Loader2, Search, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import {
   useDesignSystemMessages,
   useFieldControl,
+  useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
 import { Kbd } from '../display/Kbd.tsx'
+import { InputClearButton } from '../forms/InputShell.tsx'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
-
-function RippleAutocompleteItem({
-  item,
-  testId,
-  clearLabel,
-  onPick,
-}: {
-  readonly item: AutocompleteSuggestion
-  readonly testId: string
-  readonly clearLabel: string
-  readonly onPick: () => void
-}) {
-  const ref = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!ref.current) return
-    return attachRipple(ref.current, { tone: 'tinted' })
-  }, [])
-
-  return (
-    <BaseAutocomplete.Item
-      ref={ref}
-      value={item}
-      data-testid={testId}
-      className="dkf-option-item"
-      onClick={onPick}
-    >
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
-        {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex', color: 'var(--dkf-icon-color)' }}>{item.leading}</span> : null}
-        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span className="dkf-option-item__label">{item.label ?? item.value}</span>
-          {item.subtitle ? <span className="dkf-option-item__subtitle">{item.subtitle}</span> : null}
-        </span>
-      </span>
-      {item.trailing ? <span style={{ flexShrink: 0 }}>{item.trailing}</span> : null}
-      {item.onRemove ? (
-        <SoftIconButton
-          size="sm"
-          label={item.removeLabel ?? clearLabel}
-          data-testid={`${testId}-remove`}
-          onMouseDown={e => {
-            e.preventDefault()
-            e.stopPropagation()
-          }}
-          onClick={e => {
-            e.preventDefault()
-            e.stopPropagation()
-            item.onRemove?.()
-          }}
-          style={{ width: '22px', height: '22px', flexShrink: 0 }}
-        >
-          <X size={12} />
-        </SoftIconButton>
-      ) : null}
-    </BaseAutocomplete.Item>
-  )
-}
 
 export interface AutocompleteSuggestion {
   readonly id: string
@@ -116,10 +62,8 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
 
 /**
  * Free-text search & command Autocomplete powered by `@base-ui/react/autocomplete`:
- * - Allows arbitrary free-text submission (`Enter` with CJK IME composition safety) AND
- *   grouped instant suggestions (e.g., Recent Searches with individual delete buttons,
- *   Trending Topics, Creator/Channel shortcuts).
- * - Displays an optional `<Kbd>` shortcut badge (e.g. `/`) when idle.
+ * - Unified `InputShell` surface, O(1) delegated ripples on every suggestion, standard `xs` SoftIconButton
+ *   clear/remove controls, grouped instant suggestions, `<Kbd>` shortcut hint, and CJK IME safety.
  */
 export function Autocomplete({
   inputRef: externalInputRef,
@@ -149,6 +93,7 @@ export function Autocomplete({
     invalid: propInvalid,
     disabled: propDisabled,
   })
+  const { shakeParity } = useValidationShake(shakeTrigger)
   const anchorRef = useRef<HTMLDivElement>(null)
   const localInputRef = useRef<HTMLInputElement | null>(null)
   const compositionEndedAtRef = useRef(-1000)
@@ -189,7 +134,6 @@ export function Autocomplete({
       if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) {
         return
       }
-      // If no option was highlighted/consumed by BaseAutocomplete, submit current value
       if (!event.defaultPrevented) {
         onSubmit(value.trim())
       }
@@ -197,20 +141,46 @@ export function Autocomplete({
   }
 
   const renderItem = (item: AutocompleteSuggestion) => (
-    <RippleAutocompleteItem
+    <BaseAutocomplete.Item
+      {...rippleProps({ tone: 'tinted' })}
       key={item.id}
-      item={item}
-      testId={`${testId}-item-${item.id}`}
-      clearLabel={messages.clear}
-      onPick={() => {
+      value={item}
+      data-testid={`${testId}-item-${item.id}`}
+      className="dkf-option-item"
+      onClick={() => {
         onValueChange(item.value)
         onSelectSuggestion?.(item)
         onSubmit?.(item.value)
       }}
-    />
+    >
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
+        {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex', color: 'var(--dkf-icon-color)' }}>{item.leading}</span> : null}
+        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <span className="dkf-option-item__label">{item.label ?? item.value}</span>
+          {item.subtitle ? <span className="dkf-option-item__subtitle">{item.subtitle}</span> : null}
+        </span>
+      </span>
+      {item.trailing ? <span style={{ flexShrink: 0 }}>{item.trailing}</span> : null}
+      {item.onRemove ? (
+        <SoftIconButton
+          size="xs"
+          label={item.removeLabel ?? messages.clear}
+          testId={`${testId}-item-${item.id}-remove`}
+          onMouseDown={e => {
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+          onClick={e => {
+            e.preventDefault()
+            e.stopPropagation()
+            item.onRemove?.()
+          }}
+        >
+          <X size={12} />
+        </SoftIconButton>
+      ) : null}
+    </BaseAutocomplete.Item>
   )
-
-  const shakeParity = shakeTrigger > 0 ? (shakeTrigger % 2 === 1 ? 'odd' : 'even') : undefined
 
   return (
     <BaseAutocomplete.Root
@@ -236,6 +206,7 @@ export function Autocomplete({
         data-disabled={fieldCtrl.disabled ? 'true' : undefined}
         data-dkf-shake={shakeParity}
         className={[
+          'dkf-input-shell',
           'dkf-field',
           size === 'sm' ? 'dkf-field--sm' : size === 'lg' ? 'dkf-field--lg' : null,
         ]
@@ -271,18 +242,13 @@ export function Autocomplete({
           />
         ) : null}
         {value.length > 0 && !fieldCtrl.disabled ? (
-          <SoftIconButton
-            size="sm"
+          <InputClearButton
             label={clearLabel ?? messages.clear}
-            tabIndex={-1}
             onClick={() => {
               onValueChange('')
               localInputRef.current?.focus()
             }}
-            style={{ width: '26px', height: '26px' }}
-          >
-            <X size={13} />
-          </SoftIconButton>
+          />
         ) : shortcutHint ? (
           <Kbd>{shortcutHint}</Kbd>
         ) : null}

@@ -16,6 +16,7 @@ import {
   Popover,
   RadioGroup,
   RotateCcw,
+  ScrollArea,
   Search,
   Segmented,
   SlidersHorizontal,
@@ -94,6 +95,12 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
   useEffect(() => {
     if (!appearanceOpen) {
       setQuery('')
+      if (typeof document !== 'undefined') {
+        const active = document.activeElement as HTMLElement | null
+        if (active?.dataset?.testid === 'settings-search-input') {
+          active.blur()
+        }
+      }
     }
   }, [appearanceOpen])
 
@@ -694,6 +701,7 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
   return (
     <Dialog
       size="xl"
+      scrollBody={false}
       open={appearanceOpen}
       onOpenChange={setAppearanceOpen}
       title={t('settings.title')}
@@ -715,7 +723,11 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
         </div>
 
         {isSearching ? (
-          <div className="dkf-settings-workbench__results" data-testid="settings-search-results">
+          <ScrollArea
+            className="dkf-settings-workbench__results"
+            testId="settings-search-results"
+            viewportTestId="settings-search-scroll-viewport"
+          >
             {!hasAnySearchMatch ? (
               <EmptyState
                 title={t('settings.noResults')}
@@ -726,14 +738,14 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
                 }
               />
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '26px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '26px', paddingInlineEnd: '6px' }}>
                 {showAppearanceGroup ? renderAppearanceContent() : null}
                 {showPreferencesGroup ? renderPreferencesContent() : null}
                 {showLanguageGroup ? renderLanguageContent() : null}
                 {showShortcutsGroup ? renderShortcutsContent() : null}
               </div>
             )}
-          </div>
+          </ScrollArea>
         ) : (
           <div className="dkf-settings-workbench__split">
             <aside className="dkf-settings-workbench__nav">
@@ -746,18 +758,25 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
                 testId="settings-tabbar"
               />
             </aside>
-            <div className="dkf-settings-workbench__content">
-              {settingsTab === 'appearance'
-                ? renderAppearanceContent()
-                : settingsTab === 'preferences'
-                  ? renderPreferencesContent()
-                  : settingsTab === 'language'
-                    ? renderLanguageContent()
-                    : renderShortcutsContent()}
-            </div>
+            <ScrollArea
+              className="dkf-settings-workbench__content-scroll"
+              viewportTestId="settings-content-scroll-viewport"
+            >
+              <div className="dkf-settings-workbench__content">
+                {settingsTab === 'appearance'
+                  ? renderAppearanceContent()
+                  : settingsTab === 'preferences'
+                    ? renderPreferencesContent()
+                    : settingsTab === 'language'
+                      ? renderLanguageContent()
+                      : renderShortcutsContent()}
+              </div>
+            </ScrollArea>
           </div>
         )}
       </div>
     </Dialog>
   )
 }
+
+export default SettingsCenterModal

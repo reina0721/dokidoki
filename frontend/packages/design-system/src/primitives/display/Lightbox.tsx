@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type WheelEvent,
 } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { useDesignSystemMessages } from '../control-contract.ts'
 
@@ -308,7 +309,6 @@ export function Lightbox({
         <BaseDialog.Popup
           data-testid={testId}
           className="dkf-lightbox-popup"
-          style={{ transition: 'opacity 200ms var(--dkf-ease-out-max)' }}
           onKeyDown={handleKeyDown}
         >
           <div className="dkf-lightbox__topbar">
@@ -458,6 +458,7 @@ export function Lightbox({
                   const active = idx === clampedIdx
                   return (
                     <button
+                      {...rippleProps({ tone: 'on-accent' })}
                       key={item.id}
                       type="button"
                       aria-label={item.title}

@@ -6,6 +6,7 @@ import {
   Bell,
   Breadcrumb,
   Button,
+  CapsuleSlider,
   ColorPicker,
   Compass,
   ExternalLink,
@@ -22,10 +23,10 @@ import {
   SoftIconButton,
   Sparkles,
   StatusStage,
-  Tag,
   TextField,
   Textarea,
   deriveOklabColorRamp,
+  getDelegatedRippleDocumentCount,
   subscribeRippleTelemetry,
   type RippleTelemetryEvent,
   type StatusStageCode,
@@ -122,8 +123,12 @@ export default function DeveloperHub() {
   const [rippleSeg, setRippleSeg] = useState<'a' | 'b' | 'c'>('a')
   const [ripplePage, setRipplePage] = useState(2)
 
-  // Editable Typography & CJK Lab
+  // Editable Typography, CJK & RTL Lab
   const [fontLang, setFontLang] = useState<SupportedLocale>('zh-Hans')
+  const [previewDir, setPreviewDir] = useState<'ltr' | 'rtl'>('ltr')
+  const [rtlSliderVal, setRtlSliderVal] = useState(64)
+  const [rtlCapsuleVal, setRtlCapsuleVal] = useState(72)
+  const [delegationCount, setDelegationCount] = useState(0)
   const [fontText, setFontText] = useState(
     '骨 直 令 关 门 羽 刃 道 海 窗 · 繁簡日韓漢字字形對照\nThe quick brown fox jumps over 0123456789 桜吹雪の午後。',
   )
@@ -138,9 +143,11 @@ export default function DeveloperHub() {
     if (typeof navigator !== 'undefined') {
       setTouchPoints(navigator.maxTouchPoints ?? 0)
     }
+    setDelegationCount(getDelegatedRippleDocumentCount())
     return subscribeRippleTelemetry(ev => {
       setLastRipple(ev)
       setPointerType(ev.pointerType)
+      setDelegationCount(getDelegatedRippleDocumentCount())
     })
   }, [])
 
@@ -193,16 +200,22 @@ export default function DeveloperHub() {
           </div>
 
           <div className="dkf-pg-row">
-            {PRESET_THEME_PALETTES.map(preset => (
-              <Tag
-                key={preset.id}
-                checked={visualPrefs.paletteId === preset.id}
-                testId={`dev-hub-palette-${preset.id}`}
-                onCheckedChange={() => selectPalette(preset.id)}
-              >
-                {t(preset.labelKey)}
-              </Tag>
-            ))}
+            {PRESET_THEME_PALETTES.map(preset => {
+              const selected = visualPrefs.paletteId === preset.id
+              return (
+                <Button
+                  key={preset.id}
+                  size="sm"
+                  shape="capsule"
+                  variant={selected ? 'primary' : 'secondary'}
+                  aria-pressed={selected}
+                  testId={`dev-hub-palette-${preset.id}`}
+                  onClick={() => selectPalette(preset.id)}
+                >
+                  {t(preset.labelKey)}
+                </Button>
+              )
+            })}
           </div>
         </section>
 
@@ -471,6 +484,12 @@ export default function DeveloperHub() {
                     {lastRipple ? (lastRipple.cancelledByScroll ? '已拦截滚动误触' : '正常释放扩散') : '待触发'}
                   </strong>
                 </div>
+                <div className="dkf-pg-diag-chip">
+                  <span>全局 O(1) 文档委托监听引擎</span>
+                  <strong className="dkf-tabular" data-testid="dev-hub-ripple-delegation-count">
+                    {delegationCount}
+                  </strong>
+                </div>
               </div>
             </div>
           </div>
@@ -529,14 +548,27 @@ export default function DeveloperHub() {
             title="可编辑多语种字重与 CJK 异体字形渲染测试台"
             watermark="TYPOGRAPHY"
             actions={
-              <Segmented<SupportedLocale>
-                size="sm"
-                ariaLabel="字形测试语言"
-                value={fontLang}
-                onValueChange={setFontLang}
-                testId="dev-hub-font-lang"
-                options={FONT_LOCALE_SAMPLES}
-              />
+              <div className="dkf-pg-row">
+                <Segmented<'ltr' | 'rtl'>
+                  size="sm"
+                  ariaLabel="读写方向切换"
+                  value={previewDir}
+                  onValueChange={setPreviewDir}
+                  testId="dev-hub-dir-toggle"
+                  options={[
+                    { id: 'ltr', label: 'LTR' },
+                    { id: 'rtl', label: 'RTL' },
+                  ]}
+                />
+                <Segmented<SupportedLocale>
+                  size="sm"
+                  ariaLabel="字形测试语言"
+                  value={fontLang}
+                  onValueChange={setFontLang}
+                  testId="dev-hub-font-lang"
+                  options={FONT_LOCALE_SAMPLES}
+                />
+              </div>
             }
           />
           <div className="dkf-pg-card">
@@ -559,6 +591,7 @@ export default function DeveloperHub() {
               </Field>
             </div>
             <div
+              dir={previewDir}
               lang={fontLang}
               data-testid="dev-hub-font-preview"
               className="dkf-dev-font-stage dkf-tabular"
@@ -569,6 +602,14 @@ export default function DeveloperHub() {
               }}
             >
               {fontText}
+            </div>
+            <div dir={previewDir} className="dkf-pg-grid-2" data-testid="dev-hub-rtl-slider-stage">
+              <Field label={`方向镜像 Slider（${previewDir.toUpperCase()}）：${rtlSliderVal}%`}>
+                <Slider value={rtlSliderVal} onValueChange={setRtlSliderVal} resetValue={64} />
+              </Field>
+              <Field label={`方向镜像 CapsuleSlider（${previewDir.toUpperCase()}）`}>
+                <CapsuleSlider label="弹幕密度" value={rtlCapsuleVal} onValueChange={setRtlCapsuleVal} resetValue={72} />
+              </Field>
             </div>
             <Textarea
               value={fontText}

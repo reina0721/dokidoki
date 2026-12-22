@@ -1,5 +1,5 @@
 import { PreviewCard as BasePreviewCard } from '@base-ui/react/preview-card'
-import type { ReactElement, ReactNode } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 
 export interface HoverCardProps {
   readonly trigger: ReactElement
@@ -14,9 +14,15 @@ export interface HoverCardProps {
   readonly children: ReactNode
 }
 
+function isCoarseTouchPointer(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(hover: none) and (pointer: coarse)').matches
+}
+
 /**
  * Interactive pointer-bridged HoverCard wrapping `@base-ui/react/preview-card`
  * for creator profile preview cards and inline wiki term popovers.
+ * Falls back cleanly to tap-to-toggle on coarse touchscreen devices where hover does not exist.
  */
 export function HoverCard({
   trigger,
@@ -25,14 +31,33 @@ export function HoverCard({
   sideOffset = 10,
   delay = 220,
   closeDelay = 160,
-  open,
+  open: controlledOpen,
   onOpenChange,
   testId = 'hover-card',
   children,
 }: HoverCardProps) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const resolvedOpen = controlledOpen ?? uncontrolledOpen
+
+  const handleOpenChange = (next: boolean) => {
+    setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }
+
   return (
-    <BasePreviewCard.Root open={open} onOpenChange={onOpenChange}>
-      <BasePreviewCard.Trigger delay={delay} closeDelay={closeDelay} render={trigger} />
+    <BasePreviewCard.Root open={resolvedOpen} onOpenChange={handleOpenChange}>
+      <BasePreviewCard.Trigger
+        delay={delay}
+        closeDelay={closeDelay}
+        render={trigger}
+        onClick={e => {
+          if (isCoarseTouchPointer()) {
+            e.preventDefault()
+            e.stopPropagation()
+            handleOpenChange(!resolvedOpen)
+          }
+        }}
+      />
       <BasePreviewCard.Portal>
         <BasePreviewCard.Positioner
           side={side}
@@ -44,10 +69,6 @@ export function HoverCard({
           <BasePreviewCard.Popup
             data-testid={testId}
             className="dkf-acrylic dkf-acrylic--radius-md dkf-hover-card"
-            style={{
-              transition:
-                'opacity 170ms var(--dkf-ease-out-max), transform 190ms var(--dkf-ease-out-damped)',
-            }}
           >
             {children}
           </BasePreviewCard.Popup>

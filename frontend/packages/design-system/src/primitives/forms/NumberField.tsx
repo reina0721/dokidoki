@@ -1,7 +1,12 @@
 import { NumberField as BaseNumberField } from '@base-ui/react/number-field'
 import { Minus, Plus } from 'lucide-react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages, useFieldControl, type ControlSize } from '../control-contract.ts'
+import {
+  useDesignSystemMessages,
+  useFieldControl,
+  useValidationShake,
+  type ControlSize,
+} from '../control-contract.ts'
 
 export interface NumberFieldProps {
   readonly id?: string
@@ -12,6 +17,7 @@ export interface NumberFieldProps {
   readonly step?: number
   readonly size?: ControlSize
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly disabled?: boolean
   readonly prefix?: string
   readonly ariaLabel?: string
@@ -23,7 +29,8 @@ export interface NumberFieldProps {
 
 /**
  * Borderless recessed numeric stepper powered by `@base-ui/react/number-field`,
- * aligned to the `32 / 38 / 44px` control grid and integrated with `<Field>`.
+ * aligned to the `32 / 38 / 44px` control grid, integrated with `<Field>`,
+ * unified `InputShell` focus/headshake feedback, and standard `xs`/`sm` SoftIconButtons.
  */
 export function NumberField({
   id: propId,
@@ -34,6 +41,7 @@ export function NumberField({
   step = 1,
   size = 'md',
   invalid: propInvalid,
+  shakeTrigger = 0,
   disabled: propDisabled,
   prefix,
   ariaLabel = 'Number input',
@@ -48,7 +56,8 @@ export function NumberField({
     invalid: propInvalid,
     disabled: propDisabled,
   })
-  const btnPx = size === 'sm' ? '24px' : size === 'lg' ? '32px' : '28px'
+  const { shakeParity } = useValidationShake(shakeTrigger)
+  const stepBtnSize = size === 'lg' ? 'sm' : 'xs'
 
   return (
     <BaseNumberField.Root
@@ -63,7 +72,9 @@ export function NumberField({
     >
       <BaseNumberField.Group
         data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+        data-dkf-shake={shakeParity}
         className={[
+          'dkf-input-shell',
           'dkf-number-field',
           size === 'sm' ? 'dkf-number-field--sm' : size === 'lg' ? 'dkf-number-field--lg' : null,
           compact ? 'dkf-number-field--compact' : null,
@@ -74,11 +85,7 @@ export function NumberField({
         {!compact ? (
           <BaseNumberField.Decrement
             render={
-              <SoftIconButton
-                size="sm"
-                label={decrementLabel ?? messages.decrease}
-                style={{ width: btnPx, height: btnPx }}
-              >
+              <SoftIconButton size={stepBtnSize} label={decrementLabel ?? messages.decrease}>
                 <Minus size={13} />
               </SoftIconButton>
             }
@@ -95,11 +102,7 @@ export function NumberField({
         {!compact ? (
           <BaseNumberField.Increment
             render={
-              <SoftIconButton
-                size="sm"
-                label={incrementLabel ?? messages.increase}
-                style={{ width: btnPx, height: btnPx }}
-              >
+              <SoftIconButton size={stepBtnSize} label={incrementLabel ?? messages.increase}>
                 <Plus size={13} />
               </SoftIconButton>
             }

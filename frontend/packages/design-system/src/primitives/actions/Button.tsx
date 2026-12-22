@@ -1,6 +1,5 @@
 import { Loader2 } from 'lucide-react'
 import {
-  useEffect,
   useRef,
   useState,
   type ComponentPropsWithRef,
@@ -9,8 +8,13 @@ import {
   type Ref,
 } from 'react'
 import { fireConfetti } from '../../motion/confetti.ts'
-import { attachRipple, type RippleTone } from '../../motion/ripple.ts'
-import { resolveTestId, type ControlSize } from '../control-contract.ts'
+import { rippleProps, type RippleTone } from '../../motion/ripple.ts'
+import {
+  renderDesignSystemLink,
+  resolveTestId,
+  useDesignSystemLinkRenderer,
+  type ControlSize,
+} from '../control-contract.ts'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary'
 export type ButtonSeverity = 'default' | 'success' | 'warning' | 'danger'
@@ -111,13 +115,10 @@ function SeverityEmblemLayer({ severity }: { readonly severity: 'warning' | 'dan
 
 /**
  * Borderless, stable-corner tactile button with unified `primary | secondary | tertiary` vocabulary:
- * - Constant warm corner radius (`32 / 38 / 44px` height grid or geometric capsule — never collapses to square).
- * - Supports `primary` / `secondary` / `tertiary` × `default / success / warning / danger`.
- * - Primary `warning` & `danger` buttons feature KIRAKIRA's 5 floating translucent vector emblems
- *   that swell on hover (and rotate `90deg` on `danger:hover`).
- * - Preserves exact label box width (`0px` shift) during async loading with automatic re-entry lock
- *   and an embedded `2px` bottom indeterminate progress wave.
- * - Attaches severity-matched OKLab feathered water ripples on both `<button>` and `<a href>`.
+ * - Powered by O(1) document-delegated OKLab water ripples on both `<button>` and SPA-bridged `href` links.
+ * - Constant warm corner radius (`32 / 38 / 44px` height grid or geometric capsule).
+ * - Primary `warning` & `danger` buttons render KIRAKIRA's 5 floating translucent vector emblems.
+ * - Preserves exact label box width (`0px` shift) during async loading with automatic re-entry lock.
  */
 export function Button({
   ref: externalRef,
@@ -142,6 +143,7 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
+  const linkRenderer = useDesignSystemLinkRenderer()
   const hostRef = useRef<HTMLButtonElement | HTMLAnchorElement | null>(null)
   const [asyncPending, setAsyncPending] = useState(false)
   const isBusy = loading || asyncPending
@@ -153,13 +155,10 @@ export function Button({
     cssVariant === 'filled' &&
     (severity === 'warning' || severity === 'danger')
 
-  useEffect(() => {
-    if (!hostRef.current) return
-    return attachRipple(hostRef.current, {
-      disabled: isDisabled,
-      tone: resolveButtonRippleTone(cssVariant, severity),
-    })
-  }, [cssVariant, isDisabled, href, severity])
+  const rippleAttrs = rippleProps({
+    disabled: isDisabled,
+    tone: resolveButtonRippleTone(cssVariant, severity),
+  })
 
   const setHostNode = (node: HTMLButtonElement | HTMLAnchorElement | null) => {
     hostRef.current = node
@@ -187,34 +186,49 @@ export function Button({
   }
 
   if (href) {
-    return (
-      <a
-        ref={setHostNode}
-        href={isDisabled ? undefined : href}
-        target={target}
-        rel={rel}
-        aria-disabled={isDisabled || undefined}
-        tabIndex={isDisabled ? -1 : rest.tabIndex}
-        data-testid={resolvedTestId}
-        className={classes}
-        style={isDisabled ? { opacity: 0.56, pointerEvents: 'none', ...rest.style } : rest.style}
-        onClick={e => {
-          if (isDisabled) {
-            e.preventDefault()
-            return
-          }
-          triggerConfetti()
-          onClick?.(e as unknown as MouseEvent<HTMLButtonElement>)
-        }}
-      >
+    const linkChildren = (
+      <>
         {showSeverityEmblems ? <SeverityEmblemLayer severity={severity} /> : null}
         <span className="dkf-btn__label">
           {leadingIcon}
           {children}
           {trailingIcon}
         </span>
-      </a>
+      </>
     )
+
+    if (isDisabled) {
+      return (
+        <a
+          ref={setHostNode}
+          aria-disabled={true}
+          tabIndex={-1}
+          data-testid={resolvedTestId}
+          className={classes}
+          style={{ opacity: 0.56, pointerEvents: 'none', ...rest.style }}
+          onClick={e => e.preventDefault()}
+        >
+          {linkChildren}
+        </a>
+      )
+    }
+
+    return renderDesignSystemLink(linkRenderer, {
+      ...rippleAttrs,
+      ref: setHostNode,
+      href,
+      target,
+      rel,
+      tabIndex: rest.tabIndex,
+      'data-testid': resolvedTestId,
+      className: classes,
+      style: rest.style,
+      onClick: e => {
+        triggerConfetti()
+        onClick?.(e as unknown as MouseEvent<HTMLButtonElement>)
+      },
+      children: linkChildren,
+    })
   }
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -232,6 +246,7 @@ export function Button({
   return (
     <button
       {...rest}
+      {...rippleAttrs}
       ref={setHostNode}
       type={type}
       disabled={isDisabled}

@@ -1,11 +1,12 @@
 import { Calendar, ChevronLeft, ChevronRight, Clock, Film } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { rippleProps } from '../../motion/ripple.ts'
 import { Button } from '../actions/Button.tsx'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import {
   useDesignSystemMessages,
   useFieldControl,
+  useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
@@ -58,46 +59,6 @@ interface WheelColumnProps {
   readonly testId?: string
 }
 
-function WheelOptionButton({
-  active,
-  activeBtnRef,
-  testId,
-  label,
-  onSelect,
-}: {
-  readonly active: boolean
-  readonly activeBtnRef?: React.RefObject<HTMLButtonElement | null>
-  readonly testId?: string
-  readonly label: string
-  readonly onSelect: () => void
-}) {
-  const localRef = useRef<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    if (!localRef.current) return
-    return attachRipple(localRef.current, { tone: active ? 'on-accent' : 'tinted' })
-  }, [active])
-
-  return (
-    <button
-      ref={node => {
-        localRef.current = node
-        if (activeBtnRef) {
-          ;(activeBtnRef as { current: HTMLButtonElement | null }).current = node
-        }
-      }}
-      type="button"
-      role="option"
-      aria-selected={active}
-      data-selected={active ? 'true' : undefined}
-      data-testid={testId}
-      className="dkf-wheel-col__item dkf-tabular"
-      onClick={onSelect}
-    >
-      {label}
-    </button>
-  )
-}
-
 function WheelColumn({
   label,
   values,
@@ -122,14 +83,20 @@ function WheelColumn({
           {values.map(v => {
             const active = v === selected
             return (
-              <WheelOptionButton
+              <button
+                {...rippleProps({ tone: active ? 'on-accent' : 'tinted' })}
                 key={v}
-                active={active}
-                activeBtnRef={active ? activeBtnRef : undefined}
-                testId={testId ? `${testId}-${v}` : undefined}
-                label={formatOption(v)}
-                onSelect={() => onSelect(v)}
-              />
+                ref={active ? activeBtnRef : undefined}
+                type="button"
+                role="option"
+                aria-selected={active}
+                data-selected={active ? 'true' : undefined}
+                data-testid={testId ? `${testId}-${v}` : undefined}
+                className="dkf-wheel-col__item dkf-tabular"
+                onClick={() => onSelect(v)}
+              >
+                {formatOption(v)}
+              </button>
             )
           })}
         </div>
@@ -148,6 +115,7 @@ export interface TimecodePickerProps {
   readonly mode?: 'timecode' | 'clock'
   readonly size?: ControlSize
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly disabled?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
@@ -155,9 +123,8 @@ export interface TimecodePickerProps {
 
 /**
  * KIRAKIRA `BaseDateTimePicker` (`时间码 00 : 00 : 00` & `时间 10 : 38 : 38`) borderless wheel picker:
- * - Designed for video chapter markers, OP/ED intervals, timestamped comment jumps, and quiet-hours schedules.
- * - Supports 3-column Tier 1 acrylic wheel flyout (`Hours / Minutes / Seconds`), direct keyboard `ArrowUp/Down`
- *   adjustment on the trigger (`Shift` = `±10s`), and `"00:00:00"` / `"此刻"` quick anchors.
+ * - Unified `InputShell` trigger with O(1) delegated ripples & validation headshake.
+ * - 3-column Tier 1 acrylic wheel flyout (`Hours / Minutes / Seconds`) with direct keyboard `ArrowUp/Down`.
  */
 export function TimecodePicker({
   id: propId,
@@ -168,6 +135,7 @@ export function TimecodePicker({
   mode = 'timecode',
   size = 'md',
   invalid: propInvalid,
+  shakeTrigger = 0,
   disabled: propDisabled,
   ariaLabel,
   testId = 'timecode-picker',
@@ -178,7 +146,7 @@ export function TimecodePicker({
     invalid: propInvalid,
     disabled: propDisabled,
   })
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const { shakeParity } = useValidationShake(shakeTrigger)
   const [open, setOpen] = useState(false)
 
   const maxTotal = (maxHours + 1) * 3600 - 1
@@ -186,11 +154,6 @@ export function TimecodePicker({
   const hours = Math.floor(safeSeconds / 3600)
   const minutes = Math.floor((safeSeconds % 3600) / 60)
   const seconds = safeSeconds % 60
-
-  useEffect(() => {
-    if (!triggerRef.current) return
-    return attachRipple(triggerRef.current, { disabled: fieldCtrl.disabled, tone: 'tinted' })
-  }, [fieldCtrl.disabled])
 
   const hourValues = useMemo(() => Array.from({ length: maxHours + 1 }, (_, i) => i), [maxHours])
   const sixtyValues = useMemo(() => Array.from({ length: 60 }, (_, i) => i), [])
@@ -229,10 +192,8 @@ export function TimecodePicker({
       testId={`${testId}-popup`}
       trigger={
         <button
-          ref={node => {
-            triggerRef.current = node
-            fieldCtrl.bindFocusTarget(node)
-          }}
+          {...rippleProps({ disabled: fieldCtrl.disabled, tone: 'tinted' })}
+          ref={node => fieldCtrl.bindFocusTarget(node)}
           id={fieldCtrl.id}
           type="button"
           disabled={fieldCtrl.disabled}
@@ -240,9 +201,11 @@ export function TimecodePicker({
           aria-invalid={fieldCtrl.invalid || undefined}
           aria-describedby={fieldCtrl.ariaDescribedBy}
           data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+          data-dkf-shake={shakeParity}
           data-testid={testId}
           onKeyDown={handleKeyDown}
           className={[
+            'dkf-input-shell',
             'dkf-datetime-trigger',
             size === 'sm' ? 'dkf-datetime-trigger--sm' : size === 'lg' ? 'dkf-datetime-trigger--lg' : null,
           ]
@@ -326,6 +289,7 @@ export interface DatePickerProps {
   readonly maxYear?: number
   readonly size?: ControlSize
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly disabled?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
@@ -373,7 +337,8 @@ function formatIsoOutput(d: ParsedCalendarDate, enableTime: boolean): string {
 /**
  * KIRAKIRA `BaseDateTimePicker` (`日期 2026 / 12 / 22 · 周二`)-inspired borderless Date & DateTime picker:
  * - Zero heavy third-party date library bloat; formats weekday & month headers natively via `Intl.DateTimeFormat`.
- * - Switchable between a 7-column borderless Month Calendar grid AND KIRAKIRA's 3-column `Year / Month / Day` scroll wheel!
+ * - Switchable between a 7-column borderless Month Calendar grid (with O(1) delegated ripples on every day cell)
+ *   and KIRAKIRA's 3-column `Year / Month / Day` scroll wheel.
  */
 export function DatePicker({
   id: propId,
@@ -385,6 +350,7 @@ export function DatePicker({
   maxYear = 2036,
   size = 'md',
   invalid: propInvalid,
+  shakeTrigger = 0,
   disabled: propDisabled,
   ariaLabel = 'Date picker',
   testId = 'date-picker',
@@ -395,7 +361,7 @@ export function DatePicker({
     invalid: propInvalid,
     disabled: propDisabled,
   })
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const { shakeParity } = useValidationShake(shakeTrigger)
   const [open, setOpen] = useState(false)
   const [pickerView, setPickerView] = useState<'calendar' | 'wheel'>('calendar')
 
@@ -408,11 +374,6 @@ export function DatePicker({
     setBrowseMonth(parsed.month)
   }, [parsed.month, parsed.year])
 
-  useEffect(() => {
-    if (!triggerRef.current) return
-    return attachRipple(triggerRef.current, { disabled: fieldCtrl.disabled, tone: 'tinted' })
-  }, [fieldCtrl.disabled])
-
   const weekdayShort = useMemo(() => {
     try {
       const dt = new Date(parsed.year, parsed.month - 1, parsed.day)
@@ -423,7 +384,6 @@ export function DatePicker({
   }, [locale, parsed.day, parsed.month, parsed.year])
 
   const weekdayHeaders = useMemo(() => {
-    // 2026-01-04 is Sunday
     return Array.from({ length: 7 }, (_, i) => {
       try {
         return new Intl.DateTimeFormat(locale, { weekday: 'narrow' }).format(new Date(2026, 0, 4 + i))
@@ -484,10 +444,8 @@ export function DatePicker({
       testId={`${testId}-popup`}
       trigger={
         <button
-          ref={node => {
-            triggerRef.current = node
-            fieldCtrl.bindFocusTarget(node)
-          }}
+          {...rippleProps({ disabled: fieldCtrl.disabled, tone: 'tinted' })}
+          ref={node => fieldCtrl.bindFocusTarget(node)}
           id={fieldCtrl.id}
           type="button"
           disabled={fieldCtrl.disabled}
@@ -495,8 +453,10 @@ export function DatePicker({
           aria-invalid={fieldCtrl.invalid || undefined}
           aria-describedby={fieldCtrl.ariaDescribedBy}
           data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+          data-dkf-shake={shakeParity}
           data-testid={testId}
           className={[
+            'dkf-input-shell',
             'dkf-datetime-trigger',
             size === 'sm' ? 'dkf-datetime-trigger--sm' : size === 'lg' ? 'dkf-datetime-trigger--lg' : null,
           ]
@@ -563,6 +523,7 @@ export function DatePicker({
                 browseYear === parsed.year && browseMonth === parsed.month && day === parsed.day
               return (
                 <button
+                  {...rippleProps({ centered: true, tone: selected ? 'on-accent' : 'tinted' })}
                   key={`day-${day}`}
                   type="button"
                   data-selected={selected ? 'true' : undefined}

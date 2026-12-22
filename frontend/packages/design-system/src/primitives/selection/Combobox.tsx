@@ -1,50 +1,15 @@
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox'
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { useMemo, useRef, type ReactNode } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
+import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import {
   useDesignSystemMessages,
   useFieldControl,
+  useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
-
-function RippleComboboxItem<T extends string>({
-  item,
-  testId,
-}: {
-  readonly item: ComboboxOption<T>
-  readonly testId: string
-}) {
-  const ref = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!ref.current) return
-    return attachRipple(ref.current, { disabled: item.disabled, tone: 'tinted' })
-  }, [item.disabled])
-
-  return (
-    <BaseCombobox.Item
-      ref={ref}
-      value={item.value}
-      disabled={item.disabled}
-      data-testid={testId}
-      className="dkf-option-item"
-    >
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
-        {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex' }}>{item.leading}</span> : null}
-        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span className="dkf-option-item__label">{item.label}</span>
-          {item.subtitle ? (
-            <span className="dkf-option-item__subtitle">{item.subtitle}</span>
-          ) : null}
-        </span>
-      </span>
-      <BaseCombobox.ItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)', flexShrink: 0 }}>
-        <Check size={14} strokeWidth={2.6} />
-      </BaseCombobox.ItemIndicator>
-    </BaseCombobox.Item>
-  )
-}
 
 export interface ComboboxOption<T extends string = string> {
   readonly value: T
@@ -70,6 +35,7 @@ interface ComboboxBaseProps<T extends string = string> {
   readonly clearLabel?: string
   readonly size?: ControlSize
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly loading?: boolean
   readonly disabled?: boolean
   readonly inputValue?: string
@@ -105,10 +71,8 @@ function matchesOption<T extends string>(item: ComboboxOption<T>, rawQuery: stri
 
 /**
  * Headless-accessible borderless Combobox powered by `@base-ui/react/combobox`:
- * - Complete WAI-ARIA `aria-activedescendant`, `Combobox.Status` live reader announcements,
- *   keyboard arrow scroll-into-view, and preserved input value when re-focusing to refine queries.
- * - Supports both single-select and `multiple` chip-select modes, grouped options, leading
- *   avatar/icon slots, `loading` async search indicator, `<Field>` integration, and `ScrollArea` popup.
+ * - Unified `InputShell` surface, damped validation headshake, standard `xs` SoftIconButton clear/chevron
+ *   triggers, O(1) delegated ripples on every option & chip remove button, and Flex-aware `ScrollArea`.
  */
 export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
   const {
@@ -120,6 +84,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
     clearLabel,
     size = 'md',
     invalid: propInvalid,
+    shakeTrigger = 0,
     loading = false,
     disabled: propDisabled,
     inputValue,
@@ -134,6 +99,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
     invalid: propInvalid,
     disabled: propDisabled,
   })
+  const { shakeParity } = useValidationShake(shakeTrigger)
   const anchorRef = useRef<HTMLDivElement>(null)
 
   const flatOptions = useMemo<readonly ComboboxOption<T>[]>(() => {
@@ -169,6 +135,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
   const itemToStringLabel = (itemValue: T) => optionByValue.get(itemValue)?.label ?? String(itemValue)
 
   const containerClass = [
+    'dkf-input-shell',
     'dkf-combobox',
     props.multiple ? 'dkf-combobox--multiple' : null,
     size === 'sm' ? 'dkf-combobox--sm' : size === 'lg' ? 'dkf-combobox--lg' : null,
@@ -180,11 +147,27 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
     const item = optionByValue.get(val)
     if (!item) return null
     return (
-      <RippleComboboxItem
+      <BaseCombobox.Item
+        {...rippleProps({ disabled: item.disabled, tone: 'tinted' })}
         key={item.value}
-        item={item}
-        testId={`${testId}-option-${item.value}`}
-      />
+        value={item.value}
+        disabled={item.disabled}
+        data-testid={`${testId}-option-${item.value}`}
+        className="dkf-option-item"
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
+          {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex' }}>{item.leading}</span> : null}
+          <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <span className="dkf-option-item__label">{item.label}</span>
+            {item.subtitle ? (
+              <span className="dkf-option-item__subtitle">{item.subtitle}</span>
+            ) : null}
+          </span>
+        </span>
+        <BaseCombobox.ItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)', flexShrink: 0 }}>
+          <Check size={14} strokeWidth={2.6} />
+        </BaseCombobox.ItemIndicator>
+      </BaseCombobox.Item>
     )
   }
 
@@ -205,7 +188,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
           <ScrollArea maxHeight={256}>
             {loading ? (
               <div className="dkf-combobox__empty" data-testid={`${testId}-loading`}>
-                <Loader2 size={15} style={{ animation: 'dkf-spin 0.75s linear infinite', display: 'inline-block', marginRight: '6px', verticalAlign: '-2px' }} />
+                <Loader2 size={15} style={{ animation: 'dkf-spin 0.75s linear infinite', display: 'inline-block', marginInlineEnd: '6px', verticalAlign: '-2px' }} />
                 <span>{messages.loading}</span>
               </div>
             ) : null}
@@ -252,6 +235,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
           data-testid={testId}
           data-invalid={fieldCtrl.invalid ? 'true' : undefined}
           data-disabled={fieldCtrl.disabled ? 'true' : undefined}
+          data-dkf-shake={shakeParity}
           className={containerClass}
         >
           <Search size={15} style={{ color: 'var(--dkf-icon-color)', flexShrink: 0 }} />
@@ -266,6 +250,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
                 >
                   <span>{opt?.label ?? val}</span>
                   <BaseCombobox.ChipRemove
+                    {...rippleProps({ centered: true, tone: 'neutral', disabled: fieldCtrl.disabled })}
                     aria-label={`${messages.removeTag} ${opt?.label ?? val}`}
                     className="dkf-tag__remove"
                   >
@@ -286,12 +271,12 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
             />
           </BaseCombobox.Chips>
           <BaseCombobox.Trigger
-            aria-label={ariaLabel}
-            className="dkf-combobox__icon-btn"
-            tabIndex={-1}
-          >
-            <ChevronDown size={15} />
-          </BaseCombobox.Trigger>
+            render={
+              <SoftIconButton size="xs" label={ariaLabel} tabIndex={-1}>
+                <ChevronDown size={15} />
+              </SoftIconButton>
+            }
+          />
           <span className="dkf-field__stripe" aria-hidden="true" />
         </div>
         {popupContent}
@@ -316,6 +301,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
         data-testid={testId}
         data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         data-disabled={fieldCtrl.disabled ? 'true' : undefined}
+        data-dkf-shake={shakeParity}
         className={containerClass}
       >
         <Search size={15} style={{ color: 'var(--dkf-icon-color)', flexShrink: 0 }} />
@@ -338,20 +324,29 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
         ) : null}
         {props.value !== null && !fieldCtrl.disabled ? (
           <BaseCombobox.Clear
-            aria-label={clearLabel ?? messages.clear}
-            data-testid={`${testId}-clear`}
-            className="dkf-combobox__icon-btn"
-          >
-            <X size={13} />
-          </BaseCombobox.Clear>
+            render={
+              <SoftIconButton
+                size="xs"
+                label={clearLabel ?? messages.clear}
+                testId={`${testId}-clear`}
+              >
+                <X size={13} />
+              </SoftIconButton>
+            }
+          />
         ) : null}
         <BaseCombobox.Trigger
-          aria-label={ariaLabel}
-          className="dkf-combobox__icon-btn dkf-select-trigger__chevron"
-          tabIndex={-1}
-        >
-          <ChevronDown size={15} />
-        </BaseCombobox.Trigger>
+          render={
+            <SoftIconButton
+              size="xs"
+              label={ariaLabel}
+              tabIndex={-1}
+              className="dkf-select-trigger__chevron"
+            >
+              <ChevronDown size={15} />
+            </SoftIconButton>
+          }
+        />
         <span className="dkf-field__stripe" aria-hidden="true" />
       </div>
       {popupContent}

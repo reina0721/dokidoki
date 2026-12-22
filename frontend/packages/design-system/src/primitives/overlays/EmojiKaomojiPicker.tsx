@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { useState, type ReactElement } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import { useDesignSystemMessages } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
 import { TabBar, type TabSlideDirection } from '../navigation/TabBar.tsx'
@@ -16,15 +16,9 @@ function RippleKaomojiCell({
   readonly testId: string
   readonly onPick: () => void
 }) {
-  const ref = useRef<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    if (!ref.current) return
-    return attachRipple(ref.current, { tone: 'tinted' })
-  }, [])
-
   return (
     <button
-      ref={ref}
+      {...rippleProps({ tone: 'tinted' })}
       type="button"
       title={token}
       data-testid={testId}

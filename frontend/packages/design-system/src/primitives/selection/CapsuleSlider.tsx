@@ -1,6 +1,7 @@
 import {
   useEffect,
   useRef,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -28,12 +29,21 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
 }
 
+function isElementRtl(el: HTMLElement | null): boolean {
+  if (!el) return false
+  if (el.closest('[dir="rtl"]')) return true
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    return window.getComputedStyle(el).direction === 'rtl'
+  }
+  return false
+}
+
 const TOUCH_LONG_PRESS_RESET_MS = 500
 
 /**
- * KIRAKIRA-Cerasus signature dual-layer `clip-path` CapsuleSlider:
+ * KIRAKIRA-Cerasus compact dual-layer `clip-path` CapsuleSlider (scoped to media/danmaku overlays):
  * - Aligned to the `32 / 38 / 44px` control height grid (`size="sm" | "md" | "lg"`).
- * - Supports standard `[min -> value]` sweep AND bipolar `[origin <-> value]` sweep.
+ * - Supports standard `[min -> value]` sweep, bipolar `[origin <-> value]` sweep, and full RTL mirroring.
  * - Supports 1:1 `setPointerCapture` scrubbing, keyboard arrows/Home/End, middle-click reset,
  *   and `500ms` touch long-press reset.
  */
@@ -63,8 +73,8 @@ export function CapsuleSlider({
   const ratio = clamp((value - min) / span, 0, 1)
   const hasBipolar = typeof origin === 'number' && origin > min && origin < max
   const originRatio = hasBipolar ? clamp((origin - min) / span, 0, 1) : 0
-  const leftClipPct = hasBipolar ? Math.min(ratio, originRatio) * 100 : 0
-  const rightClipPct = (1 - (hasBipolar ? Math.max(ratio, originRatio) : ratio)) * 100
+  const startPct = hasBipolar ? Math.min(ratio, originRatio) * 100 : 0
+  const endPct = (1 - (hasBipolar ? Math.max(ratio, originRatio) : ratio)) * 100
   const formatted = formatValue(value)
 
   const cancelLongPress = () => {
@@ -90,7 +100,10 @@ export function CapsuleSlider({
     if (!el) return
     const rect = el.getBoundingClientRect()
     if (rect.width <= 0) return
-    commitRatio((clientX - rect.left) / rect.width)
+    const rawRatio = isElementRtl(el)
+      ? (rect.right - clientX) / rect.width
+      : (clientX - rect.left) / rect.width
+    commitRatio(rawRatio)
   }
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -132,10 +145,13 @@ export function CapsuleSlider({
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (isDisabled) return
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+    const isRtl = isElementRtl(railRef.current)
+    const increaseKey = isRtl ? 'ArrowLeft' : 'ArrowRight'
+    const decreaseKey = isRtl ? 'ArrowRight' : 'ArrowLeft'
+    if (e.key === increaseKey || e.key === 'ArrowUp') {
       e.preventDefault()
       onValueChange(clamp(Number((value + step).toFixed(4)), min, max))
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+    } else if (e.key === decreaseKey || e.key === 'ArrowDown') {
       e.preventDefault()
       onValueChange(clamp(Number((value - step).toFixed(4)), min, max))
     } else if (e.key === 'Home') {
@@ -192,7 +208,12 @@ export function CapsuleSlider({
       <div
         className="dkf-capsule-slider__layer dkf-capsule-slider__layer--fill"
         aria-hidden="true"
-        style={{ clipPath: `inset(0 ${rightClipPct.toFixed(2)}% 0 ${leftClipPct.toFixed(2)}%)` }}
+        style={
+          {
+            '--dkf-capsule-start': `${startPct.toFixed(2)}%`,
+            '--dkf-capsule-end': `${endPct.toFixed(2)}%`,
+          } as CSSProperties
+        }
       >
         <span>{label}</span>
         <span>{formatted}</span>

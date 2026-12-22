@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { useDesignSystemMessages } from '../control-contract.ts'
 
@@ -34,17 +34,10 @@ function PaginationCellButton({
   readonly onClick: () => void
   readonly children: ReactNode
 }) {
-  const ref = useRef<HTMLButtonElement | null>(null)
-
-  useLayoutEffect(() => {
-    bindRef?.(ref.current)
-    if (!ref.current) return
-    return attachRipple(ref.current, { disabled, tone: 'tinted' })
-  }, [bindRef, disabled])
-
   return (
     <button
-      ref={ref}
+      {...rippleProps({ disabled, tone: 'tinted' })}
+      ref={bindRef}
       type="button"
       disabled={disabled}
       aria-label={ariaLabel}

@@ -7,8 +7,13 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
+  type CSSProperties,
+  type MouseEventHandler,
   type ReactNode,
+  type Ref,
 } from 'react'
+import { ensureDocumentRippleDelegation } from '../motion/ripple.ts'
 
 export type ControlSize = 'sm' | 'md' | 'lg'
 
@@ -24,6 +29,66 @@ export interface DirectionProviderProps {
  */
 export function DirectionProvider({ direction, children }: DirectionProviderProps) {
   return createElement(BaseDirectionProvider, { direction }, children)
+}
+
+export interface DesignSystemLinkRenderProps {
+  readonly href: string
+  readonly target?: string
+  readonly rel?: string
+  readonly className?: string
+  readonly style?: CSSProperties
+  readonly onClick?: MouseEventHandler<HTMLAnchorElement>
+  readonly 'aria-disabled'?: boolean
+  readonly 'aria-current'?: 'page' | 'step' | 'location' | 'date' | 'time' | boolean
+  readonly tabIndex?: number
+  readonly 'data-testid'?: string
+  readonly 'data-dkf-ripple'?: string
+  readonly 'data-dkf-ripple-host'?: string
+  readonly 'data-dkf-ripple-tone'?: string
+  readonly 'data-dkf-ripple-centered'?: string
+  readonly 'data-interactive'?: string
+  readonly 'data-checked'?: string
+  readonly 'data-duplicate'?: string
+  readonly ref?: Ref<HTMLAnchorElement>
+  readonly children: ReactNode
+}
+
+export type DesignSystemLinkRenderer = (props: DesignSystemLinkRenderProps) => ReactNode
+
+const DesignSystemLinkContext = createContext<DesignSystemLinkRenderer | null>(null)
+
+export function DesignSystemLinkProvider({
+  renderLink,
+  children,
+}: {
+  readonly renderLink: DesignSystemLinkRenderer | null
+  readonly children: ReactNode
+}) {
+  return createElement(DesignSystemLinkContext.Provider, { value: renderLink }, children)
+}
+
+export function useDesignSystemLinkRenderer(): DesignSystemLinkRenderer | null {
+  return useContext(DesignSystemLinkContext)
+}
+
+export function isExternalHref(href: string, target?: string): boolean {
+  if (target && target !== '_self') return true
+  if (href.startsWith('#')) return true
+  return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)
+}
+
+/**
+ * Renders an internal SPA link via the host router's `renderLink` adapter when available,
+ * and falls back cleanly to a native `<a>` element for external URLs, anchors, or SSR tests.
+ */
+export function renderDesignSystemLink(
+  renderLink: DesignSystemLinkRenderer | null,
+  props: DesignSystemLinkRenderProps,
+): ReactNode {
+  if (renderLink && !isExternalHref(props.href, props.target)) {
+    return renderLink(props)
+  }
+  return createElement('a', props, props.children)
 }
 
 export interface DesignSystemMessages {
@@ -83,6 +148,8 @@ export interface DesignSystemMessages {
   readonly spoiler: string
   readonly mention: string
   readonly timecode: string
+  readonly mediaLoadError: string
+  readonly mediaRevealSpoiler: string
 }
 
 export const DEFAULT_DESIGN_SYSTEM_MESSAGES: DesignSystemMessages = {
@@ -142,6 +209,8 @@ export const DEFAULT_DESIGN_SYSTEM_MESSAGES: DesignSystemMessages = {
   spoiler: '剧透黑幕',
   mention: '提及创作者',
   timecode: '插入时间点',
+  mediaLoadError: '画面暂不可用',
+  mediaRevealSpoiler: '点击查看敏感/剧透画面',
 }
 
 const DesignSystemMessagesContext = createContext<DesignSystemMessages>(
@@ -164,6 +233,38 @@ export function DesignSystemMessagesProvider({
 
 export function useDesignSystemMessages(): DesignSystemMessages {
   return useContext(DesignSystemMessagesContext)
+}
+
+export interface DesignSystemProviderProps {
+  readonly direction?: 'ltr' | 'rtl'
+  readonly messages?: Partial<DesignSystemMessages>
+  readonly renderLink?: DesignSystemLinkRenderer | null
+  readonly children: ReactNode
+}
+
+/**
+ * Top-level design-system runtime provider bridging RTL directionality, localized messages,
+ * client-side SPA link navigation (`renderLink`), and O(1) document ripple delegation.
+ */
+export function DesignSystemProvider({
+  direction = 'ltr',
+  messages,
+  renderLink = null,
+  children,
+}: DesignSystemProviderProps) {
+  useEffect(() => {
+    ensureDocumentRippleDelegation(document)
+    document.documentElement.dataset.dkfHydrated = 'true'
+  }, [])
+
+  let content: ReactNode = children
+  if (renderLink !== null) {
+    content = createElement(DesignSystemLinkProvider, { renderLink, children: content })
+  }
+  if (messages) {
+    content = createElement(DesignSystemMessagesProvider, { messages, children: content })
+  }
+  return createElement(DirectionProvider, { direction, children: content })
 }
 
 export interface DkfFieldContextValue {
@@ -250,6 +351,60 @@ export function useFieldControl(options: UseFieldControlOptions = {}): ResolvedF
     ariaDescribedBy,
     bindFocusTarget,
   }
+}
+
+/**
+ * Shared validation headshake parity hook consumed across all form & selection primitives.
+ * Alternates `'odd' | 'even'` keyframes so repeated validation failures re-trigger with zero reflow.
+ */
+export function useValidationShake(externalTrigger = 0): {
+  readonly shakeParity: 'odd' | 'even' | undefined
+  readonly triggerShake: () => void
+} {
+  const [internalCount, setInternalCount] = useState(0)
+  const triggerShake = useCallback(() => {
+    setInternalCount(c => c + 1)
+  }, [])
+  const total = internalCount + (externalTrigger > 0 ? externalTrigger : 0)
+  const shakeParity = total > 0 ? (total % 2 === 1 ? 'odd' : 'even') : undefined
+  return { shakeParity, triggerShake }
+}
+
+let activeVkbConsumers = 0
+
+/**
+ * Tracks mobile soft-keyboard occlusion via `window.visualViewport` while a modal/drawer is open,
+ * writing `--dkf-vkb-inset` onto `document.documentElement` so inputs and footers stay clear of the keyboard.
+ */
+export function useVisualViewportOffset(active: boolean): void {
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || !window.visualViewport) return
+    const vv = window.visualViewport
+    const root = document.documentElement
+    activeVkbConsumers += 1
+
+    const sync = () => {
+      const keyboardHeight = Math.max(
+        0,
+        Math.round(window.innerHeight - vv.height - vv.offsetTop),
+      )
+      // Ignore trivial browser chrome resize jitter (< 96px)
+      const inset = keyboardHeight >= 96 ? keyboardHeight : 0
+      root.style.setProperty('--dkf-vkb-inset', `${inset}px`)
+    }
+
+    sync()
+    vv.addEventListener('resize', sync)
+    vv.addEventListener('scroll', sync)
+    return () => {
+      vv.removeEventListener('resize', sync)
+      vv.removeEventListener('scroll', sync)
+      activeVkbConsumers = Math.max(0, activeVkbConsumers - 1)
+      if (activeVkbConsumers === 0) {
+        root.style.setProperty('--dkf-vkb-inset', '0px')
+      }
+    }
+  }, [active])
 }
 
 export function resolveTestId(

@@ -13,6 +13,7 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
 
     const opticalAudit = await page.evaluate(() => {
       const root = document.documentElement
@@ -74,6 +75,7 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
 
     await page.getByTestId('open-appearance-btn').click()
     await expect(page.getByTestId('appearance-modal-body')).toBeVisible()
@@ -109,7 +111,8 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('/')
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
 
     const loginBtn = page.getByTestId('shell-login-btn')
     const btnBox = await loginBtn.boundingBox()
@@ -187,6 +190,7 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
 
     const toggleBtn = page.getByTestId('theme-toggle-btn')
     const btnBox = await toggleBtn.boundingBox()
@@ -317,6 +321,7 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
 
     // Switch card layout to List and category to Music
     await page.getByTestId('stage-view-segmented-list').click()
@@ -346,6 +351,7 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     await settingsSearch.fill('省流')
     await expect(page.getByTestId('settings-quality-segmented')).toBeVisible()
     await page.keyboard.press('Escape')
+    await expect(page.getByTestId('appearance-modal')).toBeHidden()
 
     // Press `?` shortcut to jump directly to Keyboard Shortcut Guide
     await page.keyboard.press('?')
@@ -357,6 +363,7 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
 
     await page.getByTestId('work-card-starlight-vocal').click()
     const modal = page.getByTestId('shell-alert-modal')
@@ -377,5 +384,71 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
 
     await page.getByTestId('shell-alert-modal-ack').click()
     await expect(modal).toBeHidden()
+  })
+
+  test('pins Search + TabBar and smoothly scrolls SettingsCenterModal content to bottom on short desktop (1280x620) and landscape mobile (844x390)', async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 1280, height: 620, label: 'short-desktop' },
+      { width: 844, height: 390, label: 'landscape-mobile' },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+      await page.goto('/', { waitUntil: 'networkidle' })
+
+      await page.getByTestId('open-appearance-btn').click()
+      const contentViewport = page.getByTestId('settings-content-scroll-viewport')
+      await expect(contentViewport).toBeVisible()
+
+      const searchTopBefore = await page
+        .getByTestId('settings-search-input')
+        .evaluate(el => Math.round(el.getBoundingClientRect().top))
+      const tabTopBefore = await page
+        .getByTestId('settings-tabbar')
+        .evaluate(el => Math.round(el.getBoundingClientRect().top))
+
+      const scrollMetrics = await contentViewport.evaluate(el => {
+        const before = el.scrollTop
+        const maxScroll = el.scrollHeight - el.clientHeight
+        el.scrollTop = maxScroll
+        return {
+          scrollHeight: el.scrollHeight,
+          clientHeight: el.clientHeight,
+          before,
+          after: el.scrollTop,
+        }
+      })
+
+      expect(scrollMetrics.scrollHeight, `${vp.label}: Settings pane must overflow vertically`).toBeGreaterThan(
+        scrollMetrics.clientHeight + 40,
+      )
+      expect(scrollMetrics.after, `${vp.label}: Settings pane must actually scroll`).toBeGreaterThan(40)
+
+      // Search bar & TabBar remain pinned while right content pane scrolls
+      const searchTopAfter = await page
+        .getByTestId('settings-search-input')
+        .evaluate(el => Math.round(el.getBoundingClientRect().top))
+      const tabTopAfter = await page
+        .getByTestId('settings-tabbar')
+        .evaluate(el => Math.round(el.getBoundingClientRect().top))
+      expect(Math.abs(searchTopAfter - searchTopBefore)).toBeLessThanOrEqual(2)
+      expect(Math.abs(tabTopAfter - tabTopBefore)).toBeLessThanOrEqual(2)
+
+      // Bottom-most switch in Appearance panel is reachable and clickable inside the viewport
+      const reducedMotionSwitch = page.getByTestId('toggle-reduced-motion-switch')
+      await expect(reducedMotionSwitch).toBeVisible()
+      const switchBox = await reducedMotionSwitch.boundingBox()
+      expect(switchBox).not.toBeNull()
+      expect((switchBox?.y ?? 0) + (switchBox?.height ?? 0)).toBeLessThanOrEqual(vp.height)
+      await reducedMotionSwitch.click()
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.dataset.reducedMotion))
+        .toBe('true')
+
+      // Reset reduced motion and close cleanly
+      await reducedMotionSwitch.click()
+      await page.keyboard.press('Escape')
+      await expect(contentViewport).toBeHidden()
+    }
   })
 })

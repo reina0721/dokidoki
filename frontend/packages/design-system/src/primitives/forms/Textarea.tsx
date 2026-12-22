@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { resolveTestId, useFieldControl } from '../control-contract.ts'
+import { resolveTestId, useFieldControl, useValidationShake } from '../control-contract.ts'
 
 export interface TextareaProps extends Omit<ComponentPropsWithRef<'textarea'>, 'onChange' | 'ref'> {
   readonly ref?: Ref<HTMLTextAreaElement>
@@ -17,6 +17,7 @@ export interface TextareaProps extends Omit<ComponentPropsWithRef<'textarea'>, '
   readonly minRows?: number
   readonly maxRows?: number
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly showCount?: boolean
   readonly headerToolbar?: ReactNode
   readonly toolbar?: ReactNode
@@ -26,7 +27,7 @@ export interface TextareaProps extends Omit<ComponentPropsWithRef<'textarea'>, '
 /**
  * Borderless recessed multiline Textarea integrated with `<Field>`:
  * - Auto-grow height, optional top/bottom toolbar slots, live tabular character counter,
- *   centered 2px focus/danger stripe, and CJK IME `Ctrl/Cmd+Enter` guard.
+ *   centered 2px focus/danger stripe, damped validation headshake, and CJK IME shortcut guard.
  */
 export function Textarea({
   ref: externalRef,
@@ -38,6 +39,7 @@ export function Textarea({
   minRows = 3,
   maxRows = 8,
   invalid: propInvalid,
+  shakeTrigger = 0,
   showCount = true,
   maxLength,
   headerToolbar,
@@ -56,6 +58,7 @@ export function Textarea({
     required: propRequired,
     ariaDescribedBy: rest['aria-describedby'],
   })
+  const { shakeParity, triggerShake } = useValidationShake(shakeTrigger)
   const ref = useRef<HTMLTextAreaElement | null>(null)
   const compositionEndedAtRef = useRef(-1000)
   const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
@@ -79,6 +82,9 @@ export function Textarea({
       const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < 16
       if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) return
       event.preventDefault()
+      if (fieldCtrl.invalid) {
+        triggerShake()
+      }
       onSubmitShortcut(value)
     }
   }
@@ -89,7 +95,8 @@ export function Textarea({
     <div
       data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       data-disabled={fieldCtrl.disabled ? 'true' : undefined}
-      className={['dkf-textarea', className].filter(Boolean).join(' ')}
+      data-dkf-shake={shakeParity}
+      className={['dkf-input-shell', 'dkf-textarea', className].filter(Boolean).join(' ')}
     >
       {headerToolbar ? <div className="dkf-textarea__header">{headerToolbar}</div> : null}
       <textarea

@@ -1,6 +1,6 @@
 import { CheckCircle2 } from 'lucide-react'
-import { useEffect, useRef, type MouseEvent, type Ref } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import type { MouseEvent, Ref } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 
 export interface ThemeSchemeCardProps {
   readonly ref?: Ref<HTMLButtonElement>
@@ -25,15 +25,9 @@ export function ThemeSchemeCard({
   onSelect,
   testId,
 }: ThemeSchemeCardProps) {
-  const stageRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!stageRef.current) return
-    return attachRipple(stageRef.current, { tone: 'tinted' })
-  }, [])
-
   return (
     <button
+      {...rippleProps({ tone: 'tinted' })}
       ref={ref}
       type="button"
       role="radio"
@@ -43,7 +37,7 @@ export function ThemeSchemeCard({
       className="dkf-scheme-card"
       onClick={onSelect}
     >
-      <div ref={stageRef} className="dkf-scheme-card__stage">
+      <div className="dkf-scheme-card__stage">
         <svg
           viewBox="0 0 160 100"
           width="100%"

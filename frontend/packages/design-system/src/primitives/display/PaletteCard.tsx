@@ -1,6 +1,6 @@
 import { CheckCircle2, Palette as PaletteIcon, Sparkles } from 'lucide-react'
-import { useEffect, useRef, type ComponentPropsWithRef } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import type { ComponentPropsWithRef } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import { hexWithAlpha, mixOklabHex } from '../../tokens/palette.ts'
 
 export interface PaletteCardProps extends Omit<ComponentPropsWithRef<'button'>, 'title'> {
@@ -26,18 +26,12 @@ export function PaletteCard({
   className,
   ...rest
 }: PaletteCardProps) {
-  const stageRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!stageRef.current) return
-    return attachRipple(stageRef.current, { tone: 'tinted' })
-  }, [])
-
   const softTint = mixOklabHex(accentHex, '#ffffff', 0.84)
   const midTint = mixOklabHex(accentHex, '#ffffff', 0.62)
 
   return (
     <button
+      {...rippleProps({ disabled: Boolean(rest.disabled), tone: 'tinted' })}
       ref={ref}
       type="button"
       role="radio"
@@ -47,7 +41,6 @@ export function PaletteCard({
       {...rest}
     >
       <div
-        ref={stageRef}
         className="dkf-palette-card__stage"
         style={{
           background: isCustom

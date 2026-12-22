@@ -5,10 +5,10 @@ import {
   DEFAULT_PALETTE_ID,
   DEFAULT_SEED_HEX,
   DEFAULT_VISUAL_PREFERENCES,
-  DesignSystemMessagesProvider,
+  DesignSystemProvider,
   Dialog,
-  DirectionProvider,
   THEME_PREF_STORAGE_KEY,
+  THEME_PREF_WEB_STORAGE_FULL_KEY,
   TextField,
   ToastStack,
   TooltipProvider,
@@ -19,6 +19,7 @@ import {
   useAlertQueue,
   useConfirmQueue,
   useToastQueue,
+  type DesignSystemLinkRenderer,
   type DesignSystemMessages,
   type ThemeTransitionOrigin,
   type ToastPlacement,
@@ -36,7 +37,9 @@ import {
   type TranslationParams,
 } from '@dokidoki/i18n'
 import {
+  Suspense,
   createContext,
+  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -46,7 +49,6 @@ import {
   type ReactNode,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { SettingsCenterModal } from '../settings/SettingsCenterModal.tsx'
 import type {
   AppShellContextValue,
   AppShellSession,
@@ -54,6 +56,8 @@ import type {
   BrowsingQualityMode,
   SettingsTabId,
 } from './types.ts'
+
+const LazySettingsCenterModal = lazy(() => import('../settings/SettingsCenterModal.tsx'))
 
 export type {
   AppShellContextValue,
@@ -110,13 +114,55 @@ function isEditableKeyboardTarget(target: EventTarget | null): boolean {
   const tag = target.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
   if (target.isContentEditable) return true
-  return Boolean(target.closest('[contenteditable="true"]'))
+  if (target.getAttribute('role') === 'textbox') return true
+  return Boolean(target.closest('[contenteditable="true"], [role="textbox"]'))
+}
+
+function hydrateVisualPrefs(saved: Partial<VisualPreferencesSnapshot> | null | undefined): VisualPreferencesSnapshot {
+  if (!saved) return DEFAULT_VISUAL_PREFERENCES
+  return {
+    themeType:
+      saved.themeType === 'light' || saved.themeType === 'dark' || saved.themeType === 'system'
+        ? saved.themeType
+        : DEFAULT_VISUAL_PREFERENCES.themeType,
+    paletteId: typeof saved.paletteId === 'string' ? saved.paletteId : DEFAULT_PALETTE_ID,
+    customSeedHex: normalizeHexColor(saved.customSeedHex, DEFAULT_SEED_HEX),
+    acrylicEnabled: saved.acrylicEnabled ?? DEFAULT_VISUAL_PREFERENCES.acrylicEnabled,
+    coloredDock: saved.coloredDock ?? DEFAULT_VISUAL_PREFERENCES.coloredDock,
+    reducedMotion: saved.reducedMotion ?? DEFAULT_VISUAL_PREFERENCES.reducedMotion,
+    wallpaperId:
+      saved.wallpaperId === 'sakura-breeze' ||
+      saved.wallpaperId === 'starlight-harbor' ||
+      saved.wallpaperId === 'atelier-sky'
+        ? saved.wallpaperId
+        : 'none',
+  }
+}
+
+function hydrateBrowsingPrefs(
+  saved: Partial<BrowsingPreferencesSnapshot> | null | undefined,
+): BrowsingPreferencesSnapshot {
+  if (!saved) return DEFAULT_BROWSING_PREFERENCES
+  return {
+    qualityMode:
+      saved.qualityMode === 'saver' ||
+      saved.qualityMode === 'standard' ||
+      saved.qualityMode === 'original'
+        ? saved.qualityMode
+        : DEFAULT_BROWSING_PREFERENCES.qualityMode,
+    hideTrending: saved.hideTrending ?? DEFAULT_BROWSING_PREFERENCES.hideTrending,
+    hideRecommendations:
+      saved.hideRecommendations ?? DEFAULT_BROWSING_PREFERENCES.hideRecommendations,
+    relativeDates: saved.relativeDates ?? DEFAULT_BROWSING_PREFERENCES.relativeDates,
+    syncUrlSearch: saved.syncUrlSearch ?? DEFAULT_BROWSING_PREFERENCES.syncUrlSearch,
+  }
 }
 
 export interface AppShellProviderProps {
   readonly ports: HostPorts
   readonly initialLocale?: SupportedLocale
   readonly initialSession?: AppShellSession
+  readonly renderLink?: DesignSystemLinkRenderer | null
   readonly children: ReactNode
 }
 
@@ -124,6 +170,7 @@ export function AppShellProvider({
   ports,
   initialLocale = DEFAULT_LOCALE,
   initialSession = { authenticated: false },
+  renderLink = null,
   children,
 }: AppShellProviderProps) {
   const [locale, setLocaleState] = useState<SupportedLocale>(() => normalizeLocale(initialLocale))
@@ -142,6 +189,7 @@ export function AppShellProvider({
   const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   const [appearanceOpen, setAppearanceOpenState] = useState(false)
+  const [settingsMounted, setSettingsMounted] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>('appearance')
   const [session, setSession] = useState<AppShellSession>(initialSession)
   const [loginOpen, setLoginOpen] = useState(false)
@@ -161,12 +209,14 @@ export function AppShellProvider({
 
   const setAppearanceOpen = useCallback((open: boolean) => {
     if (open) {
+      setSettingsMounted(true)
       setSettingsTab('appearance')
     }
     setAppearanceOpenState(open)
   }, [])
 
   const openSettingsCenter = useCallback((tab: SettingsTabId = 'appearance') => {
+    setSettingsMounted(true)
     setSettingsTab(tab)
     setAppearanceOpenState(true)
   }, [])
@@ -198,23 +248,7 @@ export function AppShellProvider({
           syncDocumentVisualState(DEFAULT_VISUAL_PREFERENCES, defaultDark)
           return
         }
-        const hydrated: VisualPreferencesSnapshot = {
-          themeType:
-            saved.themeType === 'light' || saved.themeType === 'dark' || saved.themeType === 'system'
-              ? saved.themeType
-              : DEFAULT_VISUAL_PREFERENCES.themeType,
-          paletteId: typeof saved.paletteId === 'string' ? saved.paletteId : DEFAULT_PALETTE_ID,
-          customSeedHex: normalizeHexColor(saved.customSeedHex, DEFAULT_SEED_HEX),
-          acrylicEnabled: saved.acrylicEnabled ?? DEFAULT_VISUAL_PREFERENCES.acrylicEnabled,
-          coloredDock: saved.coloredDock ?? DEFAULT_VISUAL_PREFERENCES.coloredDock,
-          reducedMotion: saved.reducedMotion ?? DEFAULT_VISUAL_PREFERENCES.reducedMotion,
-          wallpaperId:
-            saved.wallpaperId === 'sakura-breeze' ||
-            saved.wallpaperId === 'starlight-harbor' ||
-            saved.wallpaperId === 'atelier-sky'
-              ? saved.wallpaperId
-              : 'none',
-        }
+        const hydrated = hydrateVisualPrefs(saved)
         const nextDark = resolveIsDark(hydrated.themeType)
         prefsRef.current = hydrated
         isDarkRef.current = nextDark
@@ -227,23 +261,39 @@ export function AppShellProvider({
       .getJSON<Partial<BrowsingPreferencesSnapshot>>(BROWSING_PREF_STORAGE_KEY)
       .then(saved => {
         if (cancelled || !saved) return
-        setBrowsingPrefs({
-          qualityMode:
-            saved.qualityMode === 'saver' ||
-            saved.qualityMode === 'standard' ||
-            saved.qualityMode === 'original'
-              ? saved.qualityMode
-              : DEFAULT_BROWSING_PREFERENCES.qualityMode,
-          hideTrending: saved.hideTrending ?? DEFAULT_BROWSING_PREFERENCES.hideTrending,
-          hideRecommendations:
-            saved.hideRecommendations ?? DEFAULT_BROWSING_PREFERENCES.hideRecommendations,
-          relativeDates: saved.relativeDates ?? DEFAULT_BROWSING_PREFERENCES.relativeDates,
-          syncUrlSearch: saved.syncUrlSearch ?? DEFAULT_BROWSING_PREFERENCES.syncUrlSearch,
-        })
+        setBrowsingPrefs(hydrateBrowsingPrefs(saved))
       })
+
+    const onStorageSync = (event: StorageEvent) => {
+      if (!event.key || !event.newValue) return
+      try {
+        if (event.key === THEME_PREF_WEB_STORAGE_FULL_KEY || event.key.endsWith(THEME_PREF_STORAGE_KEY)) {
+          const parsed = JSON.parse(event.newValue) as Partial<VisualPreferencesSnapshot>
+          const hydrated = hydrateVisualPrefs(parsed)
+          const nextDark = resolveIsDark(hydrated.themeType)
+          prefsRef.current = hydrated
+          isDarkRef.current = nextDark
+          setVisualPrefs(hydrated)
+          setIsDark(nextDark)
+          syncDocumentVisualState(hydrated, nextDark)
+        } else if (event.key.endsWith(BROWSING_PREF_STORAGE_KEY)) {
+          const parsed = JSON.parse(event.newValue) as Partial<BrowsingPreferencesSnapshot>
+          setBrowsingPrefs(hydrateBrowsingPrefs(parsed))
+        }
+      } catch {
+        // Ignore malformed cross-tab payloads
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', onStorageSync)
+    }
 
     return () => {
       cancelled = true
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('storage', onStorageSync)
+      }
     }
   }, [ports])
 
@@ -615,12 +665,15 @@ export function AppShellProvider({
 
   return (
     <AppShellContext.Provider value={value}>
-      <DirectionProvider direction={textDir}>
-        <DesignSystemMessagesProvider messages={dsMessages}>
-          <TooltipProvider>
-            {children}
+      <DesignSystemProvider direction={textDir} messages={dsMessages} renderLink={renderLink}>
+        <TooltipProvider>
+          {children}
 
-            <SettingsCenterModal shell={value} />
+          {settingsMounted ? (
+            <Suspense fallback={null}>
+              <LazySettingsCenterModal shell={value} />
+            </Suspense>
+          ) : null}
 
             {/* In-Place Login Continuation Modal */}
             <Dialog
@@ -703,16 +756,15 @@ export function AppShellProvider({
               testId="shell-confirm-dialog"
             />
 
-            <ToastStack
-              manager={manager}
-              items={toasts}
-              onDismiss={dismissToast}
-              closeLabel={t('common.close')}
-              placement={toastPlacement}
-            />
-          </TooltipProvider>
-        </DesignSystemMessagesProvider>
-      </DirectionProvider>
+          <ToastStack
+            manager={manager}
+            items={toasts}
+            onDismiss={dismissToast}
+            closeLabel={t('common.close')}
+            placement={toastPlacement}
+          />
+        </TooltipProvider>
+      </DesignSystemProvider>
     </AppShellContext.Provider>
   )
 }

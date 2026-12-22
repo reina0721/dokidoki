@@ -1,8 +1,8 @@
 import { FileUp, Image as ImageIcon, RefreshCw, X } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages, useFieldControl } from '../control-contract.ts'
+import { useDesignSystemMessages, useFieldControl, useValidationShake } from '../control-contract.ts'
 
 export interface FileDropzoneProps {
   readonly accept?: string
@@ -15,6 +15,7 @@ export interface FileDropzoneProps {
   readonly previewSrc?: string | null
   readonly fileName?: string | null
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly disabled?: boolean
   readonly testId?: string
   readonly onFilesSelected?: (files: File[]) => void
@@ -28,9 +29,9 @@ interface LocalPickedItem {
 }
 
 /**
- * Borderless recessed file & cover dropzone inspired by KIRAKIRA `FilePicker.vue`,
- * integrated with `<Field>`, supporting single & `multiple` image grid previews,
- * `maxSizeBytes` validation with 2px coral-red error stripe, and full keyboard flow.
+ * Borderless recessed file & cover dropzone inspired by KIRAKIRA `FilePicker.vue`:
+ * - Integrated with `<Field>`, O(1) delegated ripples, damped headshake on validation error,
+ *   and standard `xs` SoftIconButton preview actions.
  */
 export function FileDropzone({
   accept = 'image/*',
@@ -43,6 +44,7 @@ export function FileDropzone({
   previewSrc: controlledPreview,
   fileName: controlledName,
   invalid: propInvalid,
+  shakeTrigger = 0,
   disabled: propDisabled,
   testId = 'file-dropzone',
   onFilesSelected,
@@ -55,6 +57,7 @@ export function FileDropzone({
     invalid: propInvalid || Boolean(sizeError),
     disabled: propDisabled,
   })
+  const { shakeParity, triggerShake } = useValidationShake(shakeTrigger)
   const hostRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const rechooseBtnRef = useRef<HTMLButtonElement>(null)
@@ -68,11 +71,6 @@ export function FileDropzone({
   useEffect(() => {
     fieldCtrl.bindFocusTarget(isPicked ? rechooseBtnRef.current : hostRef.current)
   }, [fieldCtrl, isPicked])
-
-  useEffect(() => {
-    if (!hostRef.current) return
-    return attachRipple(hostRef.current, { disabled: isDisabled || isPicked, tone: 'tinted' })
-  }, [isDisabled, isPicked])
 
   useEffect(() => {
     return () => {
@@ -101,6 +99,7 @@ export function FileDropzone({
       const oversized = files.find(f => f.size > maxSizeBytes)
       if (oversized) {
         setSizeError(messages.fileTooLarge)
+        triggerShake()
         onValidationError?.(messages.fileTooLarge)
         return
       }
@@ -146,6 +145,7 @@ export function FileDropzone({
 
   return (
     <div
+      {...rippleProps({ disabled: isDisabled || isPicked, tone: 'tinted' })}
       ref={hostRef}
       id={!isPicked ? fieldCtrl.id : undefined}
       role={isPicked ? undefined : 'button'}
@@ -157,6 +157,7 @@ export function FileDropzone({
       data-picked={isPicked ? 'true' : undefined}
       data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       data-disabled={isDisabled ? 'true' : undefined}
+      data-dkf-shake={shakeParity}
       className="dkf-dropzone"
       style={isDisabled ? { opacity: 0.52, pointerEvents: 'none' } : undefined}
       onClick={() => {
@@ -230,18 +231,16 @@ export function FileDropzone({
               <SoftIconButton
                 ref={rechooseBtnRef}
                 id={fieldCtrl.id}
-                size="sm"
+                size="xs"
                 label={rechooseLabel ?? messages.rechooseFile}
                 onClick={() => inputRef.current?.click()}
-                style={{ width: '28px', height: '28px' }}
               >
                 <RefreshCw size={13} />
               </SoftIconButton>
               <SoftIconButton
-                size="sm"
+                size="xs"
                 label={removeLabel ?? messages.removeFile}
                 onClick={handleClear}
-                style={{ width: '28px', height: '28px' }}
               >
                 <X size={14} />
               </SoftIconButton>

@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ComponentPropsWithRef, type MouseEvent, type ReactNode } from 'react'
+import { useRef, type ComponentPropsWithRef, type MouseEvent, type ReactNode } from 'react'
 import { fireConfetti } from '../../motion/confetti.ts'
-import { attachRipple } from '../../motion/ripple.ts'
+import { rippleProps } from '../../motion/ripple.ts'
 import { resolveTestId } from '../control-contract.ts'
 
 export interface FabProps extends ComponentPropsWithRef<'button'> {
@@ -12,7 +12,8 @@ export interface FabProps extends ComponentPropsWithRef<'button'> {
 }
 
 /**
- * KIRAKIRA-inspired circular / extended capsule FloatingActionButton (`52px`) with accent air halo.
+ * KIRAKIRA-inspired circular / extended capsule FloatingActionButton (`52px`) with accent air halo
+ * and O(1) document-delegated water ripples.
  */
 export function Fab({
   ref: externalRef,
@@ -30,11 +31,6 @@ export function Fab({
   const ref = useRef<HTMLButtonElement | null>(null)
   const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
 
-  useEffect(() => {
-    if (!ref.current) return
-    return attachRipple(ref.current, { disabled: Boolean(disabled), tone: 'on-accent' })
-  }, [disabled])
-
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     if (disabled) return
     if (confetti && ref.current) {
@@ -47,6 +43,7 @@ export function Fab({
   return (
     <button
       {...rest}
+      {...rippleProps({ disabled: Boolean(disabled), tone: 'on-accent' })}
       ref={node => {
         ref.current = node
         if (typeof externalRef === 'function') externalRef(node)

@@ -96,6 +96,7 @@
   "home.noSearchMatches": "現在の条件に一致する作品が見つかりません",
   "home.noSearchMatchesDesc": "キーワードを短くするか、全カテゴリへの切り替え・絞り込み解除をお試しください",
   "home.browseDiscover": "ホームを見る",
+  "home.enterChannel": "チャンネルを見る",
   "home.studioReadyDesc": "4K 60fps 動画の分割再開アップロード・イラスト集・記事執筆に対応",
   "home.startUpload": "新規下書きを作成",
   "home.draftCreated": "ローカル保護付きの下書きを作成しました",

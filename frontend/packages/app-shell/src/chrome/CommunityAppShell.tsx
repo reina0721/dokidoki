@@ -1,5 +1,6 @@
 import {
   AcrylicSurface,
+  AnimatedStateIcon,
   Autocomplete,
   Avatar,
   BrandLogo,
@@ -14,20 +15,20 @@ import {
   Layers,
   LogIn,
   LogOut,
-  Moon,
   Palette,
   Search,
   Settings,
   SoftIconButton,
-  Sun,
   Tooltip,
   Upload,
+  renderDesignSystemLink,
   resolveTransitionOriginFromEvent,
+  useDesignSystemLinkRenderer,
   type AutocompleteSuggestionGroup,
   type MenuEntry,
 } from '@dokidoki/design-system'
 import { SUPPORTED_LOCALES, type SupportedLocale, type TranslationKey } from '@dokidoki/i18n'
-import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { RECENT_SEARCH_STORAGE_KEY, useAppShell } from '../intents-and-slots/index.tsx'
 import { TopRouteProgressBar } from './TopRouteProgressBar.tsx'
 
@@ -110,6 +111,8 @@ export function CommunityAppShell({
     confirm,
   } = useAppShell()
 
+  const linkRenderer = useDesignSystemLinkRenderer()
+  const bottomSlotRef = useRef<HTMLElement | null>(null)
   const [localSearch, setLocalSearch] = useState('')
   const [recentSearches, setRecentSearches] = useState<readonly string[]>([])
   const [compactBrand, setCompactBrand] = useState(false)
@@ -138,7 +141,7 @@ export function CommunityAppShell({
     return () => mq.removeEventListener?.('change', sync)
   }, [])
 
-  // Coordinate bottomSlot clearance via head stylesheet so documentElement.style stays 100% clean
+  // Dynamically measure bottomSlot height via ResizeObserver so mini-players or bulk bars never collide with ToastStack
   useEffect(() => {
     if (typeof document === 'undefined') return
     let styleEl = document.head.querySelector<HTMLStyleElement>(`style[${SHELL_INSET_STYLE_ATTR}="true"]`)
@@ -151,8 +154,26 @@ export function CommunityAppShell({
       styleEl.setAttribute(SHELL_INSET_STYLE_ATTR, 'true')
       document.head.appendChild(styleEl)
     }
-    styleEl.textContent = ':root { --dkf-shell-bottom-inset: 68px; }'
+
+    const syncHeight = () => {
+      const measured = bottomSlotRef.current?.getBoundingClientRect().height ?? 0
+      const insetPx = measured > 0 ? Math.ceil(measured + 16) : 68
+      if (styleEl) {
+        styleEl.textContent = `:root { --dkf-shell-bottom-inset: ${insetPx}px; }`
+      }
+    }
+
+    syncHeight()
+    const ro =
+      typeof ResizeObserver !== 'undefined' && bottomSlotRef.current
+        ? new ResizeObserver(syncHeight)
+        : null
+    if (ro && bottomSlotRef.current) {
+      ro.observe(bottomSlotRef.current)
+    }
+
     return () => {
+      ro?.disconnect()
       styleEl?.remove()
     }
   }, [hasBottomSlot])
@@ -204,9 +225,9 @@ export function CommunityAppShell({
             size="sm"
             variant="tertiary"
             testId="shell-search-clear-history"
+            className="dkf-shell-clear-history-btn"
             onMouseDown={e => e.preventDefault()}
             onClick={handleClearSearchHistory}
-            style={{ minHeight: '22px', padding: '0 6px', fontSize: '11.5px' }}
           >
             {t('search.clearHistory')}
           </Button>
@@ -306,18 +327,18 @@ export function CommunityAppShell({
           className="dkf-shell-topbar__bar"
           data-testid="shell-topbar"
         >
-          <a
-            href="/"
-            className="dkf-shell-brand"
-            onClick={e => {
-              if (onSelectNav) {
+          {renderDesignSystemLink(linkRenderer, {
+            href: '/',
+            className: 'dkf-shell-brand',
+            'data-testid': 'shell-brand-link',
+            onClick: e => {
+              onSelectNav?.('discover')
+              if (onSelectNav && typeof window !== 'undefined' && window.location.pathname === '/') {
                 e.preventDefault()
-                onSelectNav('discover')
               }
-            }}
-          >
-            <BrandLogo collapsed={compactBrand} />
-          </a>
+            },
+            children: <BrandLogo collapsed={compactBrand} />,
+          })}
 
           <div className="dkf-shell-search">
             <Autocomplete
@@ -361,13 +382,7 @@ export function CommunityAppShell({
               onClick={handleToggleDark}
               data-testid="theme-toggle-btn"
             >
-              <span
-                key={isDark ? 'sun' : 'moon'}
-                className="dkf-icon-spring-pop"
-                style={{ display: 'inline-flex' }}
-              >
-                {isDark ? <Sun size={18} /> : <Moon size={18} />}
-              </span>
+              <AnimatedStateIcon kind="sun-moon" active={isDark} size={18} />
             </SoftIconButton>
 
             {session.authenticated ? (
@@ -452,8 +467,9 @@ export function CommunityAppShell({
                   label={isDark ? t('appearance.light') : t('appearance.dark')}
                   onTinted={visualPrefs.coloredDock}
                   onClick={handleToggleDark}
+                  data-testid="dock-theme-toggle-btn"
                 >
-                  {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                  <AnimatedStateIcon kind="sun-moon" active={isDark} size={18} />
                 </SoftIconButton>
               </Tooltip>
             </AcrylicSurface>
@@ -487,7 +503,7 @@ export function CommunityAppShell({
       <main className="dkf-shell-main">{children}</main>
 
       {bottomSlot ? (
-        <aside className="dkf-shell-bottom-slot" data-testid="shell-bottom-slot">
+        <aside ref={bottomSlotRef} className="dkf-shell-bottom-slot" data-testid="shell-bottom-slot">
           <AcrylicSurface tier="floating" radius="lg" className="dkf-shell-bottom-slot__bar">
             {bottomSlot}
           </AcrylicSurface>

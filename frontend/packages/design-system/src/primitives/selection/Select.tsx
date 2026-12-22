@@ -1,46 +1,9 @@
 import { Select as BaseSelect } from '@base-ui/react/select'
 import { Check, ChevronDown } from 'lucide-react'
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
-import { useFieldControl, type ControlSize } from '../control-contract.ts'
+import { useMemo, type ReactNode } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
+import { useFieldControl, useValidationShake, type ControlSize } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
-
-function RippleSelectOption<T extends string>({
-  opt,
-  testId,
-}: {
-  readonly opt: SelectOption<T>
-  readonly testId?: string
-}) {
-  const ref = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!ref.current) return
-    return attachRipple(ref.current, { disabled: opt.disabled, tone: 'tinted' })
-  }, [opt.disabled])
-
-  return (
-    <BaseSelect.Item
-      ref={ref}
-      value={opt.value}
-      disabled={opt.disabled}
-      data-testid={testId}
-      className="dkf-option-item"
-    >
-      <BaseSelect.ItemText>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-          {opt.icon}
-          <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            <span className="dkf-option-item__label">{opt.label}</span>
-            {opt.subtitle ? <span className="dkf-option-item__subtitle">{opt.subtitle}</span> : null}
-          </span>
-        </span>
-      </BaseSelect.ItemText>
-      <BaseSelect.ItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)', flexShrink: 0 }}>
-        <Check size={14} strokeWidth={2.6} />
-      </BaseSelect.ItemIndicator>
-    </BaseSelect.Item>
-  )
-}
 
 export interface SelectOption<T extends string = string> {
   readonly value: T
@@ -66,15 +29,16 @@ export interface SelectProps<T extends string = string> {
   readonly size?: ControlSize
   readonly fullWidth?: boolean
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly disabled?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
 
 /**
- * Borderless recessed Select trigger paired with a Tier 1 acrylic dropdown popup,
- * custom thin `ScrollArea`, option group support, `<Field>` integration (error stripe + label focus),
- * and KIRAKIRA's 3px left active accent pill indicator.
+ * Borderless recessed Select trigger paired with a Tier 1 acrylic dropdown popup:
+ * - Shares unified `InputShell` focus tint, bottom stripe, damped headshake, and O(1) delegated ripples.
+ * - Uses Flex-aware `ScrollArea` and unified `.dkf-option-item` hover glide with active accent bar.
  */
 export function Select<T extends string = string>({
   id: propId,
@@ -86,6 +50,7 @@ export function Select<T extends string = string>({
   size = 'md',
   fullWidth = false,
   invalid: propInvalid,
+  shakeTrigger = 0,
   disabled: propDisabled,
   ariaLabel,
   testId,
@@ -95,6 +60,7 @@ export function Select<T extends string = string>({
     invalid: propInvalid,
     disabled: propDisabled,
   })
+  const { shakeParity } = useValidationShake(shakeTrigger)
 
   const flatOptions = useMemo<readonly SelectOption<T>[]>(() => {
     if (groups && groups.length > 0) {
@@ -105,6 +71,7 @@ export function Select<T extends string = string>({
 
   const selected = flatOptions.find(opt => opt.value === value)
   const triggerClass = [
+    'dkf-input-shell',
     'dkf-select-trigger',
     size === 'sm' ? 'dkf-select-trigger--sm' : size === 'lg' ? 'dkf-select-trigger--lg' : null,
     fullWidth ? 'dkf-select-trigger--full' : null,
@@ -112,18 +79,28 @@ export function Select<T extends string = string>({
     .filter(Boolean)
     .join(' ')
 
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    if (!triggerRef.current) return
-    return attachRipple(triggerRef.current, { disabled: fieldCtrl.disabled, tone: 'tinted' })
-  }, [fieldCtrl.disabled])
-
   const renderItem = (opt: SelectOption<T>) => (
-    <RippleSelectOption
+    <BaseSelect.Item
+      {...rippleProps({ disabled: opt.disabled, tone: 'tinted' })}
       key={opt.value}
-      opt={opt}
-      testId={testId ? `${testId}-option-${opt.value}` : undefined}
-    />
+      value={opt.value}
+      disabled={opt.disabled}
+      data-testid={testId ? `${testId}-option-${opt.value}` : undefined}
+      className="dkf-option-item"
+    >
+      <BaseSelect.ItemText>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          {opt.icon}
+          <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <span className="dkf-option-item__label">{opt.label}</span>
+            {opt.subtitle ? <span className="dkf-option-item__subtitle">{opt.subtitle}</span> : null}
+          </span>
+        </span>
+      </BaseSelect.ItemText>
+      <BaseSelect.ItemIndicator style={{ display: 'inline-flex', color: 'var(--dkf-accent-text)', flexShrink: 0 }}>
+        <Check size={14} strokeWidth={2.6} />
+      </BaseSelect.ItemIndicator>
+    </BaseSelect.Item>
   )
 
   return (
@@ -136,14 +113,13 @@ export function Select<T extends string = string>({
       }}
     >
       <BaseSelect.Trigger
-        ref={el => {
-          triggerRef.current = el as HTMLButtonElement | null
-          fieldCtrl.bindFocusTarget(el)
-        }}
+        {...rippleProps({ disabled: fieldCtrl.disabled, tone: 'tinted' })}
+        ref={el => fieldCtrl.bindFocusTarget(el)}
         aria-label={ariaLabel}
         aria-invalid={fieldCtrl.invalid || undefined}
         aria-describedby={fieldCtrl.ariaDescribedBy}
         data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+        data-dkf-shake={shakeParity}
         data-testid={testId}
         className={triggerClass}
         style={fieldCtrl.disabled ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}

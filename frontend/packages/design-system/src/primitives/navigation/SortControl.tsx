@@ -1,6 +1,6 @@
 import { ArrowUp } from 'lucide-react'
-import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { useRef, type KeyboardEvent } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import type { ControlSize } from '../control-contract.ts'
 
 export type SortDirection = 'asc' | 'desc'
@@ -124,17 +124,10 @@ function SortButton({
   readonly bindRef: (el: HTMLButtonElement | null) => void
   readonly onClick: () => void
 }) {
-  const ref = useRef<HTMLButtonElement | null>(null)
-
-  useEffect(() => {
-    bindRef(ref.current)
-    if (!ref.current) return
-    return attachRipple(ref.current, { disabled, tone: active ? 'tinted' : 'neutral' })
-  }, [active, bindRef, disabled])
-
   return (
     <button
-      ref={ref}
+      {...rippleProps({ disabled, tone: active ? 'tinted' : 'neutral' })}
+      ref={bindRef}
       type="button"
       tabIndex={active ? 0 : -1}
       disabled={disabled}

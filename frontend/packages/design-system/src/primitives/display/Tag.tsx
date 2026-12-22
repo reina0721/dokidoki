@@ -6,7 +6,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { rippleProps } from '../../motion/ripple.ts'
+import { renderDesignSystemLink, useDesignSystemLinkRenderer } from '../control-contract.ts'
 
 export interface TagProps {
   readonly checked?: boolean
@@ -28,10 +29,9 @@ export interface TagProps {
 
 /**
  * KIRAKIRA `Tag.vue`-inspired borderless capsule Tag:
- * - Smoothly reveals a leading checkmark and vivid accent fill when `checked`.
- * - Supports `editable` inline pill editing (`0px` height shift, auto-width grid sizer,
- *   CJK IME composition protection, `Enter` / blur commit, `Escape` cancel).
- * - Supports `original` canonical language star badge and removable `×` button.
+ * - Binds O(1) delegated ripples directly on interactive `.dkf-tag__action` & `.dkf-tag__remove`
+ *   targets so removable editable/checkable tags never lose ripples to nested-button suppression.
+ * - Routes internal `href` links via `renderDesignSystemLink` for zero-reload SPA continuity.
  */
 export function Tag({
   checked = false,
@@ -50,7 +50,7 @@ export function Tag({
   testId,
   children,
 }: TagProps) {
-  const ref = useRef<HTMLElement>(null)
+  const linkRenderer = useDesignSystemLinkRenderer()
   const inputRef = useRef<HTMLInputElement>(null)
   const compositionEndedAtRef = useRef(-1000)
 
@@ -70,16 +70,6 @@ export function Tag({
       inputRef.current?.select()
     }
   }, [editing])
-
-  const interactive = Boolean(onCheckedChange || href || (editable && onEditCommit)) && !disabled && !editing
-
-  useEffect(() => {
-    if (!interactive || !ref.current) return
-    return attachRipple(ref.current, {
-      disabled,
-      tone: checked ? 'on-accent' : 'tinted',
-    })
-  }, [checked, disabled, interactive])
 
   const commitEdit = () => {
     const clean = draft.trim().replace(/\s+/g, ' ')
@@ -147,6 +137,10 @@ export function Tag({
   }
 
   const hasRemoveBtn = Boolean(removable && onRemove)
+  const mainRipple = rippleProps({
+    disabled,
+    tone: checked ? 'on-accent' : 'tinted',
+  })
 
   const mainContent = (
     <>
@@ -161,9 +155,11 @@ export function Tag({
 
   const removeButton = hasRemoveBtn ? (
     <button
+      {...rippleProps({ disabled, centered: true, tone: checked ? 'on-accent' : 'neutral' })}
       type="button"
       aria-label={removeLabel}
       disabled={disabled}
+      data-testid={testId ? `${testId}-remove` : undefined}
       className="dkf-tag__remove"
       onClick={e => {
         e.stopPropagation()
@@ -178,32 +174,33 @@ export function Tag({
     if (hasRemoveBtn) {
       return (
         <span
-          ref={ref as React.RefObject<HTMLSpanElement>}
           data-interactive="true"
           data-checked={checked ? 'true' : undefined}
           data-duplicate={duplicate ? 'true' : undefined}
+          data-testid={testId}
           className="dkf-tag"
         >
-          <a href={href} data-testid={testId} className="dkf-tag__action">
-            {mainContent}
-          </a>
+          {renderDesignSystemLink(linkRenderer, {
+            ...mainRipple,
+            href,
+            'data-testid': testId ? `${testId}-action` : undefined,
+            className: 'dkf-tag__action',
+            children: mainContent,
+          })}
           {removeButton}
         </span>
       )
     }
-    return (
-      <a
-        ref={ref as React.RefObject<HTMLAnchorElement>}
-        href={href}
-        data-interactive="true"
-        data-checked={checked ? 'true' : undefined}
-        data-duplicate={duplicate ? 'true' : undefined}
-        data-testid={testId}
-        className="dkf-tag"
-      >
-        {mainContent}
-      </a>
-    )
+    return renderDesignSystemLink(linkRenderer, {
+      ...mainRipple,
+      href,
+      'data-interactive': 'true',
+      'data-checked': checked ? 'true' : undefined,
+      'data-duplicate': duplicate ? 'true' : undefined,
+      'data-testid': testId,
+      className: 'dkf-tag',
+      children: mainContent,
+    })
   }
 
   if (editable && onEditCommit) {
@@ -216,18 +213,19 @@ export function Tag({
     if (hasRemoveBtn) {
       return (
         <span
-          ref={ref as React.RefObject<HTMLSpanElement>}
           data-interactive="true"
           data-editable="true"
           data-checked={checked ? 'true' : undefined}
           data-duplicate={duplicate ? 'true' : undefined}
+          data-testid={testId}
           className="dkf-tag"
           style={disabled ? { opacity: 0.48, cursor: 'not-allowed' } : undefined}
         >
           <button
+            {...mainRipple}
             type="button"
             disabled={disabled}
-            data-testid={testId}
+            data-testid={testId ? `${testId}-action` : undefined}
             className="dkf-tag__action"
             onClick={startEditing}
           >
@@ -239,7 +237,7 @@ export function Tag({
     }
     return (
       <button
-        ref={ref as React.RefObject<HTMLButtonElement>}
+        {...mainRipple}
         type="button"
         disabled={disabled}
         data-interactive="true"
@@ -263,18 +261,19 @@ export function Tag({
     if (hasRemoveBtn) {
       return (
         <span
-          ref={ref as React.RefObject<HTMLSpanElement>}
           data-interactive="true"
           data-checked={checked ? 'true' : 'false'}
           data-duplicate={duplicate ? 'true' : undefined}
+          data-testid={testId}
           className="dkf-tag"
           style={disabled ? { opacity: 0.48, cursor: 'not-allowed' } : undefined}
         >
           <button
+            {...mainRipple}
             type="button"
             disabled={disabled}
             aria-pressed={checked}
-            data-testid={testId}
+            data-testid={testId ? `${testId}-action` : undefined}
             className="dkf-tag__action"
             onClick={toggleCheck}
           >
@@ -286,7 +285,7 @@ export function Tag({
     }
     return (
       <button
-        ref={ref as React.RefObject<HTMLButtonElement>}
+        {...mainRipple}
         type="button"
         disabled={disabled}
         aria-pressed={checked}

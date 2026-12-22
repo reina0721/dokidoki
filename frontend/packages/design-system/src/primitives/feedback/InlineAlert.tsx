@@ -65,10 +65,9 @@ export function InlineAlert({
       {action ? <div style={{ flexShrink: 0, alignSelf: 'center' }}>{action}</div> : null}
       {onDismiss ? (
         <SoftIconButton
-          size="sm"
+          size="xs"
           label={dismissLabel}
           onClick={onDismiss}
-          style={{ width: '28px', height: '28px', flexShrink: 0 }}
         >
           <X size={14} />
         </SoftIconButton>

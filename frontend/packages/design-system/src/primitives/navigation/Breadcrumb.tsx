@@ -1,5 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
+import { renderDesignSystemLink, useDesignSystemLinkRenderer } from '../control-contract.ts'
 
 export interface BreadcrumbItem {
   readonly id?: string
@@ -15,13 +17,16 @@ export interface BreadcrumbProps {
 }
 
 /**
- * Lightweight borderless Breadcrumb trail with bold accent terminal crumb.
+ * Lightweight borderless Breadcrumb trail with bold accent terminal crumb,
+ * O(1) delegated water ripples, and SPA-bridged soft navigation for internal `href`s.
  */
 export function Breadcrumb({
   items,
   ariaLabel = 'Breadcrumb',
   testId,
 }: BreadcrumbProps) {
+  const linkRenderer = useDesignSystemLinkRenderer()
+
   return (
     <nav aria-label={ariaLabel} data-testid={testId}>
       <ol className="dkf-breadcrumb" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -41,11 +46,22 @@ export function Breadcrumb({
                   {item.label}
                 </span>
               ) : item.href ? (
-                <a href={item.href} onClick={item.onClick} className="dkf-breadcrumb__link">
-                  {item.label}
-                </a>
+                renderDesignSystemLink(linkRenderer, {
+                  ...rippleProps({ tone: 'neutral' }),
+                  href: item.href,
+                  onClick: item.onClick,
+                  className: 'dkf-breadcrumb__link',
+                  'data-testid': testId ? `${testId}-item-${key}` : undefined,
+                  children: item.label,
+                })
               ) : (
-                <button type="button" onClick={item.onClick} className="dkf-breadcrumb__link">
+                <button
+                  {...rippleProps({ tone: 'neutral' })}
+                  type="button"
+                  onClick={item.onClick}
+                  data-testid={testId ? `${testId}-item-${key}` : undefined}
+                  className="dkf-breadcrumb__link"
+                >
                   {item.label}
                 </button>
               )}

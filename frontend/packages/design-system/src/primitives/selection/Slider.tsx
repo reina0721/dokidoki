@@ -30,14 +30,22 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
 }
 
+function isElementRtl(el: HTMLElement | null): boolean {
+  if (!el) return false
+  if (el.closest('[dir="rtl"]')) return true
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    return window.getComputedStyle(el).direction === 'rtl'
+  }
+  return false
+}
+
 const TOUCH_LONG_PRESS_RESET_MS = 500
 
 /**
  * KIRAKIRA-inspired elastic Slider wrapping `@base-ui/react/slider`:
- * - Supports single-thumb scalar values, dual-thumb `[min, max]` range intervals, and
- *   bipolar centered-zero fills (`origin={0}`, e.g. audio pitch `-24 .. +24`).
- * - Supports normalized `[0..1, 0..1]` media `buffered` segments and edge-clamped hover preview bubble.
- * - Middle-click, double-click, OR `500ms` touch long-press resets to `resetValue` (matching KIRAKIRA spec).
+ * - Supports single-thumb scalar values, dual-thumb `[min, max]` range intervals, bipolar centered-zero
+ *   fills (`origin={0}`), normalized `[0..1, 0..1]` media `buffered` segments, and RTL direction mirroring.
+ * - Middle-click, double-click, OR `500ms` touch long-press resets to `resetValue`.
  */
 export function Slider<V extends number | readonly [number, number] = number>({
   id: propId,
@@ -97,7 +105,10 @@ export function Slider<V extends number | readonly [number, number] = number>({
     if (!controlRef.current) return
     const rect = controlRef.current.getBoundingClientRect()
     if (rect.width <= 0) return
-    setHoverRatio(clamp((e.clientX - rect.left) / rect.width, 0, 1))
+    const rawRatio = isElementRtl(controlRef.current)
+      ? (rect.right - e.clientX) / rect.width
+      : (e.clientX - rect.left) / rect.width
+    setHoverRatio(clamp(rawRatio, 0, 1))
   }
 
   let bubbleRatio: number | null = null
@@ -122,7 +133,6 @@ export function Slider<V extends number | readonly [number, number] = number>({
     }
   }
 
-  // Bipolar fill segment (when `origin` is provided for scalar sliders, e.g. -24..+24 around 0)
   const hasBipolarOrigin = !isRange && typeof origin === 'number' && origin > min && origin < max
   const bipolarStartRatio = hasBipolarOrigin
     ? Math.min(clamp(((value as number) - min) / span, 0, 1), clamp((origin - min) / span, 0, 1))
@@ -196,7 +206,7 @@ export function Slider<V extends number | readonly [number, number] = number>({
                 aria-hidden="true"
                 className="dkf-slider__buffered"
                 style={{
-                  left: `${(s * 100).toFixed(2)}%`,
+                  insetInlineStart: `${(s * 100).toFixed(2)}%`,
                   width: `${((e - s) * 100).toFixed(2)}%`,
                 }}
               />
@@ -206,7 +216,7 @@ export function Slider<V extends number | readonly [number, number] = number>({
             <span
               aria-hidden="true"
               className="dkf-slider__origin-tick"
-              style={{ left: `${(originRatio * 100).toFixed(2)}%` }}
+              style={{ insetInlineStart: `${(originRatio * 100).toFixed(2)}%` }}
             />
           ) : null}
           {hasBipolarOrigin ? (
@@ -214,7 +224,7 @@ export function Slider<V extends number | readonly [number, number] = number>({
               aria-hidden="true"
               className="dkf-slider__bipolar-fill"
               style={{
-                left: `${(bipolarStartRatio * 100).toFixed(2)}%`,
+                insetInlineStart: `${(bipolarStartRatio * 100).toFixed(2)}%`,
                 width: `${((bipolarEndRatio - bipolarStartRatio) * 100).toFixed(2)}%`,
               }}
             />
@@ -246,7 +256,7 @@ export function Slider<V extends number | readonly [number, number] = number>({
           <span
             aria-hidden="true"
             className="dkf-slider__bubble"
-            style={{ left: `${(clamp(bubbleRatio, 0.04, 0.96) * 100).toFixed(2)}%` }}
+            style={{ insetInlineStart: `${(clamp(bubbleRatio, 0.04, 0.96) * 100).toFixed(2)}%` }}
           >
             {bubbleText}
           </span>

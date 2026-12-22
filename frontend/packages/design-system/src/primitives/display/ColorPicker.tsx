@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import {
   PRESET_THEME_PALETTES,
   formatHexWithAlpha,
@@ -477,6 +478,7 @@ export function ColorPicker({
         <div className="dkf-color-picker__presets">
           {PRESET_THEME_PALETTES.map(preset => (
             <button
+              {...rippleProps({ centered: true, tone: 'on-accent' })}
               key={preset.id}
               type="button"
               aria-label={preset.subtitle}

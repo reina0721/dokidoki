@@ -1,3 +1,4 @@
+import { Popover as BasePopover } from '@base-ui/react/popover'
 import { Plus } from 'lucide-react'
 import {
   useEffect,
@@ -7,12 +8,15 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
 } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import {
   useDesignSystemMessages,
   useFieldControl,
+  useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
 import { Tag } from '../display/Tag.tsx'
+import { ScrollArea } from '../navigation/ScrollArea.tsx'
 
 export interface TagInputProps {
   readonly id?: string
@@ -24,6 +28,7 @@ export interface TagInputProps {
   readonly maxTags?: number
   readonly size?: ControlSize
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly disabled?: boolean
   readonly removeTagLabel?: string
   readonly ariaLabel?: string
@@ -36,11 +41,10 @@ function normalizeTag(raw: string): string {
 
 /**
  * Multi-tag pill editor inspired by KIRAKIRA `TagsEditor.vue`:
- * - Integrated with `<Field>` (`<Field label>` click-to-focus + `<Field error>` coral-red stripe).
- * - Adds tags on `Enter` or `,` with full CJK IME composition protection.
- * - Splits multi-delimiter clipboard pastes (`,`, `，`, `、`, `;`, `\n`) into distinct deduplicated tags.
- * - Highlights existing duplicate tag pills briefly (`data-duplicate="true"`) when re-entered.
- * - Supports optional `suggestions` quick-pick popup and inline editable pills (`editableTags`).
+ * - Integrated with `<Field>` and unified `InputShell` (`<Field label>` click-to-focus + error stripe + headshake).
+ * - Renders suggestions in a `@base-ui/react/popover` Portal + Positioner (never clipped inside `Dialog`/`Drawer`!).
+ * - Adds tags on `Enter` or `,` with full CJK IME protection and multi-delimiter clipboard batch paste.
+ * - Shares unified `.dkf-option-item` hover glide and O(1) delegated ripples with `Select` & `Combobox`.
  */
 export function TagInput({
   id: propId,
@@ -52,6 +56,7 @@ export function TagInput({
   maxTags = 12,
   size = 'md',
   invalid: propInvalid,
+  shakeTrigger = 0,
   disabled: propDisabled,
   removeTagLabel,
   ariaLabel = 'Tag input',
@@ -64,13 +69,15 @@ export function TagInput({
     disabled: propDisabled,
   })
   const isDisabled = fieldCtrl.disabled
+  const { shakeParity, triggerShake } = useValidationShake(shakeTrigger)
 
   const [draft, setDraft] = useState('')
   const [focused, setFocused] = useState(false)
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false)
   const [duplicateTag, setDuplicateTag] = useState<string | null>(null)
-  const [shakeCount, setShakeCount] = useState(0)
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(0)
 
+  const anchorRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const compositionEndedAtRef = useRef(-1000)
   const duplicateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -83,7 +90,7 @@ export function TagInput({
 
   const flashDuplicate = (tag: string) => {
     setDuplicateTag(tag)
-    setShakeCount(c => c + 1)
+    triggerShake()
     if (duplicateTimerRef.current) clearTimeout(duplicateTimerRef.current)
     duplicateTimerRef.current = setTimeout(() => {
       setDuplicateTag(null)
@@ -95,7 +102,7 @@ export function TagInput({
     const q = draft.trim().toLowerCase()
     return suggestions
       .filter(s => !tags.includes(s) && (!q || s.toLowerCase().includes(q)))
-      .slice(0, 8)
+      .slice(0, 16)
   }, [draft, maxTags, suggestions, tags])
 
   useEffect(() => {
@@ -113,7 +120,7 @@ export function TagInput({
         continue
       }
       if (next.length >= maxTags) {
-        setShakeCount(c => c + 1)
+        triggerShake()
         break
       }
       next.push(clean)
@@ -134,12 +141,14 @@ export function TagInput({
     }
   }
 
+  const showSuggestions = focused && !suggestionsDismissed && !isDisabled && filteredSuggestions.length > 0
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
     const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < 16
     if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) return
 
-    if (focused && filteredSuggestions.length > 0) {
+    if (showSuggestions) {
       if (event.key === 'ArrowDown') {
         event.preventDefault()
         setActiveSuggestionIdx(prev => (prev + 1) % filteredSuggestions.length)
@@ -152,13 +161,20 @@ export function TagInput({
         )
         return
       }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        event.nativeEvent.stopImmediatePropagation?.()
+        setSuggestionsDismissed(true)
+        return
+      }
     }
 
     if (event.key === 'Enter' || event.key === ',') {
       event.preventDefault()
       if (draft.trim().length > 0) {
         commitBatch([draft])
-      } else if (focused && filteredSuggestions[activeSuggestionIdx]) {
+      } else if (showSuggestions && filteredSuggestions[activeSuggestionIdx]) {
         commitBatch([filteredSuggestions[activeSuggestionIdx]!])
       }
     } else if (event.key === 'Backspace' && draft.length === 0 && tags.length > 0) {
@@ -167,17 +183,16 @@ export function TagInput({
     }
   }
 
-  const showSuggestions = focused && !isDisabled && filteredSuggestions.length > 0
-  const shakeParity = shakeCount > 0 ? (shakeCount % 2 === 1 ? 'odd' : 'even') : undefined
-
   return (
     <div className="dkf-tag-input-wrap">
       <div
+        ref={anchorRef}
         data-testid={testId}
         data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         data-disabled={isDisabled ? 'true' : undefined}
         data-dkf-shake={shakeParity}
         className={[
+          'dkf-input-shell',
           'dkf-tag-input',
           size === 'sm' ? 'dkf-tag-input--sm' : size === 'lg' ? 'dkf-tag-input--lg' : null,
         ]
@@ -228,8 +243,14 @@ export function TagInput({
             aria-describedby={fieldCtrl.ariaDescribedBy}
             data-testid={`${testId}-entry`}
             className="dkf-tag-input__entry"
-            onFocus={() => setFocused(true)}
-            onChange={e => setDraft(e.target.value)}
+            onFocus={() => {
+              setFocused(true)
+              setSuggestionsDismissed(false)
+            }}
+            onChange={e => {
+              setDraft(e.target.value)
+              setSuggestionsDismissed(false)
+            }}
             onPaste={handlePaste}
             onCompositionEnd={() => {
               compositionEndedAtRef.current = performance.now()
@@ -244,36 +265,60 @@ export function TagInput({
         <span className="dkf-field__stripe" aria-hidden="true" />
       </div>
 
-      {showSuggestions ? (
-        <div
-          role="listbox"
-          aria-label={messages.addTag}
-          data-testid={`${testId}-suggestions`}
-          className="dkf-acrylic dkf-acrylic--radius-md dkf-tag-input__popup"
-        >
-          {filteredSuggestions.map((item, idx) => (
-            <button
-              key={item}
-              type="button"
-              role="option"
-              aria-selected={idx === activeSuggestionIdx}
-              data-highlighted={idx === activeSuggestionIdx ? '' : undefined}
-              data-testid={`${testId}-suggest-${item}`}
-              className="dkf-option-item"
-              onMouseDown={e => {
-                // Keep input focused while committing suggestion
-                e.preventDefault()
-                commitBatch([item])
-              }}
+      <BasePopover.Root
+        open={showSuggestions}
+        modal={false}
+        onOpenChange={next => {
+          if (!next) setSuggestionsDismissed(true)
+        }}
+      >
+        <BasePopover.Portal>
+          <BasePopover.Positioner
+            anchor={anchorRef}
+            side="bottom"
+            align="start"
+            sideOffset={6}
+            collisionPadding={16}
+            style={{ zIndex: 'var(--dkf-z-popover)' }}
+          >
+            <BasePopover.Popup
+              initialFocus={false}
+              finalFocus={false}
+              role="listbox"
+              aria-label={messages.addTag}
+              data-testid={`${testId}-suggestions`}
+              className="dkf-acrylic dkf-acrylic--radius-md dkf-select-popup"
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
-                <Plus size={13} style={{ color: 'var(--dkf-accent-text)' }} />
-                <span className="dkf-option-item__label">{item}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      ) : null}
+              <ScrollArea maxHeight={256}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  {filteredSuggestions.map((item, idx) => (
+                    <button
+                      {...rippleProps({ tone: 'tinted' })}
+                      key={item}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === activeSuggestionIdx}
+                      data-highlighted={idx === activeSuggestionIdx ? '' : undefined}
+                      data-testid={`${testId}-suggest-${item}`}
+                      className="dkf-option-item"
+                      onMouseDown={e => {
+                        // Keep input focused while committing suggestion
+                        e.preventDefault()
+                        commitBatch([item])
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                        <Plus size={13} style={{ color: 'var(--dkf-accent-text)' }} />
+                        <span className="dkf-option-item__label">{item}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </ScrollArea>
+            </BasePopover.Popup>
+          </BasePopover.Positioner>
+        </BasePopover.Portal>
+      </BasePopover.Root>
     </div>
   )
 }

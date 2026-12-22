@@ -17,7 +17,7 @@ export interface PopoverProps {
 
 /**
  * Borderless Tier 1 specular acrylic anchored Popover (`Flyout`) supporting 4-way
- * cardinal placement + `auto` viewport-collision best-fit flip (matching KIRAKIRA Flyout matrix).
+ * cardinal placement + `auto` viewport-collision flip and `--available-height` scroll containment.
  */
 export function Popover({
   trigger,
@@ -57,10 +57,6 @@ export function Popover({
             ]
               .filter(Boolean)
               .join(' ')}
-            style={{
-              transition:
-                'opacity 180ms var(--dkf-ease-out-max), transform 200ms var(--dkf-ease-out-damped)',
-            }}
           >
             {children}
           </BasePopover.Popup>

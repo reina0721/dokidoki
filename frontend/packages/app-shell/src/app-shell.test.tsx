@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Button } from '@dokidoki/design-system'
+import { Button, THEME_PREF_WEB_STORAGE_FULL_KEY } from '@dokidoki/design-system'
 import { createWebHostPorts } from '@dokidoki/host-ports'
 import { AppShellProvider, CommunityAppShell, useAppShell, useAuthIntent } from './index.ts'
 
@@ -187,5 +187,71 @@ describe('app-shell clean visual state, searchable settings workbench, shortcuts
     await waitFor(() => {
       expect(events).toEqual(['alert-done', 'confirm-yes'])
     })
+  })
+
+  it('lazy-mounts split-pane SettingsCenterModal, synchronizes cross-tab storage preferences, and wires BrandLogo through renderLink', async () => {
+    const navigated: string[] = []
+    const ports = createWebHostPorts()
+
+    render(
+      <AppShellProvider
+        ports={ports}
+        renderLink={({ href, children, className, onClick, ...rest }) => (
+          <a
+            {...rest}
+            href={href}
+            className={className}
+            data-router-link="true"
+            onClick={e => {
+              e.preventDefault()
+              navigated.push(href)
+              onClick?.(e)
+            }}
+          >
+            {children}
+          </a>
+        )}
+      >
+        <CommunityAppShell>
+          <div>Stage Body</div>
+        </CommunityAppShell>
+      </AppShellProvider>,
+    )
+
+    // 1. SettingsCenterModal is lazy and not mounted until first opened
+    expect(screen.queryByTestId('appearance-modal')).toBeNull()
+    fireEvent.click(screen.getByTestId('open-appearance-btn'))
+    await waitFor(() => {
+      expect(screen.getByTestId('settings-content-scroll-viewport')).toBeTruthy()
+    })
+    expect(screen.getByTestId('settings-tabbar')).toBeTruthy()
+    expect(screen.getByTestId('settings-search-input')).toBeTruthy()
+
+    // 2. Cross-tab storage event updates theme & seed live
+    const remotePrefs = JSON.stringify({
+      themeType: 'dark',
+      paletteId: 'blue',
+      customSeedHex: '#4581e1',
+      acrylicEnabled: true,
+      coloredDock: false,
+      reducedMotion: false,
+      wallpaperId: 'none',
+    })
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: THEME_PREF_WEB_STORAGE_FULL_KEY,
+        newValue: remotePrefs,
+      }),
+    )
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      expect(document.documentElement.dataset.seed).toBe('#4581e1')
+    })
+
+    // 3. BrandLogo routes through renderLink SPA bridge
+    const logoLink = document.querySelector<HTMLAnchorElement>('.dkf-shell-brand[data-router-link="true"]')
+    expect(logoLink).not.toBeNull()
+    fireEvent.click(logoLink!)
+    expect(navigated).toEqual(['/'])
   })
 })

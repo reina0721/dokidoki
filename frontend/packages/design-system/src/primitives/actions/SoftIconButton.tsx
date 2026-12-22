@@ -1,17 +1,13 @@
-import {
-  useEffect,
-  useRef,
-  type ComponentPropsWithRef,
-  type ReactNode,
-  type Ref,
-} from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import type { ComponentPropsWithRef, ReactNode, Ref } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import { resolveTestId, type ControlSize } from '../control-contract.ts'
+
+export type SoftIconButtonSize = 'xs' | ControlSize
 
 export interface SoftIconButtonProps extends Omit<ComponentPropsWithRef<'button'>, 'ref'> {
   readonly ref?: Ref<HTMLButtonElement>
   readonly label: string
-  readonly size?: ControlSize
+  readonly size?: SoftIconButtonSize
   readonly severity?: 'default' | 'danger'
   readonly active?: boolean
   readonly onTinted?: boolean
@@ -22,15 +18,10 @@ export interface SoftIconButtonProps extends Omit<ComponentPropsWithRef<'button'
   readonly children: ReactNode
 }
 
-function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
-  if (!ref) return
-  if (typeof ref === 'function') ref(value)
-  else (ref as { current: T | null }).current = value
-}
-
 /**
- * KIRAKIRA-inspired circular soft icon button with centered feathered ripple,
- * nested card click isolation, unread badge/dot slot, and optional Dock 3px capsule indicator.
+ * KIRAKIRA-inspired circular soft icon button (`xs 26px + expanded hit slop / sm 32px / md 38px / lg 44px`)
+ * powered by O(1) document-delegated centered water ripples, nested card click isolation,
+ * unread badge/dot slot, and optional Dock 3px capsule indicator.
  */
 export function SoftIconButton({
   ref: externalRef,
@@ -49,27 +40,19 @@ export function SoftIconButton({
   children,
   ...rest
 }: SoftIconButtonProps) {
-  const localRef = useRef<HTMLButtonElement | null>(null)
   const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
-
-  useEffect(() => {
-    if (!localRef.current) return
-    return attachRipple(localRef.current, {
-      disabled: Boolean(disabled),
-      centered: true,
-      tone: onTinted ? 'on-accent' : active ? 'tinted' : 'neutral',
-    })
-  }, [disabled, active, onTinted])
-
   const showCount = typeof badgeCount === 'number' && badgeCount > 0
+  const rippleAttrs = rippleProps({
+    disabled: Boolean(disabled),
+    centered: true,
+    tone: onTinted ? 'on-accent' : active ? 'tinted' : 'neutral',
+  })
 
   return (
     <button
       {...rest}
-      ref={node => {
-        localRef.current = node
-        assignRef(externalRef, node)
-      }}
+      {...rippleAttrs}
+      ref={externalRef}
       type={type}
       disabled={disabled}
       aria-label={label}
@@ -79,7 +62,13 @@ export function SoftIconButton({
       data-on-tinted={onTinted ? 'true' : undefined}
       className={[
         'dkf-soft-icon-btn',
-        size === 'sm' ? 'dkf-soft-icon-btn--sm' : size === 'lg' ? 'dkf-soft-icon-btn--lg' : null,
+        size === 'xs'
+          ? 'dkf-soft-icon-btn--xs'
+          : size === 'sm'
+            ? 'dkf-soft-icon-btn--sm'
+            : size === 'lg'
+              ? 'dkf-soft-icon-btn--lg'
+              : null,
         severity === 'danger' ? 'dkf-soft-icon-btn--danger' : null,
         className,
       ]

@@ -96,6 +96,7 @@
   "home.noSearchMatches": "No creations match your current filter",
   "home.noSearchMatchesDesc": "Try a shorter keyword, switch to all channels, or clear the active filter",
   "home.browseDiscover": "Explore Home",
+  "home.enterChannel": "Browse channel",
   "home.studioReadyDesc": "Resumable 4K 60fps video uploads, multi-page illustration sets, and dual-mode articles",
   "home.startUpload": "New Creation Draft",
   "home.draftCreated": "Created crash-safe local creation draft",

@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { rippleProps } from '../../motion/ripple.ts'
 
 export interface TabBarItem<T extends string = string> {
   readonly id: T
@@ -30,9 +30,9 @@ export interface TabBarProps<T extends string = string> {
 }
 
 /**
- * KIRAKIRA open borderless TabBar (horizontal & vertical) with a sliding 3px rounded accent capsule indicator,
- * automatic narrow-screen centering scroll + overflow fade hints, `aria-controls` panel linkage,
- * and roving keyboard arrow navigation.
+ * KIRAKIRA open borderless TabBar (horizontal & vertical) with dual-endpoint elastic sliding
+ * 3px accent capsule indicator, automatic narrow-screen centering scroll + overflow fade hints,
+ * `aria-controls` linkage, roving keyboard arrows, and O(1) delegated ripples.
  */
 export function TabBar<T extends string = string>({
   items,
@@ -181,18 +181,31 @@ export function TabBar<T extends string = string>({
       onScroll={updateOverflowMask}
       onKeyDown={handleKeyDown}
     >
-      {items.map(item => (
-        <TabTrigger
-          key={item.id}
-          item={item}
-          selected={item.id === value}
-          panelId={getPanelId ? getPanelId(item.id) : undefined}
-          onSelect={() => handleSelect(item.id)}
-          bindRef={el => {
-            itemRefs.current[item.id] = el
-          }}
-        />
-      ))}
+      {items.map(item => {
+        const selected = item.id === value
+        return (
+          <button
+            {...rippleProps({ disabled: item.disabled, tone: selected ? 'tinted' : 'neutral' })}
+            key={item.id}
+            ref={el => {
+              itemRefs.current[item.id] = el
+            }}
+            type="button"
+            role="tab"
+            tabIndex={selected ? 0 : -1}
+            disabled={item.disabled}
+            aria-selected={selected}
+            aria-controls={getPanelId ? getPanelId(item.id) : undefined}
+            data-testid={`tab-item-${item.id}`}
+            className="dkf-tab-item"
+            onClick={() => handleSelect(item.id)}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+            {item.badge !== undefined ? <span className="dkf-tab-item__badge">{item.badge}</span> : null}
+          </button>
+        )
+      })}
       {indicator.ready ? (
         <span
           aria-hidden="true"
@@ -214,49 +227,5 @@ export function TabBar<T extends string = string>({
         />
       ) : null}
     </div>
-  )
-}
-
-function TabTrigger({
-  item,
-  selected,
-  panelId,
-  onSelect,
-  bindRef,
-}: {
-  readonly item: TabBarItem
-  readonly selected: boolean
-  readonly panelId?: string
-  readonly onSelect: () => void
-  readonly bindRef: (el: HTMLButtonElement | null) => void
-}) {
-  const ref = useRef<HTMLButtonElement | null>(null)
-
-  useLayoutEffect(() => {
-    bindRef(ref.current)
-    if (!ref.current) return
-    return attachRipple(ref.current, {
-      disabled: item.disabled,
-      tone: selected ? 'tinted' : 'neutral',
-    })
-  }, [bindRef, item.disabled, selected])
-
-  return (
-    <button
-      ref={ref}
-      type="button"
-      role="tab"
-      tabIndex={selected ? 0 : -1}
-      disabled={item.disabled}
-      aria-selected={selected}
-      aria-controls={panelId}
-      data-testid={`tab-item-${item.id}`}
-      className="dkf-tab-item"
-      onClick={onSelect}
-    >
-      {item.icon}
-      <span>{item.label}</span>
-      {item.badge !== undefined ? <span className="dkf-tab-item__badge">{item.badge}</span> : null}
-    </button>
   )
 }

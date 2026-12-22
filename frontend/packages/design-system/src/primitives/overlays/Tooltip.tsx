@@ -76,15 +76,11 @@ export function Tooltip({
               ? { side: 'flip', align: 'shift', fallbackAxisSide: 'end' }
               : undefined
           }
-          style={{ zIndex: 'var(--dkf-z-toast)' }}
+          style={{ zIndex: 'var(--dkf-z-tooltip)' }}
         >
           <BaseTooltip.Popup
             data-testid={testId}
             className="dkf-acrylic dkf-acrylic--radius-md dkf-tooltip-popup"
-            style={{
-              transition:
-                'opacity 150ms var(--dkf-ease-out-max), transform 160ms var(--dkf-ease-out-damped)',
-            }}
           >
             {content}
           </BaseTooltip.Popup>

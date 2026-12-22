@@ -1,7 +1,7 @@
 import { Toggle as BaseToggle } from '@base-ui/react/toggle'
 import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group'
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { createContext, useContext, type ReactNode } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 import type { ControlSize } from '../control-contract.ts'
 
 const ToggleGroupSizeContext = createContext<ControlSize>('sm')
@@ -33,16 +33,10 @@ export function ToggleButton({
 }: ToggleButtonProps) {
   const groupSize = useContext(ToggleGroupSizeContext)
   const resolvedSize = size ?? groupSize
-  const ref = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    if (!ref.current) return
-    return attachRipple(ref.current, { disabled, tone: 'tinted' })
-  }, [disabled])
 
   return (
     <BaseToggle
-      ref={ref}
+      {...rippleProps({ disabled, tone: 'tinted' })}
       value={value}
       pressed={pressed}
       defaultPressed={defaultPressed}

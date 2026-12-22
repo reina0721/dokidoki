@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { attachRipple } from '../../motion/ripple.ts'
+import { rippleProps } from '../../motion/ripple.ts'
 import type { ControlSize } from '../control-contract.ts'
 
 export interface SegmentedOption<T extends string = string> {
@@ -29,13 +29,21 @@ export interface SegmentedProps<T extends string = string> {
   readonly testId?: string
 }
 
+function isElementRtl(el: HTMLElement | null): boolean {
+  if (!el) return false
+  if (el.closest('[dir="rtl"]')) return true
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    return window.getComputedStyle(el).direction === 'rtl'
+  }
+  return false
+}
+
 /**
  * KIRAKIRA `Segmented.vue`-inspired borderless recessed segmented control (`32 / 38 / 44px`):
- * - Measures real active-option `offsetLeft` & `offsetWidth` via `ResizeObserver` so variable-length
- *   multilingual options fit naturally without forced equal-column waste.
- * - Renders a synchronized dual-layer `clip-path` inverted-ink overlay moving in exact lockstep with
- *   the gliding accent thumb so glyphs invert pixel-by-pixel at the thumb edge with zero white-on-gray flash.
- * - Attaches theme-matched water ripples (`attachRipple`) on every segment button.
+ * - Measures real active-option subpixel `getBoundingClientRect()` geometry via `ResizeObserver`
+ *   & `document.fonts.ready` (automatically RTL-safe!).
+ * - Synchronized dual-layer `clip-path` inverted-ink overlay moving in exact lockstep with the thumb.
+ * - Powered by O(1) document-delegated water ripples with RTL-aware keyboard arrows.
  */
 export function Segmented<T extends string = string>({
   options,
@@ -119,14 +127,18 @@ export function Segmented<T extends string = string>({
     const enabled = options.filter(o => !o.disabled)
     if (enabled.length === 0) return
     const cur = enabled.findIndex(o => o.id === value)
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    const rtl = isElementRtl(railRef.current)
+    const nextArrow = rtl ? 'ArrowLeft' : 'ArrowRight'
+    const prevArrow = rtl ? 'ArrowRight' : 'ArrowLeft'
+
+    if (event.key === nextArrow || event.key === 'ArrowDown') {
       event.preventDefault()
       const next = enabled[(Math.max(0, cur) + 1) % enabled.length]
       if (next) {
         onValueChange(next.id)
         itemRefs.current[next.id]?.focus()
       }
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    } else if (event.key === prevArrow || event.key === 'ArrowUp') {
       event.preventDefault()
       const prev = enabled[(Math.max(0, cur) - 1 + enabled.length) % enabled.length]
       if (prev) {
@@ -190,19 +202,27 @@ export function Segmented<T extends string = string>({
         const checked = option.id === value
         const itemDisabled = disabled || Boolean(option.disabled)
         return (
-          <SegmentedButton
+          <button
+            {...rippleProps({ disabled: itemDisabled, tone: checked ? 'on-accent' : 'tinted' })}
             key={option.id}
-            option={option}
-            checked={checked}
-            disabled={itemDisabled}
-            testId={testId ? `${testId}-${option.id}` : undefined}
-            bindRef={el => {
+            ref={el => {
               itemRefs.current[option.id] = el
             }}
-            onSelect={() => {
+            type="button"
+            role="radio"
+            tabIndex={checked ? 0 : -1}
+            disabled={itemDisabled}
+            aria-checked={checked}
+            aria-label={option.ariaLabel ?? option.label}
+            data-testid={testId ? `${testId}-${option.id}` : undefined}
+            className="dkf-segmented__item"
+            onClick={() => {
               if (!itemDisabled) onValueChange(option.id)
             }}
-          />
+          >
+            {option.icon}
+            {option.label ? <span>{option.label}</span> : null}
+          </button>
         )
       })}
       <div
@@ -218,50 +238,5 @@ export function Segmented<T extends string = string>({
         ))}
       </div>
     </div>
-  )
-}
-
-function SegmentedButton<T extends string>({
-  option,
-  checked,
-  disabled,
-  testId,
-  bindRef,
-  onSelect,
-}: {
-  readonly option: SegmentedOption<T>
-  readonly checked: boolean
-  readonly disabled: boolean
-  readonly testId?: string
-  readonly bindRef: (el: HTMLButtonElement | null) => void
-  readonly onSelect: () => void
-}) {
-  const ref = useRef<HTMLButtonElement | null>(null)
-
-  useLayoutEffect(() => {
-    bindRef(ref.current)
-    if (!ref.current) return
-    return attachRipple(ref.current, {
-      disabled,
-      tone: checked ? 'on-accent' : 'tinted',
-    })
-  }, [bindRef, checked, disabled])
-
-  return (
-    <button
-      ref={ref}
-      type="button"
-      role="radio"
-      tabIndex={checked ? 0 : -1}
-      disabled={disabled}
-      aria-checked={checked}
-      aria-label={option.ariaLabel ?? option.label}
-      data-testid={testId}
-      className="dkf-segmented__item"
-      onClick={onSelect}
-    >
-      {option.icon}
-      {option.label ? <span>{option.label}</span> : null}
-    </button>
   )
 }

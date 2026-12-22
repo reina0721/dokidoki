@@ -643,9 +643,8 @@ function CommunityHomeStage() {
               testId={`work-menu-${work.id}`}
               trigger={
                 <SoftIconButton
-                  size="sm"
+                  size="xs"
                   label={t('common.moreActions')}
-                  style={{ width: '26px', height: '26px' }}
                 >
                   <MoreHorizontal size={15} />
                 </SoftIconButton>
@@ -858,7 +857,7 @@ function CommunityHomeStage() {
                       shape="capsule"
                       onClick={() => handleSelectCategory(cat.id)}
                     >
-                      {t('common.confirm')}
+                      {t('home.enterChannel')}
                     </Button>
                   </div>
                 ))}
