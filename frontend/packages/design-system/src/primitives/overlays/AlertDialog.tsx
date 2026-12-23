@@ -1,12 +1,13 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../actions/Button.tsx'
-import { BlockingAlertShell } from './ModalShell.tsx'
+import { BlockingAlertShell, useRetainedOverlayValue } from './ModalShell.tsx'
 
 export type AlertDialogSeverity = 'info' | 'warning' | 'danger'
 
 export interface AlertDialogProps {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
+  readonly onOpenChangeComplete?: (open: boolean) => void
   readonly severity?: AlertDialogSeverity
   readonly title: string
   readonly description: ReactNode
@@ -29,16 +30,24 @@ interface QueuedConfirmEntry extends ConfirmDialogOptions {
   readonly resolve: (accepted: boolean) => void
 }
 
+interface ConfirmQueueState {
+  readonly queue: readonly QueuedConfirmEntry[]
+  readonly active: QueuedConfirmEntry | null
+  readonly open: boolean
+}
+
 /**
  * KIRAKIRA-inspired high-safety AlertDialog built on the shared `BlockingAlertShell`:
  * - Unified two-tone visual surface, circular semantic badge, `center top` pendulum swing,
  *   and internal `ScrollArea` body so Cancel/Confirm buttons never clip off-screen on short viewports.
  * - Always places initial focus on the safe `Cancel` button (`initialFocusRef={cancelRef}`).
  * - Pairs semantic icon badge with width-locked async confirm button (`onAsyncClick`).
+ * - Retains its open payload intact through `[data-ending-style]` and releases it on `onOpenChangeComplete(false)`.
  */
 export function AlertDialog({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   severity = 'danger',
   title,
   description,
@@ -48,17 +57,36 @@ export function AlertDialog({
   testId = 'alert-dialog',
 }: AlertDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const { value: display, clearRetained } = useRetainedOverlayValue(open, {
+    severity,
+    title,
+    description,
+    cancelLabel,
+    confirmLabel,
+  })
+
   const buttonSeverity =
-    severity === 'danger' ? 'danger' : severity === 'warning' ? 'warning' : 'default'
+    display.severity === 'danger' ? 'danger' : display.severity === 'warning' ? 'warning' : 'default'
+
+  const handleOpenChangeComplete = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) {
+        clearRetained()
+      }
+      onOpenChangeComplete?.(nextOpen)
+    },
+    [clearRetained, onOpenChangeComplete],
+  )
 
   return (
     <BlockingAlertShell
       open={open}
       onOpenChange={onOpenChange}
+      onOpenChangeComplete={handleOpenChangeComplete}
       variant="confirm"
-      severity={severity}
-      title={title}
-      description={description}
+      severity={display.severity}
+      title={display.title}
+      description={display.description}
       initialFocusRef={cancelRef}
       testId={testId}
       footerEnd={
@@ -69,7 +97,7 @@ export function AlertDialog({
             data-testid={`${testId}-cancel`}
             onClick={() => onOpenChange(false)}
           >
-            {cancelLabel}
+            {display.cancelLabel}
           </Button>
           <Button
             variant="primary"
@@ -80,7 +108,7 @@ export function AlertDialog({
               onOpenChange(false)
             }}
           >
-            {confirmLabel}
+            {display.confirmLabel}
           </Button>
         </>
       }
@@ -89,32 +117,55 @@ export function AlertDialog({
 }
 
 /**
- * Imperative FIFO confirmation queue (`confirm(...) -> Promise<boolean>`).
+ * Imperative FIFO confirmation queue (`confirm(...) -> Promise<boolean>`) with exit payload retention.
  */
 export function useConfirmQueue() {
   const nextIdRef = useRef(1)
-  const [queue, setQueue] = useState<readonly QueuedConfirmEntry[]>([])
+  const [state, setState] = useState<ConfirmQueueState>({
+    queue: [],
+    active: null,
+    open: false,
+  })
 
   const confirm = useCallback((options: ConfirmDialogOptions): Promise<boolean> => {
     return new Promise<boolean>(resolve => {
       const id = nextIdRef.current++
-      setQueue(prev => [...prev, { ...options, id, resolve }])
+      const entry: QueuedConfirmEntry = { ...options, id, resolve }
+      setState(prev => {
+        if (!prev.open) {
+          return { queue: prev.queue, active: entry, open: true }
+        }
+        return { ...prev, queue: [...prev.queue, entry] }
+      })
     })
   }, [])
 
   const settleCurrent = useCallback((accepted: boolean, expectedId?: number) => {
-    setQueue(prev => {
-      if (prev.length === 0) return prev
-      const [head, ...rest] = prev
-      if (expectedId !== undefined && head && head.id !== expectedId) return prev
-      head?.resolve(accepted)
-      return rest
+    setState(prev => {
+      if (!prev.open || !prev.active) return prev
+      if (expectedId !== undefined && prev.active.id !== expectedId) return prev
+      prev.active.resolve(accepted)
+      return { ...prev, open: false }
+    })
+  }, [])
+
+  const onExitComplete = useCallback(() => {
+    setState(prev => {
+      if (prev.open) return prev
+      if (prev.queue.length > 0) {
+        const [next, ...rest] = prev.queue
+        return { queue: rest, active: next!, open: true }
+      }
+      if (prev.active === null) return prev
+      return { queue: [], active: null, open: false }
     })
   }, [])
 
   return {
-    currentConfirm: queue[0] ?? null,
+    isOpen: state.open,
+    currentConfirm: state.active,
     confirm,
     settleCurrent,
+    onExitComplete,
   }
 }

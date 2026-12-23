@@ -5,6 +5,7 @@ import {
   Accordion,
   AlertDialog,
   AlertModal,
+  AnimatedStateIcon,
   Breadcrumb,
   Button,
   CapsuleSlider,
@@ -18,6 +19,7 @@ import {
   DatePicker,
   DesignSystemLinkProvider,
   Dialog,
+  Drawer,
   Field,
   ImageCropper,
   MediaImage,
@@ -62,6 +64,7 @@ import {
   runThemeCircleViewTransition,
   useAlertQueue,
   useConfirmQueue,
+  useRetainedOverlayValue,
   useToastQueue,
 } from './index.ts'
 
@@ -582,24 +585,50 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     }
   })
 
-  it('drives AlertModal & Confirm queues with outside-click pendulum swing parity and Promise settlement', async () => {
+  it('drives risk-tiered AlertModal (soft-dismiss vs blocking swing) and Confirm queues with Promise settlement', async () => {
     const outcomes: string[] = []
     function FeedbackHarness() {
-      const { currentAlert, showAlert, acknowledgeCurrent } = useAlertQueue()
-      const { currentConfirm, confirm, settleCurrent } = useConfirmQueue()
+      const {
+        isOpen: alertOpen,
+        currentAlert,
+        showAlert,
+        acknowledgeCurrent,
+        onExitComplete: onAlertExitComplete,
+      } = useAlertQueue()
+      const {
+        isOpen: confirmOpen,
+        currentConfirm,
+        confirm,
+        settleCurrent,
+        onExitComplete: onConfirmExitComplete,
+      } = useConfirmQueue()
       return (
         <div>
+          <Button
+            testId="open-soft-alert-q"
+            onClick={() => {
+              void showAlert({
+                severity: 'success',
+                title: '投稿发布成功',
+                description: '零损失成功回执。',
+                acknowledgeLabel: '了然',
+              }).then(() => outcomes.push('soft-acked'))
+            }}
+          >
+            Soft Alert
+          </Button>
           <Button
             testId="open-alert-q"
             onClick={() => {
               void showAlert({
+                severity: 'warning',
                 title: 'DokiDoki 提示您',
-                description: '没有内容。',
+                description: '高危或必读阻断提醒。',
                 acknowledgeLabel: '了然',
               }).then(() => outcomes.push('alert-acked'))
             }}
           >
-            Alert
+            Blocking Alert
           </Button>
           <Button
             testId="open-confirm-q"
@@ -615,17 +644,25 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
             Confirm
           </Button>
           <AlertModal
-            open={Boolean(currentAlert)}
+            open={alertOpen}
             onAcknowledge={acknowledgeCurrent}
+            onOpenChangeComplete={open => {
+              if (!open) onAlertExitComplete()
+            }}
+            severity={currentAlert?.severity}
+            dismissible={currentAlert?.dismissible}
             title={currentAlert?.title}
             description={currentAlert?.description ?? ''}
             acknowledgeLabel={currentAlert?.acknowledgeLabel}
             testId="unit-swing-alert"
           />
           <AlertDialog
-            open={Boolean(currentConfirm)}
+            open={confirmOpen}
             onOpenChange={open => {
               if (!open && currentConfirm) settleCurrent(false, currentConfirm.id)
+            }}
+            onOpenChangeComplete={open => {
+              if (!open) onConfirmExitComplete()
             }}
             title={currentConfirm?.title ?? ''}
             description={currentConfirm?.description ?? ''}
@@ -641,9 +678,25 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     }
 
     render(<FeedbackHarness />)
+
+    // L1 success AlertModal: clear non-grayscale backdrop + soft-dismiss on Escape
+    fireEvent.click(screen.getByTestId('open-soft-alert-q'))
+    const softPopup = screen.getByTestId('unit-swing-alert')
+    const softBackdrop = screen.getByTestId('unit-swing-alert-backdrop')
+    expect(softPopup.getAttribute('data-dismissible')).toBe('true')
+    expect(softPopup.className).toContain('dkf-alert-modal--celebrate')
+    expect(softBackdrop.className).toContain('dkf-overlay-backdrop')
+    fireEvent.keyDown(document.activeElement ?? softPopup, { key: 'Escape' })
+    await waitFor(() => {
+      expect(outcomes).toEqual(['soft-acked'])
+    })
+
+    // L2/L3 warning AlertModal: grayscale veil + pendulum swing on outside click and Escape
     fireEvent.click(screen.getByTestId('open-alert-q'))
     const alertPopup = screen.getByTestId('unit-swing-alert')
     const alertBackdrop = screen.getByTestId('unit-swing-alert-backdrop')
+    expect(alertPopup.getAttribute('data-dismissible')).toBe('false')
+    expect(alertBackdrop.className).toContain('dkf-alert-backdrop')
     expect(alertPopup.getAttribute('data-swing-count')).toBe('0')
 
     fireEvent.pointerDown(alertBackdrop, { button: 0 })
@@ -654,9 +707,13 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     expect(alertPopup.getAttribute('data-swing-count')).toBe('2')
     expect(alertPopup.getAttribute('data-swing-parity')).toBe('even')
 
+    fireEvent.keyDown(document.activeElement ?? alertPopup, { key: 'Escape' })
+    expect(alertPopup.getAttribute('data-swing-count')).toBe('3')
+    expect(alertPopup.getAttribute('data-swing-parity')).toBe('odd')
+
     fireEvent.click(screen.getByTestId('unit-swing-alert-ack'))
     await waitFor(() => {
-      expect(outcomes).toEqual(['alert-acked'])
+      expect(outcomes).toEqual(['soft-acked', 'alert-acked'])
     })
 
     // Confirm queue: backdrop click swings without dismissing; confirm resolves true
@@ -666,7 +723,7 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     expect(confirmPopup.getAttribute('data-swing-count')).toBe('1')
     fireEvent.click(screen.getByTestId('unit-swing-confirm-confirm'))
     await waitFor(() => {
-      expect(outcomes).toEqual(['alert-acked', 'confirm-yes'])
+      expect(outcomes).toEqual(['soft-acked', 'alert-acked', 'confirm-yes'])
     })
   })
 
@@ -759,10 +816,17 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     fireEvent.pointerUp(btn, { pointerId: 11, pointerType: 'mouse' })
   })
 
-  it('guards unsavedChanges Dialog with pendulum swing on outside backdrop click', () => {
-    const onOpenChange = vi.fn()
-    render(
-      <Dialog open unsavedChanges onOpenChange={onOpenChange} title="未保存草稿" testId="unit-unsaved-dlg">
+  it('guards unsavedChanges/non-dismissible Dialog (swing) and Drawer (axial nudge) on backdrop press and Escape', () => {
+    const onDialogOpenChange = vi.fn()
+    const onDrawerOpenChange = vi.fn()
+    const { rerender } = render(
+      <Dialog
+        open
+        dismissible={false}
+        onOpenChange={onDialogOpenChange}
+        title="必读确认"
+        testId="unit-unsaved-dlg"
+      >
         <div>编辑内容</div>
       </Dialog>,
     )
@@ -770,9 +834,75 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     const dlg = screen.getByTestId('unit-unsaved-dlg')
     const backdrop = screen.getByTestId('unit-unsaved-dlg-backdrop')
     fireEvent.pointerDown(backdrop, { button: 0 })
-    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(onDialogOpenChange).not.toHaveBeenCalled()
     expect(dlg.getAttribute('data-swing-count')).toBe('1')
     expect(dlg.getAttribute('data-swing-parity')).toBe('odd')
+
+    fireEvent.keyDown(document.activeElement ?? dlg, { key: 'Escape' })
+    expect(onDialogOpenChange).not.toHaveBeenCalled()
+    expect(dlg.getAttribute('data-swing-count')).toBe('2')
+    expect(dlg.getAttribute('data-swing-parity')).toBe('even')
+
+    rerender(
+      <Drawer
+        open
+        unsavedChanges
+        side="bottom"
+        onOpenChange={onDrawerOpenChange}
+        title="未保存筛选"
+        testId="unit-unsaved-drawer"
+      >
+        <div>筛选草稿</div>
+      </Drawer>,
+    )
+
+    const drawer = screen.getByTestId('unit-unsaved-drawer')
+    const drawerBackdrop = screen.getByTestId('unit-unsaved-drawer-backdrop')
+    fireEvent.pointerDown(drawerBackdrop, { button: 0 })
+    expect(onDrawerOpenChange).not.toHaveBeenCalled()
+    expect(drawer.getAttribute('data-nudge-count')).toBe('1')
+    expect(drawer.getAttribute('data-nudge-parity')).toBe('odd')
+
+    fireEvent.pointerDown(drawerBackdrop, { button: 0 })
+    expect(onDrawerOpenChange).not.toHaveBeenCalled()
+    expect(drawer.getAttribute('data-nudge-count')).toBe('2')
+    expect(drawer.getAttribute('data-nudge-parity')).toBe('even')
+  })
+
+  it('renders AnimatedStateIcon silently on mount with asymmetric polarity and preserves RichCommentBox height across write/preview', () => {
+    const { rerender } = render(
+      <AnimatedStateIcon kind="bookmark" active={true} testId="unit-anim-icon" />,
+    )
+    const icon = screen.getByTestId('unit-anim-icon')
+    expect(icon.getAttribute('data-transition')).toBe('idle')
+
+    rerender(<AnimatedStateIcon kind="bookmark" active={false} testId="unit-anim-icon" />)
+    expect(icon.getAttribute('data-transition')).toBe('deactivate')
+
+    rerender(<AnimatedStateIcon kind="bookmark" active={true} testId="unit-anim-icon" />)
+    expect(icon.getAttribute('data-transition')).toBe('activate')
+
+    function RichHeightHarness() {
+      const [val, setVal] = useState('第一行\n第二行\n第三行')
+      return <RichCommentBox value={val} onValueChange={setVal} testId="unit-rich-h" />
+    }
+    render(<RichHeightHarness />)
+    const writeStage = screen
+      .getByTestId('unit-rich-h')
+      .querySelector<HTMLElement>('.dkf-rich-comment__write-stage')!
+    vi.spyOn(writeStage, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 156,
+      top: 0,
+      left: 0,
+      right: 400,
+      bottom: 156,
+      toJSON: () => ({}),
+    })
+    fireEvent.click(screen.getByTestId('unit-rich-h-mode-preview'))
+    expect(screen.getByTestId('unit-rich-h-preview').style.minHeight).toBe('156px')
   })
 
   it('handles MediaImage loading/spoiler/error states and routes internal links via DesignSystemLinkProvider', () => {
@@ -924,5 +1054,127 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     fireEvent.pointerDown(thumbTile, { button: 0, pointerId: 35, pointerType: 'mouse', clientX: 80, clientY: 70 })
     expect(thumbTile.querySelector(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')).not.toBeNull()
     fireEvent.pointerUp(thumbTile, { pointerId: 35, pointerType: 'mouse' })
+  })
+
+  it('retains overlay payloads while closing and advances FIFO alert/confirm queues cleanly on onExitComplete', async () => {
+    // 1. Low-level useRetainedOverlayValue freezes snapshot when open flips false and clears on clearRetained()
+    function RetentionProbe({
+      open,
+      severity,
+      title,
+    }: {
+      readonly open: boolean
+      readonly severity: string
+      readonly title: string
+    }) {
+      const { value, clearRetained } = useRetainedOverlayValue(open, { severity, title })
+      return (
+        <div>
+          <span data-testid="ret-sev">{value.severity}</span>
+          <span data-testid="ret-title">{value.title}</span>
+          <button type="button" data-testid="ret-clear" onClick={clearRetained}>
+            clear
+          </button>
+        </div>
+      )
+    }
+
+    const { rerender } = render(<RetentionProbe open severity="success" title="投稿发布成功" />)
+    expect(screen.getByTestId('ret-sev').textContent).toBe('success')
+    expect(screen.getByTestId('ret-title').textContent).toBe('投稿发布成功')
+
+    // Closing while parent simultaneously resets props to fallback defaults MUST retain the last open snapshot
+    rerender(<RetentionProbe open={false} severity="info" title="DokiDoki 提示您" />)
+    expect(screen.getByTestId('ret-sev').textContent).toBe('success')
+    expect(screen.getByTestId('ret-title').textContent).toBe('投稿发布成功')
+
+    // Once exit finishes (clearRetained), defaults take over cleanly
+    fireEvent.click(screen.getByTestId('ret-clear'))
+    expect(screen.getByTestId('ret-sev').textContent).toBe('info')
+    expect(screen.getByTestId('ret-title').textContent).toBe('DokiDoki 提示您')
+
+    // 2. useAlertQueue retains active entry while exiting, advances queued entry on onExitComplete, and supports interruptive reopen
+    const resolved: string[] = []
+    function QueueProbe() {
+      const { isOpen, currentAlert, showAlert, acknowledgeCurrent, onExitComplete } = useAlertQueue()
+      return (
+        <div>
+          <span data-testid="q-open">{String(isOpen)}</span>
+          <span data-testid="q-title">{currentAlert?.title ?? 'none'}</span>
+          <span data-testid="q-sev">{currentAlert?.severity ?? 'none'}</span>
+          <button
+            type="button"
+            data-testid="q-push-two"
+            onClick={() => {
+              void showAlert({ severity: 'success', title: '第一条成功', description: 'A' }).then(() =>
+                resolved.push('A'),
+              )
+              void showAlert({ severity: 'danger', title: '第二条高危', description: 'B' }).then(() =>
+                resolved.push('B'),
+              )
+            }}
+          >
+            push-two
+          </button>
+          <button
+            type="button"
+            data-testid="q-push-interrupt"
+            onClick={() => {
+              void showAlert({ severity: 'warning', title: '插队打断', description: 'C' }).then(() =>
+                resolved.push('C'),
+              )
+            }}
+          >
+            interrupt
+          </button>
+          <button type="button" data-testid="q-ack" onClick={acknowledgeCurrent}>
+            ack
+          </button>
+          <button type="button" data-testid="q-exit-done" onClick={onExitComplete}>
+            exit-done
+          </button>
+        </div>
+      )
+    }
+
+    render(<QueueProbe />)
+    fireEvent.click(screen.getByTestId('q-push-two'))
+    expect(screen.getByTestId('q-open').textContent).toBe('true')
+    expect(screen.getByTestId('q-title').textContent).toBe('第一条成功')
+
+    // Acknowledge A: Promise resolves immediately, isOpen flips false, YET currentAlert stays frozen as A during exit!
+    fireEvent.click(screen.getByTestId('q-ack'))
+    await waitFor(() => expect(resolved).toEqual(['A']))
+    expect(screen.getByTestId('q-open').textContent).toBe('false')
+    expect(screen.getByTestId('q-title').textContent).toBe('第一条成功')
+    expect(screen.getByTestId('q-sev').textContent).toBe('success')
+
+    // Exit completes -> B is promoted smoothly
+    fireEvent.click(screen.getByTestId('q-exit-done'))
+    expect(screen.getByTestId('q-open').textContent).toBe('true')
+    expect(screen.getByTestId('q-title').textContent).toBe('第二条高危')
+    expect(screen.getByTestId('q-sev').textContent).toBe('danger')
+
+    // Acknowledge B -> frozen during exit -> new alert C interrupts immediately mid-exit!
+    fireEvent.click(screen.getByTestId('q-ack'))
+    await waitFor(() => expect(resolved).toEqual(['A', 'B']))
+    expect(screen.getByTestId('q-open').textContent).toBe('false')
+    expect(screen.getByTestId('q-title').textContent).toBe('第二条高危')
+
+    fireEvent.click(screen.getByTestId('q-push-interrupt'))
+    expect(screen.getByTestId('q-open').textContent).toBe('true')
+    expect(screen.getByTestId('q-title').textContent).toBe('插队打断')
+
+    // Stale exit-done from previous modal while C is open MUST be ignored
+    fireEvent.click(screen.getByTestId('q-exit-done'))
+    expect(screen.getByTestId('q-open').textContent).toBe('true')
+    expect(screen.getByTestId('q-title').textContent).toBe('插队打断')
+
+    // Acknowledge C & complete exit -> clean release to null
+    fireEvent.click(screen.getByTestId('q-ack'))
+    await waitFor(() => expect(resolved).toEqual(['A', 'B', 'C']))
+    fireEvent.click(screen.getByTestId('q-exit-done'))
+    expect(screen.getByTestId('q-open').textContent).toBe('false')
+    expect(screen.getByTestId('q-title').textContent).toBe('none')
   })
 })

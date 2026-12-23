@@ -105,6 +105,7 @@ export function CommunityAppShell({
     toggleDarkMode,
     openSettingsCenter,
     registerSearchInput,
+    searchShortcutPulse,
     session,
     openLoginModal,
     signOut,
@@ -340,7 +341,17 @@ export function CommunityAppShell({
             children: <BrandLogo collapsed={compactBrand} />,
           })}
 
-          <div className="dkf-shell-search">
+          <div
+            className="dkf-shell-search"
+            data-testid="shell-search-wrap"
+            data-shortcut-pulse={
+              searchShortcutPulse > 0
+                ? searchShortcutPulse % 2 === 1
+                  ? 'odd'
+                  : 'even'
+                : undefined
+            }
+          >
             <Autocomplete
               inputRef={registerSearchInput}
               value={searchValue}

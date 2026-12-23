@@ -55,6 +55,7 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
   const [alertOpen, setAlertOpen] = useState(false)
   const [rightDrawerOpen, setRightDrawerOpen] = useState(false)
   const [bottomDrawerOpen, setBottomDrawerOpen] = useState(false)
+  const [bottomDrawerDirty, setBottomDrawerDirty] = useState(false)
   const [durationRange, setDurationRange] = useState<readonly [number, number]>([10, 75])
   const [drawerQuality, setDrawerQuality] = useState<'4k' | '1080p60' | '720p'>('1080p60')
   const [drawerSubtitles, setDrawerSubtitles] = useState(true)
@@ -387,6 +388,9 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
       <Dialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        onOpenChangeComplete={open => {
+          if (!open) setDialogDirty(false)
+        }}
         unsavedChanges={dialogDirty}
         title="编辑精选播单信息"
         description="内嵌 Portal 浮层 TagInput / Select（穿透零裁切）与未保存更改钟摆防呆守护。"
@@ -398,7 +402,6 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
               variant="tertiary"
               testId="dialog-force-cancel-btn"
               onClick={() => {
-                setDialogDirty(false)
                 setDialogOpen(false)
               }}
             >
@@ -408,7 +411,6 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
               variant="primary"
               testId="dialog-save-btn"
               onClick={() => {
-                setDialogDirty(false)
                 setDialogOpen(false)
                 pushToast('已保存播单设置', 'success')
               }}
@@ -520,18 +522,36 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
       <Drawer
         open={bottomDrawerOpen}
         onOpenChange={setBottomDrawerOpen}
+        onOpenChangeComplete={open => {
+          if (!open) setBottomDrawerDirty(false)
+        }}
+        unsavedChanges={bottomDrawerDirty}
         side="bottom"
         title="全站分区与清晰度筛选抽屉"
-        description="支持全表面向下手势拖拽阻尼回弹，矮屏下内部 ScrollArea 独立流畅滚动"
+        description="支持全表面向下手势拖拽阻尼回弹与未保存修改轴向弹性微震，矮屏下内部 ScrollArea 独立流畅滚动"
         closeLabel={t('common.close')}
         testId="playground-bottom-drawer"
         footer={
-          <Button variant="primary" shape="capsule" onClick={() => setBottomDrawerOpen(false)}>
+          <Button
+            variant="primary"
+            shape="capsule"
+            testId="bottom-drawer-apply-btn"
+            onClick={() => {
+              setBottomDrawerOpen(false)
+            }}
+          >
             应用筛选
           </Button>
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <Switch
+            checked={bottomDrawerDirty}
+            onCheckedChange={setBottomDrawerDirty}
+            testId="bottom-drawer-unsaved-switch"
+            label="启用未保存筛选防呆（unsavedChanges）"
+            description="开启后点击遮罩、按 Esc 或下滑均触发轴向弹性微震提醒，拒绝静默无响应"
+          />
           <Field label={`最高片长限制：${durationRange[1]} 分钟`}>
             <Slider
               value={durationRange}

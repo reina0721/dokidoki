@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { useDesignSystemMessages, useVisualViewportOffset } from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
+import { useAxialNudge } from './ModalShell.tsx'
 
 export type DrawerSide = 'right' | 'left' | 'bottom'
 export type DrawerSnapPoint = number | string
@@ -11,6 +12,7 @@ export type DrawerSnapPoint = number | string
 export interface DrawerProps {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
+  readonly onOpenChangeComplete?: (open: boolean) => void
   readonly side?: DrawerSide
   readonly snapPoints?: readonly DrawerSnapPoint[]
   readonly snapPoint?: DrawerSnapPoint | null
@@ -29,12 +31,14 @@ export interface DrawerProps {
 /**
  * Borderless Tier 2 specular acrylic Drawer (`Sheet`) powered by `@base-ui/react/drawer`:
  * - Supports `right`, `left`, and `bottom` full-surface swipe-to-dismiss (`swipeDirection`)
- *   with Flex-aware `ScrollArea` height propagation, optional dirty-form guard, and mobile
- *   soft-keyboard viewport lift (`useVisualViewportOffset`).
+ *   with Flex-aware `ScrollArea` height propagation and mobile soft-keyboard lift.
+ * - When `unsavedChanges={true}`, blocked outside clicks, Escape, or swipe attempts emit an
+ *   immediate directional axial rubber-band nudge (`data-nudge-parity`) rather than failing silently.
  */
 export function Drawer({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   side = 'right',
   snapPoints,
   snapPoint,
@@ -51,24 +55,41 @@ export function Drawer({
 }: DrawerProps) {
   const messages = useDesignSystemMessages()
   const swipeDirection = side === 'bottom' ? 'down' : side === 'left' ? 'left' : 'right'
+  const { nudgeCount, isNudging, nudgeParity, triggerNudge } = useAxialNudge(open)
   useVisualViewportOffset(open)
 
-  const handleOpenChange = (next: boolean) => {
-    if (!next && unsavedChanges) {
+  const attemptDismiss = () => {
+    if (unsavedChanges) {
       if (onBeforeDismiss) {
         void Promise.resolve(onBeforeDismiss()).then(allowed => {
-          if (allowed) onOpenChange(false)
+          if (allowed) {
+            onOpenChange(false)
+          } else {
+            triggerNudge()
+          }
         })
+      } else {
+        triggerNudge()
       }
       return
     }
-    onOpenChange(next)
+    onOpenChange(false)
+  }
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      attemptDismiss()
+      return
+    }
+    onOpenChange(true)
   }
 
   return (
     <BaseDrawer.Root
       open={open}
+      disablePointerDismissal={unsavedChanges}
       onOpenChange={handleOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
       swipeDirection={swipeDirection}
       snapPoints={snapPoints ? [...snapPoints] : undefined}
       snapPoint={snapPoint}
@@ -76,11 +97,22 @@ export function Drawer({
       onSnapPointChange={onSnapPointChange ? next => onSnapPointChange(next) : undefined}
     >
       <BaseDrawer.Portal>
-        <BaseDrawer.Backdrop className="dkf-overlay-backdrop dkf-drawer-backdrop" />
+        <BaseDrawer.Backdrop
+          data-testid={`${testId}-backdrop`}
+          className="dkf-overlay-backdrop dkf-drawer-backdrop"
+          onPointerDown={e => {
+            if (unsavedChanges && e.button === 0) {
+              attemptDismiss()
+            }
+          }}
+        />
         <BaseDrawer.Viewport className="dkf-drawer-viewport">
           <BaseDrawer.Popup
             data-testid={testId}
             data-unsaved={unsavedChanges ? 'true' : undefined}
+            data-nudging={isNudging ? 'true' : undefined}
+            data-nudge-count={unsavedChanges ? String(nudgeCount) : undefined}
+            data-nudge-parity={nudgeParity}
             className={[
               'dkf-acrylic',
               'dkf-acrylic--modal',

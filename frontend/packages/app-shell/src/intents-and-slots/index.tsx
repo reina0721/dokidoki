@@ -78,11 +78,6 @@ export const DEFAULT_BROWSING_PREFERENCES: BrowsingPreferencesSnapshot = {
   syncUrlSearch: true,
 }
 
-interface PendingAuthIntent {
-  readonly label: string
-  readonly action: () => void | Promise<void>
-}
-
 const AppShellContext = createContext<AppShellContextValue | null>(null)
 
 function resolveIsDark(themeType: VisualPreferencesSnapshot['themeType']): boolean {
@@ -194,13 +189,27 @@ export function AppShellProvider({
   const [session, setSession] = useState<AppShellSession>(initialSession)
   const [loginOpen, setLoginOpen] = useState(false)
   const [loginHandle, setLoginHandle] = useState('KiraCreator')
-  const [pendingIntent, setPendingIntent] = useState<PendingAuthIntent | null>(null)
+  const [pendingIntentLabel, setPendingIntentLabel] = useState<string | null>(null)
+  const pendingActionRef = useRef<(() => void | Promise<void>) | null>(null)
+  const [searchShortcutPulse, setSearchShortcutPulse] = useState(0)
 
   const { manager, items: toasts, pushToast, dismissToast, updateToast, promiseToast } =
     useToastQueue()
   const [toastPlacement, setToastPlacement] = useState<ToastPlacement>('bottom-right')
-  const { currentAlert, showAlert, acknowledgeCurrent } = useAlertQueue()
-  const { currentConfirm, confirm, settleCurrent } = useConfirmQueue()
+  const {
+    isOpen: alertOpen,
+    currentAlert,
+    showAlert,
+    acknowledgeCurrent,
+    onExitComplete: onAlertExitComplete,
+  } = useAlertQueue()
+  const {
+    isOpen: confirmOpen,
+    currentConfirm,
+    confirm,
+    settleCurrent,
+    onExitComplete: onConfirmExitComplete,
+  } = useConfirmQueue()
 
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => translate(locale, key, params),
@@ -228,6 +237,7 @@ export function AppShellProvider({
   const focusGlobalSearch = useCallback(() => {
     searchInputRef.current?.focus()
     searchInputRef.current?.select?.()
+    setSearchShortcutPulse(c => c + 1)
   }, [])
 
   useEffect(() => {
@@ -486,6 +496,8 @@ export function AppShellProvider({
   }, [])
 
   const openLoginModal = useCallback(() => {
+    pendingActionRef.current = null
+    setPendingIntentLabel(null)
     setLoginOpen(true)
   }, [])
 
@@ -495,7 +507,8 @@ export function AppShellProvider({
         void action()
         return
       }
-      setPendingIntent({ label: intentLabel, action })
+      pendingActionRef.current = action
+      setPendingIntentLabel(intentLabel)
       setLoginOpen(true)
     },
     [session.authenticated],
@@ -507,13 +520,13 @@ export function AppShellProvider({
       setSession({ authenticated: true, displayName: trimmed })
       setLoginOpen(false)
       pushToast(t('auth.welcomeBack', { name: trimmed }), 'success')
-      const queued = pendingIntent
-      setPendingIntent(null)
-      if (queued) {
-        await queued.action()
+      const queuedAction = pendingActionRef.current
+      pendingActionRef.current = null
+      if (queuedAction) {
+        await queuedAction()
       }
     },
-    [pendingIntent, pushToast, t],
+    [pushToast, t],
   )
 
   const signOut = useCallback(() => {
@@ -612,6 +625,7 @@ export function AppShellProvider({
       openSettingsCenter,
       registerSearchInput,
       focusGlobalSearch,
+      searchShortcutPulse,
       session,
       openLoginModal,
       signInWithDisplayName,
@@ -649,6 +663,7 @@ export function AppShellProvider({
       openSettingsCenter,
       registerSearchInput,
       focusGlobalSearch,
+      searchShortcutPulse,
       session,
       openLoginModal,
       signInWithDisplayName,
@@ -681,12 +696,15 @@ export function AppShellProvider({
               open={loginOpen}
               onOpenChange={open => {
                 setLoginOpen(open)
-                if (!open) setPendingIntent(null)
+                if (!open) pendingActionRef.current = null
+              }}
+              onOpenChangeComplete={open => {
+                if (!open) setPendingIntentLabel(null)
               }}
               title={t('auth.loginTitle')}
               description={
-                pendingIntent
-                  ? t('auth.continueAfterLogin', { action: pendingIntent.label })
+                pendingIntentLabel
+                  ? t('auth.continueAfterLogin', { action: pendingIntentLabel })
                   : undefined
               }
               closeLabel={t('common.close')}
@@ -711,8 +729,8 @@ export function AppShellProvider({
                     variant="tertiary"
                     shape="capsule"
                     onClick={() => {
+                      pendingActionRef.current = null
                       setLoginOpen(false)
-                      setPendingIntent(null)
                     }}
                   >
                     {t('common.cancel')}
@@ -730,9 +748,13 @@ export function AppShellProvider({
             </Dialog>
 
             <AlertModal
-              open={Boolean(currentAlert)}
+              open={alertOpen}
               onAcknowledge={acknowledgeCurrent}
+              onOpenChangeComplete={open => {
+                if (!open) onAlertExitComplete()
+              }}
               severity={currentAlert?.severity ?? 'info'}
+              dismissible={currentAlert?.dismissible}
               title={currentAlert?.title ?? t('alert.defaultTitle')}
               description={currentAlert?.description ?? ''}
               acknowledgeLabel={currentAlert?.acknowledgeLabel ?? t('alert.acknowledge')}
@@ -741,9 +763,12 @@ export function AppShellProvider({
             />
 
             <AlertDialog
-              open={Boolean(currentConfirm)}
+              open={confirmOpen}
               onOpenChange={open => {
                 if (!open && currentConfirm) settleCurrent(false, currentConfirm.id)
+              }}
+              onOpenChangeComplete={open => {
+                if (!open) onConfirmExitComplete()
               }}
               severity={currentConfirm?.severity ?? 'warning'}
               title={currentConfirm?.title ?? t('alert.defaultTitle')}

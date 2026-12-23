@@ -46,15 +46,15 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
   }) => {
     await page.goto('/dev/components', { waitUntil: 'networkidle' })
 
-    // 1. Async button width lock (0px jump)
+    // 1. Async button width lock (0px layout shift while aria-busy="true", independent of press scale return)
     const asyncBtn = page.getByTestId('playground-async-btn')
     await expect(asyncBtn).toBeVisible()
-    const beforeBox = await asyncBtn.boundingBox()
+    const beforeWidth = await asyncBtn.evaluate(el => (el as HTMLElement).offsetWidth)
     await asyncBtn.click()
-    const busyBox = await asyncBtn.boundingBox()
-    expect(beforeBox).not.toBeNull()
-    expect(busyBox).not.toBeNull()
-    expect(Math.abs((busyBox?.width ?? 0) - (beforeBox?.width ?? 0))).toBeLessThanOrEqual(0.5)
+    await expect(asyncBtn).toHaveAttribute('aria-busy', 'true')
+    const busyWidth = await asyncBtn.evaluate(el => (el as HTMLElement).offsetWidth)
+    expect(beforeWidth).toBeGreaterThan(0)
+    expect(Math.abs(busyWidth - beforeWidth)).toBeLessThanOrEqual(0.5)
 
     // 2. Password reveal toggle & TagInput Enter creation
     const pwdField = page.getByTestId('playground-password-field')
@@ -336,10 +336,66 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     expect(hubAudit.shadingCount).toBeGreaterThanOrEqual(2)
     expect(hubAudit.overflow).toBe(false)
 
-    // 2. AlertModal outside-click pendulum swing (odd -> even re-trigger without closing)
-    await page.getByTestId('dev-hub-alert-info').click()
+    // 2. Risk-tiered AlertModal: L1 success soft-dismiss (vibrant non-grayscale backdrop) vs L2 mandatory pendulum swing (outside click + Escape)
+    // Also verify Exit Payload Retention on EVERY frame of [data-ending-style] (zero template fallback flash, zero root-swap animation kill)
+    await page.getByTestId('dev-hub-alert-success').click()
     const alertModal = page.getByTestId('shell-alert-modal')
     await expect(alertModal).toBeVisible()
+    await expect(alertModal).toHaveAttribute('data-dismissible', 'true')
+    const softBackdropFilter = await page
+      .getByTestId('shell-alert-modal-backdrop')
+      .evaluate(el => getComputedStyle(el).backdropFilter)
+    expect(softBackdropFilter).not.toContain('grayscale')
+
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="shell-alert-modal"]') as HTMLElement | null
+      const samples: Array<{ title: string; desc: string; severity: string | null; dismissible: string | null; ending: boolean }> = []
+      ;(window as unknown as { __dkfExitLog?: typeof samples }).__dkfExitLog = samples
+      if (!el) return
+      const record = () => {
+        if (!el.isConnected) return
+        if (el.hasAttribute('data-ending-style')) {
+          samples.push({
+            title: el.querySelector('.dkf-alert-modal__title')?.textContent?.trim() ?? '',
+            desc: el.querySelector('.dkf-alert-modal__desc')?.textContent?.trim() ?? '',
+            severity: el.getAttribute('data-severity'),
+            dismissible: el.getAttribute('data-dismissible'),
+            ending: true,
+          })
+        }
+      }
+      const mo = new MutationObserver(record)
+      mo.observe(el, { attributes: true, subtree: true, childList: true, characterData: true })
+      const tick = () => {
+        record()
+        if (el.isConnected) {
+          requestAnimationFrame(tick)
+        } else {
+          mo.disconnect()
+        }
+      }
+      requestAnimationFrame(tick)
+    })
+    await page.mouse.click(36, 36)
+    await expect(alertModal).toBeHidden()
+    const softExitSamples = await page.evaluate(
+      () => (window as unknown as { __dkfExitLog?: Array<{ title: string; desc: string; severity: string | null; dismissible: string | null; ending: boolean }> }).__dkfExitLog ?? [],
+    )
+    expect(softExitSamples.length).toBeGreaterThan(0)
+    for (const s of softExitSamples) {
+      expect(s.title).toBe('投稿发布成功')
+      expect(s.desc.length).toBeGreaterThan(6)
+      expect(s.severity).toBe('success')
+      expect(s.dismissible).toBe('true')
+    }
+
+    await page.getByTestId('dev-hub-alert-mandatory').click()
+    await expect(alertModal).toBeVisible()
+    await expect(alertModal).toHaveAttribute('data-dismissible', 'false')
+    const blockingBackdropFilter = await page
+      .getByTestId('shell-alert-modal-backdrop')
+      .evaluate(el => getComputedStyle(el).backdropFilter)
+    expect(blockingBackdropFilter).toContain('grayscale')
 
     await page.mouse.click(36, 36)
     await expect(alertModal).toHaveAttribute('data-swing-count', '1')
@@ -355,8 +411,91 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await page.mouse.click(36, 36)
     await expect(alertModal).toHaveAttribute('data-swing-count', '2')
     await expect(alertModal).toHaveAttribute('data-swing-parity', 'even')
+
+    await page.keyboard.press('Escape')
+    await expect(alertModal).toBeVisible()
+    await expect(alertModal).toHaveAttribute('data-swing-count', '3')
+    await expect(alertModal).toHaveAttribute('data-swing-parity', 'odd')
+
+    // Mandatory L2 alert MUST play [data-ending-style] with original title & dismissible="false" (never root-swap unmount)
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="shell-alert-modal"]') as HTMLElement | null
+      const samples: Array<{ title: string; desc: string; severity: string | null; dismissible: string | null }> = []
+      ;(window as unknown as { __dkfMandatoryExitLog?: typeof samples }).__dkfMandatoryExitLog = samples
+      if (!el) return
+      const record = () => {
+        if (!el.isConnected) return
+        if (el.hasAttribute('data-ending-style')) {
+          samples.push({
+            title: el.querySelector('.dkf-alert-modal__title')?.textContent?.trim() ?? '',
+            desc: el.querySelector('.dkf-alert-modal__desc')?.textContent?.trim() ?? '',
+            severity: el.getAttribute('data-severity'),
+            dismissible: el.getAttribute('data-dismissible'),
+          })
+        }
+      }
+      const mo = new MutationObserver(record)
+      mo.observe(el, { attributes: true, subtree: true, childList: true, characterData: true })
+      const tick = () => {
+        record()
+        if (el.isConnected) requestAnimationFrame(tick)
+        else mo.disconnect()
+      }
+      requestAnimationFrame(tick)
+    })
     await page.getByTestId('shell-alert-modal-ack').click()
     await expect(alertModal).toBeHidden()
+    const mandatoryExitSamples = await page.evaluate(
+      () => (window as unknown as { __dkfMandatoryExitLog?: Array<{ title: string; desc: string; severity: string | null; dismissible: string | null }> }).__dkfMandatoryExitLog ?? [],
+    )
+    expect(mandatoryExitSamples.length).toBeGreaterThan(0)
+    for (const s of mandatoryExitSamples) {
+      expect(s.title).toContain('恢复码')
+      expect(s.desc.length).toBeGreaterThan(6)
+      expect(s.dismissible).toBe('false')
+    }
+
+    // Global Confirm AlertDialog MUST retain danger severity & original title during [data-ending-style]
+    await page.getByTestId('dev-hub-confirm-btn').click()
+    const confirmModal = page.getByTestId('shell-confirm-dialog')
+    await expect(confirmModal).toBeVisible()
+    await expect(confirmModal).toHaveAttribute('data-severity', 'danger')
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="shell-confirm-dialog"]') as HTMLElement | null
+      const samples: Array<{ title: string; desc: string; severity: string | null }> = []
+      ;(window as unknown as { __dkfConfirmExitLog?: typeof samples }).__dkfConfirmExitLog = samples
+      if (!el) return
+      const record = () => {
+        if (!el.isConnected) return
+        if (el.hasAttribute('data-ending-style')) {
+          samples.push({
+            title: el.querySelector('.dkf-alert-modal__title')?.textContent?.trim() ?? '',
+            desc: el.querySelector('.dkf-alert-modal__desc')?.textContent?.trim() ?? '',
+            severity: el.getAttribute('data-severity'),
+          })
+        }
+      }
+      const mo = new MutationObserver(record)
+      mo.observe(el, { attributes: true, subtree: true, childList: true, characterData: true })
+      const tick = () => {
+        record()
+        if (el.isConnected) requestAnimationFrame(tick)
+        else mo.disconnect()
+      }
+      requestAnimationFrame(tick)
+    })
+    await page.getByTestId('shell-confirm-dialog-cancel').click()
+    await expect(confirmModal).toBeHidden()
+    const confirmExitSamples = await page.evaluate(
+      () => (window as unknown as { __dkfConfirmExitLog?: Array<{ title: string; desc: string; severity: string | null }> }).__dkfConfirmExitLog ?? [],
+    )
+    expect(confirmExitSamples.length).toBeGreaterThan(0)
+    for (const s of confirmExitSamples) {
+      expect(s.severity).toBe('danger')
+      expect(s.title.length).toBeGreaterThan(0)
+      expect(s.title).not.toMatch(/DokiDoki (?:提示您|Notice)/)
+      expect(s.desc.length).toBeGreaterThan(4)
+    }
 
     // 3. Semantic colored-glow Toasts render distinct computed text ink & glow per severity
     await page.getByTestId('dev-hub-toast-success').click()
@@ -504,13 +643,91 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await expect(nestedSuggestions).toBeHidden()
     await expect(demoDialog).toBeVisible()
 
-    // Toggle unsavedChanges on -> blank-space backdrop click swings instead of dismissing
+    // Toggle unsavedChanges on -> blank-space backdrop click and Escape swing instead of dismissing
     await page.getByTestId('dialog-unsaved-switch').click()
     await page.mouse.click(20, 20)
     await expect(demoDialog).toBeVisible()
     await expect(demoDialog).toHaveAttribute('data-swing-count', '1')
+    await page.keyboard.press('Escape')
+    await expect(demoDialog).toBeVisible()
+    await expect(demoDialog).toHaveAttribute('data-swing-count', '2')
     await page.getByTestId('dialog-force-cancel-btn').click()
     await expect(demoDialog).toBeHidden()
+
+    // 2b. RichCommentBox preserves height across Write -> Preview (0px collapse)
+    const richWriteStage = page.getByTestId('playground-rich-comment').locator('.dkf-rich-comment__write-stage')
+    await richWriteStage.scrollIntoViewIfNeeded()
+    const writeH = (await richWriteStage.boundingBox())?.height ?? 0
+    await page.getByTestId('playground-rich-comment-mode-preview').click()
+    const previewH = (await page.getByTestId('playground-rich-comment-preview').boundingBox())?.height ?? 0
+    expect(writeH).toBeGreaterThan(80)
+    expect(previewH).toBeGreaterThanOrEqual(Math.floor(writeH) - 1)
+    await page.getByTestId('playground-rich-comment-mode-write').click()
+
+    // 2c. Slider overscroll rubber-banding stretches track via pure transform and releases cleanly
+    const sliderTrack = page.getByTestId('playground-slider-buffered').locator('.dkf-slider__track')
+    await sliderTrack.scrollIntoViewIfNeeded()
+    const sBox = await sliderTrack.boundingBox()
+    expect(sBox).not.toBeNull()
+    await page.mouse.move(sBox!.x + sBox!.width * 0.5, sBox!.y + sBox!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(sBox!.x + sBox!.width + 80, sBox!.y + sBox!.height / 2, { steps: 4 })
+    const overscrollState = await sliderTrack.evaluate(el => ({
+      overscrolling: el.dataset.overscrolling ?? '',
+      transform: el.style.transform,
+    }))
+    expect(overscrollState.overscrolling).toBe('end')
+    expect(overscrollState.transform).toContain('translate3d(')
+    await page.mouse.up()
+    await expect.poll(() => sliderTrack.evaluate(el => el.dataset.overscrolling ?? '')).toBe('')
+
+    // 2d. Lightbox 1x pull-down-to-dismiss gesture dims backdrop and exits smoothly without snapping back to (0,0) or flashing opaque black
+    await page.getByTestId('open-lightbox-btn').scrollIntoViewIfNeeded()
+    await page.getByTestId('open-lightbox-btn').click()
+    const lbPopup = page.getByTestId('playground-lightbox')
+    await expect(lbPopup).toBeVisible()
+    const lbStage = page.getByTestId('playground-lightbox-stage')
+    const lbBox = await lbStage.boundingBox()
+    expect(lbBox).not.toBeNull()
+    const cx = lbBox!.x + lbBox!.width / 2
+    const cy = lbBox!.y + lbBox!.height / 2
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx, cy + 165, { steps: 6 })
+    await page.evaluate(() => {
+      const popup = document.querySelector('[data-testid="playground-lightbox"]') as HTMLElement | null
+      const media = document.querySelector('[data-testid="playground-lightbox-media"]') as HTMLElement | null
+      const samples: Array<{ transform: string; bg: string }> = []
+      ;(window as unknown as { __dkfLbExitLog?: typeof samples }).__dkfLbExitLog = samples
+      if (!popup || !media) return
+      const record = () => {
+        if (!popup.isConnected) return
+        if (popup.hasAttribute('data-ending-style')) {
+          samples.push({
+            transform: media.style.transform,
+            bg: popup.style.backgroundColor,
+          })
+        }
+      }
+      const mo = new MutationObserver(record)
+      mo.observe(popup, { attributes: true })
+      const tick = () => {
+        record()
+        if (popup.isConnected) requestAnimationFrame(tick)
+        else mo.disconnect()
+      }
+      requestAnimationFrame(tick)
+    })
+    await page.mouse.up()
+    await expect(lbPopup).toBeHidden()
+    const lbExitSamples = await page.evaluate(
+      () => (window as unknown as { __dkfLbExitLog?: Array<{ transform: string; bg: string }> }).__dkfLbExitLog ?? [],
+    )
+    expect(lbExitSamples.length).toBeGreaterThan(0)
+    for (const s of lbExitSamples) {
+      expect(s.transform).not.toContain('translate3d(0.0px, 0.0px, 0)')
+      expect(s.bg).not.toBe('')
+    }
 
     // 3. 24-item DropdownMenu stays viewport-bounded and scrollable
     await page.getByTestId('open-long-dropdown-btn').click()
@@ -604,7 +821,23 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     })
     expect(drawerScrollOk).toBe(true)
     await page.getByTestId('bottom-drawer-last-switch').click()
+
+    // Scroll back to top of bottom drawer, enable unsavedChanges -> backdrop press & Escape emit axial nudge
+    await drawerViewport.evaluate(el => {
+      el.scrollTop = 0
+    })
+    await page.getByTestId('bottom-drawer-unsaved-switch').click()
+    const bottomDrawer = page.getByTestId('playground-bottom-drawer')
+    await page.mouse.click(20, 20)
+    await expect(bottomDrawer).toBeVisible()
+    await expect(bottomDrawer).toHaveAttribute('data-nudge-count', '1')
+    await expect(bottomDrawer).toHaveAttribute('data-nudge-parity', 'odd')
     await page.keyboard.press('Escape')
+    await expect(bottomDrawer).toBeVisible()
+    await expect(bottomDrawer).toHaveAttribute('data-nudge-count', '2')
+    await expect(bottomDrawer).toHaveAttribute('data-nudge-parity', 'even')
+    await page.getByTestId('bottom-drawer-apply-btn').click()
+    await expect(bottomDrawer).toBeHidden()
 
     // 6. Final SPA hop back to / via BrandLogo preserving in-memory marker
     await page.locator('.dkf-shell-brand').first().click()

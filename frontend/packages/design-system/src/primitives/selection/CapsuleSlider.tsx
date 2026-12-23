@@ -1,6 +1,7 @@
 import {
   useEffect,
   useRef,
+  useState,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -38,14 +39,26 @@ function isElementRtl(el: HTMLElement | null): boolean {
   return false
 }
 
+function isReducedMotionPreferred(): boolean {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.reducedMotion === 'true') {
+    return true
+  }
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  }
+  return false
+}
+
 const TOUCH_LONG_PRESS_RESET_MS = 500
+const BIPOLAR_MAGNETIC_SNAP_RATIO = 0.018
+const PROGRAMMATIC_RESET_TRANSITION_MS = 210
 
 /**
  * KIRAKIRA-Cerasus compact dual-layer `clip-path` CapsuleSlider (scoped to media/danmaku overlays):
  * - Aligned to the `32 / 38 / 44px` control height grid (`size="sm" | "md" | "lg"`).
- * - Supports standard `[min -> value]` sweep, bipolar `[origin <-> value]` sweep, and full RTL mirroring.
- * - Supports 1:1 `setPointerCapture` scrubbing, keyboard arrows/Home/End, middle-click reset,
- *   and `500ms` touch long-press reset.
+ * - Supports standard `[min -> value]` sweep, bipolar `[origin <-> value]` sweep with pointer
+ *   magnetic detent, pure-`transform` hyperbolic overscroll rubber-banding, and full RTL mirroring.
+ * - Middle-click, double-click, and `500ms` touch long-press glide smoothly back to `resetValue`.
  */
 export function CapsuleSlider({
   id: propId,
@@ -68,6 +81,8 @@ export function CapsuleSlider({
   const railRef = useRef<HTMLDivElement>(null)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null)
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [resetting, setResetting] = useState(false)
 
   const span = Math.max(1e-6, max - min)
   const ratio = clamp((value - min) / span, 0, 1)
@@ -85,21 +100,78 @@ export function CapsuleSlider({
     longPressStartRef.current = null
   }
 
-  useEffect(() => cancelLongPress, [])
+  const releaseOverscroll = (animated: boolean) => {
+    const el = railRef.current
+    if (!el) return
+    if (!el.dataset.overscrolling && !el.style.transform) return
+    delete el.dataset.overscrolling
+    el.style.transition = animated ? 'transform 220ms var(--dkf-ease-out-damped)' : 'none'
+    el.style.transform = ''
+  }
+
+  const applyOverscroll = (clientX: number, rect: DOMRect) => {
+    const el = railRef.current
+    if (!el || isReducedMotionPreferred()) return
+    let overflowPx = 0
+    if (clientX < rect.left) {
+      overflowPx = clientX - rect.left
+    } else if (clientX > rect.right) {
+      overflowPx = clientX - rect.right
+    }
+    if (overflowPx === 0) {
+      releaseOverscroll(true)
+      return
+    }
+    const pullX = Math.tanh(overflowPx / 90) * 5
+    const stretch = Math.min(1, Math.abs(overflowPx) / 90)
+    const scaleX = 1 + stretch * 0.016
+    const scaleY = 1 - stretch * 0.022
+    el.dataset.overscrolling = overflowPx < 0 ? 'start' : 'end'
+    el.style.transition = 'none'
+    el.style.transformOrigin = overflowPx < 0 ? 'right center' : 'left center'
+    el.style.transform = `translate3d(${pullX.toFixed(2)}px, 0, 0) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`
+  }
+
+  const triggerReset = () => {
+    if (isDisabled || resetValue === undefined) return
+    releaseOverscroll(false)
+    setResetting(true)
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
+    resetTimerRef.current = setTimeout(() => {
+      setResetting(false)
+      resetTimerRef.current = null
+    }, PROGRAMMATIC_RESET_TRANSITION_MS)
+    onValueChange(resetValue)
+  }
+
+  useEffect(() => {
+    return () => {
+      cancelLongPress()
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
+    }
+  }, [])
 
   const commitRatio = (nextRatio: number) => {
-    const raw = min + clamp(nextRatio, 0, 1) * span
+    const clampedRatio = clamp(nextRatio, 0, 1)
+    if (hasBipolar && Math.abs(clampedRatio - originRatio) <= BIPOLAR_MAGNETIC_SNAP_RATIO) {
+      onValueChange(origin)
+      return
+    }
+    const raw = min + clampedRatio * span
     const snapped = Math.round((raw - min) / step) * step + min
     const decimals = (String(step).split('.')[1] ?? '').length
     const rounded = Number(clamp(snapped, min, max).toFixed(decimals))
     onValueChange(rounded)
   }
 
-  const updateFromClientX = (clientX: number) => {
+  const updateFromClientX = (clientX: number, allowOverscroll = false) => {
     const el = railRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
     if (rect.width <= 0) return
+    if (allowOverscroll) {
+      applyOverscroll(clientX, rect)
+    }
     const rawRatio = isElementRtl(el)
       ? (rect.right - clientX) / rect.width
       : (clientX - rect.left) / rect.width
@@ -110,7 +182,7 @@ export function CapsuleSlider({
     if (isDisabled) return
     if (e.button === 1) {
       e.preventDefault()
-      if (resetValue !== undefined) onValueChange(resetValue)
+      triggerReset()
       return
     }
     if (e.button !== 0) return
@@ -122,12 +194,12 @@ export function CapsuleSlider({
       longPressTimerRef.current = setTimeout(() => {
         longPressTimerRef.current = null
         longPressStartRef.current = null
-        onValueChange(resetValue)
+        triggerReset()
       }, TOUCH_LONG_PRESS_RESET_MS)
       return
     }
 
-    updateFromClientX(e.clientX)
+    updateFromClientX(e.clientX, false)
   }
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -140,7 +212,7 @@ export function CapsuleSlider({
       if (dist <= 6) return
       cancelLongPress()
     }
-    updateFromClientX(e.clientX)
+    updateFromClientX(e.clientX, true)
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -180,6 +252,7 @@ export function CapsuleSlider({
       aria-disabled={isDisabled || undefined}
       aria-describedby={fieldCtrl.ariaDescribedBy}
       data-testid={testId}
+      data-resetting={resetting ? 'true' : undefined}
       className={[
         'dkf-capsule-slider',
         size === 'sm' ? 'dkf-capsule-slider--sm' : size === 'lg' ? 'dkf-capsule-slider--lg' : null,
@@ -190,15 +263,17 @@ export function CapsuleSlider({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={e => {
+        releaseOverscroll(true)
         if (longPressTimerRef.current) {
           cancelLongPress()
-          updateFromClientX(e.clientX)
+          updateFromClientX(e.clientX, false)
         }
       }}
-      onPointerCancel={cancelLongPress}
-      onDoubleClick={() => {
-        if (!isDisabled && resetValue !== undefined) onValueChange(resetValue)
+      onPointerCancel={() => {
+        cancelLongPress()
+        releaseOverscroll(true)
       }}
+      onDoubleClick={triggerReset}
       onKeyDown={handleKeyDown}
     >
       <div className="dkf-capsule-slider__layer dkf-capsule-slider__layer--base" aria-hidden="true">

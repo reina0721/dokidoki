@@ -1,5 +1,6 @@
 import { NumberField as BaseNumberField } from '@base-ui/react/number-field'
 import { Minus, Plus } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import {
   useDesignSystemMessages,
@@ -30,7 +31,8 @@ export interface NumberFieldProps {
 /**
  * Borderless recessed numeric stepper powered by `@base-ui/react/number-field`,
  * aligned to the `32 / 38 / 44px` control grid, integrated with `<Field>`,
- * unified `InputShell` focus/headshake feedback, and standard `xs`/`sm` SoftIconButtons.
+ * unified `InputShell` focus/headshake feedback, directional step micro-roll,
+ * and subtle boundary-limit nudge when pressing past `min` / `max`.
  */
 export function NumberField({
   id: propId,
@@ -59,6 +61,27 @@ export function NumberField({
   const { shakeParity } = useValidationShake(shakeTrigger)
   const stepBtnSize = size === 'lg' ? 'sm' : 'xs'
 
+  const inputElRef = useRef<HTMLInputElement | null>(null)
+  const prevValRef = useRef<number | null>(value)
+  const rollSeqRef = useRef(0)
+  const [boundaryCount, setBoundaryCount] = useState(0)
+
+  const triggerBoundaryNudge = () => {
+    setBoundaryCount(c => c + 1)
+  }
+
+  const boundaryParity =
+    boundaryCount > 0 ? (boundaryCount % 2 === 1 ? 'odd' : 'even') : undefined
+
+  useLayoutEffect(() => {
+    const prev = prevValRef.current
+    prevValRef.current = value
+    if (prev === null || value === null || prev === value || !inputElRef.current) return
+    rollSeqRef.current += 1
+    inputElRef.current.dataset.stepDir = value > prev ? 'up' : 'down'
+    inputElRef.current.dataset.stepParity = rollSeqRef.current % 2 === 1 ? 'odd' : 'even'
+  }, [value])
+
   return (
     <BaseNumberField.Root
       id={fieldCtrl.id}
@@ -73,6 +96,7 @@ export function NumberField({
       <BaseNumberField.Group
         data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         data-dkf-shake={shakeParity}
+        data-boundary-nudge={boundaryParity}
         className={[
           'dkf-input-shell',
           'dkf-number-field',
@@ -85,7 +109,15 @@ export function NumberField({
         {!compact ? (
           <BaseNumberField.Decrement
             render={
-              <SoftIconButton size={stepBtnSize} label={decrementLabel ?? messages.decrease}>
+              <SoftIconButton
+                size={stepBtnSize}
+                label={decrementLabel ?? messages.decrease}
+                onPointerDown={() => {
+                  if (min !== undefined && value !== null && value <= min) {
+                    triggerBoundaryNudge()
+                  }
+                }}
+              >
                 <Minus size={13} />
               </SoftIconButton>
             }
@@ -93,16 +125,34 @@ export function NumberField({
         ) : null}
         {prefix ? <span className="dkf-number-field__prefix">{prefix}</span> : null}
         <BaseNumberField.Input
-          ref={el => fieldCtrl.bindFocusTarget(el)}
+          ref={el => {
+            inputElRef.current = el
+            fieldCtrl.bindFocusTarget(el)
+          }}
           aria-label={ariaLabel}
           aria-invalid={fieldCtrl.invalid || undefined}
           aria-describedby={fieldCtrl.ariaDescribedBy}
           className="dkf-number-field__input"
+          onKeyDown={e => {
+            if (e.key === 'ArrowUp' && max !== undefined && value !== null && value >= max) {
+              triggerBoundaryNudge()
+            } else if (e.key === 'ArrowDown' && min !== undefined && value !== null && value <= min) {
+              triggerBoundaryNudge()
+            }
+          }}
         />
         {!compact ? (
           <BaseNumberField.Increment
             render={
-              <SoftIconButton size={stepBtnSize} label={incrementLabel ?? messages.increase}>
+              <SoftIconButton
+                size={stepBtnSize}
+                label={incrementLabel ?? messages.increase}
+                onPointerDown={() => {
+                  if (max !== undefined && value !== null && value >= max) {
+                    triggerBoundaryNudge()
+                  }
+                }}
+              >
                 <Plus size={13} />
               </SoftIconButton>
             }

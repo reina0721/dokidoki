@@ -101,17 +101,35 @@ export function FeedbackSection({
             <Button
               size="sm"
               variant="primary"
-              testId="open-swing-alert-btn"
+              severity="success"
+              testId="open-soft-alert-btn"
               onClick={() =>
                 void showAlert({
-                  severity: 'info',
-                  title: t('alert.defaultTitle'),
-                  description: <em>没有内容。尝试点击弹窗外空白区域观察顶部轴心钟摆摇晃效果。</em>,
+                  severity: 'success',
+                  title: '投稿发布成功',
+                  description: '零损失成功回执保留背景色彩并带翠绿柔光，点击外部空白或按 Esc 可顺滑收起。',
                   acknowledgeLabel: t('alert.acknowledge'),
                 })
               }
             >
-              显示警告提示框（点空白摇晃）
+              成功轻回执（点空白关闭）
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              severity="warning"
+              testId="open-swing-alert-btn"
+              onClick={() =>
+                void showAlert({
+                  severity: 'warning',
+                  dismissible: false,
+                  title: t('alert.defaultTitle'),
+                  description: <em>高风险 / 必读提示启用去饱和聚焦幕布，点击外部空白或按 Esc 触发顶部轴心钟摆摇晃。</em>,
+                  acknowledgeLabel: t('alert.acknowledge'),
+                })
+              }
+            >
+              必读阻断框（点空白摇晃）
             </Button>
             <Button
               size="sm"

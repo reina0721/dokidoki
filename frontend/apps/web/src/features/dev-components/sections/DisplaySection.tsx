@@ -267,7 +267,7 @@ export function DisplaySection({
 
           <div className="dkf-pg-row" style={{ justifyContent: 'space-between', paddingTop: '4px' }}>
             <span style={{ fontSize: '12.5px', fontWeight: 650, color: 'var(--dkf-text-2)' }}>
-              60fps 焦点缩放 + 边界钳制 + 底部胶片缩略图条灯箱（画廊使用标准 ThumbCard 无障碍触发）
+              60fps 焦点缩放 + 速度识别快划切图 + 1x 下拉阻尼收起灯箱（画廊使用标准 ThumbCard 无障碍触发）
             </span>
             <Button
               size="sm"

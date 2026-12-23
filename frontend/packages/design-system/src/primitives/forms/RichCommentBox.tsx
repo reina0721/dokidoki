@@ -126,10 +126,28 @@ export function RichCommentBox({
   const isDisabled = fieldCtrl.disabled
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const writeStageRef = useRef<HTMLDivElement | null>(null)
   const [mode, setMode] = useState<'write' | 'preview'>('write')
+  const [lockedPreviewMinH, setLockedPreviewMinH] = useState<number | null>(null)
   const [mentionOpen, setMentionOpen] = useState(false)
   const [timecodeOpen, setTimecodeOpen] = useState(false)
   const [jumpSeconds, setJumpSeconds] = useState(defaultTimecodeSeconds)
+
+  const handleModeChange = (nextMode: 'write' | 'preview') => {
+    if (nextMode === 'preview' && mode === 'write') {
+      const stageEl = writeStageRef.current
+      if (stageEl) {
+        const measured = Math.max(
+          Math.round(stageEl.getBoundingClientRect().height),
+          stageEl.offsetHeight,
+        )
+        if (measured > 0) {
+          setLockedPreviewMinH(measured)
+        }
+      }
+    }
+    setMode(nextMode)
+  }
 
   const wrapSelection = (before: string, after: string = before, fallbackText = '文本') => {
     const el = textareaRef.current
@@ -204,7 +222,7 @@ export function RichCommentBox({
           size="sm"
           ariaLabel="Comment editor mode"
           value={mode}
-          onValueChange={setMode}
+          onValueChange={handleModeChange}
           disabled={isDisabled}
           testId={`${testId}-mode`}
           options={[
@@ -356,40 +374,46 @@ export function RichCommentBox({
       </div>
 
       {mode === 'write' ? (
-        <Textarea
-          ref={textareaRef}
-          id={fieldCtrl.id}
-          value={value}
-          onValueChange={onValueChange}
-          placeholder={placeholder}
-          maxLength={maxLength}
-          minRows={3}
-          maxRows={7}
-          invalid={fieldCtrl.invalid}
-          disabled={isDisabled}
-          onKeyDown={handleEditorKeyDown}
-          onSubmitShortcut={() => {
-            void handleTriggerSubmit()
-          }}
-          testId={`${testId}-textarea`}
-          toolbar={
-            onSubmit ? (
-              <Button
-                size="sm"
-                variant="primary"
-                shape="capsule"
-                disabled={isDisabled || value.trim().length === 0}
-                leadingIcon={<Send size={13} />}
-                testId={`${testId}-submit`}
-                onAsyncClick={handleTriggerSubmit}
-              >
-                {submitLabel ?? messages.confirm}
-              </Button>
-            ) : undefined
-          }
-        />
+        <div ref={writeStageRef} className="dkf-rich-comment__write-stage">
+          <Textarea
+            ref={textareaRef}
+            id={fieldCtrl.id}
+            value={value}
+            onValueChange={onValueChange}
+            placeholder={placeholder}
+            maxLength={maxLength}
+            minRows={3}
+            maxRows={7}
+            invalid={fieldCtrl.invalid}
+            disabled={isDisabled}
+            onKeyDown={handleEditorKeyDown}
+            onSubmitShortcut={() => {
+              void handleTriggerSubmit()
+            }}
+            testId={`${testId}-textarea`}
+            toolbar={
+              onSubmit ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  shape="capsule"
+                  disabled={isDisabled || value.trim().length === 0}
+                  leadingIcon={<Send size={13} />}
+                  testId={`${testId}-submit`}
+                  onAsyncClick={handleTriggerSubmit}
+                >
+                  {submitLabel ?? messages.confirm}
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       ) : (
-        <div className="dkf-rich-comment__preview" data-testid={`${testId}-preview`}>
+        <div
+          className="dkf-rich-comment__preview"
+          data-testid={`${testId}-preview`}
+          style={lockedPreviewMinH ? { minHeight: `${lockedPreviewMinH}px` } : undefined}
+        >
           <div className="dkf-rich-comment__preview-body">
             {value.trim().length > 0 ? previewNodes : (
               <span style={{ color: 'var(--dkf-text-3)' }}>{placeholder}</span>

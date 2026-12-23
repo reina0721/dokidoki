@@ -231,7 +231,7 @@ export default function DeveloperHub() {
           <div className="dkf-pg-grid-2">
             <div className="dkf-pg-card">
               <div className="dkf-pg-card__title">
-                1. 阻断式提示弹窗 AlertModal（打开后点击外部空白区域触发顶部轴心钟摆摇晃）与 Confirm
+                1. 三阶风险提示弹窗 AlertModal（信息/成功清透软关闭 · 必读/警告/危险去饱和摇晃）与 Confirm
               </div>
               <div className="dkf-pg-row">
                 <Button
@@ -242,12 +242,12 @@ export default function DeveloperHub() {
                     void showAlert({
                       severity: 'info',
                       title: t('alert.defaultTitle'),
-                      description: <em>没有内容。尝试点击弹窗外的空白区域观察顶部轴心钟摆摇晃回馈。</em>,
+                      description: '零损失单向知会默认保留背景鲜活色彩，点击弹窗外空白区域或按 Esc 均可顺滑关闭。',
                       acknowledgeLabel: t('alert.acknowledge'),
                     })
                   }
                 >
-                  显示信息提示框
+                  信息轻回执（点空白关闭）
                 </Button>
                 <Button
                   size="sm"
@@ -258,12 +258,28 @@ export default function DeveloperHub() {
                     void showAlert({
                       severity: 'success',
                       title: '投稿发布成功',
-                      description: '4K 60帧视频母带已通过全链路校验并推流至发现舞台。',
+                      description: '4K 60帧视频母带已通过全链路校验并推流至发现舞台。背景保持鲜活，点击外部空白即可轻快收起。',
                       acknowledgeLabel: t('alert.acknowledge'),
                     })
                   }
                 >
                   成功提示框
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  testId="dev-hub-alert-mandatory"
+                  onClick={() =>
+                    void showAlert({
+                      severity: 'info',
+                      dismissible: false,
+                      title: '请妥善保存一次性主恢复码',
+                      description: '该安全密钥仅显示这一次。显式声明必读守护后，点击外部空白或按 Esc 均会触发顶部轴心钟摆摇晃防误关。',
+                      acknowledgeLabel: '我已妥善保存',
+                    })
+                  }
+                >
+                  必读恢复码（强制摇晃）
                 </Button>
                 <Button
                   size="sm"
@@ -274,12 +290,12 @@ export default function DeveloperHub() {
                     void showAlert({
                       severity: 'warning',
                       title: '即将切换音轨规格',
-                      description: '当前项目包含未保存的章节时间码，切换前建议先本地暂存草稿。',
+                      description: '当前项目包含未保存的章节时间码，切换前建议先本地暂存草稿。点击空白或按 Esc 将触发钟摆摇晃提醒。',
                       acknowledgeLabel: t('alert.acknowledge'),
                     })
                   }
                 >
-                  警告提示框
+                  警告提示框（摇晃）
                 </Button>
                 <Button
                   size="sm"
@@ -295,7 +311,7 @@ export default function DeveloperHub() {
                     })
                   }
                 >
-                  危险提示框
+                  危险提示框（摇晃）
                 </Button>
                 <Button
                   size="sm"
@@ -306,7 +322,7 @@ export default function DeveloperHub() {
                     void confirm({
                       severity: 'danger',
                       title: '确认永久删除该草稿？',
-                      description: '删除后无法恢复；点击外部空白区域将触发钟摆摇晃防呆提示。',
+                      description: '删除后无法恢复；点击外部空白区域将触发钟摆摇晃防呆提示，按 Esc 安全归结为取消。',
                       confirmLabel: '确认删除',
                       cancelLabel: t('common.cancel'),
                     }).then(ok => {

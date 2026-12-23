@@ -14,8 +14,9 @@
 2. **契约派生与跨端宿主隔离**：
    - 全部后端接口类型由 `backend/.cache/final-openapi.yaml` 经 `pnpm run sync:openapi` 派生至 `packages/contracts-sdk/src/generated/openapi.d.ts`，严禁维护手写影子 DTO；
    - 业务域与上层模块严禁绕过 `@dokidoki/host-ports` 裸调 `localStorage`、`document.cookie`、`navigator.mediaSession`、`SharedWorker` 或写死单平台顶栏像素；`ResilientStoragePort` 硬限制单键 `<= 64 KiB` 纯 JSON，严禁将大视频 `File/Blob` 写入 IndexedDB/OPFS。
-3. **光学合成器防掉帧、多帧实拍自审与自研边界**：
-   - 浅色画布保持纯净 `#ffffff`、块级组件统一 `border: 0`；带 `-webkit-backdrop-filter` / `backdrop-filter` 的亚克力浮层锁死静态圆角，严禁过渡宽高或圆角；常规按钮保持稳定温润圆角，严禁对 `>= 100px` 哨兵圆角做过渡或对圆角套过冲曲线；一切视觉与动效改动交付前必须在真实浏览器中截取关键中间帧自审；
+3. **光学合成器防掉帧、存量细节台账联动与自研边界**：
+   - 浅色画布保持纯净 `#ffffff`、块级组件统一 `border: 0`；带 `-webkit-backdrop-filter` / `backdrop-filter` 的亚克力浮层锁死静态圆角，严禁过渡宽高或圆角；常规按钮保持稳定温润圆角，严禁对 `>= 100px` 哨兵圆角做过渡或对圆角套过冲曲线；
+   - 修改任何交互手感、浮层阻断策略或视觉令牌前，必查现行有效态台账 [`docs/architecture/interaction-details-and-invariants.md`](docs/architecture/interaction-details-and-invariants.md)，在同一变更内同步收敛受牵连组件、文档、`/dev` 靶场与测试断言，并在真实浏览器中截取关键中间帧自审；
    - HLS/DASH 流媒体（`hls.js`）、`.ass` 特效字幕（按需懒加载 `libass` WASM Worker）、TUS 底层协议（`tus-js-client`）、富文本双模编辑器（`Tiptap`/`Lexical`）与互动视频节点画布（`@xyflow/react`）一律封装成熟工业内核并按路由动态分包，严禁从零手搓底层协议解析器。
 
 ## 二、验证命令（仅限 Linux 环境的 `frontend/` 下执行）

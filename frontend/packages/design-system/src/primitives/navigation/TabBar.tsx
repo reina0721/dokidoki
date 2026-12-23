@@ -44,9 +44,9 @@ export function TabBar<T extends string = string>({
   testId,
 }: TabBarProps<T>) {
   const railRef = useRef<HTMLDivElement>(null)
+  const indicatorRef = useRef<HTMLSpanElement>(null)
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const prevIdxRef = useRef(items.findIndex(i => i.id === value))
-  const [slideDir, setSlideDir] = useState<TabSlideDirection>('forward')
   const [indicator, setIndicator] = useState<{
     start: number
     end: number
@@ -57,15 +57,6 @@ export function TabBar<T extends string = string>({
     ready: false,
   })
   const [overflowState, setOverflowState] = useState<'none' | 'left' | 'right' | 'both'>('none')
-
-  const curIdx = items.findIndex(i => i.id === value)
-  if (curIdx !== -1 && curIdx !== prevIdxRef.current) {
-    const nextDir: TabSlideDirection = curIdx >= prevIdxRef.current ? 'forward' : 'backward'
-    prevIdxRef.current = curIdx
-    if (nextDir !== slideDir) {
-      setSlideDir(nextDir)
-    }
-  }
 
   const updateOverflowMask = useCallback(() => {
     const rail = railRef.current
@@ -108,8 +99,16 @@ export function TabBar<T extends string = string>({
   }, [orientation, updateOverflowMask, value])
 
   useLayoutEffect(() => {
+    const curIdx = items.findIndex(i => i.id === value)
+    if (curIdx !== -1 && curIdx !== prevIdxRef.current) {
+      const nextDir: TabSlideDirection = curIdx >= prevIdxRef.current ? 'forward' : 'backward'
+      prevIdxRef.current = curIdx
+      if (indicatorRef.current) {
+        indicatorRef.current.dataset.dir = nextDir
+      }
+    }
     measure()
-  }, [measure, items])
+  }, [measure, items, value])
 
   useEffect(() => {
     if (orientation !== 'horizontal') return
@@ -208,8 +207,9 @@ export function TabBar<T extends string = string>({
       })}
       {indicator.ready ? (
         <span
+          ref={indicatorRef}
           aria-hidden="true"
-          data-dir={slideDir}
+          data-dir="forward"
           className={
             orientation === 'vertical' ? 'dkf-tabbar__indicator--vertical' : 'dkf-tabbar__indicator'
           }

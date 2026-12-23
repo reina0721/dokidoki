@@ -350,39 +350,75 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     const settingsSearch = page.getByTestId('settings-search-input')
     await settingsSearch.fill('省流')
     await expect(page.getByTestId('settings-quality-segmented')).toBeVisible()
+    // Closing from searched state must preserve single-column search results during [data-ending-style] (never snap back to split-pane tabs mid-fade)
+    await page.evaluate(() => {
+      const dlg = document.querySelector('[data-testid="settings-center-dialog"]') as HTMLElement | null
+      const samples: Array<{ hasResults: boolean; hasTabBar: boolean }> = []
+      ;(window as unknown as { __dkfSettingsExitLog?: typeof samples }).__dkfSettingsExitLog = samples
+      if (!dlg) return
+      const record = () => {
+        if (!dlg.isConnected) return
+        if (dlg.hasAttribute('data-ending-style')) {
+          samples.push({
+            hasResults: dlg.querySelector('[data-testid="settings-search-results"]') !== null,
+            hasTabBar: dlg.querySelector('[data-testid="settings-tabbar"]') !== null,
+          })
+        }
+      }
+      const mo = new MutationObserver(record)
+      mo.observe(dlg, { attributes: true, subtree: true, childList: true })
+      const tick = () => {
+        record()
+        if (dlg.isConnected) requestAnimationFrame(tick)
+        else mo.disconnect()
+      }
+      requestAnimationFrame(tick)
+    })
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('appearance-modal')).toBeHidden()
+    await expect(page.getByTestId('settings-center-dialog')).toBeHidden()
+    const settingsExitSamples = await page.evaluate(
+      () => (window as unknown as { __dkfSettingsExitLog?: Array<{ hasResults: boolean; hasTabBar: boolean }> }).__dkfSettingsExitLog ?? [],
+    )
+    expect(settingsExitSamples.length).toBeGreaterThan(0)
+    for (const s of settingsExitSamples) {
+      expect(s.hasResults).toBe(true)
+      expect(s.hasTabBar).toBe(false)
+    }
 
-    // Press `?` shortcut to jump directly to Keyboard Shortcut Guide
+    // Press `?` shortcut to jump directly to Keyboard Shortcut Guide (search query cleared cleanly after previous exit completed)
     await page.keyboard.press('?')
     await expect(page.getByTestId('settings-shortcuts-panel')).toBeVisible()
+    await expect(page.getByTestId('settings-search-input')).toHaveValue('')
   })
 
-  test('opens DokiDoki 提示您 AlertModal on work card click and pendulum-swings on blank-space outside click', async ({
+  test('renders AnimatedStateIcon silently on initial mount and soft-dismisses info work preview AlertModal on outside blank click without grayscale veil', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
 
+    // Initial mount must NOT play bounce keyframes on AnimatedStateIcon instances
+    const mountIconStates = await page.evaluate(() =>
+      [...document.querySelectorAll('.dkf-anim-icon')].map(el => el.getAttribute('data-transition')),
+    )
+    expect(mountIconStates.length).toBeGreaterThan(0)
+    expect(mountIconStates.every(state => state === 'idle')).toBe(true)
+
     await page.getByTestId('work-card-starlight-vocal').click()
     const modal = page.getByTestId('shell-alert-modal')
     await expect(modal).toBeVisible()
+    await expect(modal).toHaveAttribute('data-dismissible', 'true')
     await expect(modal).toContainText(/DokiDoki (?:提示您|Notice)/)
 
-    // Clicking outside on blank space must NOT dismiss; it triggers the center-top pendulum swing
-    await page.mouse.click(40, 40)
-    await expect(modal).toBeVisible()
-    await expect(modal).toHaveAttribute('data-swing-count', '1')
-    const swingAnim = await modal.evaluate(el =>
-      el
-        .getAnimations()
-        .map(a => (a as CSSAnimation).animationName ?? '')
-        .filter(Boolean),
-    )
-    expect(swingAnim.some(name => name.startsWith('dkf-alert-swing'))).toBe(true)
+    // L1 info notice keeps the background vibrant (no grayscale backdrop filter)
+    const backdropFilter = await page
+      .getByTestId('shell-alert-modal-backdrop')
+      .evaluate(el => getComputedStyle(el).backdropFilter)
+    expect(backdropFilter).not.toContain('grayscale')
 
-    await page.getByTestId('shell-alert-modal-ack').click()
+    // Clicking outside on blank space smoothly dismisses L1 info notice without pendulum swing
+    await page.mouse.click(40, 40)
     await expect(modal).toBeHidden()
   })
 

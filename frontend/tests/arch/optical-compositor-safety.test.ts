@@ -423,6 +423,196 @@ export function findDebugJargonViolations(userFacingFiles: readonly FileSnapshot
   return violations
 }
 
+const LEDGER_HISTORICAL_DIFF_REGEX = /(?:以前|旧版|历史变更|本次对话|本次修改|之前实现|原先是)/
+
+/**
+ * Guards the living present-tense Interaction Details & Coupled Invariants Ledger:
+ * 1. Forbids historical changelog / diff narrative phrases so the ledger stays strictly present-tense.
+ * 2. Ensures every registered `--dkf-*` token exists in design-system / app-shell sources (zero stale tokens).
+ * 3. Ensures every registered `testId` in the `靶位（testId）` table column exists in workspace source files
+ *    (zero dangling demo/test anchors).
+ */
+export function findInvariantLedgerViolations(
+  ledgerContent: string,
+  sourceCorpus: string,
+): string[] {
+  const violations: string[] = []
+
+  const histMatch = ledgerContent.match(LEDGER_HISTORICAL_DIFF_REGEX)
+  if (histMatch) {
+    violations.push(
+      `interaction-details-and-invariants.md: forbids historical diff prose ("${histMatch[0]}"); maintain pure present-tense living state only`,
+    )
+  }
+
+  const tokenMatches = new Set([...ledgerContent.matchAll(/`(--dkf-[a-z0-9-]+)`/g)].map(m => m[1] ?? ''))
+  for (const token of tokenMatches) {
+    if (!token) continue
+    if (!sourceCorpus.includes(token)) {
+      violations.push(`interaction-details-and-invariants.md: dangling token reference ${token} not found in source`)
+    }
+  }
+
+  const lines = ledgerContent.split(/\r?\n/)
+  let testIdColIdx = -1
+  for (const line of lines) {
+    if (!line.trim().startsWith('|')) {
+      testIdColIdx = -1
+      continue
+    }
+    const cells = line
+      .split('|')
+      .slice(1, -1)
+      .map(c => c.trim())
+    if (cells.some(c => c.includes('靶位（testId）'))) {
+      testIdColIdx = cells.findIndex(c => c.includes('靶位（testId）'))
+      continue
+    }
+    if (testIdColIdx >= 0 && cells[0] && !/^[-:]+$/.test(cells[0])) {
+      const cell = cells[testIdColIdx] ?? ''
+      for (const m of cell.matchAll(/`([a-z0-9-]+)`/g)) {
+        const testId = m[1]
+        if (!testId) continue
+        if (!sourceCorpus.includes(testId)) {
+          violations.push(
+            `interaction-details-and-invariants.md: dangling testId anchor "${testId}" not found in workspace source`,
+          )
+        }
+      }
+    }
+  }
+
+  return violations
+}
+
+const EXITING_OVERLAY_SELECTORS = [
+  '.dkf-overlay-backdrop',
+  '.dkf-alert-backdrop',
+  '.dkf-dialog-popup',
+  '.dkf-alert-modal',
+  '.dkf-popover-popup',
+  '.dkf-select-popup',
+  '.dkf-menu-popup',
+  '.dkf-drawer-popup',
+  '.dkf-hover-card',
+  '.dkf-lightbox-popup',
+  '.dkf-toast-card',
+]
+
+/**
+ * Ensures every animated overlay surface and backdrop explicitly releases pointer events
+ * (`pointer-events: none`) on `[data-ending-style]` so exiting layers never swallow clicks.
+ */
+export function findEndingOverlayPointerEventsViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const released = new Set<string>()
+  const ruleBlockRegex = /([^{}@]+)\{([^{}]+)\}/g
+
+  for (const file of cssFiles) {
+    const cleaned = stripCssComments(file.content)
+    for (const match of cleaned.matchAll(ruleBlockRegex)) {
+      const selector = (match[1] ?? '').trim()
+      const body = match[2] ?? ''
+      if (!/(?:^|;)\s*pointer-events\s*:\s*none\b/i.test(body)) continue
+      for (const part of selector.split(',').map(s => s.trim())) {
+        if (!part.includes('data-ending-style')) continue
+        for (const base of EXITING_OVERLAY_SELECTORS) {
+          if (part.includes(base)) {
+            released.add(base)
+          }
+        }
+      }
+    }
+  }
+
+  return EXITING_OVERLAY_SELECTORS.filter(sel => !released.has(sel)).map(
+    sel => `${sel}[data-ending-style]: missing pointer-events: none (exiting overlay must never swallow clicks)`,
+  )
+}
+
+const EXIT_LIFECYCLE_OVERLAY_FILES = [
+  'packages/design-system/src/primitives/overlays/ModalShell.tsx',
+  'packages/design-system/src/primitives/overlays/AlertModal.tsx',
+  'packages/design-system/src/primitives/overlays/AlertDialog.tsx',
+  'packages/design-system/src/primitives/overlays/Dialog.tsx',
+  'packages/design-system/src/primitives/overlays/Drawer.tsx',
+  'packages/design-system/src/primitives/display/Lightbox.tsx',
+]
+
+/**
+ * Enforces Exit Payload Retention & `onOpenChangeComplete` lifecycle invariants:
+ * 1. Core modal/overlay primitives MUST wire `onOpenChangeComplete`.
+ * 2. `ModalShell.tsx` MUST retain `dismissible` during `!open` via `useRetainedOverlayValue` so
+ *    closing L2/L3 alerts never swap `<BaseAlertDialog.Root>` <-> `<BaseDialog.Root>` mid-exit.
+ * 3. `SettingsCenterModal.tsx` MUST defer `setQuery('')` to `onOpenChangeComplete`, never wiping
+ *    search results synchronously inside an `if (!appearanceOpen)` `useEffect`.
+ * 4. `Lightbox.tsx` MUST NOT reset backdrop opacity synchronously in `pull-dismiss` close.
+ */
+export function findExitLifecycleViolations(tsxFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const byPath = new Map(tsxFiles.map(f => [f.relPath, f]))
+
+  for (const rel of EXIT_LIFECYCLE_OVERLAY_FILES) {
+    const file = byPath.get(rel)
+    if (!file) {
+      violations.push(`${rel}: missing overlay primitive while checking onOpenChangeComplete wiring`)
+      continue
+    }
+    const stripped = file.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    if (!/\bonOpenChangeComplete\b/.test(stripped)) {
+      violations.push(`${rel}: must expose and forward onOpenChangeComplete for clean post-exit resets`)
+    }
+  }
+
+  const modalShell = byPath.get('packages/design-system/src/primitives/overlays/ModalShell.tsx')
+  if (modalShell) {
+    const stripped = modalShell.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    if (!/\buseRetainedOverlayValue\s*\(\s*open\b/.test(stripped)) {
+      violations.push(
+        `${modalShell.relPath}: BlockingAlertShell must retain dismissible/severity while closing via useRetainedOverlayValue(open, ...)`,
+      )
+    }
+  }
+
+  const settingsModal = byPath.get('packages/app-shell/src/settings/SettingsCenterModal.tsx')
+  if (settingsModal) {
+    const stripped = settingsModal.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    if (!/\bonOpenChangeComplete\b/.test(stripped)) {
+      violations.push(
+        `${settingsModal.relPath}: must reset search query inside Dialog onOpenChangeComplete`,
+      )
+    }
+    const openEffectBlocks = [
+      ...stripped.matchAll(
+        /useEffect\s*\(\s*\(\)\s*=>\s*\{([\s\S]*?)\}\s*,\s*\[[^\]]*appearanceOpen[^\]]*\]\s*\)/g,
+      ),
+    ]
+    for (const block of openEffectBlocks) {
+      if (/\bsetQuery\s*\(\s*['"]['"]\s*\)/.test(block[1] ?? '')) {
+        violations.push(
+          `${settingsModal.relPath}: forbids calling setQuery('') synchronously inside !appearanceOpen useEffect (causes mid-exit split-pane flash)`,
+        )
+      }
+    }
+  }
+
+  const lightbox = byPath.get('packages/design-system/src/primitives/display/Lightbox.tsx')
+  if (lightbox) {
+    const stripped = lightbox.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    const dismissBlocks = [
+      ...stripped.matchAll(/if\s*\(\s*shouldDismiss\s*\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g),
+    ]
+    for (const block of dismissBlocks) {
+      if (/\brestoreBackdropOpacity\s*\(\s*false\s*\)/.test(block[1] ?? '')) {
+        violations.push(
+          `${lightbox.relPath}: forbids calling restoreBackdropOpacity(false) synchronously on pull-dismiss close (causes opaque black flash mid-exit)`,
+        )
+      }
+    }
+  }
+
+  return violations
+}
+
 function collectFiles(dir: string, exts: RegExp, out: FileSnapshot[] = []): FileSnapshot[] {
   if (!fs.existsSync(dir)) return out
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -494,6 +684,30 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
       ...collectFiles(path.join(frontendRoot, 'apps', 'web', 'src', 'features'), /\.(ts|tsx)$/),
     ]
     expect(findDebugJargonViolations(userFacingFiles)).toEqual([])
+  })
+
+  it('verifies every exiting overlay surface releases pointer-events: none on [data-ending-style]', () => {
+    expect(findEndingOverlayPointerEventsViolations(cssFiles)).toEqual([])
+  })
+
+  it('enforces exit payload retention and onOpenChangeComplete wiring across modal, drawer, settings, and lightbox overlays', () => {
+    const tsxFiles = [
+      ...collectFiles(path.join(frontendRoot, 'packages', 'design-system', 'src'), /\.tsx$/),
+      ...collectFiles(path.join(frontendRoot, 'packages', 'app-shell', 'src'), /\.tsx$/),
+    ]
+    expect(findExitLifecycleViolations(tsxFiles)).toEqual([])
+  })
+
+  it('keeps the living Interaction Details & Coupled Invariants Ledger pure present-tense with zero dangling tokens or testIds', () => {
+    const ledgerPath = path.join(frontendRoot, 'docs', 'architecture', 'interaction-details-and-invariants.md')
+    expect(fs.existsSync(ledgerPath)).toBe(true)
+    const ledgerContent = fs.readFileSync(ledgerPath, 'utf8')
+    const allSourceFiles = [
+      ...collectFiles(path.join(frontendRoot, 'packages'), /\.(ts|tsx|css)$/),
+      ...collectFiles(path.join(frontendRoot, 'apps'), /\.(ts|tsx|css)$/),
+    ]
+    const corpus = allSourceFiles.map(f => f.content).join('\n')
+    expect(findInvariantLedgerViolations(ledgerContent, corpus)).toEqual([])
   })
 
   it('isolates /dev hub and /dev/components playground into lazy chunks outside the home route import graph', () => {
@@ -604,5 +818,53 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
       { relPath: 'apps/web/src/routes/index.tsx', content: '<h1>WAAPI & OKLCH Tier 1 Lab</h1>' },
     ]
     expect(findDebugJargonViolations(badUi)).toHaveLength(1)
+
+    const badLedger = `
+      | 组 | 状态 | 源码 | 靶位（testId） |
+      |---|---|---|---|
+      | 测试 | 以前采用旧版方案，关联 \`--dkf-nonexistent-token\` | a.tsx | \`ghost-test-id\` |
+    `
+    expect(findInvariantLedgerViolations(badLedger, '--dkf-bg real-test-id')).toHaveLength(3)
+
+    expect(
+      findEndingOverlayPointerEventsViolations([
+        {
+          relPath: 'packages/design-system/src/styles/bad.css',
+          content: `.dkf-overlay-backdrop[data-ending-style] { pointer-events: none; }`,
+        },
+      ]).length,
+    ).toBe(EXITING_OVERLAY_SELECTORS.length - 1)
+
+    const badExitFiles: FileSnapshot[] = [
+      {
+        relPath: 'packages/design-system/src/primitives/overlays/ModalShell.tsx',
+        content: `export function BlockingAlertShell({ open, dismissible }) { return dismissible ? <A /> : <B /> }`,
+      },
+      {
+        relPath: 'packages/design-system/src/primitives/overlays/AlertModal.tsx',
+        content: `export function AlertModal() { return null }`,
+      },
+      {
+        relPath: 'packages/design-system/src/primitives/overlays/AlertDialog.tsx',
+        content: `export function AlertDialog() { return null }`,
+      },
+      {
+        relPath: 'packages/design-system/src/primitives/overlays/Dialog.tsx',
+        content: `export function Dialog() { return null }`,
+      },
+      {
+        relPath: 'packages/design-system/src/primitives/overlays/Drawer.tsx',
+        content: `export function Drawer() { return null }`,
+      },
+      {
+        relPath: 'packages/design-system/src/primitives/display/Lightbox.tsx',
+        content: `export function Lightbox() { if (shouldDismiss) { restoreBackdropOpacity(false); onOpenChange(false) } return null }`,
+      },
+      {
+        relPath: 'packages/app-shell/src/settings/SettingsCenterModal.tsx',
+        content: `export function SettingsCenterModal() { useEffect(() => { if (!appearanceOpen) { setQuery('') } }, [appearanceOpen]); return <Dialog /> }`,
+      },
+    ]
+    expect(findExitLifecycleViolations(badExitFiles)).toHaveLength(10)
   })
 })

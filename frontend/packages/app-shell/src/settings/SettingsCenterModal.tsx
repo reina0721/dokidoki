@@ -93,13 +93,10 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
   const [isNarrow, setIsNarrow] = useState(false)
 
   useEffect(() => {
-    if (!appearanceOpen) {
-      setQuery('')
-      if (typeof document !== 'undefined') {
-        const active = document.activeElement as HTMLElement | null
-        if (active?.dataset?.testid === 'settings-search-input') {
-          active.blur()
-        }
+    if (!appearanceOpen && typeof document !== 'undefined') {
+      const active = document.activeElement as HTMLElement | null
+      if (active?.dataset?.testid === 'settings-search-input') {
+        active.blur()
       }
     }
   }, [appearanceOpen])
@@ -704,6 +701,9 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
       scrollBody={false}
       open={appearanceOpen}
       onOpenChange={setAppearanceOpen}
+      onOpenChangeComplete={nextOpen => {
+        if (!nextOpen) setQuery('')
+      }}
       title={t('settings.title')}
       description={t('settings.subtitle')}
       closeLabel={t('common.close')}

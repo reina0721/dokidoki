@@ -75,16 +75,19 @@ export function TagInput({
   const [focused, setFocused] = useState(false)
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false)
   const [duplicateTag, setDuplicateTag] = useState<string | null>(null)
+  const [freshTags, setFreshTags] = useState<readonly string[]>([])
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(0)
 
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const compositionEndedAtRef = useRef(-1000)
   const duplicateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const freshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     return () => {
       if (duplicateTimerRef.current) clearTimeout(duplicateTimerRef.current)
+      if (freshTimerRef.current) clearTimeout(freshTimerRef.current)
     }
   }, [])
 
@@ -111,7 +114,7 @@ export function TagInput({
 
   const commitBatch = (candidates: readonly string[]) => {
     const next = [...tags]
-    let changed = false
+    const added: string[] = []
     for (const raw of candidates) {
       const clean = normalizeTag(raw)
       if (!clean) continue
@@ -124,9 +127,15 @@ export function TagInput({
         break
       }
       next.push(clean)
-      changed = true
+      added.push(clean)
     }
-    if (changed) {
+    if (added.length > 0) {
+      setFreshTags(added)
+      if (freshTimerRef.current) clearTimeout(freshTimerRef.current)
+      freshTimerRef.current = setTimeout(() => {
+        setFreshTags([])
+        freshTimerRef.current = null
+      }, 220)
       onTagsChange(next)
     }
     setDraft('')
@@ -142,6 +151,14 @@ export function TagInput({
   }
 
   const showSuggestions = focused && !suggestionsDismissed && !isDisabled && filteredSuggestions.length > 0
+  const [retainedSuggestions, setRetainedSuggestions] = useState<readonly string[]>([])
+  const suggestionsMatch =
+    retainedSuggestions.length === filteredSuggestions.length &&
+    retainedSuggestions.every((item, idx) => item === filteredSuggestions[idx])
+  if (showSuggestions && !suggestionsMatch) {
+    setRetainedSuggestions(filteredSuggestions)
+  }
+  const renderedSuggestions = showSuggestions ? filteredSuggestions : retainedSuggestions
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
@@ -205,27 +222,32 @@ export function TagInput({
         }}
       >
         {tags.map((tag, idx) => (
-          <Tag
+          <span
             key={`${tag}-${idx}`}
-            duplicate={duplicateTag === tag}
-            editable={editableTags && !isDisabled}
-            onEditCommit={
-              editableTags
-                ? nextVal => {
-                    if (tags.includes(nextVal) && nextVal !== tag) {
-                      flashDuplicate(nextVal)
-                      return
-                    }
-                    onTagsChange(tags.map((t, i) => (i === idx ? nextVal : t)))
-                  }
-                : undefined
-            }
-            removable={!isDisabled}
-            removeLabel={`${removeTagLabel ?? messages.removeTag} ${tag}`}
-            onRemove={() => onTagsChange(tags.filter((_, i) => i !== idx))}
+            className="dkf-tag-input__chip"
+            data-fresh={freshTags.includes(tag) ? 'true' : undefined}
           >
-            {tag}
-          </Tag>
+            <Tag
+              duplicate={duplicateTag === tag}
+              editable={editableTags && !isDisabled}
+              onEditCommit={
+                editableTags
+                  ? nextVal => {
+                      if (tags.includes(nextVal) && nextVal !== tag) {
+                        flashDuplicate(nextVal)
+                        return
+                      }
+                      onTagsChange(tags.map((t, i) => (i === idx ? nextVal : t)))
+                    }
+                  : undefined
+              }
+              removable={!isDisabled}
+              removeLabel={`${removeTagLabel ?? messages.removeTag} ${tag}`}
+              onRemove={() => onTagsChange(tags.filter((_, i) => i !== idx))}
+            >
+              {tag}
+            </Tag>
+          </span>
         ))}
         {tags.length < maxTags ? (
           <input
@@ -271,6 +293,9 @@ export function TagInput({
         onOpenChange={next => {
           if (!next) setSuggestionsDismissed(true)
         }}
+        onOpenChangeComplete={next => {
+          if (!next) setRetainedSuggestions([])
+        }}
       >
         <BasePopover.Portal>
           <BasePopover.Positioner
@@ -291,7 +316,7 @@ export function TagInput({
             >
               <ScrollArea maxHeight={256}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                  {filteredSuggestions.map((item, idx) => (
+                  {renderedSuggestions.map((item, idx) => (
                     <button
                       {...rippleProps({ tone: 'tinted' })}
                       key={item}

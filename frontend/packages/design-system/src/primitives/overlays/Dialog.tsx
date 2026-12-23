@@ -11,6 +11,7 @@ export type DialogSize = 'sm' | 'md' | 'lg' | 'xl'
 export interface DialogProps {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
+  readonly onOpenChangeComplete?: (open: boolean) => void
   readonly title: string
   readonly description?: string
   readonly closeLabel?: string
@@ -42,6 +43,7 @@ export interface DialogProps {
 export function Dialog({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   title,
   description,
   closeLabel,
@@ -64,7 +66,7 @@ export function Dialog({
   const blockOutside = !dismissible || unsavedChanges
 
   const attemptDismiss = (reason?: string) => {
-    if (!dismissible && reason === 'outside-press') {
+    if (!dismissible && (reason === 'outside-press' || reason === 'escape-key')) {
       triggerSwing()
       return
     }
@@ -105,6 +107,7 @@ export function Dialog({
         }
         onOpenChange(true)
       }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop

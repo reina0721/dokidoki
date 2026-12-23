@@ -41,15 +41,15 @@
 2. **输入与验证（Forms）**：
    - `TextField`、`Textarea`、`OtpInput`、`NumberField`、`TagInput` 均采用 `border: 0` + `--dkf-inset-bg` 内凹槽；聚焦时底部 `2px` 主题色条从中心平滑展开（`scaleX(0 → 1)`），`invalid` 态展开 `--dkf-danger` 底条并配 `Field` 语义错误说明，绝不画四边红框；`FileDropzone` 封装隐藏文件输入与拖拽预览。
 3. **选择与弹性滑条（Selection & Sliders）**：
-   - `Checkbox` 采用 `18px` 圆润方框向内实心收缩染色动画，完整支持 `indeterminate` 半选横杠与全选联动及 `CheckCard` 封面批量复选；`Select` 与 `Combobox` 打开一级毛玻璃浮层并以左侧 `3px` 圆头主题色竖条标记当前选中项；`Slider` 支持单/双滑块、`buffered` 缓冲段、悬浮预览气泡与中键复位默认值；`CapsuleSlider` 采用双层 `clip-path` 实现推进填充时等宽数值跨交界线实时反白。
+   - `Checkbox` 采用 `18px` 圆润方框向内实心收缩染色动画，完整支持 `indeterminate` 半选横杠与全选联动及 `CheckCard` 封面批量复选；`Select` 与 `Combobox` 打开一级毛玻璃浮层并以左侧 `3px` 圆头主题色竖条标记当前选中项；`Slider` 支持单/双滑块、`buffered` 缓冲段、悬浮预览气泡、越界双曲橡皮筋微伸展、双极 `origin` 指针微磁吸与中键/双击/触屏长按平滑滑回复位；`CapsuleSlider` 采用双层 `clip-path` 实现推进填充时等宽数值跨交界线实时反白，并同样支持越界橡皮筋阻尼与平滑归零。
 4. **导航、分页与折叠滚动（Navigation & Disclosure）**：
    - `TabBar` 支持水平与垂直双方向滑动 `3px` 胶囊条及计数徽标；`Pagination` 在无框净灰轨道上驱动平滑横移的主题色页码滑块、方向性页码滚轮动画与点击直输跳页；`SortControl` 点击激活项 `180°` 翻转升降序箭头；`Accordion` 零边框线折叠；`ScrollArea` 提供悬浮自显半透明细胶囊滚动条。
 5. **浮层、菜单与阻尼抽屉（Overlays & Menus）**：
-   - `AlertDialog` 默认禁点遮罩关闭且初始焦点置于安全取消按钮；`Drawer` 支持左/右侧边抽屉与带顶部抓手、`setPointerCapture` `1:1` 跟手阻尼拖拽的底部抽屉；`EmojiKaomojiPicker` 提供分类颜文字/Emoji 与最近使用无框浮窗；`ContextMenu` 右键 `0ms` 瞬发，`TooltipProvider` 相邻悬停 `0ms` 热交接且触屏静默，`HoverCard` 提供安全指针桥悬浮名片。
+   - 弹窗与抽屉遵循三阶风险分流：`AlertModal` 中 `info`/`success` 默认清透非灰幕且点外部空白与 `Esc` 顺滑关闭（`success` 叠翠绿光晕），`warning`/`danger` 或显式 `dismissible={false}` 启用去饱和聚焦幕布并拦截外部点击与 `Esc` 触发顶部轴心钟摆摇晃；`AlertDialog` 默认禁点遮罩关闭、初始焦点置于安全取消按钮、按 `Esc` 安全归结取消；`Dialog` 在 `dismissible={false}` 时同步拦截外部点击与 `Esc` 触发钟摆摇晃；`Drawer` 支持左/右侧边抽屉与带顶部抓手、`setPointerCapture` `1:1` 跟手阻尼拖拽的底部抽屉，`unsavedChanges={true}` 被拦截关闭时触发对应轴向阻尼微震；锚定浮层均按落位 `data-side` 微移入场并采用非对称快收离场；`EmojiKaomojiPicker` 提供分类颜文字/Emoji 与最近使用无框浮窗；`ContextMenu` 右键 `0ms` 瞬发，`TooltipProvider` 相邻悬停 `0ms` 热交接且触屏静默，`HoverCard` 提供安全指针桥与相邻短冷却热交接悬浮名片。
 6. **进度、骨架与异步状态（Feedback）**：
-   - `ToastStack` 支持四级语义色、3 层微缩叠卡、悬停展开、底部 `2px` 进度条与行内撤销动作；`InlineAlert` 提供无框轻底提示横幅；`ProgressBar` 与 `ProgressRing` 同时支持定值推进与双波/旋转弧不定态；`Skeleton` 保持零色偏纯净灰流光；`EmptyState` 与 `ErrorState` 区分空列表、筛选无结果与保宽原位重试。
+   - `ToastStack` 支持四级语义色、3 层微缩叠卡、展开态连续悬停热区桥接、底部 `2px` 进度条与行内撤销动作；`InlineAlert` 提供无框轻底提示横幅；`ProgressBar` 与 `ProgressRing` 同时支持定值推进与双波/旋转弧不定态；`Skeleton` 保持零色偏纯净灰流光；`EmptyState` 与 `ErrorState` 区分空列表、筛选无结果与保宽原位重试。
 7. **社区展示与媒体基元（Display & Media）**：
-   - `Avatar` 支持在线绿点、官方认证 V 标、头像框挂件环插槽与 `AvatarGroup` 叠放；`Badge`、`SectionHeader` 与 `Tag`（支持选中前置对勾滑入、原名星标与可删按钮）统一 `border: 0`；`Spoiler` 支持萌娘黑幕/主题彩幕（含 `<ruby>` 注音）与块级剧透遮罩；`Lightbox` 提供纯 `transform` 滚轮/拖拽无极缩放看图体验。
+   - `Avatar` 支持在线绿点、官方认证 V 标、头像框挂件环插槽与 `AvatarGroup` 叠放；`AnimatedStateIcon` 首次挂载静态直出，正向激活轻弹微绽而逆向取消零过冲平滑收敛；`Badge`、`SectionHeader` 与 `Tag`（支持选中前置对勾滑入、原名星标与可删按钮）统一 `border: 0`；`Spoiler` 支持萌娘黑幕/主题彩幕（含 `<ruby>` 注音）与块级剧透遮罩；`Lightbox` 提供纯 `transform` 滚轮/拖拽无极缩放、速度识别快划切图、方向滑入衔接与 `1x` 纵向拖拽阻尼关窗体验。
 
 ## 三、零残留昼夜圆切视图过渡红线
 

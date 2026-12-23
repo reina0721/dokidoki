@@ -55,6 +55,7 @@ export interface AppShellContextValue {
   readonly openSettingsCenter: (tab?: SettingsTabId) => void
   readonly registerSearchInput: (el: HTMLInputElement | null) => void
   readonly focusGlobalSearch: () => void
+  readonly searchShortcutPulse: number
   readonly session: AppShellSession
   readonly openLoginModal: () => void
   readonly signInWithDisplayName: (displayName: string) => Promise<void>

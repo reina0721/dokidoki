@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react'
+
 export type AnimatedStateIconKind = 'play-pause' | 'sun-moon' | 'heart' | 'bookmark' | 'volume'
 
 export interface AnimatedStateIconProps {
@@ -9,8 +11,10 @@ export interface AnimatedStateIconProps {
 
 /**
  * Lightweight zero-Lottie-bloat vector state-transition icon (`play/pause`, `sun/moon`,
- * `heart`, `bookmark`, `volume/mute`), benchmarking KIRAKIRA `/dev/test-lottie` micro-states
- * while running purely on GPU/SVG transforms and honoring `reducedMotion`.
+ * `heart`, `bookmark`, `volume/mute`):
+ * - Initial mount renders statically in `0ms` (`data-transition="idle"`) with zero ambient bounce.
+ * - Positive activation (`false -> true`) triggers the 27-point spring pop (plus a subtle radial
+ *   micro-bloom for `heart` & `bookmark`); deactivation (`true -> false`) settles with zero overshoot.
  */
 export function AnimatedStateIcon({
   kind,
@@ -18,18 +22,41 @@ export function AnimatedStateIcon({
   size = 18,
   testId,
 }: AnimatedStateIconProps) {
+  const rootRef = useRef<HTMLSpanElement>(null)
+  const glyphRef = useRef<HTMLSpanElement>(null)
+  const prevActiveRef = useRef(active)
+  const seqRef = useRef(0)
+
+  useLayoutEffect(() => {
+    if (prevActiveRef.current === active) return
+    prevActiveRef.current = active
+    seqRef.current += 1
+    const mode = active ? 'activate' : 'deactivate'
+    const parity = seqRef.current % 2 === 1 ? 'odd' : 'even'
+    if (rootRef.current) {
+      rootRef.current.dataset.transition = mode
+      rootRef.current.dataset.animParity = parity
+    }
+    if (glyphRef.current) {
+      glyphRef.current.dataset.animMode = mode
+      glyphRef.current.dataset.animParity = parity
+    }
+  }, [active])
+
   return (
     <span
+      ref={rootRef}
       aria-hidden="true"
       data-testid={testId}
       data-kind={kind}
       data-active={active ? 'true' : 'false'}
+      data-transition="idle"
       className="dkf-anim-icon"
       style={{ width: `${size}px`, height: `${size}px` }}
     >
       <span
-        key={`${kind}-${active ? '1' : '0'}`}
-        className="dkf-icon-spring-pop"
+        ref={glyphRef}
+        className="dkf-anim-icon__glyph"
         style={{ display: 'inline-grid', placeItems: 'center' }}
       >
         {kind === 'play-pause' ? (

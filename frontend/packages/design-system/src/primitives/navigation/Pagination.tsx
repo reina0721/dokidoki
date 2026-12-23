@@ -137,21 +137,14 @@ export function Pagination({
 
   const railRef = useRef<HTMLDivElement>(null)
   const slotRefs = useRef<Record<string, HTMLElement | null>>({})
+  const rollNumRef = useRef<HTMLSpanElement>(null)
   const prevPageRef = useRef(clampedPage)
-  const [rollDir, setRollDir] = useState<'up' | 'down'>('up')
+  const rollSeqRef = useRef(0)
   const [thumbGeom, setThumbGeom] = useState<{ left: number; width: number; ready: boolean }>({
     left: activeSlotIndex * 34 + 3,
     width: 34,
     ready: false,
   })
-
-  if (prevPageRef.current !== clampedPage) {
-    const dir = clampedPage >= prevPageRef.current ? 'up' : 'down'
-    prevPageRef.current = clampedPage
-    if (dir !== rollDir) {
-      setRollDir(dir)
-    }
-  }
 
   const measureThumb = useCallback(() => {
     const el = slotRefs.current[`page-${clampedPage}`]
@@ -171,8 +164,17 @@ export function Pagination({
   }, [activeSlotIndex, clampedPage])
 
   useLayoutEffect(() => {
+    if (prevPageRef.current !== clampedPage) {
+      const dir = clampedPage >= prevPageRef.current ? 'up' : 'down'
+      prevPageRef.current = clampedPage
+      rollSeqRef.current += 1
+      if (rollNumRef.current) {
+        rollNumRef.current.dataset.roll = dir
+        rollNumRef.current.dataset.rollParity = rollSeqRef.current % 2 === 1 ? 'odd' : 'even'
+      }
+    }
     measureThumb()
-  }, [measureThumb, slots])
+  }, [clampedPage, measureThumb, slots])
 
   useEffect(() => {
     if (!railRef.current || typeof ResizeObserver === 'undefined') return
@@ -343,8 +345,7 @@ export function Pagination({
             />
           ) : (
             <span
-              key={clampedPage}
-              data-roll={rollDir}
+              ref={rollNumRef}
               className="dkf-pagination__roll-num dkf-tabular"
             >
               {clampedPage}

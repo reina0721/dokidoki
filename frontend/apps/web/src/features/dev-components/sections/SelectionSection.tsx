@@ -193,7 +193,7 @@ export function SelectionSection({ globalDisabled, stressMode }: PlaygroundSecti
       </div>
 
       <div className="dkf-pg-card">
-        <div className="dkf-pg-card__title">标准表单滑条 Slider（缓冲段 / 双极性中心零点 / 区间选择 · 全 RTL 方向感知）</div>
+        <div className="dkf-pg-card__title">标准表单滑条 Slider（越界橡皮筋阻尼 / 双极零点微磁吸 / 复位平滑滑回 · 全 RTL 镜像）</div>
         <div className="dkf-pg-grid-3">
           <Field label={`主音量（悬停预览 · 中键或长按复位 68%）：${volume}%`}>
             <Slider

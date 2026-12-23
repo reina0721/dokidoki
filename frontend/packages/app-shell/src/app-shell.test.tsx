@@ -40,11 +40,24 @@ function ShellProbe({
       <Button onClick={() => void toggleDarkMode({ x: 320, y: 48 })}>切换昼夜</Button>
       <Button onClick={() => setAcrylicEnabled(false)}>关闭毛玻璃</Button>
       <Button
+        testId="probe-show-alert-soft"
+        onClick={() =>
+          void showAlert({ severity: 'success', title: '投稿发布成功', description: '轻回执提示' }).then(() =>
+            onFeedbackResult?.('alert-soft-done'),
+          )
+        }
+      >
+        全局轻回执
+      </Button>
+      <Button
         testId="probe-show-alert"
         onClick={() =>
-          void showAlert({ title: 'DokiDoki 提示您', description: '全局阻断提醒' }).then(() =>
-            onFeedbackResult?.('alert-done'),
-          )
+          void showAlert({
+            severity: 'info',
+            dismissible: false,
+            title: 'DokiDoki 提示您',
+            description: '全局阻断提醒',
+          }).then(() => onFeedbackResult?.('alert-done'))
         }
       >
         全局提示窗
@@ -136,9 +149,10 @@ describe('app-shell clean visual state, searchable settings workbench, shortcuts
     fireEvent.click(accountBtn)
     expect(screen.getByTestId('shell-account-btn').textContent).toContain('MioHoshino')
 
-    // 2. Pressing `/` outside editable fields focuses TopBar Autocomplete search input
+    // 2. Pressing `/` outside editable fields focuses TopBar Autocomplete search input & triggers pulse
     fireEvent.keyDown(window, { key: '/' })
     expect(document.activeElement).toBe(screen.getByTestId('shell-search-input'))
+    expect(screen.getByTestId('shell-search-wrap').getAttribute('data-shortcut-pulse')).toBe('odd')
 
     // Blur search input, then press `?` to open Settings Workbench directly on Shortcuts tab
     ;(document.activeElement as HTMLElement | null)?.blur()
@@ -160,7 +174,7 @@ describe('app-shell clean visual state, searchable settings workbench, shortcuts
     expect(document.documentElement.dataset.wallpaper).toBeUndefined()
   })
 
-  it('exposes global showAlert and confirm queues via useAppShell with outside-click pendulum swing', async () => {
+  it('exposes risk-tiered global showAlert (soft-dismiss vs blocking swing) and confirm queues via useAppShell', async () => {
     const events: string[] = []
     const ports = createWebHostPorts()
 
@@ -170,13 +184,25 @@ describe('app-shell clean visual state, searchable settings workbench, shortcuts
       </AppShellProvider>,
     )
 
+    // L1 success notice: clear non-grayscale backdrop + soft-dismissible
+    fireEvent.click(screen.getByTestId('probe-show-alert-soft'))
+    const softAlert = screen.getByTestId('shell-alert-modal')
+    expect(softAlert.getAttribute('data-dismissible')).toBe('true')
+    expect(screen.getByTestId('shell-alert-modal-backdrop').className).toContain('dkf-overlay-backdrop')
+    fireEvent.click(screen.getByTestId('shell-alert-modal-ack'))
+    await waitFor(() => {
+      expect(events).toEqual(['alert-soft-done'])
+    })
+
+    // L2 explicit dismissible: false notice: grayscale veil + pendulum swing on outside press
     fireEvent.click(screen.getByTestId('probe-show-alert'))
     const alertModal = screen.getByTestId('shell-alert-modal')
+    expect(alertModal.getAttribute('data-dismissible')).toBe('false')
     fireEvent.pointerDown(screen.getByTestId('shell-alert-modal-backdrop'), { button: 0 })
     expect(alertModal.getAttribute('data-swing-count')).toBe('1')
     fireEvent.click(screen.getByTestId('shell-alert-modal-ack'))
     await waitFor(() => {
-      expect(events).toEqual(['alert-done'])
+      expect(events).toEqual(['alert-soft-done', 'alert-done'])
     })
 
     fireEvent.click(screen.getByTestId('probe-confirm'))
@@ -185,7 +211,7 @@ describe('app-shell clean visual state, searchable settings workbench, shortcuts
     expect(confirmModal.getAttribute('data-swing-count')).toBe('1')
     fireEvent.click(screen.getByTestId('shell-confirm-dialog-confirm'))
     await waitFor(() => {
-      expect(events).toEqual(['alert-done', 'confirm-yes'])
+      expect(events).toEqual(['alert-soft-done', 'alert-done', 'confirm-yes'])
     })
   })
 

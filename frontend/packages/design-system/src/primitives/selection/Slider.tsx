@@ -39,13 +39,26 @@ function isElementRtl(el: HTMLElement | null): boolean {
   return false
 }
 
+function isReducedMotionPreferred(): boolean {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.reducedMotion === 'true') {
+    return true
+  }
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  }
+  return false
+}
+
 const TOUCH_LONG_PRESS_RESET_MS = 500
+const BIPOLAR_MAGNETIC_SNAP_RATIO = 0.018
+const PROGRAMMATIC_RESET_TRANSITION_MS = 210
 
 /**
  * KIRAKIRA-inspired elastic Slider wrapping `@base-ui/react/slider`:
  * - Supports single-thumb scalar values, dual-thumb `[min, max]` range intervals, bipolar centered-zero
- *   fills (`origin={0}`), normalized `[0..1, 0..1]` media `buffered` segments, and RTL direction mirroring.
- * - Middle-click, double-click, OR `500ms` touch long-press resets to `resetValue`.
+ *   fills (`origin={0}` with pointer-only magnetic detent), normalized `[0..1, 0..1]` media `buffered`
+ *   segments, pure-`transform` hyperbolic overscroll rubber-banding, and RTL direction mirroring.
+ * - Middle-click, double-click, OR `500ms` touch long-press smoothly glides back to `resetValue`.
  */
 export function Slider<V extends number | readonly [number, number] = number>({
   id: propId,
@@ -67,11 +80,15 @@ export function Slider<V extends number | readonly [number, number] = number>({
   const fieldCtrl = useFieldControl({ id: propId, disabled: propDisabled })
   const isDisabled = fieldCtrl.disabled
   const controlRef = useRef<HTMLDivElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const isPointerDraggingRef = useRef(false)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null)
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [hoverRatio, setHoverRatio] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [resetting, setResetting] = useState(false)
 
   const isRange = Array.isArray(value)
   const span = Math.max(1e-6, max - min)
@@ -84,10 +101,54 @@ export function Slider<V extends number | readonly [number, number] = number>({
     longPressStartRef.current = null
   }
 
-  useEffect(() => cancelLongPress, [])
+  const releaseOverscroll = (animated: boolean) => {
+    const track = trackRef.current
+    if (!track) return
+    if (!track.dataset.overscrolling && !track.style.transform) return
+    delete track.dataset.overscrolling
+    track.style.transition = animated ? 'transform 220ms var(--dkf-ease-out-damped)' : 'none'
+    track.style.transform = ''
+  }
+
+  const applyOverscrollFromPointer = (clientX: number, rect: DOMRect) => {
+    const track = trackRef.current
+    if (!track || isReducedMotionPreferred()) return
+    let overflowPx = 0
+    if (clientX < rect.left) {
+      overflowPx = clientX - rect.left
+    } else if (clientX > rect.right) {
+      overflowPx = clientX - rect.right
+    }
+    if (overflowPx === 0) {
+      releaseOverscroll(true)
+      return
+    }
+    const pullX = Math.tanh(overflowPx / 90) * 5
+    const stretch = Math.min(1, Math.abs(overflowPx) / 90)
+    const scaleX = 1 + stretch * 0.016
+    const scaleY = 1 - stretch * 0.025
+    track.dataset.overscrolling = overflowPx < 0 ? 'start' : 'end'
+    track.style.transition = 'none'
+    track.style.transformOrigin = overflowPx < 0 ? 'right center' : 'left center'
+    track.style.transform = `translate3d(${pullX.toFixed(2)}px, 0, 0) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`
+  }
+
+  useEffect(() => {
+    return () => {
+      cancelLongPress()
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
+    }
+  }, [])
 
   const handleReset = () => {
     if (isDisabled || resetValue === undefined) return
+    releaseOverscroll(false)
+    setResetting(true)
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
+    resetTimerRef.current = setTimeout(() => {
+      setResetting(false)
+      resetTimerRef.current = null
+    }, PROGRAMMATIC_RESET_TRANSITION_MS)
     onValueChange(resetValue)
   }
 
@@ -101,10 +162,15 @@ export function Slider<V extends number | readonly [number, number] = number>({
         cancelLongPress()
       }
     }
-    if (e.pointerType === 'touch') return
     if (!controlRef.current) return
     const rect = controlRef.current.getBoundingClientRect()
     if (rect.width <= 0) return
+
+    if (isPointerDraggingRef.current) {
+      applyOverscrollFromPointer(e.clientX, rect)
+    }
+
+    if (e.pointerType === 'touch') return
     const rawRatio = isElementRtl(controlRef.current)
       ? (rect.right - e.clientX) / rect.width
       : (e.clientX - rect.left) / rect.width
@@ -152,18 +218,29 @@ export function Slider<V extends number | readonly [number, number] = number>({
       disabled={isDisabled}
       thumbAlignment="edge"
       data-testid={testId}
+      data-resetting={resetting ? 'true' : undefined}
       className={['dkf-slider', size === 'lg' ? 'dkf-slider--lg' : null].filter(Boolean).join(' ')}
       onValueChange={next => {
         if (isRange && Array.isArray(next)) {
           onValueChange([next[0] ?? min, next[1] ?? max] as unknown as V)
         } else if (typeof next === 'number') {
-          onValueChange(next as unknown as V)
+          let resolved = next
+          if (hasBipolarOrigin && isPointerDraggingRef.current) {
+            const snapWindow = span * BIPOLAR_MAGNETIC_SNAP_RATIO
+            if (Math.abs(resolved - origin) <= snapWindow) {
+              resolved = origin
+            }
+          }
+          onValueChange(resolved as unknown as V)
         }
       }}
     >
       <BaseSlider.Control
         ref={controlRef}
         className="dkf-slider__control"
+        onKeyDown={() => {
+          isPointerDraggingRef.current = false
+        }}
         onPointerMove={handlePointerMove}
         onPointerLeave={() => {
           setHoverRatio(null)
@@ -180,23 +257,29 @@ export function Slider<V extends number | readonly [number, number] = number>({
             longPressTimerRef.current = setTimeout(() => {
               longPressTimerRef.current = null
               longPressStartRef.current = null
+              isPointerDraggingRef.current = false
               setDragging(false)
               handleReset()
             }, TOUCH_LONG_PRESS_RESET_MS)
           }
+          isPointerDraggingRef.current = true
           setDragging(true)
         }}
         onPointerUp={() => {
           cancelLongPress()
+          isPointerDraggingRef.current = false
+          releaseOverscroll(true)
           setDragging(false)
         }}
         onPointerCancel={() => {
           cancelLongPress()
+          isPointerDraggingRef.current = false
+          releaseOverscroll(true)
           setDragging(false)
         }}
         onDoubleClick={handleReset}
       >
-        <BaseSlider.Track className="dkf-slider__track">
+        <BaseSlider.Track ref={trackRef} className="dkf-slider__track">
           {buffered?.map(([start, end], idx) => {
             const s = clamp(start, 0, 1)
             const e = clamp(end, s, 1)
