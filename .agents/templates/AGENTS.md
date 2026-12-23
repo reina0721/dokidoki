@@ -22,7 +22,7 @@
 
 - **并发争用热点**：`backend/{kernel,contracts,go.mod}`、`backend/extensions/{assemble,catalog}`、`backend/docs/specs/surface-lock.json`、`console/{ui,sdk,platform}`、`frontend/packages/{contracts-sdk,host-ports,i18n,design-system,app-shell}`。多会话并发修改时加载 `dokidoki-task-triage`；生成文件冲突一律丢弃冲突标记后重跑对应生成器。
 - **`.agents/skills/` 正交分层结构**（前四类与蒸馏器均保持 100% 跨仓库可移植、零本仓路径硬编码）：
-  - **跨物种通用公理与蒸馏器**：顶层推演与边界判断 `autonomous-thinking-and-breakthrough`、认知蒸馏与双盲验真 `meta-skill-distiller`、跨栈底座 `architect-design-mindset`、`frontend-design-mindset`（仅跨画风界面物理与人体工学底线）、`api-contract-and-usage-design`、`context-ripple-and-sync`、`direct-technical-writing`、`repo-facade-design`；
+  - **跨物种通用公理与蒸馏器**：顶层推演与边界判断 `autonomous-thinking-and-breakthrough`、认知蒸馏与双盲验真 `meta-skill-distiller`、跨栈底座 `architect-design-mindset`、`frontend-design-mindset`（跨画风界面物理与人体工学底线）、`frontend-system-composition`（跨画风复合插槽、空间编排与页面装配架构）、`api-contract-and-usage-design`、`context-ripple-and-sync`、`direct-technical-writing`、`repo-facade-design`；
   - **技术栈与系统层专项**：严格按已选语言、框架或系统层触发——`master-go-pike-cox`、`master-systems-hashimoto-fitzpatrick`、`master-data-kleppmann-ousterhout`、`master-monolith-dhh-linsley`、`master-web-roe-harris`、`master-vue-evan-you`、`master-react-abramov-vercel`、`master-craft-rauno-emil`；
   - **通用生产交付关卡**：`lifecycle-wedge-and-scope`、`lifecycle-adversarial-qa`、`lifecycle-capacity-and-cost`、`lifecycle-security-and-antiabuse`、`lifecycle-ship-and-deploy`、`lifecycle-sre-and-antifragile`、`lifecycle-public-launch-readiness`；
   - **选配场域、垂直赛道与特定风格包**：仅在对应产品场域、垂直业务或显式选定风格时激活——效率工作台 `master-design-karri-jobs`、消费级视觉世界 `master-design-world-and-delight`、流媒体与实时房间 `master-media-realtime-streaming`、社区生态 `master-product-community-soul`、早期网络冷启动 `master-growth-pg-coldstart`（以及按需独立挂载的 `style-*` 特定视觉流派包）；

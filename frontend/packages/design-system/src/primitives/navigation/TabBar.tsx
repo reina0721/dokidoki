@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
+import { isElementRtl } from '../control-contract.ts'
 
 export interface TabBarItem<T extends string = string> {
   readonly id: T
@@ -142,8 +143,9 @@ export function TabBar<T extends string = string>({
     const enabled = items.filter(i => !i.disabled)
     if (enabled.length === 0) return
     const currentIdx = enabled.findIndex(i => i.id === value)
-    const nextKey = orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight'
-    const prevKey = orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft'
+    const rtl = orientation === 'horizontal' && isElementRtl(railRef.current)
+    const nextKey = orientation === 'vertical' ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight'
+    const prevKey = orientation === 'vertical' ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft'
 
     let targetItem: TabBarItem<T> | undefined
     if (event.key === nextKey) {
@@ -200,7 +202,12 @@ export function TabBar<T extends string = string>({
             onClick={() => handleSelect(item.id)}
           >
             {item.icon}
-            <span>{item.label}</span>
+            <span className="dkf-label-reserve">
+              <span className="dkf-label-reserve__text">{item.label}</span>
+              <span aria-hidden="true" className="dkf-label-reserve__sizer">
+                {item.label}
+              </span>
+            </span>
             {item.badge !== undefined ? <span className="dkf-tab-item__badge">{item.badge}</span> : null}
           </button>
         )

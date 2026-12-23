@@ -10,6 +10,28 @@ export type CoverSceneId =
   | 'chiptune-night'
   | 'kinetic-poster'
 
+/**
+ * Dominant artwork accent hex per built-in cover scene (encapsulated in `@dokidoki/design-system`
+ * so consumer routes drive `<CoverAtmosphereScope>` with zero raw hex literals).
+ */
+export const COVER_SCENE_ACCENT_HEX: Readonly<Record<CoverSceneId, string>> = {
+  'sakura-train': '#e47ea8',
+  'starlight-live': '#7c5ce0',
+  'atelier-clouds': '#4fa8e8',
+  'cyber-rain': '#2ac4ba',
+  'summer-sea': '#3aa0df',
+  'cafe-sketch': '#7ac282',
+  'chiptune-night': '#8d65e6',
+  'kinetic-poster': '#f07898',
+}
+
+export const COVER_ATMOSPHERE_DIAGNOSTIC_SAMPLES = [
+  { id: 'sakura', label: '樱花霓虹', hex: '#ff3b8d', desc: '高饱和霓虹输入自动钳制色度，不刺眼不脏底' },
+  { id: 'emerald', label: '晴空翠绿', hex: '#14b886', desc: '明度钳制确保标题与标签清晰可读' },
+  { id: 'solar', label: '亮黄荧光', hex: '#fff200', desc: '过亮荧光黄安全压入舒适区间' },
+  { id: 'mono', label: '纯灰无彩色', hex: '#888888', desc: '低色度黑白灰封面自动回退至当前主题个性色' },
+] as const
+
 export interface CoverSceneArtProps {
   readonly scene: CoverSceneId
   readonly className?: string

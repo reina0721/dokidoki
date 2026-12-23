@@ -1,6 +1,7 @@
 import { Slider as BaseSlider } from '@base-ui/react/slider'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { useFieldControl } from '../control-contract.ts'
+import { isReducedMotionPreferred } from '../../motion/ripple.ts'
+import { isElementRtl, useFieldControl } from '../control-contract.ts'
 
 export type SliderBufferedSegment = readonly [startRatio: number, endRatio: number]
 
@@ -28,25 +29,6 @@ export interface SliderProps<V extends number | readonly [number, number] = numb
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
-}
-
-function isElementRtl(el: HTMLElement | null): boolean {
-  if (!el) return false
-  if (el.closest('[dir="rtl"]')) return true
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-    return window.getComputedStyle(el).direction === 'rtl'
-  }
-  return false
-}
-
-function isReducedMotionPreferred(): boolean {
-  if (typeof document !== 'undefined' && document.documentElement.dataset.reducedMotion === 'true') {
-    return true
-  }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  }
-  return false
 }
 
 const TOUCH_LONG_PRESS_RESET_MS = 500
@@ -81,12 +63,15 @@ export function Slider<V extends number | readonly [number, number] = number>({
   const isDisabled = fieldCtrl.disabled
   const controlRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
+  const bubbleRef = useRef<HTMLSpanElement>(null)
   const isPointerDraggingRef = useRef(false)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null)
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cursorRatioRef = useRef<number>(0.5)
 
-  const [hoverRatio, setHoverRatio] = useState<number | null>(null)
+  const [hovered, setHovered] = useState(false)
+  const [cursorValue, setCursorValue] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const [resetting, setResetting] = useState(false)
 
@@ -162,6 +147,9 @@ export function Slider<V extends number | readonly [number, number] = number>({
         cancelLongPress()
       }
     }
+    const needsCursorCoords = tooltip === 'cursor' && e.pointerType !== 'touch' && !isPointerDraggingRef.current
+    if (!isPointerDraggingRef.current && !needsCursorCoords) return
+
     if (!controlRef.current) return
     const rect = controlRef.current.getBoundingClientRect()
     if (rect.width <= 0) return
@@ -170,22 +158,27 @@ export function Slider<V extends number | readonly [number, number] = number>({
       applyOverscrollFromPointer(e.clientX, rect)
     }
 
-    if (e.pointerType === 'touch') return
+    if (!needsCursorCoords) return
     const rawRatio = isElementRtl(controlRef.current)
       ? (rect.right - e.clientX) / rect.width
       : (e.clientX - rect.left) / rect.width
-    setHoverRatio(clamp(rawRatio, 0, 1))
+    const clampedRatio = clamp(rawRatio, 0, 1)
+    cursorRatioRef.current = clampedRatio
+    if (bubbleRef.current) {
+      bubbleRef.current.style.insetInlineStart = `${(clamp(clampedRatio, 0.04, 0.96) * 100).toFixed(2)}%`
+    }
+    const raw = min + clampedRatio * span
+    const stepped = Math.round((raw - min) / step) * step + min
+    const quantized = clamp(stepped, min, max)
+    setCursorValue(prev => (prev === quantized ? prev : quantized))
   }
 
   let bubbleRatio: number | null = null
   let bubbleText = ''
-  if (tooltip !== false && (hoverRatio !== null || dragging)) {
-    if (tooltip === 'cursor' && hoverRatio !== null && !dragging) {
-      const raw = min + hoverRatio * span
-      const stepped = Math.round((raw - min) / step) * step + min
-      const clampedVal = clamp(stepped, min, max)
-      bubbleRatio = hoverRatio
-      bubbleText = formatValue(clampedVal)
+  if (tooltip !== false && (hovered || dragging)) {
+    if (tooltip === 'cursor' && cursorValue !== null && !dragging) {
+      bubbleRatio = cursorRatioRef.current
+      bubbleText = formatValue(cursorValue)
     } else if (isRange) {
       const pair = value as readonly [number, number]
       const r0 = clamp((pair[0] - min) / span, 0, 1)
@@ -241,9 +234,27 @@ export function Slider<V extends number | readonly [number, number] = number>({
         onKeyDown={() => {
           isPointerDraggingRef.current = false
         }}
+        onPointerEnter={e => {
+          if (e.pointerType === 'touch' || tooltip === false) return
+          setHovered(true)
+          if (tooltip === 'cursor' && controlRef.current) {
+            const rect = controlRef.current.getBoundingClientRect()
+            if (rect.width > 0) {
+              const rawRatio = isElementRtl(controlRef.current)
+                ? (rect.right - e.clientX) / rect.width
+                : (e.clientX - rect.left) / rect.width
+              const clampedRatio = clamp(rawRatio, 0, 1)
+              cursorRatioRef.current = clampedRatio
+              const raw = min + clampedRatio * span
+              const stepped = Math.round((raw - min) / step) * step + min
+              setCursorValue(clamp(stepped, min, max))
+            }
+          }
+        }}
         onPointerMove={handlePointerMove}
         onPointerLeave={() => {
-          setHoverRatio(null)
+          setHovered(false)
+          setCursorValue(null)
           cancelLongPress()
         }}
         onPointerDown={e => {
@@ -337,6 +348,7 @@ export function Slider<V extends number | readonly [number, number] = number>({
         </BaseSlider.Track>
         {bubbleRatio !== null ? (
           <span
+            ref={bubbleRef}
             aria-hidden="true"
             className="dkf-slider__bubble"
             style={{ insetInlineStart: `${(clamp(bubbleRatio, 0.04, 0.96) * 100).toFixed(2)}%` }}

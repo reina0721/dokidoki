@@ -1,9 +1,14 @@
 import { Drawer as BaseDrawer } from '@base-ui/react/drawer'
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages, useVisualViewportOffset } from '../control-contract.ts'
+import {
+  useDesignSystemMessages,
+  useDesignSystemRuntime,
+  useVisualViewportOffset,
+} from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
+import { AlertDialog } from './AlertDialog.tsx'
 import { useAxialNudge } from './ModalShell.tsx'
 
 export type DrawerSide = 'right' | 'left' | 'bottom'
@@ -54,11 +59,13 @@ export function Drawer({
   children,
 }: DrawerProps) {
   const messages = useDesignSystemMessages()
+  const runtime = useDesignSystemRuntime()
   const swipeDirection = side === 'bottom' ? 'down' : side === 'left' ? 'left' : 'right'
   const { nudgeCount, isNudging, nudgeParity, triggerNudge } = useAxialNudge(open)
+  const [discardPromptOpen, setDiscardPromptOpen] = useState(false)
   useVisualViewportOffset(open)
 
-  const attemptDismiss = () => {
+  const attemptDismiss = (reason?: string) => {
     if (unsavedChanges) {
       if (onBeforeDismiss) {
         void Promise.resolve(onBeforeDismiss()).then(allowed => {
@@ -68,24 +75,42 @@ export function Drawer({
             triggerNudge()
           }
         })
-      } else {
-        triggerNudge()
+        return
       }
+      if (reason === 'close-press') {
+        if (runtime.confirmDiscardChanges) {
+          void runtime
+            .confirmDiscardChanges({
+              title: messages.discardChangesTitle,
+              description: messages.discardChangesDesc,
+              confirmLabel: messages.discardChangesConfirm,
+              cancelLabel: messages.keepEditing,
+            })
+            .then(confirmed => {
+              if (confirmed) onOpenChange(false)
+            })
+        } else {
+          setDiscardPromptOpen(true)
+        }
+        return
+      }
+      triggerNudge()
       return
     }
     onOpenChange(false)
   }
 
-  const handleOpenChange = (next: boolean) => {
+  const handleOpenChange = (next: boolean, details?: { readonly reason?: string }) => {
     if (!next) {
-      attemptDismiss()
+      attemptDismiss(details?.reason)
       return
     }
     onOpenChange(true)
   }
 
   return (
-    <BaseDrawer.Root
+    <>
+      <BaseDrawer.Root
       open={open}
       disablePointerDismissal={unsavedChanges}
       onOpenChange={handleOpenChange}
@@ -102,7 +127,7 @@ export function Drawer({
           className="dkf-overlay-backdrop dkf-drawer-backdrop"
           onPointerDown={e => {
             if (unsavedChanges && e.button === 0) {
-              attemptDismiss()
+              attemptDismiss('outside-press')
             }
           }}
         />
@@ -145,6 +170,7 @@ export function Drawer({
                   <SoftIconButton
                     size="sm"
                     label={closeLabel ?? messages.close}
+                    testId={`${testId}-close`}
                     className="dkf-dialog-close-btn"
                   >
                     <X size={17} />
@@ -159,7 +185,7 @@ export function Drawer({
                 className="dkf-dialog-popup__body"
                 viewportTestId={`${testId}-scroll-viewport`}
               >
-                <div>{children}</div>
+                <div style={{ paddingBottom: '12px' }}>{children}</div>
               </ScrollArea>
             </BaseDrawer.Content>
 
@@ -168,6 +194,23 @@ export function Drawer({
         </BaseDrawer.Viewport>
       </BaseDrawer.Portal>
     </BaseDrawer.Root>
+    {!runtime.confirmDiscardChanges ? (
+      <AlertDialog
+        open={discardPromptOpen}
+        onOpenChange={setDiscardPromptOpen}
+        severity="warning"
+        title={messages.discardChangesTitle}
+        description={messages.discardChangesDesc}
+        cancelLabel={messages.keepEditing}
+        confirmLabel={messages.discardChangesConfirm}
+        testId={`${testId}-discard-confirm`}
+        onConfirm={() => {
+          setDiscardPromptOpen(false)
+          onOpenChange(false)
+        }}
+      />
+    ) : null}
+    </>
   )
 }
 

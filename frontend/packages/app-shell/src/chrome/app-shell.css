@@ -61,26 +61,34 @@
   position: sticky;
   top: 0;
   z-index: var(--dkf-z-topbar);
-  padding: 12px 12px 6px;
-  background: linear-gradient(to bottom, var(--dkf-bg) 44%, transparent);
+  padding-top: calc(10px + env(safe-area-inset-top, 0px) + var(--dkf-window-titlebar-inset, 0px));
+  padding-bottom: 6px;
+  padding-inline-start: calc(12px + var(--dkf-window-controls-inline-start, 0px));
+  padding-inline-end: calc(12px + var(--dkf-window-controls-inline-end, 0px));
+  background: linear-gradient(to bottom, var(--dkf-bg) 68%, transparent);
   pointer-events: none;
 }
 
 @media (min-width: 900px) {
   .dkf-shell:not([data-layout='immersive']) .dkf-shell-topbar {
-    padding: 16px 36px 8px 98px;
+    padding-top: calc(14px + env(safe-area-inset-top, 0px) + var(--dkf-window-titlebar-inset, 0px));
+    padding-bottom: 8px;
+    padding-inline-start: calc(98px + var(--dkf-window-controls-inline-start, 0px));
+    padding-inline-end: calc(36px + var(--dkf-window-controls-inline-end, 0px));
   }
 }
 
 .dkf-shell-topbar__bar {
   pointer-events: auto;
+  width: 100%;
+  box-sizing: border-box;
   max-width: 1360px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px 6px 12px;
+  padding: 6px 8px 6px 10px;
 }
 
 .dkf-shell[data-layout='wide'] .dkf-shell-topbar__bar {
@@ -91,6 +99,42 @@
   .dkf-shell-topbar__bar {
     gap: 14px;
     padding: 7px 10px 7px 16px;
+  }
+}
+
+@media (max-width: 559px) {
+  .dkf-shell-topbar {
+    padding-inline-start: calc(8px + var(--dkf-window-controls-inline-start, 0px));
+    padding-inline-end: calc(8px + var(--dkf-window-controls-inline-end, 0px));
+  }
+
+  .dkf-shell-topbar__bar {
+    gap: 6px;
+    padding: 5px 6px 5px 8px;
+  }
+
+  .dkf-shell-brand .dkf-brand-logo {
+    gap: 0;
+  }
+
+  .dkf-shell-brand .dkf-brand-logo__wordmark-clip {
+    max-width: 0;
+    opacity: 0;
+  }
+
+  .dkf-shell-actions {
+    gap: 2px;
+  }
+
+  .dkf-shell-actions .dkf-soft-icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .dkf-shell-actions [data-testid='shell-login-btn'] {
+    padding: 0 10px;
+    min-height: 32px;
+    font-size: 12.5px;
   }
 }
 
@@ -156,6 +200,12 @@
 
 @media (max-width: 520px) {
   .dkf-shell-actions [data-testid='locale-popover-trigger'] {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .dkf-shell-actions [data-testid='open-appearance-btn'] {
     display: none;
   }
 }

@@ -39,8 +39,8 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@base-ui/react', '@base-ui/react/*', 'motion', 'motion/*'],
-              message: 'Consume UI & motion primitives exclusively through @dokidoki/design-system.',
+              group: ['@base-ui/react', '@base-ui/react/*'],
+              message: 'Consume UI primitives exclusively through @dokidoki/design-system.',
             },
             {
               group: ['@material/web', '@material/web/*'],
@@ -59,8 +59,8 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@base-ui/react', '@base-ui/react/*', 'motion', 'motion/*'],
-              message: 'Consume UI & motion primitives exclusively through @dokidoki/design-system.',
+              group: ['@base-ui/react', '@base-ui/react/*'],
+              message: 'Consume UI primitives exclusively through @dokidoki/design-system.',
             },
             {
               group: ['next', 'next/*'],

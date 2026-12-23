@@ -19,9 +19,9 @@ flowchart TD
         Shell["app-shell (悬浮亚克力 Dock / 窄屏胶囊底栏 + 原位意图插槽)"]
         Media["media-stage (第 2 波按需落盘: 跨路由 ABR 播放器 + 60fps 弹幕)"]
         Upload["upload-and-drafts (第 3 波按需落盘: 全局 TUS 队列 + 轻量草稿同步)"]
-        DS["design-system (OKLCH 微温色阶 + 镜面亚克力 + 染光水波纹 + 双弹簧)"]
+        DS["design-system (OKLab/OKLCH 色阶 + 镜面亚克力 + 染光水波纹 + 基础原语与空间编排)"]
         I18n["i18n (五语种协商与格式器)"]
-        Ports["host-ports (6 大跨端宿主窄插口 + adapters-web)"]
+        Ports["host-ports (7 个跨端宿主窄插口 + adapters-web)"]
         SDK["contracts-sdk (OpenAPI 派生契约 + 单飞防重放传输 + 16 频道实时池)"]
     end
 
@@ -73,7 +73,7 @@ flowchart TD
 
 | 能力领域 | 轻量自研范围 | 成熟工业内核 | 分包与落地阶段 |
 |---|---|---|---|
-| 光学材质与微交互 | WAAPI 主题染光水波纹、OKLCH 提色双钳制、双物理弹簧令牌、昼夜非对称圆形过渡与 `<head>` 首帧脚本 | `@base-ui/react`（WAI-ARIA、焦点陷阱、嵌套浮层 `Esc` 栈与 Floating UI 锚点）；`motion/react` `LazyMotion`（仅懒加载于拖拽抽屉与磁吸手势） | 第零章实装 |
+| 光学材质与空间编排 | WAAPI 主题染光水波纹、OKLCH 提色双钳制、具名缓动与弹簧令牌、React 19.3 `<ViewTransition>` 空间编排、昼夜非对称圆形过渡与 `<head>` 首帧脚本 | `@base-ui/react`（WAI-ARIA、焦点陷阱、嵌套浮层 `Esc` 栈、合成器跟手抽屉与 Floating UI 锚点） | 第零章实装 |
 | 接口契约与实时通信 | 信封解包、422/429 错误归类、跨上下文锁内复核双模刷新器、单窗口基准 16 频道分片实时池、原位登录意图总线 | `openapi-typescript`、`@tanstack/react-query`、`@tanstack/react-start`、`@tanstack/react-router` | 第零章实装 |
 | 流媒体播放、弹幕与字幕 | 跨路由不断流持久宿主外壳、显存确定性释放、60fps Canvas 弹幕无重叠轨道与 SVG 人像防挡蒙版、SRT/WebVTT 双语轻量字幕层 | `hls.js`（ABR HLS，Safari 原生直通；DASH 按需懒加载 `shaka-player`）；`.ass` 特效字幕按需动态加载 `libass` WASM Worker（`jassub`） | 第 2 波按路由动态分包封装 |
 | 大文件上传与草稿 | 脱离单页存活的全局后台上传调度队列、`< 4 KB` 文件指纹秒续引导、轻量文本草稿同步 | `tus-js-client`（TUS 1.0.0 分片握手、`HEAD` 偏移探测与 `PATCH` 续传） | 第 3 波动态分包封装 |

@@ -28,7 +28,16 @@ import {
   type MenuEntry,
 } from '@dokidoki/design-system'
 import { SUPPORTED_LOCALES, type SupportedLocale, type TranslationKey } from '@dokidoki/i18n'
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { RECENT_SEARCH_STORAGE_KEY, useAppShell } from '../intents-and-slots/index.tsx'
 import { TopRouteProgressBar } from './TopRouteProgressBar.tsx'
 
@@ -116,8 +125,8 @@ export function CommunityAppShell({
   const bottomSlotRef = useRef<HTMLElement | null>(null)
   const [localSearch, setLocalSearch] = useState('')
   const [recentSearches, setRecentSearches] = useState<readonly string[]>([])
-  const [compactBrand, setCompactBrand] = useState(false)
   const [searchShake, setSearchShake] = useState(0)
+  const [chromeMetrics, setChromeMetrics] = useState(() => ports.viewport.getWindowChromeMetrics())
 
   const searchValue = controlledSearch ?? localSearch
   const hasBottomSlot = Boolean(bottomSlot)
@@ -134,13 +143,12 @@ export function CommunityAppShell({
   }, [ports])
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(max-width: 559px)')
-    const sync = () => setCompactBrand(mq.matches)
-    sync()
-    mq.addEventListener?.('change', sync)
-    return () => mq.removeEventListener?.('change', sync)
-  }, [])
+    if (typeof window === 'undefined') return
+    const syncChrome = () => setChromeMetrics(ports.viewport.getWindowChromeMetrics())
+    syncChrome()
+    window.addEventListener('resize', syncChrome, { passive: true })
+    return () => window.removeEventListener('resize', syncChrome)
+  }, [ports])
 
   // Dynamically measure bottomSlot height via ResizeObserver so mini-players or bulk bars never collide with ToastStack
   useEffect(() => {
@@ -317,8 +325,23 @@ export function CommunityAppShell({
     void toggleDarkMode(resolveTransitionOriginFromEvent(event))
   }
 
+  const shellHostStyle = useMemo(
+    () =>
+      ({
+        ['--dkf-window-titlebar-inset' as string]: `${chromeMetrics.titleBarHeight}px`,
+        ['--dkf-window-controls-inline-start' as string]: `${chromeMetrics.leadingControlsInset}px`,
+        ['--dkf-window-controls-inline-end' as string]: `${chromeMetrics.trailingControlsInset}px`,
+      }) as CSSProperties,
+    [chromeMetrics],
+  )
+
   return (
-    <div className="dkf-shell" data-layout={layout} data-has-bottom-slot={hasBottomSlot ? 'true' : undefined}>
+    <div
+      className="dkf-shell"
+      style={shellHostStyle}
+      data-layout={layout}
+      data-has-bottom-slot={hasBottomSlot ? 'true' : undefined}
+    >
       <TopRouteProgressBar active={routeLoading} />
 
       <header className="dkf-shell-topbar">
@@ -338,7 +361,7 @@ export function CommunityAppShell({
                 e.preventDefault()
               }
             },
-            children: <BrandLogo collapsed={compactBrand} />,
+            children: <BrandLogo />,
           })}
 
           <div

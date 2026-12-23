@@ -63,8 +63,9 @@ export function SkeletonText({
 }
 
 /**
- * Geometry-matched 3-mode (`grid | list | tile`) `ThumbCard` skeleton placeholder
- * guaranteeing `0.00 CLS` across all view modes.
+ * Geometry-locked 3-mode (`grid | list | tile`) `ThumbCard` skeleton placeholder sharing the exact
+ * `.dkf-thumb-card` box model tokens (`padding`, `margin`, cover width/aspect-ratio, title & meta heights)
+ * so swapping Skeleton -> ThumbCard keeps layout shift within `<= 1px` across every layout mode.
  */
 export function SkeletonThumbCard({
   layout = 'grid',
@@ -73,39 +74,39 @@ export function SkeletonThumbCard({
   readonly layout?: ThumbCardLayout
   readonly testId?: string
 }) {
+  const classes = [
+    'dkf-thumb-card',
+    'dkf-thumb-card--skeleton',
+    layout !== 'grid' ? `dkf-thumb-card--${layout}` : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   if (layout === 'tile') {
     return (
-      <div aria-hidden="true" data-testid={testId} data-layout="tile">
-        <Skeleton
-          width="100%"
-          height="auto"
-          radius="var(--dkf-radius-card)"
-          style={{ aspectRatio: '16 / 9' }}
-        />
+      <div aria-hidden="true" data-testid={testId} data-layout="tile" className={classes}>
+        <div className="dkf-thumb-card__cover">
+          <Skeleton width="100%" height="100%" radius="var(--dkf-radius-card)" />
+        </div>
       </div>
     )
   }
 
   if (layout === 'list') {
     return (
-      <div
-        aria-hidden="true"
-        data-testid={testId}
-        data-layout="list"
-        style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}
-      >
-        <Skeleton
-          width={210}
-          height="auto"
-          radius="var(--dkf-radius-card)"
-          style={{ aspectRatio: '16 / 9', flexShrink: 0 }}
-        />
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '4px' }}>
-          <Skeleton height={17} width="78%" />
-          <Skeleton height={13} width="94%" />
-          <div style={{ display: 'flex', gap: '12px', marginTop: '6px' }}>
-            <Skeleton height={12} width="26%" />
-            <Skeleton height={12} width="18%" />
+      <div aria-hidden="true" data-testid={testId} data-layout="list" className={classes}>
+        <div className="dkf-thumb-card__cover">
+          <Skeleton width="100%" height="100%" radius="var(--dkf-radius-card)" />
+        </div>
+        <div className="dkf-thumb-card__body">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <Skeleton height={20} width="72%" />
+            <Skeleton height={14} width="92%" />
+            <Skeleton height={14} width="64%" />
+          </div>
+          <div className="dkf-thumb-card__meta">
+            <Skeleton height={14} width="24%" />
+            <Skeleton height={14} width="16%" />
           </div>
         </div>
       </div>
@@ -113,19 +114,18 @@ export function SkeletonThumbCard({
   }
 
   return (
-    <div aria-hidden="true" data-testid={testId} data-layout="grid" style={{ display: 'flex', flexDirection: 'column' }}>
-      <Skeleton
-        width="100%"
-        height="auto"
-        radius="var(--dkf-radius-card)"
-        style={{ aspectRatio: '16 / 9' }}
-      />
-      <div style={{ padding: '10px 4px 2px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <Skeleton height={15} width="92%" />
-        <Skeleton height={14} width="66%" />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '2px' }}>
-          <Skeleton height={12} width="38%" />
-          <Skeleton height={12} width="24%" />
+    <div aria-hidden="true" data-testid={testId} data-layout="grid" className={classes}>
+      <div className="dkf-thumb-card__cover">
+        <Skeleton width="100%" height="100%" radius="var(--dkf-radius-card)" />
+      </div>
+      <div className="dkf-thumb-card__body">
+        <div className="dkf-thumb-card__title" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '7px' }}>
+          <Skeleton height={15} width="92%" />
+          <Skeleton height={14} width="66%" />
+        </div>
+        <div className="dkf-thumb-card__meta">
+          <Skeleton height={13} width="38%" />
+          <Skeleton height={13} width="24%" />
         </div>
       </div>
     </div>

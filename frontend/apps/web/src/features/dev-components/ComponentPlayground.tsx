@@ -23,6 +23,7 @@ import {
 import { SUPPORTED_LOCALES } from '@dokidoki/i18n'
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { ActionsSection } from './sections/ActionsSection.tsx'
+import { ChoreographySection } from './sections/ChoreographySection.tsx'
 import { DisplaySection } from './sections/DisplaySection.tsx'
 import { FeedbackSection } from './sections/FeedbackSection.tsx'
 import { FormsSection } from './sections/FormsSection.tsx'
@@ -95,6 +96,7 @@ export default function ComponentPlayground() {
     () =>
       [
         { id: 'actions', label: '动作与品牌' },
+        { id: 'choreography', label: '空间与编排' },
         { id: 'forms', label: '表单与时间' },
         { id: 'selection', label: '选择与滑条' },
         { id: 'navigation', label: '导航与分页' },
@@ -331,18 +333,21 @@ export default function ComponentPlayground() {
           </div>
         </section>
 
-        {/* Sticky 7-Family Jump Rail */}
-        <AcrylicSurface tier="floating" radius="lg" className="dkf-pg-sticky-nav">
-          <TabBar
-            testId="playground-family-tabs"
-            ariaLabel="组件族导航"
-            items={familyTabs}
-            value={activeFamily}
-            onValueChange={handleJumpFamily}
-          />
-        </AcrylicSurface>
+        {/* Sticky Family Jump Rail */}
+        <div className="dkf-pg-sticky-nav-wrap">
+          <AcrylicSurface tier="floating" radius="lg" className="dkf-pg-sticky-nav">
+            <TabBar
+              testId="playground-family-tabs"
+              ariaLabel="组件族导航"
+              items={familyTabs}
+              value={activeFamily}
+              onValueChange={handleJumpFamily}
+            />
+          </AcrylicSurface>
+        </div>
 
         <ActionsSection globalDisabled={globalDisabled} stressMode={stressMode} />
+        <ChoreographySection globalDisabled={globalDisabled} stressMode={stressMode} />
         <FormsSection globalDisabled={globalDisabled} stressMode={stressMode} />
         <SelectionSection globalDisabled={globalDisabled} stressMode={stressMode} />
         <NavigationSection

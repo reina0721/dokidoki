@@ -647,6 +647,9 @@
 
 .dkf-drawer-popup[data-ending-style] {
   pointer-events: none;
+  transition:
+    opacity 140ms var(--dkf-ease-in-fast),
+    transform 165ms var(--dkf-ease-in-fast);
 }
 
 .dkf-drawer-content {
@@ -2157,12 +2160,13 @@
 
 .dkf-thumb-card__tile-overlay {
   position: absolute;
-  inset: auto 0 0 0;
+  inset: 0;
   padding: 26px 12px 10px;
-  background: linear-gradient(to top, rgb(12 14 20 / 0.84) 0%, rgb(12 14 20 / 0.42) 58%, transparent 100%);
+  background: linear-gradient(to top, rgb(12 14 20 / 0.84) 0%, rgb(12 14 20 / 0.42) 38%, transparent 66%);
   color: #ffffff;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 4px;
   pointer-events: none;
 }
@@ -2172,6 +2176,10 @@
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.35;
+}
+
+.dkf-thumb-card__tile-clamp {
+  display: block;
   white-space: nowrap;
   overflow: clip;
   text-overflow: ellipsis;
@@ -2199,6 +2207,239 @@
   gap: 3px;
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.dkf-thumb-card--skeleton {
+  cursor: default;
+  pointer-events: none;
+}
+
+.dkf-thumb-card--skeleton:hover {
+  transform: none;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.dkf-thumb-card--list.dkf-thumb-card--skeleton,
+.dkf-thumb-card--list.dkf-thumb-card--skeleton:hover {
+  background-color: var(--dkf-surface-subtle);
+}
+
+/* Stretched Primary Action semantics (zero role="button" nesting) & @container autonomy */
+.dkf-thumb-card {
+  container-type: inline-size;
+}
+
+.dkf-thumb-card--interactive {
+  cursor: pointer;
+}
+
+.dkf-thumb-card__primary {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.dkf-thumb-card__title-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: clip;
+}
+
+.dkf-thumb-card__primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--dkf-radius-card);
+}
+
+.dkf-thumb-card__primary:focus-visible {
+  outline: none;
+}
+
+.dkf-thumb-card:has(.dkf-thumb-card__primary:focus-visible) {
+  box-shadow: 0 0 0 3px var(--dkf-accent-ring);
+}
+
+.dkf-thumb-card__meta-interactive {
+  position: relative;
+  z-index: 4;
+}
+
+.dkf-thumb-card__duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dkf-thumb-card__resume-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background-color: rgb(255 255 255 / 0.28);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.dkf-thumb-card__resume-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background-color: var(--dkf-accent);
+}
+
+@container (max-width: 235px) {
+  .dkf-thumb-card:not(.dkf-thumb-card--tile) .dkf-thumb-card__title {
+    font-size: 13.5px;
+    line-height: 19px;
+    height: 38px;
+  }
+
+  .dkf-thumb-card:not(.dkf-thumb-card--tile) .dkf-thumb-card__meta {
+    font-size: 11.5px;
+  }
+}
+
+@container (max-width: 440px) {
+  .dkf-thumb-card--list {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .dkf-thumb-card--list .dkf-thumb-card__cover {
+    width: 100%;
+  }
+}
+
+/* ==========================================================================
+   Spatial & State Choreography Primitives (MorphSwap, CollapsibleRegion,
+   React 19.3 ViewTransition Classes, and Scoped OKLCH Cover Atmosphere)
+   ========================================================================== */
+@keyframes dkf-morph-layer-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+    filter: blur(1.5px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: none;
+  }
+}
+
+@keyframes dkf-morph-layer-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+    filter: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.88);
+    filter: blur(1.5px);
+  }
+}
+
+.dkf-morph-swap {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+  vertical-align: middle;
+}
+
+.dkf-morph-swap__layer {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: none;
+}
+
+.dkf-morph-swap__layer--in {
+  animation: dkf-morph-layer-in 170ms var(--dkf-ease-out-damped) both;
+}
+
+.dkf-morph-swap__layer--out {
+  pointer-events: none;
+  animation: dkf-morph-layer-out 145ms var(--dkf-ease-in-fast) both;
+}
+
+.dkf-collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 155ms var(--dkf-ease-in-fast),
+    opacity 135ms var(--dkf-ease-in-fast);
+}
+
+.dkf-collapsible[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 210ms var(--dkf-ease-out-damped),
+    opacity 180ms var(--dkf-ease-out-max);
+}
+
+.dkf-collapsible__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* React 19.3 <ViewTransition> Collection & Shared-Stage Choreography Classes */
+::view-transition-group(.dkf-vt-fluid-move) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--dkf-ease-out-damped);
+}
+
+::view-transition-new(.dkf-vt-fluid-enter) {
+  animation-duration: 200ms;
+  animation-timing-function: var(--dkf-ease-out-damped);
+}
+
+::view-transition-old(.dkf-vt-fluid-exit) {
+  animation-duration: 150ms;
+  animation-timing-function: var(--dkf-ease-in-fast);
+}
+
+::view-transition-group(.dkf-vt-shared-stage) {
+  animation-duration: 280ms;
+  animation-timing-function: var(--dkf-ease-out-damped);
+}
+
+/* Local OKLCH-Clamped Cover Atmosphere Scope (strictly container-scoped; never mutates global --dkf-bg) */
+.dkf-cover-scope {
+  position: relative;
+  border: 0;
+  border-radius: var(--dkf-radius-lg);
+  overflow: clip;
+  background:
+    radial-gradient(circle at 14% 20%, var(--dkf-local-glow, var(--dkf-accent-soft)), transparent 58%),
+    radial-gradient(circle at 88% 82%, var(--dkf-local-veil, transparent), transparent 62%),
+    var(--dkf-surface-subtle);
+}
+
+.dkf-cover-scope__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background-color: var(--dkf-local-soft, var(--dkf-accent-soft));
+  color: var(--dkf-local-accent-text, var(--dkf-accent-text));
+  font-size: 12px;
+  font-weight: 700;
 }
 
 /* RichCommentBox */

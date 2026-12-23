@@ -151,6 +151,11 @@ export interface DesignSystemMessages {
   readonly timecode: string
   readonly mediaLoadError: string
   readonly mediaRevealSpoiler: string
+  readonly discardChangesTitle: string
+  readonly discardChangesDesc: string
+  readonly discardChangesConfirm: string
+  readonly keepEditing: string
+  readonly holdToConfirmHint: string
 }
 
 export const DEFAULT_DESIGN_SYSTEM_MESSAGES: DesignSystemMessages = {
@@ -212,6 +217,11 @@ export const DEFAULT_DESIGN_SYSTEM_MESSAGES: DesignSystemMessages = {
   timecode: '插入时间点',
   mediaLoadError: '画面暂不可用',
   mediaRevealSpoiler: '点击查看敏感/剧透画面',
+  discardChangesTitle: '放弃未保存的修改？',
+  discardChangesDesc: '直接关闭会丢失当前已填写的内容。',
+  discardChangesConfirm: '放弃并关闭',
+  keepEditing: '继续编辑',
+  holdToConfirmHint: '按住按钮直至进度条填满以确认操作',
 }
 
 const DesignSystemMessagesContext = createContext<DesignSystemMessages>(
@@ -236,21 +246,39 @@ export function useDesignSystemMessages(): DesignSystemMessages {
   return useContext(DesignSystemMessagesContext)
 }
 
+export interface DesignSystemRuntimeConfig {
+  readonly shouldBypassViewTransition?: () => boolean
+  readonly confirmDiscardChanges?: (options: {
+    readonly title: string
+    readonly description: string
+    readonly confirmLabel: string
+    readonly cancelLabel: string
+  }) => Promise<boolean>
+}
+
+const DesignSystemRuntimeContext = createContext<DesignSystemRuntimeConfig>({})
+
+export function useDesignSystemRuntime(): DesignSystemRuntimeConfig {
+  return useContext(DesignSystemRuntimeContext)
+}
+
 export interface DesignSystemProviderProps {
   readonly direction?: 'ltr' | 'rtl'
   readonly messages?: Partial<DesignSystemMessages>
   readonly renderLink?: DesignSystemLinkRenderer | null
+  readonly runtime?: DesignSystemRuntimeConfig
   readonly children: ReactNode
 }
 
 /**
  * Top-level design-system runtime provider bridging RTL directionality, localized messages,
- * client-side SPA link navigation (`renderLink`), and O(1) document ripple delegation.
+ * client-side SPA link navigation (`renderLink`), view-transition/confirm hooks, and O(1) ripple delegation.
  */
 export function DesignSystemProvider({
   direction = 'ltr',
   messages,
   renderLink = null,
+  runtime,
   children,
 }: DesignSystemProviderProps) {
   useEffect(() => {
@@ -258,7 +286,10 @@ export function DesignSystemProvider({
     document.documentElement.dataset.dkfHydrated = 'true'
   }, [])
 
+  const runtimeValue = useMemo<DesignSystemRuntimeConfig>(() => runtime ?? {}, [runtime])
+
   let content: ReactNode = children
+  content = createElement(DesignSystemRuntimeContext.Provider, { value: runtimeValue, children: content })
   if (renderLink !== null) {
     content = createElement(DesignSystemLinkProvider, { renderLink, children: content })
   }
@@ -406,6 +437,15 @@ export function useVisualViewportOffset(active: boolean): void {
       }
     }
   }, [active])
+}
+
+export function isElementRtl(el: HTMLElement | null): boolean {
+  if (!el) return false
+  if (el.closest('[dir="rtl"]')) return true
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    return window.getComputedStyle(el).direction === 'rtl'
+  }
+  return false
 }
 
 export function resolveTestId(

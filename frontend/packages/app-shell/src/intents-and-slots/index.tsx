@@ -21,6 +21,7 @@ import {
   useToastQueue,
   type DesignSystemLinkRenderer,
   type DesignSystemMessages,
+  type DesignSystemRuntimeConfig,
   type ThemeTransitionOrigin,
   type ToastPlacement,
   type VisualPreferencesSnapshot,
@@ -243,6 +244,21 @@ export function AppShellProvider({
   useEffect(() => {
     return ports.navigation.installHistoryPopObserver()
   }, [ports])
+
+  // Keep OS color-scheme listener synchronized when themeType === 'system'
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const onSchemeChange = () => {
+      if (prefsRef.current.themeType !== 'system') return
+      const nextDark = mq.matches
+      isDarkRef.current = nextDark
+      setIsDark(nextDark)
+      syncDocumentVisualState(prefsRef.current, nextDark)
+    }
+    mq.addEventListener?.('change', onSchemeChange)
+    return () => mq.removeEventListener?.('change', onSchemeChange)
+  }, [])
 
   // Hydrate visual & browsing preferences via HostPorts storage
   useEffect(() => {
@@ -595,8 +611,28 @@ export function AppShellProvider({
       spoiler: t('common.spoiler'),
       mention: t('common.mention'),
       timecode: t('common.timecode'),
+      discardChangesTitle: t('common.discardChangesTitle'),
+      discardChangesDesc: t('common.discardChangesDesc'),
+      discardChangesConfirm: t('common.discardChangesConfirm'),
+      keepEditing: t('common.keepEditing'),
+      holdToConfirmHint: t('common.holdToConfirmHint'),
     }),
     [t],
+  )
+
+  const dsRuntime = useMemo<DesignSystemRuntimeConfig>(
+    () => ({
+      shouldBypassViewTransition: () => ports.navigation.shouldBypassViewTransition(),
+      confirmDiscardChanges: opts =>
+        confirm({
+          severity: 'warning',
+          title: opts.title,
+          description: opts.description,
+          confirmLabel: opts.confirmLabel,
+          cancelLabel: opts.cancelLabel,
+        }),
+    }),
+    [confirm, ports.navigation],
   )
 
   const value = useMemo<AppShellContextValue>(
@@ -680,7 +716,12 @@ export function AppShellProvider({
 
   return (
     <AppShellContext.Provider value={value}>
-      <DesignSystemProvider direction={textDir} messages={dsMessages} renderLink={renderLink}>
+      <DesignSystemProvider
+        direction={textDir}
+        messages={dsMessages}
+        renderLink={renderLink}
+        runtime={dsRuntime}
+      >
         <TooltipProvider>
           {children}
 

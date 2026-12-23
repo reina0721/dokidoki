@@ -20,8 +20,12 @@ interface ViewTransitionHandle {
 
 const SPREAD_DURATION_MS = 420
 const SHRINK_DURATION_MS = 400
-const SPREAD_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
-const SHRINK_EASING = 'cubic-bezier(0.32, 0.08, 0.24, 1)'
+
+function resolveRootEasing(root: HTMLElement, tokenName: string, fallback: string): string {
+  if (typeof getComputedStyle !== 'function') return fallback
+  const value = getComputedStyle(root).getPropertyValue(tokenName).trim()
+  return value.length > 0 ? value : fallback
+}
 
 let lastPointerOrigin: ThemeTransitionOrigin | undefined
 let pointerTrackerInstalled = false
@@ -182,7 +186,9 @@ export async function runThemeCircleViewTransition(
 
     const isSpread = !toDark
     const duration = isSpread ? SPREAD_DURATION_MS : SHRINK_DURATION_MS
-    const easing = isSpread ? SPREAD_EASING : SHRINK_EASING
+    const easing = isSpread
+      ? resolveRootEasing(root, '--dkf-ease-out-damped', 'ease-out')
+      : resolveRootEasing(root, '--dkf-ease-in-out-smooth', 'ease-in-out')
     const circleFrames = isSpread
       ? [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`]
       : [`circle(${endRadius}px at ${x}px ${y}px)`, `circle(0px at ${x}px ${y}px)`]

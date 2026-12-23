@@ -4,13 +4,19 @@ import {
   Avatar,
   Bookmark,
   Button,
+  COVER_SCENE_ACCENT_HEX,
+  CollapsibleRegion,
   ContextMenu,
+  CoverAtmosphereScope,
   CoverSceneArt,
   DropdownMenu,
   EmptyState,
   Film,
+  FluidCollection,
+  FluidItem,
   Gamepad2,
   Grid,
+  HoldButton,
   HoverCard,
   ImageIcon,
   InlineAlert,
@@ -22,6 +28,7 @@ import {
   Music,
   Palette,
   PenTool,
+  Play,
   RefreshCw,
   SectionHeader,
   Segmented,
@@ -31,19 +38,23 @@ import {
   StageTransition,
   TabBar,
   ThumbCard,
+  Trash2,
   Tv,
   Upload,
   User,
+  runFluidTransition,
+  useOptimisticToggle,
   type CoverSceneId,
   type MenuEntry,
   type SortDirection,
   type StageMotionDirection,
   type TabBarItem,
+  type ThumbCardGenre,
   type ThumbCardLayout,
 } from '@dokidoki/design-system'
 import type { TranslationKey } from '@dokidoki/i18n'
 import { createFileRoute, useRouterState } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 type CategoryId =
   | 'recommended'
@@ -149,7 +160,12 @@ interface CommunityWorkItem {
   readonly hotScore: number
   readonly publishedRank: number
   readonly favoritesScore: number
-  readonly duration: string
+  readonly genre: ThumbCardGenre
+  readonly duration?: string
+  readonly pageCount?: number
+  readonly readTimeText?: string
+  readonly audioSpecText?: string
+  readonly resumeProgress?: number
   readonly category: Exclude<CategoryId, 'recommended'>
   readonly badgeKey: TranslationKey
   readonly tags: readonly string[]
@@ -168,7 +184,9 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 95,
     publishedRank: 8,
     favoritesScore: 92,
+    genre: 'video',
     duration: '04:18',
+    resumeProgress: 0.62,
     category: 'anime',
     badgeKey: 'category.anime',
     tags: ['手书动画', '水彩风物', '4K'],
@@ -184,7 +202,8 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 88,
     publishedRank: 10,
     favoritesScore: 90,
-    duration: '03:52',
+    genre: 'audio',
+    audioSpecText: 'Lossless · 03:52',
     category: 'music',
     badgeKey: 'category.music',
     tags: ['原创编曲', 'Synthpop'],
@@ -200,7 +219,8 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 81,
     publishedRank: 7,
     favoritesScore: 96,
-    duration: '11:26',
+    genre: 'illustration',
+    pageCount: 18,
     category: 'illustration',
     badgeKey: 'category.illustration',
     tags: ['透明水彩', '色彩过程'],
@@ -216,6 +236,7 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 99,
     publishedRank: 6,
     favoritesScore: 89,
+    genre: 'video',
     duration: '02:34',
     category: 'otomad',
     badgeKey: 'category.otomad',
@@ -232,6 +253,7 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 76,
     publishedRank: 9,
     favoritesScore: 84,
+    genre: 'video',
     duration: '07:45',
     category: 'anime',
     badgeKey: 'category.anime',
@@ -241,14 +263,15 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
   {
     id: 'matcha-sketchbook',
     title: '周末午后速写本翻页：角色表情与光影色彩练习册',
-    synopsis: '收录 36 页茶寮日常角色神态速写与纸纹扫描调色经验。',
+    synopsis: '收录 24 页茶寮日常角色神态速写与纸纹扫描调色经验。',
     creator: '木槿茶寮',
     creatorSeed: 'green',
     viewsText: '4.9万',
     hotScore: 73,
     publishedRank: 5,
     favoritesScore: 91,
-    duration: '09:12',
+    genre: 'illustration',
+    pageCount: 24,
     category: 'illustration',
     badgeKey: 'category.illustration',
     tags: ['速写本', '角色设计'],
@@ -264,6 +287,7 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 83,
     publishedRank: 4,
     favoritesScore: 86,
+    genre: 'video',
     duration: '14:08',
     category: 'game',
     badgeKey: 'category.game',
@@ -280,7 +304,8 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 89,
     publishedRank: 3,
     favoritesScore: 94,
-    duration: '08:30',
+    genre: 'article',
+    readTimeText: '6 分钟阅读',
     category: 'design',
     badgeKey: 'category.design',
     tags: ['动态设计', '片头排版'],
@@ -296,7 +321,8 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 80,
     publishedRank: 2,
     favoritesScore: 88,
-    duration: '12:50',
+    genre: 'article',
+    readTimeText: '8 分钟阅读',
     category: 'tech',
     badgeKey: 'category.tech',
     tags: ['图形渲染', '着色器'],
@@ -313,7 +339,8 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     hotScore: 91,
     publishedRank: 1,
     favoritesScore: 93,
-    duration: '04:06',
+    genre: 'audio',
+    audioSpecText: '24bit · 04:06',
     category: 'music',
     badgeKey: 'category.music',
     tags: ['不插电', '指弹翻唱'],
@@ -321,6 +348,49 @@ const COMMUNITY_WORKS: readonly CommunityWorkItem[] = [
     followingOnly: true,
   },
 ]
+
+function OptimisticWatchLaterButton({
+  workId,
+  saved,
+  authenticated,
+  addLabel,
+  removeLabel,
+  onRequireLogin,
+  onCommitToggle,
+}: {
+  readonly workId: string
+  readonly saved: boolean
+  readonly authenticated: boolean
+  readonly addLabel: string
+  readonly removeLabel: string
+  readonly onRequireLogin: () => void
+  readonly onCommitToggle: (next: boolean) => void
+}) {
+  const toggleState = useOptimisticToggle({
+    value: saved,
+    onCommit: next => {
+      onCommitToggle(next)
+    },
+  })
+
+  return (
+    <SoftIconButton
+      size="sm"
+      active={toggleState.active}
+      label={toggleState.active ? removeLabel : addLabel}
+      data-testid={`bookmark-btn-${workId}`}
+      onClick={() => {
+        if (!authenticated) {
+          onRequireLogin()
+          return
+        }
+        toggleState.toggle()
+      }}
+    >
+      <AnimatedStateIcon kind="bookmark" active={toggleState.active} size={15} />
+    </SoftIconButton>
+  )
+}
 
 const NAV_ORDER: readonly ShellNavDestinationId[] = [
   'discover',
@@ -337,36 +407,51 @@ function rotateBatch<T>(items: readonly T[], cycle: number): T[] {
 }
 
 function CommunityHomeStage() {
-  const { ports, t, browsingPrefs, requireAuthThen, pushToast, showAlert, openSettingsCenter } =
-    useAppShell()
+  const {
+    ports,
+    t,
+    isDark,
+    effectiveSeedHex,
+    session,
+    browsingPrefs,
+    requireAuthThen,
+    pushToast,
+    showAlert,
+    openSettingsCenter,
+  } = useAppShell()
   const urlSearch = Route.useSearch()
   const navigate = Route.useNavigate()
   const isRouteLoading = useRouterState({ select: s => s.isLoading })
 
-  // Local mirror state (synchronized with URL query parameters when `browsingPrefs.syncUrlSearch` is enabled)
-  const [localState, setLocalState] = useState<Required<HomeSearchState>>(() => ({
+  const initialStage: Required<HomeSearchState> = {
     tab: urlSearch.tab ?? 'discover',
     cat: urlSearch.cat ?? 'recommended',
     q: urlSearch.q ?? '',
     sort: urlSearch.sort ?? 'hot',
     order: urlSearch.order ?? 'desc',
     view: urlSearch.view ?? 'grid',
-  }))
+  }
+  const [localState, setLocalState] = useState<Required<HomeSearchState>>(() => initialStage)
+  const intendedSearchRef = useRef<Required<HomeSearchState>>(initialStage)
+  const navEpochRef = useRef(0)
+  const navPendingRef = useRef(false)
   const [searchInput, setSearchInput] = useState(() => urlSearch.q ?? '')
   const [stageDirection, setStageDirection] = useState<StageMotionDirection>('forward')
   const [feedCycle, setFeedCycle] = useState(0)
   const [watchLaterIds, setWatchLaterIds] = useState<readonly string[]>(['sakura-express'])
 
   useEffect(() => {
-    if (!browsingPrefs.syncUrlSearch) return
-    setLocalState({
+    if (!browsingPrefs.syncUrlSearch || navPendingRef.current) return
+    const synced: Required<HomeSearchState> = {
       tab: urlSearch.tab ?? 'discover',
       cat: urlSearch.cat ?? 'recommended',
       q: urlSearch.q ?? '',
       sort: urlSearch.sort ?? 'hot',
       order: urlSearch.order ?? 'desc',
       view: urlSearch.view ?? 'grid',
-    })
+    }
+    intendedSearchRef.current = synced
+    setLocalState(synced)
     setSearchInput(urlSearch.q ?? '')
   }, [
     browsingPrefs.syncUrlSearch,
@@ -378,32 +463,39 @@ function CommunityHomeStage() {
     urlSearch.view,
   ])
 
+  const activeNav = localState.tab
+  const activeCategory = localState.cat
+  const appliedQuery = localState.q
+  const sortBy = localState.sort
+  const sortOrder = localState.order
+  const viewMode = localState.view
+
+  // Never call router navigate() inside a React setState updater (avoids cross-component render updates);
+  // accumulate monotonic pending search state in `intendedSearchRef` so rapid multi-param clicks
+  // (e.g. view -> category -> search) never drop parameters while an earlier async navigation is in flight.
   const commitStageState = useCallback(
     (patch: Partial<Required<HomeSearchState>>, replaceHistory = false) => {
-      setLocalState(prev => {
-        const merged = { ...prev, ...patch }
-        if (browsingPrefs.syncUrlSearch) {
-          const cleanSearch = validateHomeSearch(merged)
-          void navigate({
+      const merged: Required<HomeSearchState> = { ...intendedSearchRef.current, ...patch }
+      intendedSearchRef.current = merged
+      setLocalState(merged)
+      if (browsingPrefs.syncUrlSearch) {
+        const epoch = ++navEpochRef.current
+        navPendingRef.current = true
+        void Promise.resolve(
+          navigate({
             to: '/',
-            search: cleanSearch,
+            search: validateHomeSearch(merged),
             replace: replaceHistory,
-          })
-        }
-        return merged
-      })
+          }),
+        ).finally(() => {
+          if (navEpochRef.current === epoch) {
+            navPendingRef.current = false
+          }
+        })
+      }
     },
     [browsingPrefs.syncUrlSearch, navigate],
   )
-
-  const activeNav = browsingPrefs.syncUrlSearch ? (urlSearch.tab ?? 'discover') : localState.tab
-  const activeCategory = browsingPrefs.syncUrlSearch
-    ? (urlSearch.cat ?? 'recommended')
-    : localState.cat
-  const appliedQuery = browsingPrefs.syncUrlSearch ? (urlSearch.q ?? '') : localState.q
-  const sortBy = browsingPrefs.syncUrlSearch ? (urlSearch.sort ?? 'hot') : localState.sort
-  const sortOrder = browsingPrefs.syncUrlSearch ? (urlSearch.order ?? 'desc') : localState.order
-  const viewMode = browsingPrefs.syncUrlSearch ? (urlSearch.view ?? 'grid') : localState.view
 
   const handleSelectNav = useCallback(
     (nextNav: ShellNavDestinationId) => {
@@ -439,11 +531,16 @@ function CommunityHomeStage() {
   const toggleWatchLater = useCallback(
     (work: CommunityWorkItem) => {
       const exists = watchLaterIds.includes(work.id)
+      runFluidTransition(() => {
+        if (exists) {
+          setWatchLaterIds(prev => prev.filter(id => id !== work.id))
+        } else {
+          setWatchLaterIds(prev => (prev.includes(work.id) ? prev : [work.id, ...prev]))
+        }
+      }, 'dkf-fluid-mutate')
       if (exists) {
-        setWatchLaterIds(prev => prev.filter(id => id !== work.id))
         pushToast(t('home.removedFromWatchLater', { title: work.title }), 'info')
       } else {
-        setWatchLaterIds(prev => (prev.includes(work.id) ? prev : [work.id, ...prev]))
         pushToast(t('home.addedToWatchLater', { title: work.title }), 'success')
       }
     },
@@ -501,7 +598,11 @@ function CommunityHomeStage() {
       activeCategory === 'recommended'
         ? base
         : COMMUNITY_WORKS.filter(item => item.category === activeCategory)
-    const pool = byCategory.length >= 2 ? byCategory : [...byCategory, ...base.slice(0, 4)]
+    const seenIds = new Set(byCategory.map(item => item.id))
+    const pool =
+      byCategory.length >= 2
+        ? byCategory
+        : [...byCategory, ...base.filter(item => !seenIds.has(item.id)).slice(0, 4)]
     const rotated = rotateBatch(pool, feedCycle)
     const sorted = sortWorks(rotated)
     if (!appliedQuery) return sorted
@@ -554,7 +655,7 @@ function CommunityHomeStage() {
     },
   ]
 
-  const renderWorkCard = (work: CommunityWorkItem) => {
+  const renderWorkCard = (work: CommunityWorkItem, index: number) => {
     const saved = watchLaterIds.includes(work.id)
     const menuItems = buildCardMenuItems(work, saved)
 
@@ -612,62 +713,71 @@ function CommunityHomeStage() {
     )
 
     return (
-      <ContextMenu key={work.id} items={menuItems} testId={`work-ctx-${work.id}`}>
-        <ThumbCard
-          layout={viewMode}
-          data-testid={`work-card-${work.id}`}
-          cover={<CoverSceneArt scene={work.scene} />}
-          title={work.title}
-          description={work.synopsis}
-          tags={work.tags}
-          creator={work.creator}
-          creatorNode={creatorBadge}
-          viewsText={work.viewsText}
-          duration={work.duration}
-          badge={t(work.badgeKey)}
-          onClick={() => {
-            void showAlert({
-              severity: 'info',
-              title: t('alert.defaultTitle'),
-              description: t('alert.workPreviewNote', {
-                title: work.title,
-                creator: work.creator,
-              }),
-              acknowledgeLabel: t('alert.acknowledge'),
-            })
-          }}
-          footerAction={
-            <DropdownMenu
-              align="end"
-              items={menuItems}
-              testId={`work-menu-${work.id}`}
-              trigger={
-                <SoftIconButton
-                  size="xs"
-                  label={t('common.moreActions')}
-                >
-                  <MoreHorizontal size={15} />
-                </SoftIconButton>
-              }
-            />
-          }
-          topRightAction={
-            <SoftIconButton
-              size="sm"
-              active={saved}
-              label={saved ? t('home.watchLaterRemove') : t('home.watchLaterAdd')}
-              data-testid={`bookmark-btn-${work.id}`}
-              onClick={() =>
-                requireAuthThen(t('home.watchLaterAdd'), () => {
+      <FluidItem key={work.id} itemKey={work.id} index={index}>
+        <ContextMenu items={menuItems} testId={`work-ctx-${work.id}`}>
+          <ThumbCard
+            layout={viewMode}
+            genre={work.genre}
+            data-testid={`work-card-${work.id}`}
+            cover={<CoverSceneArt scene={work.scene} />}
+            title={work.title}
+            description={work.synopsis}
+            tags={work.tags}
+            creator={work.creator}
+            creatorNode={creatorBadge}
+            viewsText={work.viewsText}
+            duration={work.duration}
+            pageCount={work.pageCount}
+            readTimeText={work.readTimeText}
+            audioSpecText={work.audioSpecText}
+            resumeProgress={work.resumeProgress}
+            badge={t(work.badgeKey)}
+            onClick={() => {
+              void showAlert({
+                severity: 'info',
+                title: t('alert.defaultTitle'),
+                description: t('alert.workPreviewNote', {
+                  title: work.title,
+                  creator: work.creator,
+                }),
+                acknowledgeLabel: t('alert.acknowledge'),
+              })
+            }}
+            footerAction={
+              <DropdownMenu
+                align="end"
+                items={menuItems}
+                testId={`work-menu-${work.id}`}
+                trigger={
+                  <SoftIconButton
+                    size="xs"
+                    label={t('common.moreActions')}
+                  >
+                    <MoreHorizontal size={15} />
+                  </SoftIconButton>
+                }
+              />
+            }
+            topRightAction={
+              <OptimisticWatchLaterButton
+                workId={work.id}
+                saved={saved}
+                authenticated={session.authenticated}
+                addLabel={t('home.watchLaterAdd')}
+                removeLabel={t('home.watchLaterRemove')}
+                onRequireLogin={() =>
+                  requireAuthThen(t('home.watchLaterAdd'), () => {
+                    toggleWatchLater(work)
+                  })
+                }
+                onCommitToggle={() => {
                   toggleWatchLater(work)
-                })
-              }
-            >
-              <AnimatedStateIcon kind="bookmark" active={saved} size={15} />
-            </SoftIconButton>
-          }
-        />
-      </ContextMenu>
+                }}
+              />
+            }
+          />
+        </ContextMenu>
+      </FluidItem>
     )
   }
 
@@ -679,7 +789,9 @@ function CommunityHomeStage() {
         sortOrder={sortOrder}
         testId="stage-sort-control"
         onSortChange={(nextSort, nextOrder) => {
-          commitStageState({ sort: nextSort, order: nextOrder }, true)
+          runFluidTransition(() => {
+            commitStageState({ sort: nextSort, order: nextOrder }, true)
+          }, 'dkf-fluid-reorder')
         }}
         options={[
           { id: 'hot', label: t('home.sortHot') },
@@ -691,7 +803,11 @@ function CommunityHomeStage() {
         size="sm"
         ariaLabel="Card view layout"
         value={viewMode}
-        onValueChange={nextView => commitStageState({ view: nextView }, true)}
+        onValueChange={nextView => {
+          runFluidTransition(() => {
+            commitStageState({ view: nextView }, true)
+          }, 'dkf-fluid-layout')
+        }}
         testId="stage-view-segmented"
         options={[
           { id: 'list', label: t('home.viewList'), icon: <LayoutList size={14} /> },
@@ -701,6 +817,14 @@ function CommunityHomeStage() {
       />
     </>
   )
+
+  const spotlightWork =
+    activeNav === 'discover' &&
+    activeCategory === 'recommended' &&
+    !appliedQuery &&
+    !browsingPrefs.hideRecommendations
+      ? discoverWorks[0]
+      : undefined
 
   const stageKey = `${activeNav}:${activeCategory}:${feedCycle}:${appliedQuery}`
 
@@ -758,44 +882,93 @@ function CommunityHomeStage() {
           </div>
         </div>
 
-        {appliedQuery ? (
-          <InlineAlert
-            tone="accent"
-            testId="active-search-banner"
-            action={
-              <Button
-                size="sm"
-                variant="tertiary"
-                shape="capsule"
-                onClick={() => {
-                  setSearchInput('')
-                  commitStageState({ q: '' }, true)
-                }}
-              >
-                {t('home.clearSearch')}
-              </Button>
-            }
-          >
-            {t('home.searchResultNotice', { query: appliedQuery })}
-          </InlineAlert>
-        ) : null}
+        <CollapsibleRegion open={Boolean(appliedQuery)} testId="active-search-collapsible">
+          {appliedQuery ? (
+            <InlineAlert
+              tone="accent"
+              testId="active-search-banner"
+              action={
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  shape="capsule"
+                  onClick={() => {
+                    setSearchInput('')
+                    commitStageState({ q: '' }, true)
+                  }}
+                >
+                  {t('home.clearSearch')}
+                </Button>
+              }
+            >
+              {t('home.searchResultNotice', { query: appliedQuery })}
+            </InlineAlert>
+          ) : null}
+        </CollapsibleRegion>
 
         <StageTransition stageKey={stageKey} direction={stageDirection}>
           {activeNav === 'discover' ? (
             <section className="dkf-stage-section" aria-label={t('home.latestSection')}>
+              {spotlightWork ? (
+                <CoverAtmosphereScope
+                  coverHex={COVER_SCENE_ACCENT_HEX[spotlightWork.scene]}
+                  dark={isDark}
+                  fallbackSeedHex={effectiveSeedHex}
+                  testId="home-featured-spotlight"
+                  className="dkf-featured-spotlight"
+                >
+                  <div className="dkf-featured-spotlight__media">
+                    <CoverSceneArt scene={spotlightWork.scene} />
+                  </div>
+                  <div className="dkf-featured-spotlight__content">
+                    <span className="dkf-cover-scope__badge">
+                      <Sparkles size={12} aria-hidden="true" />
+                      <span>{t('home.featuredSpotlight')}</span>
+                    </span>
+                    <h2 className="dkf-featured-spotlight__title">{spotlightWork.title}</h2>
+                    <p className="dkf-featured-spotlight__desc">{spotlightWork.synopsis}</p>
+                    <div className="dkf-featured-spotlight__meta">
+                      <span>{spotlightWork.creator}</span>
+                      <span>·</span>
+                      <span className="dkf-tabular">{spotlightWork.viewsText}</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      shape="capsule"
+                      leadingIcon={<Play size={14} />}
+                      onClick={() => {
+                        void showAlert({
+                          severity: 'info',
+                          title: t('alert.defaultTitle'),
+                          description: t('alert.workPreviewNote', {
+                            title: spotlightWork.title,
+                            creator: spotlightWork.creator,
+                          }),
+                          acknowledgeLabel: t('alert.acknowledge'),
+                        })
+                      }}
+                    >
+                      {t('home.browseDiscover')}
+                    </Button>
+                  </div>
+                </CoverAtmosphereScope>
+              ) : null}
+
               <SectionHeader
                 size="lg"
                 icon={<Sparkles size={18} />}
                 title={t('home.latestSection')}
                 badge={discoverWorks.length}
-                watermark="FEATURED"
                 actions={viewAndSortControls}
               />
 
               {discoverWorks.length > 0 ? (
-                <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="discover-video-grid">
-                  {discoverWorks.map(renderWorkCard)}
-                </div>
+                <FluidCollection scopeId="home-discover">
+                  <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="discover-video-grid">
+                    {discoverWorks.map((work, idx) => renderWorkCard(work, idx))}
+                  </div>
+                </FluidCollection>
               ) : (
                 <EmptyState
                   variant="search"
@@ -825,12 +998,13 @@ function CommunityHomeStage() {
                 size="lg"
                 title={t('home.followingSection')}
                 badge={followingWorks.length}
-                watermark="FOLLOWING"
                 actions={viewAndSortControls}
               />
-              <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="following-video-grid">
-                {followingWorks.map(renderWorkCard)}
-              </div>
+              <FluidCollection scopeId="home-following">
+                <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="following-video-grid">
+                  {followingWorks.map((work, idx) => renderWorkCard(work, idx))}
+                </div>
+              </FluidCollection>
             </section>
           ) : null}
 
@@ -840,7 +1014,6 @@ function CommunityHomeStage() {
                 size="lg"
                 title={t('home.partitionsSection')}
                 badge={CATEGORIES.length - 1}
-                watermark="CHANNELS"
               />
               <div className="dkf-partition-grid" data-testid="partitions-grid">
                 {CATEGORIES.filter(c => c.id !== 'recommended').map(cat => (
@@ -871,13 +1044,34 @@ function CommunityHomeStage() {
                 size="lg"
                 title={t('home.librarySection')}
                 badge={savedWorks.length}
-                watermark="LIBRARY"
-                actions={savedWorks.length > 0 ? viewAndSortControls : undefined}
+                actions={
+                  savedWorks.length > 0 ? (
+                    <>
+                      <HoldButton
+                        size="sm"
+                        severity="danger"
+                        leadingIcon={<Trash2 size={13} />}
+                        testId="home-clear-watch-later-hold"
+                        onHoldComplete={() => {
+                          runFluidTransition(() => {
+                            setWatchLaterIds([])
+                          }, 'dkf-fluid-mutate')
+                          pushToast(t('home.watchLaterCleared'), 'info')
+                        }}
+                      >
+                        {t('home.clearWatchLaterHold')}
+                      </HoldButton>
+                      {viewAndSortControls}
+                    </>
+                  ) : undefined
+                }
               />
               {savedWorks.length > 0 ? (
-                <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="library-video-grid">
-                  {savedWorks.map(renderWorkCard)}
-                </div>
+                <FluidCollection scopeId="home-library">
+                  <div className="dkf-video-grid dkf-stagger-grid" data-view={viewMode} data-testid="library-video-grid">
+                    {savedWorks.map((work, idx) => renderWorkCard(work, idx))}
+                  </div>
+                </FluidCollection>
               ) : (
                 <EmptyState
                   testId="library-empty-banner"
@@ -903,7 +1097,6 @@ function CommunityHomeStage() {
                 <SectionHeader
                   size="lg"
                   title={t('home.studioSection')}
-                  watermark="STUDIO"
                 />
               ) : null}
               <div className="dkf-surface-banner" data-testid="studio-launch-banner">
@@ -913,14 +1106,13 @@ function CommunityHomeStage() {
                   variant="primary"
                   shape="capsule"
                   data-testid="studio-create-draft-btn"
-                  onAsyncClick={() =>
-                    new Promise<void>(resolve => {
-                      requireAuthThen(t('home.startUpload'), async () => {
-                        await handleCreateStudioDraft()
-                      })
-                      resolve()
-                    })
-                  }
+                  onAsyncClick={async () => {
+                    if (session.authenticated) {
+                      await handleCreateStudioDraft()
+                    } else {
+                      requireAuthThen(t('home.startUpload'), handleCreateStudioDraft)
+                    }
+                  }}
                 >
                   <Upload size={15} />
                   <span>{t('home.startUpload')}</span>

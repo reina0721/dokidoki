@@ -1,5 +1,6 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { MorphSwap } from '../choreography/MorphSwap.tsx'
 import { useDesignSystemMessages, type ControlSize } from '../control-contract.ts'
 import { Button, type ButtonSeverity, type ButtonVariant } from './Button.tsx'
 
@@ -69,13 +70,9 @@ export function CopyButton({
       testId={testId}
       aria-label={copied ? resolvedCopiedLabel : resolvedLabel}
       leadingIcon={
-        <span
-          key={copied ? 'copied' : 'idle'}
-          className="dkf-icon-spring-pop"
-          style={{ display: 'inline-flex' }}
-        >
+        <MorphSwap stateKey={copied ? 'copied' : 'idle'}>
           {copied ? <Check size={14} strokeWidth={2.6} /> : <Copy size={14} />}
-        </span>
+        </MorphSwap>
       }
       onClick={() => {
         void handleCopy()

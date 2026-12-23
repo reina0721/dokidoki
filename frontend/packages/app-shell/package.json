@@ -11,8 +11,7 @@
     "@dokidoki/contracts-sdk": "workspace:*",
     "@dokidoki/design-system": "workspace:*",
     "@dokidoki/host-ports": "workspace:*",
-    "@dokidoki/i18n": "workspace:*",
-    "zustand": "^5.1.0"
+    "@dokidoki/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

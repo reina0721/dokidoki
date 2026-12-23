@@ -1,6 +1,6 @@
 # 契约、实时池与模块隔离
 
-[← 上一篇：光学亚克力与动效系统](optical-and-motion-system.md) · [前端文档](../README.md)
+[← 上一篇：交互细节与联动不变量](interaction-details-and-invariants.md) · [前端文档](../README.md)
 
 `packages/contracts-sdk`、`packages/host-ports` 与 `packages/app-shell` 共同构成前端与 DokiDoki Go 后端之间的强类型传输、鉴权防护、实时分片调度与大文件磁盘安全契约。
 
@@ -24,18 +24,19 @@ Android System WebView 与 iOS WKWebView 不支持 `SharedWorker`，且后端 `r
    - **满额自动裂变与空闲回收**：当活跃动态频道数超过当前连接剩余槽位（登录态 `15` / 匿名态 `16`）时，连接池自动申请新票据裂变副连接承载溢出订阅，避免触发 `422 gateway.too_many_channels`；当副连接无动态业务订阅持续 `30s` 后自动优雅关闭回收。
 2. **桌面浏览器多标签复用为可选渐进增强（`realtime/multitab-enhancer.ts`）**：仅当宿主环境同时支持 `navigator.locks` 与 `BroadcastChannel` 时，由前台活跃 Leader 标签页代理 `user:<accountId>` 长连接并向同源从属标签页广播未读通知帧；Android WebView 与 Tauri 单窗口宿主直接运行基准单窗口池，零分支降级开销。
 
-## 跨端宿主 6 大窄插口与大文件上传磁盘保护
+## 跨端宿主 7 个窄插口与大文件上传磁盘保护
 
-`packages/host-ports` 隔离全部平台专有能力：
+`packages/host-ports` 隔离全部平台专有能力（`HostPorts` 共声明 7 个窄插口）：
 
 | 窄插口 | 阶段一 Web 实现（`adapters-web`） | 阶段二桌面 / 安卓扩展职责 |
 |---|---|---|
 | `AuthSessionPort` | `cookie` 默认模式 + `navigator.locks` 刷新互斥锁 | OS Keychain / Android Keystore Bearer 令牌持久化与原生互斥锁 |
 | `NavigationPort` | 浏览器 History、深链打开及 `popstate` 瞬切状态追踪 | 安卓系统返回键/边缘手势栈拦截与桌面深链协议唤起 |
 | `ResilientStoragePort` | IndexedDB/localStorage 纯 JSON 镜像 + `BroadcastChannel` 同步 | 原生 SQLite / 安全本地配置文件存储 |
-| `ViewportPort` | 视口断点、CSS `env(safe-area-inset-*)` 与原生手势探测 | 桌面无边框标题栏拖拽区留白、安卓全面屏沉浸安全区几何 |
+| `ViewportPort` | 视口断点、CSS `env(safe-area-inset-*)` 与窗口控制区几何（`WindowChromeMetrics`） | 桌面无边框标题栏拖拽区留白、安卓全面屏沉浸安全区几何 |
 | `MediaBridgePort` | `navigator.mediaSession`、画中画与解码器显存清理工具 | 桌面全局媒体快捷键、安卓锁屏通知栏媒体卡片与音频焦点 |
 | `PushSharePort` | VAPID Web Push 订阅、Web Share API 与剪贴板 | 桌面系统托盘通知、安卓 FCM 推送与系统原生分享面板 |
+| `FileHandlePort` | 探测浏览器 `showOpenFilePicker` 能力（Web 端默认走内存 `File` 引用 + `< 4 KB` 指纹续传） | 桌面/移动端本地安全文件路径句柄无感断点续传 |
 
 **大视频原片上传磁盘保护协议**：
 - `ResilientStoragePort.setJSON` 在契约与运行期强制校验单值序列化体积 **`<= 64 KiB`**，并物理拒绝 `Blob`、`File`、`ArrayBuffer` 或 `TypedArray`，防止任何上层代码把数 G 视频拷贝进 IndexedDB/OPFS 导致浏览器爆盘。

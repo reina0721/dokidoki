@@ -16,7 +16,18 @@ export interface HoverCardProps {
 
 const WARM_HANDOFF_WINDOW_MS = 420
 const WARM_HANDOFF_DELAY_MS = 35
-let lastHoverCardClosedAt = 0
+
+const documentWarmClock = new WeakMap<Document, { closedAt: number }>()
+
+function getWarmClock(doc: Document | null | undefined): { closedAt: number } | null {
+  if (!doc) return null
+  let entry = documentWarmClock.get(doc)
+  if (!entry) {
+    entry = { closedAt: 0 }
+    documentWarmClock.set(doc, entry)
+  }
+  return entry
+}
 
 function isCoarseTouchPointer(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
@@ -24,11 +35,10 @@ function isCoarseTouchPointer(): boolean {
 }
 
 /**
- * Interactive pointer-bridged HoverCard wrapping `@base-ui/react/preview-card`
- * for creator profile preview cards and inline wiki term popovers.
- * Shares a short `420ms` warm-handoff window across sibling triggers so gliding across
- * creator avatars transitions smoothly without repeating the initial hover-intent delay.
- * Falls back cleanly to tap-to-toggle on coarse touchscreen devices where hover does not exist.
+ * Interactive pointer-bridged HoverCard wrapping `@base-ui/react/preview-card`:
+ * - Scopes the `420ms` warm-handoff window per `Document` via `WeakMap` (SSR- & multi-window-safe).
+ * - Keeps `data-instant` locked throughout `[data-ending-style]` until `onOpenChangeComplete(false)`
+ *   so closing a warm-handed card never snaps/shrinks mid-exit.
  */
 export function HoverCard({
   trigger,
@@ -46,29 +56,40 @@ export function HoverCard({
   const [warmHandoff, setWarmHandoff] = useState(false)
   const resolvedOpen = controlledOpen ?? uncontrolledOpen
 
-  const syncWarmState = () => {
-    const isWarm = lastHoverCardClosedAt > 0 && Date.now() - lastHoverCardClosedAt <= WARM_HANDOFF_WINDOW_MS
+  const syncWarmState = (doc?: Document | null) => {
+    const clock = getWarmClock(doc ?? (typeof document !== 'undefined' ? document : null))
+    const isWarm = Boolean(clock && clock.closedAt > 0 && Date.now() - clock.closedAt <= WARM_HANDOFF_WINDOW_MS)
     setWarmHandoff(isWarm)
   }
 
   const handleOpenChange = (next: boolean) => {
+    const doc = typeof document !== 'undefined' ? document : null
     if (next) {
-      syncWarmState()
+      syncWarmState(doc)
     } else {
-      lastHoverCardClosedAt = Date.now()
-      setWarmHandoff(false)
+      const clock = getWarmClock(doc)
+      if (clock) clock.closedAt = Date.now()
+      // Keep warmHandoff frozen during [data-ending-style]; reset only in onOpenChangeComplete(false)
     }
     setUncontrolledOpen(next)
     onOpenChange?.(next)
   }
 
   return (
-    <BasePreviewCard.Root open={resolvedOpen} onOpenChange={handleOpenChange}>
+    <BasePreviewCard.Root
+      open={resolvedOpen}
+      onOpenChange={handleOpenChange}
+      onOpenChangeComplete={nextOpen => {
+        if (!nextOpen) {
+          setWarmHandoff(false)
+        }
+      }}
+    >
       <BasePreviewCard.Trigger
         delay={warmHandoff ? Math.min(delay, WARM_HANDOFF_DELAY_MS) : delay}
         closeDelay={closeDelay}
         render={trigger}
-        onPointerEnter={syncWarmState}
+        onPointerEnter={e => syncWarmState(e.currentTarget.ownerDocument)}
         onClick={e => {
           if (isCoarseTouchPointer()) {
             e.preventDefault()
@@ -87,7 +108,7 @@ export function HoverCard({
         >
           <BasePreviewCard.Popup
             data-testid={testId}
-            data-instant={warmHandoff ? '' : undefined}
+            data-instant={warmHandoff ? 'true' : undefined}
             className="dkf-acrylic dkf-acrylic--radius-md dkf-hover-card"
           >
             {children}

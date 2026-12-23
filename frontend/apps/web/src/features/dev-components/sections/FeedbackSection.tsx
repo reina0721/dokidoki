@@ -2,6 +2,8 @@ import { useAppShell } from '@dokidoki/app-shell'
 import {
   Bell,
   Button,
+  CollapsibleRegion,
+  CoverSceneArt,
   EmptyState,
   ErrorState,
   Field,
@@ -16,6 +18,7 @@ import {
   Slider,
   StatusStage,
   Switch,
+  ThumbCard,
   type StatusStageCode,
   type ThumbCardLayout,
   type ToastPlacement,
@@ -258,7 +261,7 @@ export function FeedbackSection({
             </Button>
           </div>
 
-          {bannerVisible ? (
+          <CollapsibleRegion open={bannerVisible}>
             <InlineAlert
               tone="accent"
               title="上次观看到 03:12"
@@ -271,7 +274,7 @@ export function FeedbackSection({
             >
               检测到你在另一台设备有未看完的分镜解读，可一键无缝衔接播放。
             </InlineAlert>
-          ) : null}
+          </CollapsibleRegion>
 
           <InlineAlert tone="success" title="分片极速秒传就绪">
             4K 60帧视频母带哈希校验完成，随时可定时排期发布。
@@ -324,18 +327,37 @@ export function FeedbackSection({
         </div>
       </div>
 
-      <div className="dkf-pg-grid-3">
-        <div className="dkf-pg-card">
-          <div className="dkf-pg-card__title">净灰零染脏 Skeleton 骨架占位（同步跟随三态视图）</div>
+      <div className="dkf-pg-card">
+        <div className="dkf-pg-card__title">净灰零染脏 Skeleton 骨架占位与真实卡片同轨 1:1 零跳变对照（跟随网格 / 列表 / 磁贴三态）</div>
+        <div
+          className="dkf-video-grid"
+          data-view={viewMode}
+          data-testid="playground-skeleton-parity-grid"
+          style={viewMode === 'grid' ? { gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' } : undefined}
+        >
           <SkeletonThumbCard layout={viewMode} testId="playground-skeleton-card" />
-          <div className="dkf-pg-row">
-            <SkeletonAvatar size={38} />
-            <div style={{ flex: 1 }}>
-              <SkeletonText lines={2} />
-            </div>
+          <ThumbCard
+            layout={viewMode}
+            testId="playground-skeleton-compare-card"
+            cover={<CoverSceneArt scene="sakura-train" />}
+            title="【手书动画】春风穿过海边高架线时的第十七封信"
+            description="142 张水彩原画扫描合成，记录海湾樱花雨午后光影。"
+            creator="星野绘梨香"
+            viewsText="12.8万"
+            duration="04:18"
+            badge="动画"
+            onClick={() => pushToast('骨架对照卡片点击正常', 'info')}
+          />
+        </div>
+        <div className="dkf-pg-row">
+          <SkeletonAvatar size={38} />
+          <div style={{ flex: 1 }}>
+            <SkeletonText lines={2} />
           </div>
         </div>
+      </div>
 
+      <div className="dkf-pg-grid-2">
         <EmptyState
           variant="search"
           title="没有找到符合筛选条件的作品"

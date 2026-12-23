@@ -62,6 +62,7 @@ function renderMenuEntries(
   entries: readonly MenuEntry[],
   testIdPrefix?: string,
   cursor: { count: number } = { count: 0 },
+  instant = false,
 ): ReactNode {
   return entries.map(entry => {
     if (entry.type === 'separator') {
@@ -73,7 +74,7 @@ function renderMenuEntries(
           <BaseMenu.GroupLabel className="dkf-option-group-label">
             {entry.label}
           </BaseMenu.GroupLabel>
-          {renderMenuEntries(entry.items, testIdPrefix, cursor)}
+          {renderMenuEntries(entry.items, testIdPrefix, cursor, instant)}
         </BaseMenu.Group>
       )
     }
@@ -157,8 +158,12 @@ function renderMenuEntries(
           </BaseMenu.SubmenuTrigger>
           <BaseMenu.Portal>
             <BaseMenu.Positioner sideOffset={6} collisionPadding={16} style={{ zIndex: 'var(--dkf-z-popover)' }}>
-              <BaseMenu.Popup className="dkf-acrylic dkf-acrylic--radius-md dkf-menu-popup">
-                {renderMenuEntries(entry.items, testIdPrefix, { count: 0 })}
+              <BaseMenu.Popup
+                data-testid={testIdPrefix ? `${testIdPrefix}-${entry.id}-popup` : undefined}
+                data-instant={instant ? 'true' : undefined}
+                className="dkf-acrylic dkf-acrylic--radius-md dkf-menu-popup"
+              >
+                {renderMenuEntries(entry.items, testIdPrefix, { count: 0 }, instant)}
               </BaseMenu.Popup>
             </BaseMenu.Positioner>
           </BaseMenu.Portal>
@@ -229,7 +234,7 @@ export function DropdownMenu({
             className="dkf-acrylic dkf-acrylic--radius-md dkf-menu-popup"
           >
             {header ? <div className="dkf-menu-header">{header}</div> : null}
-            {renderMenuEntries(items, testId)}
+            {renderMenuEntries(items, testId, { count: 0 }, true)}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
@@ -273,7 +278,7 @@ export function ContextMenu({
             data-instant="true"
             className="dkf-acrylic dkf-acrylic--radius-md dkf-menu-popup"
           >
-            {renderMenuEntries(items, testId)}
+            {renderMenuEntries(items, testId, { count: 0 }, true)}
           </BaseContextMenu.Popup>
         </BaseContextMenu.Positioner>
       </BaseContextMenu.Portal>

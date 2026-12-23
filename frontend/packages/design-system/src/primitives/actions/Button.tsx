@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
+import { useSpinDelay } from '../../motion/async-timing.ts'
 import { fireConfetti } from '../../motion/confetti.ts'
 import { rippleProps, type RippleTone } from '../../motion/ripple.ts'
 import {
@@ -146,7 +147,9 @@ export function Button({
   const linkRenderer = useDesignSystemLinkRenderer()
   const hostRef = useRef<HTMLButtonElement | HTMLAnchorElement | null>(null)
   const [asyncPending, setAsyncPending] = useState(false)
+  const asyncSpinnerVisible = useSpinDelay(asyncPending, { delayMs: 120, minDwellMs: 260 })
   const isBusy = loading || asyncPending
+  const showSpinner = loading || asyncSpinnerVisible
   const isDisabled = Boolean(disabled || isBusy)
   const cssVariant = variantCssSuffix(variant)
   const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
@@ -256,12 +259,12 @@ export function Button({
       onClick={handleClick}
     >
       {showSeverityEmblems ? <SeverityEmblemLayer severity={severity} /> : null}
-      <span className={['dkf-btn__label', isBusy ? 'dkf-btn__label--hidden' : null].filter(Boolean).join(' ')}>
+      <span className={['dkf-btn__label', showSpinner ? 'dkf-btn__label--hidden' : null].filter(Boolean).join(' ')}>
         {leadingIcon}
         {children}
         {trailingIcon}
       </span>
-      {isBusy ? (
+      {showSpinner ? (
         <>
           <span className="dkf-btn__spinner" aria-hidden="true">
             <Loader2 size={16} style={{ animation: 'dkf-spin 0.75s linear infinite' }} />

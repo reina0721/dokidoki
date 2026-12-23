@@ -15,6 +15,7 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
       'section-overlays',
       'section-feedback',
       'section-display',
+      'section-choreography',
     ]) {
       await expect(page.getByTestId(sectionId)).toBeVisible()
     }
@@ -45,6 +46,7 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     page,
   }) => {
     await page.goto('/dev/components', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
 
     // 1. Async button width lock (0px layout shift while aria-busy="true", independent of press scale return)
     const asyncBtn = page.getByTestId('playground-async-btn')
@@ -60,7 +62,9 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     const pwdField = page.getByTestId('playground-password-field')
     await expect(pwdField).toHaveAttribute('type', 'password')
     const tagEntry = page.getByTestId('playground-tag-input-entry')
+    await tagEntry.click()
     await tagEntry.fill('独立动画')
+    await expect(tagEntry).toHaveValue('独立动画')
     await tagEntry.press('Enter')
     await expect(page.getByTestId('playground-tag-input')).toContainText('独立动画')
 
@@ -178,6 +182,7 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/dev/components', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
     const stage = page.getByTestId('dev-components-stage')
     await expect(stage).toBeVisible()
     await expect(stage).toHaveAttribute('data-hydrated', 'true')
@@ -203,6 +208,7 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
 
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/dev/components', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
 
     // 1. Co-linear 38px toolbar baseline audit (<= 1px height & vertical-center delta)
     const toolbarAudit = await page.evaluate(() => {
@@ -279,28 +285,31 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
 
     const region = page.getByTestId('toast-stack-region')
     await region.hover()
-    await page.waitForTimeout(320)
 
-    const toastHoverAudit = await page.evaluate(() => {
-      const cards = [...document.querySelectorAll('[data-testid="toast-stack-region"] .dkf-toast-card')]
-      const playStates = cards.map(c => {
-        const bar = c.querySelector('.dkf-toast-card__progress')
-        return bar ? getComputedStyle(bar).animationPlayState : 'missing'
-      })
-      const rects = cards
-        .map(c => c.getBoundingClientRect())
-        .sort((a, b) => a.top - b.top)
-      let hasOverlap = false
-      for (let i = 0; i < rects.length - 1; i++) {
-        if (rects[i]!.bottom > rects[i + 1]!.top + 2) {
-          hasOverlap = true
-        }
-      }
-      return { playStates, hasOverlap }
-    })
-
-    expect(toastHoverAudit.playStates.every(s => s === 'paused')).toBe(true)
-    expect(toastHoverAudit.hasOverlap).toBe(false)
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const cards = [...document.querySelectorAll('[data-testid="toast-stack-region"] .dkf-toast-card')]
+          const playStates = cards.map(c => {
+            const bar = c.querySelector('.dkf-toast-card__progress')
+            return bar ? getComputedStyle(bar).animationPlayState : 'missing'
+          })
+          const rects = cards
+            .map(c => c.getBoundingClientRect())
+            .sort((a, b) => a.top - b.top)
+          let hasOverlap = false
+          for (let i = 0; i < rects.length - 1; i++) {
+            if (rects[i]!.bottom > rects[i + 1]!.top + 2) {
+              hasOverlap = true
+            }
+          }
+          return {
+            allPaused: playStates.length === 3 && playStates.every(s => s === 'paused'),
+            hasOverlap,
+          }
+        }),
+      )
+      .toEqual({ allPaused: true, hasOverlap: false })
 
     // 6. Extreme Multilingual Stress Mode produces zero horizontal page overflow and zero console errors
     await page.getByTestId('playground-stress-switch').click()
@@ -845,6 +854,218 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     expect(
       await page.evaluate(() => (window as unknown as { __dkfSpaAlive?: string }).__dkfSpaAlive),
     ).toBe('yes')
+    expect(errors).toEqual([])
+  })
+
+  test('verifies choreography primitives, dual-track reduced-motion, 1:1 skeleton parity, dirty Dialog/Drawer explicit close confirmation, ContextMenu submenu instant inheritance, Drawer fast-exit frames, and 5-locale CJK font routing', async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on('pageerror', err => errors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/dev/components', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
+
+    // 1. Zero nested interactive [role="button"] violations anywhere on /dev/components
+    expect(
+      await page.evaluate(() => document.querySelectorAll('[role="button"] button, [role="button"] a').length),
+    ).toBe(0)
+
+    // 2. SkeletonThumbCard vs ThumbCard 1:1 height parity across grid, list, and tile modes
+    for (const mode of ['grid', 'list', 'tile'] as const) {
+      await page.getByTestId(`playground-card-layout-switch-${mode}`).scrollIntoViewIfNeeded()
+      await page.getByTestId(`playground-card-layout-switch-${mode}`).click()
+      await expect(page.getByTestId('playground-skeleton-parity-grid')).toHaveAttribute('data-view', mode)
+      const deltaPx = await page.evaluate(() => {
+        const skel = document.querySelector('[data-testid="playground-skeleton-card"]')?.getBoundingClientRect()
+        const real = document.querySelector('[data-testid="playground-skeleton-compare-card"]')?.getBoundingClientRect()
+        return skel && real ? Math.abs(skel.height - real.height) : 999
+      })
+      expect(deltaPx, `SkeletonThumbCard height parity in ${mode} mode`).toBeLessThanOrEqual(2)
+    }
+    await page.getByTestId('playground-card-layout-switch-grid').click()
+
+    // 3. Dual-track reduced-motion keeps indeterminate ProgressBar pulsing (never frozen static full-width)
+    await page.getByTestId('progress-indeterminate-switch').scrollIntoViewIfNeeded()
+    await page.getByTestId('progress-indeterminate-switch').click()
+    await page.evaluate(() => {
+      document.documentElement.dataset.reducedMotion = 'true'
+    })
+    const reducedProgress = await page.evaluate(() => {
+      const wave1 = document.querySelector('[data-testid="playground-progress-bar-main"] .dkf-progress-bar__wave--1')
+      const style = wave1 ? getComputedStyle(wave1) : null
+      return {
+        animationName: style?.animationName ?? '',
+        playState: style?.animationPlayState ?? '',
+      }
+    })
+    expect(reducedProgress.animationName).toBe('dkf-reduced-pulse')
+    expect(reducedProgress.playState).toBe('running')
+    await page.evaluate(() => {
+      document.documentElement.dataset.reducedMotion = 'false'
+    })
+
+    // 4. Choreography primitives: FluidCollection, MorphSwap, CollapsibleRegion, HoldButton, CoverAtmosphereScope
+    const choreo = page.getByTestId('section-choreography')
+    await choreo.scrollIntoViewIfNeeded()
+    await page.getByTestId('fluid-shuffle-btn').click()
+    await page.getByTestId('fluid-add-btn').click()
+    await page.getByTestId('fluid-remove-btn').click()
+    await page.getByTestId('fluid-layout-segmented-list').click()
+    await expect(page.getByTestId('playground-fluid-grid')).toHaveAttribute('data-view', 'list')
+
+    await page.getByTestId('playground-morph-segmented-syncing').click()
+    await expect(page.getByTestId('playground-morph-swap')).toContainText('云端同步中')
+
+    await page.getByTestId('playground-collapsible-toggle').click()
+    await expect(page.getByTestId('playground-collapsible-region')).toHaveAttribute('data-open', 'false')
+
+    // HoldButton: early release (180ms) must NOT fire; full hold (900ms) fires once
+    const holdBtn = page.getByTestId('playground-hold-btn')
+    await holdBtn.scrollIntoViewIfNeeded()
+    const holdBox = await holdBtn.boundingBox()
+    expect(holdBox).not.toBeNull()
+    await page.mouse.move(holdBox!.x + holdBox!.width / 2, holdBox!.y + holdBox!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(180)
+    await page.mouse.up()
+    await expect(page.getByTestId('playground-hold-counter')).toContainText('0')
+
+    await page.mouse.down()
+    await page.waitForTimeout(900)
+    await page.mouse.up()
+    await expect(page.getByTestId('playground-hold-counter')).toContainText('1')
+
+    // CoverAtmosphereScope changes local accent without tinting global #ffffff body
+    await page.getByTestId('playground-cover-scope-segmented-solar').click()
+    const coverAudit = await page.evaluate(() => {
+      const scope = document.querySelector('[data-testid="playground-cover-atmosphere-scope"]') as HTMLElement | null
+      return {
+        localAccent: scope?.style.getPropertyValue('--dkf-local-accent') ?? '',
+        fallback: scope?.getAttribute('data-cover-fallback') ?? '',
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+      }
+    })
+    expect(coverAudit.localAccent.length).toBeGreaterThan(0)
+    expect(coverAudit.fallback).toBe('false')
+    expect(coverAudit.bodyBg).toBe('rgb(255, 255, 255)')
+
+    await page.getByTestId('playground-cover-scope-segmented-mono').click()
+    await expect(page.getByTestId('playground-cover-atmosphere-scope')).toHaveAttribute('data-cover-fallback', 'true')
+    expect(errors).toEqual([])
+  })
+
+  test('verifies dirty Dialog/Drawer explicit close confirmation, Drawer fast-exit frames, ContextMenu submenu instant inheritance, and /dev 5-locale CJK font routing', async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on('pageerror', err => errors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/dev/components', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
+
+    // 5. Dirty Dialog & Drawer: explicit top-right × opens discard confirmation instead of deadlocking + Drawer fast-exit frame check
+    await page.getByTestId('open-demo-dialog-btn').scrollIntoViewIfNeeded()
+    await page.getByTestId('open-demo-dialog-btn').click()
+    const demoDialog = page.getByTestId('playground-demo-dialog')
+    await expect(demoDialog).toBeVisible()
+    await page.getByTestId('dialog-unsaved-switch').click()
+    await page.getByTestId('playground-demo-dialog-close').click()
+    const discardConfirm = page.getByTestId('shell-confirm-dialog')
+    await expect(discardConfirm).toBeVisible()
+    await page.getByTestId('shell-confirm-dialog-cancel').click()
+    await expect(discardConfirm).toBeHidden()
+    await expect(demoDialog).toBeVisible()
+
+    await page.getByTestId('playground-demo-dialog-close').click()
+    await expect(discardConfirm).toBeVisible()
+    await page.getByTestId('shell-confirm-dialog-confirm').click()
+    await expect(demoDialog).toBeHidden()
+
+    await page.getByTestId('open-bottom-drawer-btn').click()
+    const bottomDrawer = page.getByTestId('playground-bottom-drawer')
+    await expect(bottomDrawer).toBeVisible()
+    await page.getByTestId('bottom-drawer-unsaved-switch').click()
+
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="playground-bottom-drawer"]') as HTMLElement | null
+      const samples: Array<{ pointerEvents: string; timing: string }> = []
+      ;(window as unknown as { __dkfDrawerExitLog?: typeof samples }).__dkfDrawerExitLog = samples
+      if (!el) return
+      const record = () => {
+        if (!el.isConnected) return
+        if (el.hasAttribute('data-ending-style')) {
+          const cs = getComputedStyle(el)
+          samples.push({
+            pointerEvents: cs.pointerEvents,
+            timing: cs.transitionTimingFunction,
+          })
+        }
+      }
+      const mo = new MutationObserver(record)
+      mo.observe(el, { attributes: true })
+      const tick = () => {
+        record()
+        if (el.isConnected) requestAnimationFrame(tick)
+        else mo.disconnect()
+      }
+      requestAnimationFrame(tick)
+    })
+
+    await page.getByTestId('playground-bottom-drawer-close').click()
+    await expect(discardConfirm).toBeVisible()
+    await page.getByTestId('shell-confirm-dialog-confirm').click()
+    await expect(bottomDrawer).toBeHidden()
+
+    const drawerExitSamples = await page.evaluate(
+      () => (window as unknown as { __dkfDrawerExitLog?: Array<{ pointerEvents: string; timing: string }> }).__dkfDrawerExitLog ?? [],
+    )
+    expect(drawerExitSamples.length).toBeGreaterThan(0)
+    for (const s of drawerExitSamples) {
+      expect(s.pointerEvents).toBe('none')
+      expect(s.timing).toContain('cubic-bezier(0.6, 0, 1, 0.8)')
+    }
+
+    // 6. ContextMenu submenu inherits data-instant="true"
+    await page.getByTestId('playground-context-stage').scrollIntoViewIfNeeded()
+    await page.getByTestId('playground-context-stage').click({ button: 'right' })
+    const ctxMenu = page.getByTestId('playground-context-menu')
+    await expect(ctxMenu).toBeVisible()
+    await expect(ctxMenu).toHaveAttribute('data-instant', 'true')
+    await page.getByTestId('playground-context-menu-ctx-quality-sub').hover()
+    const ctxSub = page.getByTestId('playground-context-menu-ctx-quality-sub-popup')
+    await expect(ctxSub).toBeVisible()
+    await expect(ctxSub).toHaveAttribute('data-instant', 'true')
+    await page.keyboard.press('Escape')
+
+    // 7. /dev five-locale CJK font routing & theme-color / ViewportPort telemetry
+    await page.getByTestId('playground-goto-dev-hub').click()
+    await expect(page.getByTestId('dev-hub-stage')).toBeVisible()
+    const localeFonts = await page.evaluate(() => ({
+      sc: getComputedStyle(document.querySelector('[data-testid="dev-hub-lang-specimen-zh-Hans"]')!).fontFamily,
+      tc: getComputedStyle(document.querySelector('[data-testid="dev-hub-lang-specimen-zh-Hant"]')!).fontFamily,
+      ja: getComputedStyle(document.querySelector('[data-testid="dev-hub-lang-specimen-ja"]')!).fontFamily,
+      ko: getComputedStyle(document.querySelector('[data-testid="dev-hub-lang-specimen-ko"]')!).fontFamily,
+      themeColor: document.querySelector('[data-testid="dev-hub-theme-color"]')?.textContent?.trim() ?? '',
+      chromeMetrics: document.querySelector('[data-testid="dev-hub-chrome-metrics"]')?.textContent?.trim() ?? '',
+    }))
+    expect(localeFonts.sc).toContain('SC')
+    expect(localeFonts.tc).toContain('TC')
+    expect(localeFonts.ja).toContain('JP')
+    expect(localeFonts.ko).toContain('KR')
+    expect(localeFonts.themeColor).toBe('#ffffff')
+    expect(localeFonts.chromeMetrics).toContain('top 0px')
+
     expect(errors).toEqual([])
   })
 })

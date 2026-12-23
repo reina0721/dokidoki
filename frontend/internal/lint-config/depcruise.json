@@ -20,7 +20,7 @@
       "comment": "packages/host-ports must remain React-free and never depend on higher-level packages.",
       "from": { "path": "^packages/host-ports/" },
       "to": {
-        "path": "^(?:packages/(?:contracts-sdk|i18n|design-system|media-stage|upload-and-drafts|app-shell|domains)/|(?:^|.*/node_modules/)(?:react|react-dom|@tanstack|@base-ui|motion)(?:/|$))"
+        "path": "^(?:packages/(?:contracts-sdk|i18n|design-system|media-stage|upload-and-drafts|app-shell|domains)/|(?:^|.*/node_modules/)(?:react|react-dom|@tanstack|@base-ui)(?:/|$))"
       }
     },
     {
@@ -29,7 +29,7 @@
       "comment": "packages/contracts-sdk must remain view-framework-free and only depend downward on host-ports.",
       "from": { "path": "^packages/contracts-sdk/" },
       "to": {
-        "path": "^(?:packages/(?:i18n|design-system|media-stage|upload-and-drafts|app-shell|domains)/|(?:^|.*/node_modules/)(?:react|react-dom|@base-ui|motion|lucide-react)(?:/|$))"
+        "path": "^(?:packages/(?:i18n|design-system|media-stage|upload-and-drafts|app-shell|domains)/|(?:^|.*/node_modules/)(?:react|react-dom|@base-ui|lucide-react)(?:/|$))"
       }
     },
     {
@@ -67,9 +67,9 @@
     {
       "name": "ui-primitives-encapsulated-in-design-system",
       "severity": "error",
-      "comment": "Consume @base-ui/react and motion exclusively through @dokidoki/design-system semantic primitives.",
+      "comment": "Consume @base-ui/react exclusively through @dokidoki/design-system semantic primitives.",
       "from": { "pathNot": "^packages/design-system/" },
-      "to": { "path": "(?:^|.*/node_modules/)(?:@base-ui/react|motion)(?:/|$)" }
+      "to": { "path": "(?:^|.*/node_modules/)(?:@base-ui/react)(?:/|$)" }
     }
   ],
   "options": {

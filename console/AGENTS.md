@@ -1,6 +1,6 @@
 # console/AGENTS.md — DokiDoki Admin Console Workspace Guide
 
-本文件仅定义 `console/` 管理控制台工作区自身的架构边界、设计系统真源与验证入口。顶层思考与边界判断遵循 [`autonomous-thinking-and-breakthrough`](../.agents/skills/autonomous-thinking-and-breakthrough/SKILL.md)；组件性能、同构渲染、效率工具构图与微交互工程按需加载 `master-vue-evan-you`、`master-web-roe-harris`、`master-monolith-dhh-linsley`、`master-design-karri-jobs`、`master-craft-rauno-emil` 及 [`frontend-design-mindset`](../.agents/skills/frontend-design-mindset/SKILL.md)。
+本文件仅定义 `console/` 管理控制台工作区自身的架构边界、设计系统真源与验证入口。顶层思考与边界判断遵循 [`autonomous-thinking-and-breakthrough`](../.agents/skills/autonomous-thinking-and-breakthrough/SKILL.md)；组件性能、同构渲染、效率工具构图、系统组合与微交互工程按需加载 `master-vue-evan-you`、`master-web-roe-harris`、`master-monolith-dhh-linsley`、`master-design-karri-jobs`、`master-craft-rauno-emil`、[`frontend-system-composition`](../.agents/skills/frontend-system-composition/SKILL.md) 及 [`frontend-design-mindset`](../.agents/skills/frontend-design-mindset/SKILL.md)。
 
 > **专职定位与本工作区视觉交互契约**：`console/` 为专职单包 Nuxt 4 + Vue 3 管理控制台工程，完整保持本工作区既有视觉体系、零色度五层实心表面明度阶梯、4D 工作台外观偏好矩阵（`light/dark × seed × sharp/soft × flat/elevated`）、双平面单轨水波纹（`vRipple` / `.dk-press-*`）、昼夜非对称圆形 View Transition、弹性滑块与中心展开焦点线交互。所有日常增量变更遵守单向分层边界与 OpenAPI 强类型派生契约，不退化既有 UI/UX 质感。
 

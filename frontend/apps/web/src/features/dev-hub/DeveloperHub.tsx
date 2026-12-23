@@ -9,8 +9,10 @@ import {
   CapsuleSlider,
   ColorPicker,
   Compass,
+  DARK_CANVAS_HEX,
   ExternalLink,
   Field,
+  LIGHT_CANVAS_HEX,
   Layers,
   OtpInput,
   PRESET_THEME_PALETTES,
@@ -95,6 +97,7 @@ function resolveStatusCopy(code: StatusStageCode): { readonly title: string; rea
 
 export default function DeveloperHub() {
   const {
+    ports,
     t,
     visualPrefs,
     effectiveSeedHex,
@@ -110,6 +113,9 @@ export default function DeveloperHub() {
     showAlert,
     confirm,
   } = useAppShell()
+
+  const chromeMetrics = ports.viewport.getWindowChromeMetrics()
+  const activeThemeColor = isDark ? DARK_CANVAS_HEX : LIGHT_CANVAS_HEX
 
   const [activeNav, setActiveNav] = useState<ShellNavDestinationId>('discover')
   const [shakeCount, setShakeCount] = useState(0)
@@ -506,6 +512,19 @@ export default function DeveloperHub() {
                     {delegationCount}
                   </strong>
                 </div>
+                <div className="dkf-pg-diag-chip">
+                  <span>浏览器 theme-color 实时同步</span>
+                  <strong className="dkf-tabular" data-testid="dev-hub-theme-color">
+                    {activeThemeColor}
+                  </strong>
+                </div>
+                <div className="dkf-pg-diag-chip">
+                  <span>宿主窗口安全区（ViewportPort）</span>
+                  <strong className="dkf-tabular" data-testid="dev-hub-chrome-metrics">
+                    {chromeMetrics.isFrameless ? 'frameless' : 'standard'} · top {chromeMetrics.titleBarHeight}px · L{' '}
+                    {chromeMetrics.leadingControlsInset}px / R {chromeMetrics.trailingControlsInset}px
+                  </strong>
+                </div>
               </div>
             </div>
           </div>
@@ -618,6 +637,22 @@ export default function DeveloperHub() {
               }}
             >
               {fontText}
+            </div>
+            <div className="dkf-dev-locale-matrix" data-testid="dev-hub-locale-matrix">
+              {FONT_LOCALE_SAMPLES.map(sample => (
+                <div
+                  key={sample.id}
+                  lang={sample.id}
+                  data-testid={`dev-hub-lang-specimen-${sample.id}`}
+                  className="dkf-dev-locale-cell"
+                >
+                  <div className="dkf-dev-locale-cell__head">
+                    <span>{sample.label}</span>
+                    <span className="dkf-tabular">{sample.id}</span>
+                  </div>
+                  <div className="dkf-dev-locale-cell__sample">骨 直 令 关 门 羽 刃 道 海 窗</div>
+                </div>
+              ))}
             </div>
             <div dir={previewDir} className="dkf-pg-grid-2" data-testid="dev-hub-rtl-slider-stage">
               <Field label={`方向镜像 Slider（${previewDir.toUpperCase()}）：${rtlSliderVal}%`}>

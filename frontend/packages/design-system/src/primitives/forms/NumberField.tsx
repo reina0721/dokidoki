@@ -64,9 +64,14 @@ export function NumberField({
   const inputElRef = useRef<HTMLInputElement | null>(null)
   const prevValRef = useRef<number | null>(value)
   const rollSeqRef = useRef(0)
+  const holdDirRef = useRef<'inc' | 'dec' | null>(null)
+  const lastNudgeAtRef = useRef(-Infinity)
   const [boundaryCount, setBoundaryCount] = useState(0)
 
   const triggerBoundaryNudge = () => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (now - lastNudgeAtRef.current < 180) return
+    lastNudgeAtRef.current = now
     setBoundaryCount(c => c + 1)
   }
 
@@ -80,7 +85,14 @@ export function NumberField({
     rollSeqRef.current += 1
     inputElRef.current.dataset.stepDir = value > prev ? 'up' : 'down'
     inputElRef.current.dataset.stepParity = rollSeqRef.current % 2 === 1 ? 'odd' : 'even'
-  }, [value])
+
+    // Catch hold-to-repeat arriving into min/max boundary from an interior value
+    if (holdDirRef.current === 'inc' && max !== undefined && prev < max && value >= max) {
+      triggerBoundaryNudge()
+    } else if (holdDirRef.current === 'dec' && min !== undefined && prev > min && value <= min) {
+      triggerBoundaryNudge()
+    }
+  }, [max, min, value])
 
   return (
     <BaseNumberField.Root
@@ -113,9 +125,19 @@ export function NumberField({
                 size={stepBtnSize}
                 label={decrementLabel ?? messages.decrease}
                 onPointerDown={() => {
+                  holdDirRef.current = 'dec'
                   if (min !== undefined && value !== null && value <= min) {
                     triggerBoundaryNudge()
                   }
+                }}
+                onPointerUp={() => {
+                  holdDirRef.current = null
+                }}
+                onPointerCancel={() => {
+                  holdDirRef.current = null
+                }}
+                onPointerLeave={() => {
+                  holdDirRef.current = null
                 }}
               >
                 <Minus size={13} />
@@ -148,9 +170,19 @@ export function NumberField({
                 size={stepBtnSize}
                 label={incrementLabel ?? messages.increase}
                 onPointerDown={() => {
+                  holdDirRef.current = 'inc'
                   if (max !== undefined && value !== null && value >= max) {
                     triggerBoundaryNudge()
                   }
+                }}
+                onPointerUp={() => {
+                  holdDirRef.current = null
+                }}
+                onPointerCancel={() => {
+                  holdDirRef.current = null
+                }}
+                onPointerLeave={() => {
+                  holdDirRef.current = null
                 }}
               >
                 <Plus size={13} />

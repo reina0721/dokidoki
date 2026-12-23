@@ -147,6 +147,24 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
         shortcut: '⌘ C',
         onSelect: () => pushToast('已复制 01:42 空降短链', 'success'),
       },
+      {
+        id: 'ctx-quality-sub',
+        type: 'submenu',
+        label: '画质与声道切换',
+        icon: <SlidersHorizontal size={14} />,
+        items: [
+          {
+            id: 'ctx-q-4k',
+            label: '4K 60fps 原画',
+            onSelect: () => pushToast('已切换至 4K 原画流', 'success'),
+          },
+          {
+            id: 'ctx-q-lossless',
+            label: 'Hi-Res 无损伴音',
+            onSelect: () => pushToast('已启用无损伴音轨', 'info'),
+          },
+        ],
+      },
       { id: 'ctx-sep', type: 'separator' },
       {
         id: 'ctx-report',
@@ -380,6 +398,34 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
                 </div>
               </div>
             </HoverCard>
+
+            <HoverCard
+              testId="playground-hover-card-2"
+              trigger={
+                <span
+                  tabIndex={0}
+                  data-testid="hover-card-trigger-2"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    cursor: 'pointer',
+                    padding: '4px 8px',
+                    borderRadius: '99px',
+                  }}
+                >
+                  <Avatar fallback="A" illustrationSeed="blue" verified />
+                  <strong style={{ fontSize: '13px', color: 'var(--dkf-text-1)' }}>@AoiSynth</strong>
+                </span>
+              }
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontSize: '14px', fontWeight: 750 }}>AoiSynth</div>
+                <div style={{ fontSize: '12.5px', color: 'var(--dkf-text-2)', lineHeight: 1.5 }}>
+                  从相邻头像滑入时进入 420ms 热切换窗口，并在完整退场前保持瞬发标记不回跳。
+                </div>
+              </div>
+            </HoverCard>
           </div>
         </div>
       </div>
@@ -450,7 +496,7 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
             onCheckedChange={setDialogDirty}
             testId="dialog-unsaved-switch"
             label="启用未保存更改防呆（unsavedChanges）"
-            description="开启后点击弹窗外空白处不会误关，将触发顶部轴心钟摆摇晃提醒"
+            description="点外部空白或按 Esc 触发钟摆摇晃防误关；显式点击右上角关闭按钮则弹出放弃修改确认"
           />
           <Switch
             checked={dialogPublic}
@@ -550,7 +596,7 @@ export function OverlaysSection({ globalDisabled }: PlaygroundSectionProps) {
             onCheckedChange={setBottomDrawerDirty}
             testId="bottom-drawer-unsaved-switch"
             label="启用未保存筛选防呆（unsavedChanges）"
-            description="开启后点击遮罩、按 Esc 或下滑均触发轴向弹性微震提醒，拒绝静默无响应"
+            description="点遮罩、按 Esc 或下滑触发轴向微震；显式点击右上角关闭按钮则弹出放弃修改确认"
           />
           <Field label={`最高片长限制：${durationRange[1]} 分钟`}>
             <Slider

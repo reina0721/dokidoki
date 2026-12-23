@@ -1,9 +1,14 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages, useVisualViewportOffset } from '../control-contract.ts'
+import {
+  useDesignSystemMessages,
+  useDesignSystemRuntime,
+  useVisualViewportOffset,
+} from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
+import { AlertDialog } from './AlertDialog.tsx'
 import { usePendulumSwing } from './ModalShell.tsx'
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl'
@@ -59,8 +64,10 @@ export function Dialog({
   children,
 }: DialogProps) {
   const messages = useDesignSystemMessages()
+  const runtime = useDesignSystemRuntime()
   const resolvedSize: DialogSize = size ?? (compact ? 'sm' : 'md')
   const { swingCount, isSwinging, swingParity, triggerSwing } = usePendulumSwing(open)
+  const [discardPromptOpen, setDiscardPromptOpen] = useState(false)
   useVisualViewportOffset(open)
 
   const blockOutside = !dismissible || unsavedChanges
@@ -79,9 +86,26 @@ export function Dialog({
             triggerSwing()
           }
         })
-      } else {
-        triggerSwing()
+        return
       }
+      if (reason === 'close-press') {
+        if (runtime.confirmDiscardChanges) {
+          void runtime
+            .confirmDiscardChanges({
+              title: messages.discardChangesTitle,
+              description: messages.discardChangesDesc,
+              confirmLabel: messages.discardChangesConfirm,
+              cancelLabel: messages.keepEditing,
+            })
+            .then(confirmed => {
+              if (confirmed) onOpenChange(false)
+            })
+        } else {
+          setDiscardPromptOpen(true)
+        }
+        return
+      }
+      triggerSwing()
       return
     }
     onOpenChange(false)
@@ -97,18 +121,19 @@ export function Dialog({
           : null
 
   return (
-    <BaseDialog.Root
-      open={open}
-      disablePointerDismissal={blockOutside}
-      onOpenChange={(nextOpen, details) => {
-        if (!nextOpen) {
-          attemptDismiss(details.reason)
-          return
-        }
-        onOpenChange(true)
-      }}
-      onOpenChangeComplete={onOpenChangeComplete}
-    >
+    <>
+      <BaseDialog.Root
+        open={open}
+        disablePointerDismissal={blockOutside}
+        onOpenChange={(nextOpen, details) => {
+          if (!nextOpen) {
+            attemptDismiss(details.reason)
+            return
+          }
+          onOpenChange(true)
+        }}
+        onOpenChangeComplete={onOpenChangeComplete}
+      >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop
           data-testid={testId ? `${testId}-backdrop` : undefined}
@@ -153,6 +178,7 @@ export function Dialog({
                 <SoftIconButton
                   size="sm"
                   label={closeLabel ?? messages.close}
+                  testId={testId ? `${testId}-close` : undefined}
                   className="dkf-dialog-close-btn"
                 >
                   <X size={17} />
@@ -177,5 +203,22 @@ export function Dialog({
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
+    {!runtime.confirmDiscardChanges ? (
+      <AlertDialog
+        open={discardPromptOpen}
+        onOpenChange={setDiscardPromptOpen}
+        severity="warning"
+        title={messages.discardChangesTitle}
+        description={messages.discardChangesDesc}
+        cancelLabel={messages.keepEditing}
+        confirmLabel={messages.discardChangesConfirm}
+        testId={testId ? `${testId}-discard-confirm` : 'dialog-discard-confirm'}
+        onConfirm={() => {
+          setDiscardPromptOpen(false)
+          onOpenChange(false)
+        }}
+      />
+    ) : null}
+    </>
   )
 }

@@ -1,7 +1,7 @@
 import { ArrowUp } from 'lucide-react'
 import { useRef, type KeyboardEvent } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import type { ControlSize } from '../control-contract.ts'
+import { isElementRtl, type ControlSize } from '../control-contract.ts'
 
 export type SortDirection = 'asc' | 'desc'
 
@@ -39,19 +39,23 @@ export function SortControl<T extends string = string>({
   ariaLabel = 'Sort order',
   testId,
 }: SortControlProps<T>) {
+  const groupRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (disabled || options.length === 0) return
     const idx = Math.max(0, options.findIndex(o => o.id === sortBy))
-    if (e.key === 'ArrowRight') {
+    const rtl = isElementRtl(groupRef.current)
+    const nextKey = rtl ? 'ArrowLeft' : 'ArrowRight'
+    const prevKey = rtl ? 'ArrowRight' : 'ArrowLeft'
+    if (e.key === nextKey) {
       e.preventDefault()
       const next = options[(idx + 1) % options.length]
       if (next) {
         onSortChange(next.id, next.defaultOrder ?? 'desc')
         itemRefs.current[next.id]?.focus()
       }
-    } else if (e.key === 'ArrowLeft') {
+    } else if (e.key === prevKey) {
       e.preventDefault()
       const prev = options[(idx - 1 + options.length) % options.length]
       if (prev) {
@@ -63,6 +67,7 @@ export function SortControl<T extends string = string>({
 
   return (
     <div
+      ref={groupRef}
       role="group"
       aria-label={ariaLabel}
       data-testid={testId}
@@ -139,7 +144,12 @@ function SortButton({
         .join(' ')}
       onClick={onClick}
     >
-      <span>{label}</span>
+      <span className="dkf-label-reserve">
+        <span className="dkf-label-reserve__text">{label}</span>
+        <span aria-hidden="true" className="dkf-label-reserve__sizer">
+          {label}
+        </span>
+      </span>
       {active && bidirectional ? (
         <span aria-hidden="true" className="dkf-sort-item__arrow" data-order={sortOrder}>
           <ArrowUp size={13} strokeWidth={2.5} />

@@ -9,6 +9,8 @@ export interface ThemePalettePreset {
 
 export const DEFAULT_SEED_HEX = '#f06e8e'
 export const DEFAULT_PALETTE_ID = 'pink'
+export const LIGHT_CANVAS_HEX = '#ffffff'
+export const DARK_CANVAS_HEX = '#141416'
 
 export const PRESET_THEME_PALETTES: readonly ThemePalettePreset[] = [
   { id: 'pink', hex: '#f06e8e', subtitle: '保登心愛', labelKey: 'appearance.palette.pink' },
@@ -542,6 +544,76 @@ function getOrSyncDualThemeCache(doc: Document, seedHex: string): DualThemeStyle
   return nextCache
 }
 
+export interface ClampedCoverAtmosphere {
+  readonly accentHex: string
+  readonly accentTextHex: string
+  readonly softTintHex: string
+  readonly glowRgba: string
+  readonly veilRgba: string
+  readonly usedFallback: boolean
+}
+
+/**
+ * Pure SSR-safe OKLCH cover-color dual clamp for scoped hero/banner atmospheres:
+ * - Light mode clamps lightness L in [0.58, 0.76], dark mode clamps L in [0.62, 0.78].
+ * - Chroma C is clamped in [0.06, 0.16] so neon or dull covers remain crisp without muddying typography.
+ * - Achromatic or near-neutral covers (C < 0.025) fall back cleanly to `fallbackSeedHex`.
+ * - Intended exclusively for local container tokens (`--dkf-local-*`); never mutates global `--dkf-bg`.
+ */
+export function deriveClampedCoverAtmosphere(
+  coverHex: string | null | undefined,
+  options?: { readonly dark?: boolean; readonly fallbackSeedHex?: string },
+): ClampedCoverAtmosphere {
+  const isDark = Boolean(options?.dark)
+  const fallbackHex = normalizeHexColor(options?.fallbackSeedHex, DEFAULT_SEED_HEX)
+  const hasRaw = typeof coverHex === 'string' && coverHex.trim().length > 0
+  const candidateHex = hasRaw ? normalizeHexColor(coverHex, fallbackHex) : fallbackHex
+
+  const [rawL, rawA, rawB] = hexToOklab(candidateHex)
+  const rawC = Math.hypot(rawA, rawB)
+  const usedFallback = !hasRaw || rawC < 0.025
+
+  const [srcL, srcA, srcB] = usedFallback ? hexToOklab(fallbackHex) : [rawL, rawA, rawB]
+  const srcC = Math.hypot(srcA, srcB)
+  const hue = srcC > 1e-6 ? Math.atan2(srcB, srcA) : 0
+
+  const clampedL = isDark ? clamp(srcL, 0.62, 0.78) : clamp(srcL, 0.58, 0.76)
+  const clampedC = clamp(srcC, 0.06, 0.16)
+  const accentHex = oklabToHex([clampedL, clampedC * Math.cos(hue), clampedC * Math.sin(hue)])
+
+  const accentTextHex = isDark
+    ? mixOklabHex(accentHex, LIGHT_CANVAS_HEX, 0.24)
+    : contrastRatio(accentHex, LIGHT_CANVAS_HEX) >= 4.5
+      ? accentHex
+      : mixOklabHex(accentHex, '#18181b', 0.34)
+
+  const softTintHex = isDark
+    ? mixOklabHex(accentHex, DARK_CANVAS_HEX, 0.82)
+    : mixOklabHex(accentHex, LIGHT_CANVAS_HEX, 0.88)
+
+  return {
+    accentHex,
+    accentTextHex,
+    softTintHex,
+    glowRgba: hexWithAlpha(accentHex, isDark ? 0.22 : 0.15),
+    veilRgba: hexWithAlpha(accentHex, isDark ? 0.14 : 0.09),
+    usedFallback,
+  }
+}
+
+export function syncThemeColorMeta(doc: Document, isDark: boolean): void {
+  const color = isDark ? DARK_CANVAS_HEX : LIGHT_CANVAS_HEX
+  let meta = doc.head?.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!meta && doc.head) {
+    meta = doc.createElement('meta')
+    meta.name = 'theme-color'
+    doc.head.appendChild(meta)
+  }
+  if (meta && meta.content !== color) {
+    meta.content = color
+  }
+}
+
 export function syncDualThemePaletteStylesheet(doc: Document, seedHex: string): string {
   return getOrSyncDualThemeCache(doc, seedHex).seedHex
 }
@@ -561,6 +633,7 @@ export function applyDerivedThemeToElement(
     }
     el.dataset.seed = cache.seedHex
     el.dataset.theme = isDark ? 'dark' : 'light'
+    syncThemeColorMeta(doc, isDark)
     return isDark ? cache.dark : cache.light
   }
 

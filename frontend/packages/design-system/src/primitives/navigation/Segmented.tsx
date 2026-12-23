@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import type { ControlSize } from '../control-contract.ts'
+import { isElementRtl, type ControlSize } from '../control-contract.ts'
 
 export interface SegmentedOption<T extends string = string> {
   readonly id: T
@@ -27,15 +27,6 @@ export interface SegmentedProps<T extends string = string> {
   readonly fullWidth?: boolean
   readonly disabled?: boolean
   readonly testId?: string
-}
-
-function isElementRtl(el: HTMLElement | null): boolean {
-  if (!el) return false
-  if (el.closest('[dir="rtl"]')) return true
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-    return window.getComputedStyle(el).direction === 'rtl'
-  }
-  return false
 }
 
 /**

@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages } from '../control-contract.ts'
+import { isElementRtl, useDesignSystemMessages } from '../control-contract.ts'
 
 function PaginationCellButton({
   disabled,
@@ -223,10 +223,13 @@ export function Pagination({
 
   const handleNavKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (disabled || editingJump) return
-    if (e.key === 'ArrowLeft' && clampedPage > 1) {
+    const rtl = isElementRtl(railRef.current)
+    const prevKey = rtl ? 'ArrowRight' : 'ArrowLeft'
+    const nextKey = rtl ? 'ArrowLeft' : 'ArrowRight'
+    if (e.key === prevKey && clampedPage > 1) {
       e.preventDefault()
       goToPage(clampedPage - 1)
-    } else if (e.key === 'ArrowRight' && clampedPage < safeTotal) {
+    } else if (e.key === nextKey && clampedPage < safeTotal) {
       e.preventDefault()
       goToPage(clampedPage + 1)
     }

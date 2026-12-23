@@ -1,6 +1,7 @@
 import { AppShellProvider, CommunityAppShell, useAppShell } from '@dokidoki/app-shell'
 import {
   Button,
+  LIGHT_CANVAS_HEX,
   StatusStage,
   getThemeBootInlineScript,
   type DesignSystemLinkRenderer,
@@ -36,6 +37,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+      { name: 'theme-color', content: LIGHT_CANVAS_HEX },
       { title: 'DokiDoki' },
     ],
     links: [{ rel: 'stylesheet', href: appCss }],
@@ -127,8 +129,8 @@ function RootDocument({
   return (
     <html lang={locale} dir={dir} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: getThemeBootInlineScript() }} />
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: getThemeBootInlineScript() }} />
       </head>
       <body>
         {children}

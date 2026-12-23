@@ -23,7 +23,7 @@ pnpm run dev
 | `pnpm run build` | 构建 `apps/web` 生产服务端与客户端分包产物 |
 | `pnpm run sync:openapi` | 从 `backend/.cache/final-openapi.yaml` 同步生成 OpenAPI 3.1 强类型契约 |
 | `pnpm run sync:openapi:check` | 校验前端生成契约与后端 OpenAPI 规范零漂移 |
-| `pnpm run arch:check` | 运行单向包依赖图、Oxlint、ESLint 与五类静态架构守卫 |
+| `pnpm run arch:check` | 运行单向包依赖图、Oxlint、ESLint 与静态架构守卫 |
 | `pnpm run typecheck` | 运行全工作区 TypeScript Strict 严格类型检查 |
 | `pnpm run test:unit` | 运行宿主插口、多语言、契约传输/实时池与光学设计系统单元测试 |
 | `pnpm run test:e2e` | 运行 Playwright Chromium 与 WebKit 双引擎交互、光学与无障碍测试 |
@@ -37,10 +37,10 @@ frontend/
 │   └── web/                    # TanStack Start Web 宿主（混合 SSR/CSR、首帧引导脚本、同源代理与光学交互实验室）
 ├── packages/
 │   ├── contracts-sdk/          # OpenAPI 派生类型、跨上下文单飞防重放传输层与 16 频道分片实时连接池
-│   ├── host-ports/             # 6 类跨端宿主窄插口与阶段一 Web 默认适配器（零桌面/安卓空壳）
+│   ├── host-ports/             # 7 个跨端宿主窄插口与阶段一 Web 默认适配器（零桌面/安卓空壳）
 │   ├── i18n/                   # 五语种（zh-Hans/zh-Hant/en/ja/ko）协商、RTL 与本地化格式底座
-│   ├── design-system/          # OKLCH 微温动态色阶、高饱和镜面亚克力、WAAPI 染光水波纹与双弹簧组件库
-│   └── app-shell/              # 桌面悬浮亚克力胶囊 Dock + 通透顶栏 / 窄屏胶囊底栏与原位登录意图槽
+│   ├── design-system/          # OKLab/OKLCH 动态色阶、无框镜面亚克力、O(1) 染光水波纹、基础原语与空间编排组件库
+│   └── app-shell/              # 桌面悬浮亚克力胶囊 Dock + 通透顶栏 / 窄屏胶囊底栏、跨宿主窗口安全区与原位登录意图槽
 ├── internal/                   # 纯 TS/JSON 静态检查配置与 OpenAPI 派生脚本
 ├── tests/                      # 架构静态守卫（arch/）与双引擎端到端测试（e2e/）
 └── docs/                       # 前端架构、光学动效与契约边界文档
@@ -52,5 +52,7 @@ frontend/
 |---|---|
 | [前端文档索引](docs/README.md) | 架构拓扑、光学动效系统与契约边界规范总索引 |
 | [跨端架构与选型边界](docs/architecture/overview-and-cross-platform.md) | 两阶段多端演进拓扑、自研与成熟工业内核分界及按路由混合渲染策略 |
-| [光学亚克力与动效系统](docs/architecture/optical-and-motion-system.md) | OKLCH 动态微温色阶、封面提色钳制、合成器亚克力约束、染光水波纹与双物理弹簧 |
+| [光学亚克力与动效系统](docs/architecture/optical-and-motion-system.md) | OKLab 十阶色板、合成器亚克力约束、O(1) 染光水波纹与具名缓动令牌 |
+| [页面装配、空间编排与多体裁组合](docs/architecture/composition-and-choreography.md) | 空间与状态编排原语、三级表面上限、`@container` 自治、多体裁复合插槽、五语种 CJK 字族路由与乐观回滚协议 |
+| [交互细节与联动不变量](docs/architecture/interaction-details-and-invariants.md) | 现行光学边界、三阶风险阻断、各组件族与空间编排有效态及测试靶位联动台账 |
 | [契约、实时池与模块隔离](docs/architecture/domain-isolation-and-contracts.md) | OpenAPI 派生、双模单飞防误杀刷新、16 频道分片实时池、大文件指纹续传与跨域意图插槽 |

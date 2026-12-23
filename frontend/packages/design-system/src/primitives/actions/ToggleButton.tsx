@@ -56,7 +56,16 @@ export function ToggleButton({
         .filter(Boolean)
         .join(' ')}
     >
-      {children}
+      {typeof children === 'string' || typeof children === 'number' ? (
+        <span className="dkf-label-reserve">
+          <span className="dkf-label-reserve__text">{children}</span>
+          <span aria-hidden="true" className="dkf-label-reserve__sizer">
+            {children}
+          </span>
+        </span>
+      ) : (
+        children
+      )}
     </BaseToggle>
   )
 }

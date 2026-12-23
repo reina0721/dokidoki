@@ -1,6 +1,7 @@
 import { Field as BaseField } from '@base-ui/react/field'
 import { Fieldset as BaseFieldset } from '@base-ui/react/fieldset'
 import { useCallback, useId, useMemo, useRef, type MouseEvent, type ReactNode } from 'react'
+import { CollapsibleRegion } from '../choreography/CollapsibleRegion.tsx'
 import { DkfFieldContext, type DkfFieldContextValue } from '../control-contract.ts'
 
 export interface FieldProps {
@@ -108,11 +109,14 @@ export function Field({
           </div>
         ) : null}
         {children}
-        {error ? (
-          <div id={errorId} role="alert" className="dkf-form-field__error">
-            {error}
-          </div>
-        ) : description ? (
+        <CollapsibleRegion open={Boolean(error)}>
+          {error ? (
+            <div id={errorId} role="alert" className="dkf-form-field__error">
+              {error}
+            </div>
+          ) : null}
+        </CollapsibleRegion>
+        {!error && description ? (
           <div id={descriptionId} className="dkf-form-field__meta">
             {description}
           </div>

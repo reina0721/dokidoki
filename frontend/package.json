@@ -9,8 +9,7 @@
   },
   "uiEncapsulatedDependencies": [
     "@base-ui/react",
-    "lucide-react",
-    "motion"
+    "lucide-react"
   ],
   "scripts": {
     "dev": "pnpm --filter @dokidoki/web dev",

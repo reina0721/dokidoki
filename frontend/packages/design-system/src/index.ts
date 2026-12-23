@@ -3,10 +3,12 @@ export * from './tokens/boot-script.ts'
 export * from './motion/ripple.ts'
 export * from './motion/view-transition.ts'
 export * from './motion/confetti.ts'
+export * from './motion/async-timing.ts'
 export * from './primitives/control-contract.ts'
 
 // Family 1: Actions & Micro-Celebration
 export * from './primitives/actions/Button.tsx'
+export * from './primitives/actions/HoldButton.tsx'
 export * from './primitives/actions/SoftIconButton.tsx'
 export * from './primitives/actions/Fab.tsx'
 export * from './primitives/actions/ToggleButton.tsx'
@@ -82,6 +84,13 @@ export * from './primitives/display/AnimatedStateIcon.tsx'
 export * from './primitives/display/ShadingIcon.tsx'
 export * from './primitives/display/StageTransition.tsx'
 export * from './primitives/display/CoverSceneArt.tsx'
+export * from './primitives/display/CoverAtmosphereScope.tsx'
+
+// Spatial & State Choreography Primitives
+export * from './primitives/choreography/MorphSwap.tsx'
+export * from './primitives/choreography/CollapsibleRegion.tsx'
+export * from './primitives/choreography/FluidCollection.tsx'
+export * from './primitives/choreography/SharedStageElement.tsx'
 
 // Re-exported Lucide icons (encapsulated behind @dokidoki/design-system)
 export {
@@ -90,6 +99,7 @@ export {
   AtSign,
   Bell,
   Bold,
+  BookOpen,
   Bookmark,
   Calendar,
   Check,
@@ -110,6 +120,7 @@ export {
   Gift,
   Globe,
   Grid,
+  Headphones,
   Heart,
   History,
   Image as ImageIcon,

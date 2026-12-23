@@ -6,7 +6,7 @@
 
 :root {
   color-scheme: light;
-  --dkf-font-sans: 'Inter', 'Noto Sans CJK SC', 'Source Han Sans SC', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei UI', sans-serif;
+  --dkf-font-sans: 'Inter', 'Noto Sans CJK SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
   --dkf-font-mono: 'JetBrains Mono', 'Cascadia Code', 'SFMono-Regular', Menlo, Consolas, monospace;
 
   /* Default Light Mode — 90%+ Pristine Pure White Canvas + Luminous Sakura Pink (#f06e8e) */
@@ -273,8 +273,62 @@ body {
   font-family: var(--dkf-font-sans);
   font-size: 14px;
   line-height: 1.5;
+  text-autospace: normal;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Five-locale CJK & Latin regional font routing (zero specificity pollution via :where) */
+:where(:lang(zh-Hans)) {
+  --dkf-font-sans: 'Inter', 'Noto Sans CJK SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+}
+
+:where(:lang(zh-Hant)) {
+  --dkf-font-sans: 'Inter', 'Noto Sans CJK TC', 'Source Han Sans TC', 'PingFang TC', 'Microsoft JhengHei UI', 'Noto Sans CJK HK', sans-serif;
+}
+
+:where(:lang(ja)) {
+  --dkf-font-sans: 'Inter', 'Noto Sans CJK JP', 'Source Han Sans JP', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+}
+
+:where(:lang(ko)) {
+  --dkf-font-sans: 'Inter', 'Noto Sans CJK KR', 'Source Han Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+}
+
+:where(:lang(en)) {
+  --dkf-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans CJK SC', sans-serif;
+}
+
+:where([lang]) {
+  font-family: var(--dkf-font-sans);
+}
+
+:where(h1, h2, h3, .dkf-dialog-title, .dkf-alert-modal__title, .dkf-section-header__title, .dkf-status-stage__title) {
+  text-wrap: balance;
+}
+
+:where(p, .dkf-dialog-desc, .dkf-alert-modal__desc, .dkf-status-stage__desc, .dkf-thumb-card__desc) {
+  text-wrap: pretty;
+}
+
+.dkf-label-reserve {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+
+.dkf-label-reserve__text,
+.dkf-label-reserve__sizer {
+  grid-area: 1 / 1;
+}
+
+.dkf-label-reserve__sizer {
+  font-weight: 700;
+  visibility: hidden;
+  height: 0;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
 }
 
 ::selection {
@@ -627,6 +681,8 @@ body {
 
 .dkf-btn:not(:disabled):is([data-dkf-pressed='true'], :active) {
   transform: scale(var(--dkf-press-control));
+  transition-duration: 95ms;
+  transition-timing-function: var(--dkf-ease-out-max);
 }
 
 .dkf-btn--filled:not(:disabled):is([data-dkf-pressed='true'], :active) {
@@ -646,18 +702,30 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  opacity: 1;
+  transform: scale(1);
+  filter: none;
+  transition:
+    opacity 160ms var(--dkf-ease-out-damped),
+    transform 160ms var(--dkf-ease-out-damped),
+    filter 160ms var(--dkf-ease-out-damped);
 }
 
 .dkf-btn__label--hidden {
-  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.92);
+  filter: blur(1.5px);
+  pointer-events: none;
 }
 
 .dkf-btn__spinner {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: grid;
   place-items: center;
   pointer-events: none;
+  animation: dkf-morph-in 165ms var(--dkf-ease-out-damped) both;
 }
 
 /* Focus rings — soft luminous halo across EVERY interactive primitive */
@@ -1275,6 +1343,8 @@ body {
 
 .dkf-thumb-card[data-dkf-pressed='true'] {
   transform: scale(var(--dkf-press-card));
+  transition-duration: 95ms;
+  transition-timing-function: var(--dkf-ease-out-max);
 }
 
 .dkf-thumb-card__cover {
@@ -1358,10 +1428,6 @@ body {
   font-weight: 600;
   line-height: 21px;
   height: 42px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: clip;
   transition: color 160ms var(--dkf-ease-out-max);
 }
 
@@ -1370,6 +1436,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 24px;
   font-size: 12px;
   color: var(--dkf-text-3);
 }
@@ -1753,8 +1820,8 @@ body {
   transform: scale(1);
   opacity: 1;
   transition:
-    opacity 220ms var(--dkf-ease-out-max),
-    transform 360ms var(--dkf-ease-out-max);
+    opacity 200ms var(--dkf-ease-out-max),
+    transform 230ms var(--dkf-ease-out-damped);
 }
 
 .dkf-alert-modal--confirm {
@@ -1810,7 +1877,7 @@ body {
   align-items: flex-start;
   gap: 16px;
   padding: 24px 26px;
-  animation: dkf-alert-body-in 380ms var(--dkf-ease-out-max) both;
+  animation: dkf-alert-settle 210ms var(--dkf-ease-out-damped) both;
 }
 
 .dkf-alert-modal__icon {
@@ -1820,7 +1887,7 @@ body {
   height: 46px;
   border-radius: 50%;
   flex-shrink: 0;
-  animation: dkf-alert-icon-in 420ms var(--dkf-ease-icon-spring) both;
+  animation: dkf-alert-icon-in 230ms var(--dkf-ease-out-damped) both;
 }
 
 .dkf-alert-modal__icon--info {
@@ -1860,14 +1927,14 @@ body {
   font-weight: 800;
   letter-spacing: -0.015em;
   color: var(--dkf-text-1);
-  animation: dkf-alert-slide-left 420ms var(--dkf-ease-expo-out) 65ms both;
+  animation: dkf-alert-settle 215ms var(--dkf-ease-out-damped) 20ms both;
 }
 
 .dkf-alert-modal__desc {
   font-size: 14px;
   line-height: 1.65;
   color: var(--dkf-text-2);
-  animation: dkf-alert-slide-left 420ms var(--dkf-ease-expo-out) 125ms both;
+  animation: dkf-alert-settle 220ms var(--dkf-ease-out-damped) 30ms both;
 }
 
 .dkf-alert-modal__footer {
@@ -1877,21 +1944,19 @@ body {
   gap: 12px;
   padding: 16px 26px;
   flex-shrink: 0;
-  animation: dkf-alert-footer-in 380ms var(--dkf-ease-out-max) both;
+  animation: dkf-alert-settle 210ms var(--dkf-ease-out-damped) 30ms both;
 }
 
 .dkf-alert-modal__footer-start {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  animation: dkf-alert-slide-right 420ms var(--dkf-ease-expo-out) 125ms both;
 }
 
 .dkf-alert-modal__footer-end {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  animation: dkf-alert-slide-left 420ms var(--dkf-ease-expo-out) 125ms both;
 }
 
 .dkf-dialog-popup {
@@ -2168,6 +2233,9 @@ body {
       0
     )
     scale(0.94);
+  transition:
+    opacity 145ms var(--dkf-ease-in-fast),
+    transform 155ms var(--dkf-ease-in-fast);
 }
 
 .dkf-toast-region--top-center .dkf-toast-card:is([data-ending-style], [data-phase='exiting']) {
@@ -2180,6 +2248,9 @@ body {
       0
     )
     scale(0.94);
+  transition:
+    opacity 145ms var(--dkf-ease-in-fast),
+    transform 155ms var(--dkf-ease-in-fast);
 }
 
 .dkf-toast-card__inner {
@@ -2290,7 +2361,7 @@ body {
 @keyframes dkf-alert-icon-in {
   from {
     opacity: 0;
-    transform: scale(0.42);
+    transform: scale(0.84);
   }
   to {
     opacity: 1;
@@ -2298,28 +2369,10 @@ body {
   }
 }
 
-@keyframes dkf-alert-body-in {
-  from {
-    transform: translate3d(0, -16px, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes dkf-alert-footer-in {
-  from {
-    transform: translate3d(0, 16px, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes dkf-alert-slide-left {
+@keyframes dkf-alert-settle {
   from {
     opacity: 0;
-    transform: translate3d(26px, 0, 0);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
@@ -2327,14 +2380,25 @@ body {
   }
 }
 
-@keyframes dkf-alert-slide-right {
+@keyframes dkf-morph-in {
   from {
     opacity: 0;
-    transform: translate3d(-26px, 0, 0);
+    transform: scale(0.88);
+    filter: blur(1.5px);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: scale(1);
+    filter: none;
+  }
+}
+
+@keyframes dkf-reduced-pulse {
+  0%, 100% {
+    opacity: 0.34;
+  }
+  50% {
+    opacity: 0.78;
   }
 }
 
@@ -2537,7 +2601,10 @@ body {
   mix-blend-mode: normal !important;
 }
 
-/* Boot transition suppression & Reduced Motion universal fallback */
+/* Boot transition suppression & Dual-Track Semantic Reduced Motion:
+   - Strips spatial glides, shakes, bounces, ripples, confetti, and ornamental rotations.
+   - Keeps functional temporal state indicators alive (loading spinners, toast countdown,
+     and calm indeterminate progress pulses so loading never freezes as a fake 100% bar). */
 :root[data-booting='true'] *,
 :root[data-booting='true'] *::before,
 :root[data-booting='true'] *::after {
@@ -2545,22 +2612,157 @@ body {
   animation: none !important;
 }
 
-:root[data-reduced-motion='true'] *,
-:root[data-reduced-motion='true'] *::before,
-:root[data-reduced-motion='true'] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
-  scroll-behavior: auto !important;
+:root[data-reduced-motion='true'] {
+  scroll-behavior: auto;
+}
+
+:root[data-reduced-motion='true'] .dkf-stage,
+:root[data-reduced-motion='true'] .dkf-stagger-grid > *,
+:root[data-reduced-motion='true'] .dkf-shading-icon,
+:root[data-reduced-motion='true'] [data-dkf-shake],
+:root[data-reduced-motion='true'] .dkf-alert-modal[data-swing-parity],
+:root[data-reduced-motion='true'] .dkf-dialog-popup--swingable[data-swing-parity],
+:root[data-reduced-motion='true'] .dkf-drawer-popup[data-nudge-parity],
+:root[data-reduced-motion='true'] .dkf-alert-modal__body,
+:root[data-reduced-motion='true'] .dkf-alert-modal__icon,
+:root[data-reduced-motion='true'] .dkf-alert-modal__title,
+:root[data-reduced-motion='true'] .dkf-alert-modal__desc,
+:root[data-reduced-motion='true'] .dkf-alert-modal__footer {
+  animation: none !important;
+}
+
+:root[data-reduced-motion='true'] .dkf-dialog-popup,
+:root[data-reduced-motion='true'] .dkf-alert-modal,
+:root[data-reduced-motion='true'] .dkf-drawer-popup,
+:root[data-reduced-motion='true'] .dkf-popover-popup,
+:root[data-reduced-motion='true'] .dkf-menu-popup,
+:root[data-reduced-motion='true'] .dkf-select-popup,
+:root[data-reduced-motion='true'] .dkf-tooltip-popup,
+:root[data-reduced-motion='true'] .dkf-hover-card,
+:root[data-reduced-motion='true'] .dkf-toast-card {
+  transition: opacity 110ms var(--dkf-ease-out-max);
+}
+
+:root[data-reduced-motion='true'] .dkf-dialog-popup:is([data-starting-style], [data-ending-style]),
+:root[data-reduced-motion='true'] .dkf-alert-modal:is([data-starting-style], [data-ending-style]),
+:root[data-reduced-motion='true'] .dkf-drawer-popup:is([data-starting-style], [data-ending-style]),
+:root[data-reduced-motion='true'] .dkf-popover-popup:is([data-starting-style], [data-ending-style]),
+:root[data-reduced-motion='true'] .dkf-menu-popup:is([data-starting-style], [data-ending-style]),
+:root[data-reduced-motion='true'] .dkf-select-popup:is([data-starting-style], [data-ending-style]),
+:root[data-reduced-motion='true'] .dkf-tooltip-popup:is([data-starting-style], [data-ending-style]),
+:root[data-reduced-motion='true'] .dkf-hover-card:is([data-starting-style], [data-ending-style]),
+:root[data-reduced-motion='true'] .dkf-toast-card:is([data-starting-style], [data-ending-style], [data-phase='entering'], [data-phase='exiting']) {
+  transform: none;
+}
+
+:root[data-reduced-motion='true'] .dkf-btn,
+:root[data-reduced-motion='true'] .dkf-soft-icon-btn,
+:root[data-reduced-motion='true'] .dkf-fab,
+:root[data-reduced-motion='true'] .dkf-thumb-card,
+:root[data-reduced-motion='true'] .dkf-partition-tile {
+  transition:
+    background-color 110ms var(--dkf-ease-out-max),
+    color 110ms var(--dkf-ease-out-max),
+    opacity 110ms var(--dkf-ease-out-max);
+}
+
+:root[data-reduced-motion='true'] .dkf-btn:not(:disabled):is([data-dkf-pressed='true'], :active),
+:root[data-reduced-motion='true'] .dkf-soft-icon-btn:not(:disabled):active,
+:root[data-reduced-motion='true'] .dkf-thumb-card:hover {
+  transform: none;
+}
+
+:root[data-reduced-motion='true'] .dkf-btn__label--hidden {
+  transform: none;
+  filter: none;
+}
+
+:root[data-reduced-motion='true'] .dkf-btn__spinner,
+:root[data-reduced-motion='true'] .dkf-morph-swap__layer {
+  animation: none;
+  filter: none;
+}
+
+:root[data-reduced-motion='true'] .dkf-progress-bar__wave--1 {
+  animation: dkf-reduced-pulse 1.5s ease-in-out infinite;
+  transform: none;
+}
+
+:root[data-reduced-motion='true'] .dkf-progress-bar__wave--2 {
+  display: none;
+}
+
+:root[data-reduced-motion='true'] .dkf-route-progress[data-active='true'] .dkf-route-progress__bar {
+  animation: dkf-reduced-pulse 1.4s ease-in-out infinite;
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  :root {
+    scroll-behavior: auto;
+  }
+
+  .dkf-stage,
+  .dkf-stagger-grid > *,
+  .dkf-shading-icon,
+  [data-dkf-shake],
+  .dkf-alert-modal[data-swing-parity],
+  .dkf-dialog-popup--swingable[data-swing-parity],
+  .dkf-drawer-popup[data-nudge-parity],
+  .dkf-alert-modal__body,
+  .dkf-alert-modal__icon,
+  .dkf-alert-modal__title,
+  .dkf-alert-modal__desc,
+  .dkf-alert-modal__footer {
+    animation: none !important;
+  }
+
+  .dkf-dialog-popup,
+  .dkf-alert-modal,
+  .dkf-drawer-popup,
+  .dkf-popover-popup,
+  .dkf-menu-popup,
+  .dkf-select-popup,
+  .dkf-tooltip-popup,
+  .dkf-hover-card,
+  .dkf-toast-card {
+    transition: opacity 110ms var(--dkf-ease-out-max);
+  }
+
+  .dkf-dialog-popup:is([data-starting-style], [data-ending-style]),
+  .dkf-alert-modal:is([data-starting-style], [data-ending-style]),
+  .dkf-drawer-popup:is([data-starting-style], [data-ending-style]),
+  .dkf-popover-popup:is([data-starting-style], [data-ending-style]),
+  .dkf-menu-popup:is([data-starting-style], [data-ending-style]),
+  .dkf-select-popup:is([data-starting-style], [data-ending-style]),
+  .dkf-tooltip-popup:is([data-starting-style], [data-ending-style]),
+  .dkf-hover-card:is([data-starting-style], [data-ending-style]),
+  .dkf-toast-card:is([data-starting-style], [data-ending-style], [data-phase='entering'], [data-phase='exiting']) {
+    transform: none;
+  }
+
+  .dkf-btn__label--hidden {
+    transform: none;
+    filter: none;
+  }
+
+  .dkf-btn__spinner,
+  .dkf-morph-swap__layer {
+    animation: none;
+    filter: none;
+  }
+
+  .dkf-progress-bar__wave--1 {
+    animation: dkf-reduced-pulse 1.5s ease-in-out infinite;
+    transform: none;
+  }
+
+  .dkf-progress-bar__wave--2 {
+    display: none;
+  }
+
+  .dkf-route-progress[data-active='true'] .dkf-route-progress__bar {
+    animation: dkf-reduced-pulse 1.4s ease-in-out infinite;
+    transform: none;
   }
 }

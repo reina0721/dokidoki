@@ -80,11 +80,67 @@
 .dkf-copy-btn__cell {
   grid-area: 1 / 1;
   white-space: nowrap;
+  opacity: 1;
+  transform: scale(1);
+  filter: none;
+  transition:
+    opacity 160ms var(--dkf-ease-out-damped),
+    transform 160ms var(--dkf-ease-out-damped),
+    filter 160ms var(--dkf-ease-out-damped);
 }
 
 .dkf-copy-btn__cell[data-visible='false'] {
-  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.92);
+  filter: blur(1.5px);
   pointer-events: none;
+}
+
+/* --- HoldButton (Medium-Frequency Slow-Charge / Fast-Drain Confirmation) --- */
+.dkf-hold-btn {
+  position: relative;
+  overflow: clip;
+  user-select: none;
+}
+
+.dkf-hold-btn__fill {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transform-origin: left center;
+  transform: scaleX(0);
+  pointer-events: none;
+  background-color: color-mix(in oklab, currentColor, transparent 78%);
+  transition: transform 160ms var(--dkf-ease-out-max);
+}
+
+.dkf-hold-btn.dkf-btn--filled .dkf-hold-btn__fill {
+  background-color: rgb(255 255 255 / 0.24);
+}
+
+.dkf-hold-btn[data-hold-phase='holding'] .dkf-hold-btn__fill {
+  transform: scaleX(1);
+  transition: transform var(--dkf-hold-duration, 850ms) linear;
+}
+
+.dkf-hold-btn[data-hold-phase='completed'] .dkf-hold-btn__fill {
+  transform: scaleX(1);
+  opacity: 0.9;
+  transition: opacity 220ms var(--dkf-ease-out-damped);
+}
+
+@keyframes dkf-hold-complete-pulse {
+  0% { transform: scale(var(--dkf-press-control)); }
+  50% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+.dkf-hold-btn[data-hold-phase='completed'] {
+  animation: dkf-hold-complete-pulse 260ms var(--dkf-ease-out-damped);
+}
+
+:root[data-reduced-motion='true'] .dkf-hold-btn[data-hold-phase='completed'] {
+  animation: none;
 }
 
 .dkf-soft-icon-btn--danger {
@@ -168,6 +224,8 @@
 
 .dkf-fab:not(:disabled):is([data-dkf-pressed='true'], :active) {
   transform: scale(var(--dkf-press-control));
+  transition-duration: 95ms;
+  transition-timing-function: var(--dkf-ease-out-max);
 }
 
 .dkf-toggle-group {
@@ -234,6 +292,8 @@
 
 .dkf-toggle-btn:not(:disabled):is([data-dkf-pressed='true'], :active) {
   transform: scale(var(--dkf-press-control));
+  transition-duration: 95ms;
+  transition-timing-function: var(--dkf-ease-out-max);
 }
 
 .dkf-toggle-btn:disabled {

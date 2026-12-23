@@ -374,6 +374,9 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
       }
     })
 
+    root.style.setProperty('--dkf-ease-out-damped', 'cubic-bezier(0.16, 1, 0.3, 1)')
+    root.style.setProperty('--dkf-ease-in-out-smooth', 'cubic-bezier(0.4, 0, 0.2, 1)')
+
     try {
       // Cycle 1: Light -> Dark (shrink)
       await runThemeCircleViewTransition(true, () => {
@@ -397,7 +400,7 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
       expect(cycle2Bottom?.options.pseudoElement).toBe('::view-transition-old(root)')
       expect(cycle2Bottom?.keyframes).toMatchObject({ clipPath: ['none', 'none'], zIndex: ['1', '1'] })
       expect(cycle2Top?.options.pseudoElement).toBe('::view-transition-new(root)')
-      expect(cycle2Top?.options.easing).toBe('cubic-bezier(0.22, 1, 0.36, 1)')
+      expect(cycle2Top?.options.easing).toBe('cubic-bezier(0.16, 1, 0.3, 1)')
       expect(cycle2Top?.options.duration).toBe(420)
 
       // Keyboard activation (detail: 0, clientX: 0, clientY: 0) resolves to element center instead of (0,0)
@@ -410,6 +413,8 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     } finally {
       root.animate = origAnimate
       docWithVT.startViewTransition = origStartVT
+      root.style.removeProperty('--dkf-ease-out-damped')
+      root.style.removeProperty('--dkf-ease-in-out-smooth')
       delete root.dataset.vtRunning
     }
   })

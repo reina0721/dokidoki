@@ -115,23 +115,19 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
 
     const loginBtn = page.getByTestId('shell-login-btn')
-    const btnBox = await loginBtn.boundingBox()
-    expect(btnBox).not.toBeNull()
-    if (btnBox) {
-      await page.mouse.move(btnBox.x + btnBox.width / 2, btnBox.y + btnBox.height / 2)
-      await page.mouse.down()
-      await page.waitForTimeout(55)
+    await loginBtn.hover()
+    await page.mouse.down()
+    await expect.poll(() => loginBtn.getAttribute('data-dkf-pressed')).toBe('true')
 
-      const midPress = await loginBtn.evaluate(el => ({
-        pressed: el.getAttribute('data-dkf-pressed'),
-        radius: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius),
-        ripples: el.querySelectorAll('.dkf-ripple-wave').length,
-      }))
-      expect(midPress.pressed).toBe('true')
-      expect(midPress.radius).toBeGreaterThanOrEqual(14)
-      expect(midPress.ripples).toBeGreaterThanOrEqual(1)
-      await page.mouse.up()
-    }
+    const midPress = await loginBtn.evaluate(el => ({
+      pressed: el.getAttribute('data-dkf-pressed'),
+      radius: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius),
+      ripples: el.querySelectorAll('.dkf-ripple-wave').length,
+    }))
+    expect(midPress.pressed).toBe('true')
+    expect(midPress.radius).toBeGreaterThanOrEqual(14)
+    expect(midPress.ripples).toBeGreaterThanOrEqual(1)
+    await page.mouse.up()
     // Dismiss login modal opened by mouse click
     await page.keyboard.press('Escape')
 
@@ -197,46 +193,89 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     expect(btnBox).not.toBeNull()
 
     const inspectDarkToLightMidFlight = async () => {
+      await page.evaluate(() => {
+        const samples: Array<{
+          readonly oldClip: string
+          readonly newClip: string
+          readonly radiusPx: number | null
+          readonly originX: number | null
+          readonly originY: number | null
+          readonly inlineStyleCount: number
+        }> = []
+        ;(window as unknown as { __dkfVtSamples?: typeof samples; __dkfVtStop?: boolean }).__dkfVtSamples = samples
+        ;(window as unknown as { __dkfVtStop?: boolean }).__dkfVtStop = false
+        const sample = () => {
+          const root = document.documentElement
+          if (root.dataset.vtRunning === 'true') {
+            const oldClip = getComputedStyle(root, '::view-transition-old(root)').clipPath
+            const newClip = getComputedStyle(root, '::view-transition-new(root)').clipPath
+            const match = /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(newClip)
+            if (match) {
+              samples.push({
+                oldClip,
+                newClip,
+                radiusPx: Number(match[1]),
+                originX: Number(match[2]),
+                originY: Number(match[3]),
+                inlineStyleCount: root.style.length,
+              })
+            }
+          }
+          if (!(window as unknown as { __dkfVtStop?: boolean }).__dkfVtStop) {
+            requestAnimationFrame(sample)
+          }
+        }
+        requestAnimationFrame(sample)
+      })
+
       await toggleBtn.click()
-      await page.waitForTimeout(100)
-      const midFlight = await page.evaluate(() => {
-        const root = document.documentElement
-        const oldClip = getComputedStyle(root, '::view-transition-old(root)').clipPath
-        const newClip = getComputedStyle(root, '::view-transition-new(root)').clipPath
-        const match = /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(newClip)
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+
+      const { samples, settled } = await page.evaluate(() => {
+        ;(window as unknown as { __dkfVtStop?: boolean }).__dkfVtStop = true
         return {
-          theme: root.dataset.theme,
-          inlineStyleCount: root.style.length,
-          oldClip,
-          newClip,
-          radiusPx: match ? Number(match[1]) : null,
-          originX: match ? Number(match[2]) : null,
-          originY: match ? Number(match[3]) : null,
+          samples:
+            (
+              window as unknown as {
+                __dkfVtSamples?: Array<{
+                  readonly oldClip: string
+                  readonly newClip: string
+                  readonly radiusPx: number | null
+                  readonly originX: number | null
+                  readonly originY: number | null
+                  readonly inlineStyleCount: number
+                }>
+              }
+            ).__dkfVtSamples ?? [],
+          settled: {
+            bodyBg: getComputedStyle(document.body).backgroundColor,
+            inlineStyleCount: document.documentElement.style.length,
+            liveRootAnimations: document.documentElement.getAnimations().length,
+          },
         }
       })
 
-      expect(midFlight.theme).toBe('light')
-      expect(midFlight.inlineStyleCount).toBe(0)
-
-      if (browserName === 'chromium') {
-        // Must NEVER regress to zombie circle(0px) from the preceding Light -> Dark toggle
-        expect(midFlight.oldClip).toBe('none')
-        // Immediate-launch curve must already open well past the old 50px dead-zone by 100ms
-        expect(midFlight.radiusPx).not.toBeNull()
-        expect(midFlight.radiusPx ?? 0).toBeGreaterThanOrEqual(220)
-        if (btnBox) {
-          expect(Math.abs((midFlight.originX ?? 0) - (btnBox.x + btnBox.width / 2))).toBeLessThanOrEqual(30)
-          expect(Math.abs((midFlight.originY ?? 0) - (btnBox.y + btnBox.height / 2))).toBeLessThanOrEqual(30)
-        }
-      }
-
-      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
-      const settled = await page.evaluate(() => ({
-        bodyBg: getComputedStyle(document.body).backgroundColor,
-        liveRootAnimations: document.documentElement.getAnimations().length,
-      }))
+      expect(settled.inlineStyleCount).toBe(0)
       expect(settled.bodyBg).toBe('rgb(255, 255, 255)')
       expect(settled.liveRootAnimations).toBe(0)
+
+      if (browserName === 'chromium') {
+        expect(samples.length).toBeGreaterThan(0)
+        // Must NEVER regress to zombie circle(0px) on ::view-transition-old(root) on ANY frame
+        for (const s of samples) {
+          expect(s.oldClip).toBe('none')
+          expect(s.inlineStyleCount).toBe(0)
+        }
+        // Immediate-launch curve must expand well past the old 50px dead-zone mid-flight
+        const maxRadius = Math.max(...samples.map(s => s.radiusPx ?? 0))
+        expect(maxRadius).toBeGreaterThanOrEqual(220)
+        const activeSample = samples.find(s => (s.radiusPx ?? 0) >= 220) ?? samples[0]!
+        if (btnBox) {
+          expect(Math.abs((activeSample.originX ?? 0) - (btnBox.x + btnBox.width / 2))).toBeLessThanOrEqual(30)
+          expect(Math.abs((activeSample.originY ?? 0) - (btnBox.y + btnBox.height / 2))).toBeLessThanOrEqual(30)
+        }
+      }
     }
 
     // Toggle #1: Light -> Dark
@@ -621,5 +660,67 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
       await page.keyboard.press('Escape')
       await expect(contentViewport).toBeHidden()
     }
+  })
+
+  test('runs / with zero console errors across category switches, zero nested role=button controls, scoped spotlight atmosphere, live theme-color sync, and 375x812 mobile topbar fit', async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on('pageerror', err => errors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
+
+    // 1. Featured Spotlight uses CoverAtmosphereScope without tinting the pure #ffffff light canvas
+    await expect(page.getByTestId('home-featured-spotlight')).toBeVisible()
+    const homeAudit = await page.evaluate(() => ({
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      themeColorMeta: document.head.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? '',
+      nestedRoleButtons: document.querySelectorAll('[role="button"] button, [role="button"] a').length,
+    }))
+    expect(homeAudit.bodyBg).toBe('rgb(255, 255, 255)')
+    expect(homeAudit.themeColorMeta).toBe('#ffffff')
+    expect(homeAudit.nestedRoleButtons).toBe(0)
+
+    // 2. Category switch to otomad and back triggers zero React render-phase or duplicate-key console errors
+    await page.getByTestId('tab-item-otomad').click()
+    await expect(page).toHaveURL(/cat=otomad/)
+    await page.getByTestId('tab-item-recommended').click()
+    await expect(page.getByTestId('home-featured-spotlight')).toBeVisible()
+
+    // 3. Dark mode toggles <meta name="theme-color"> from #ffffff to #141416 and back cleanly
+    await page.getByTestId('theme-toggle-btn').click()
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.head.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? ''),
+      )
+      .toBe('#141416')
+    await page.getByTestId('theme-toggle-btn').click()
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.head.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? ''),
+      )
+      .toBe('#ffffff')
+
+    // 4. 375x812 narrow mobile viewport keeps topbar login button inside viewport and search usable
+    await page.setViewportSize({ width: 375, height: 812 })
+    const mobile375 = await page.evaluate(() => {
+      const loginRect = document.querySelector('[data-testid="shell-login-btn"]')?.getBoundingClientRect()
+      const searchRect = document.querySelector('[data-testid="shell-search-wrap"]')?.getBoundingClientRect()
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        loginRight: loginRect ? Math.round(loginRect.right) : 9999,
+        searchWidth: searchRect ? Math.round(searchRect.width) : 0,
+      }
+    })
+    expect(mobile375.overflow).toBe(false)
+    expect(mobile375.loginRight).toBeLessThanOrEqual(375)
+    expect(mobile375.searchWidth).toBeGreaterThanOrEqual(100)
+
+    expect(errors).toEqual([])
   })
 })

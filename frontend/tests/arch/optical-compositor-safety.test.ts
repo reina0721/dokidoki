@@ -141,6 +141,8 @@ const BORDERLESS_BLOCK_SELECTOR_PREFIXES = [
   '.dkf-dev-font-stage',
   '.dkf-media-image',
   '.dkf-input-shell',
+  '.dkf-hold-btn',
+  '.dkf-cover-scope',
 ]
 
 /**
@@ -529,6 +531,161 @@ export function findEndingOverlayPointerEventsViolations(cssFiles: readonly File
   )
 }
 
+const FAST_EXIT_OVERLAY_SELECTORS = [
+  '.dkf-dialog-popup',
+  '.dkf-alert-modal',
+  '.dkf-popover-popup',
+  '.dkf-select-popup',
+  '.dkf-menu-popup',
+  '.dkf-drawer-popup',
+  '.dkf-hover-card',
+  '.dkf-toast-card',
+]
+
+/**
+ * Ensures every animated overlay, drawer, menu, hover card, and toast declares asymmetric
+ * fast-exit timing (`--dkf-ease-in-fast`) on `[data-ending-style]`.
+ */
+export function findEndingFastExitCurveViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const covered = new Set<string>()
+  const ruleBlockRegex = /([^{}@]+)\{([^{}]+)\}/g
+
+  for (const file of cssFiles) {
+    const cleaned = stripCssComments(file.content)
+    for (const match of cleaned.matchAll(ruleBlockRegex)) {
+      const selector = (match[1] ?? '').trim()
+      const body = match[2] ?? ''
+      if (!/--dkf-ease-in-fast\b/.test(body)) continue
+      for (const part of selector.split(',').map(s => s.trim())) {
+        if (!part.includes('data-ending-style')) continue
+        for (const base of FAST_EXIT_OVERLAY_SELECTORS) {
+          if (part.includes(base)) {
+            covered.add(base)
+          }
+        }
+      }
+    }
+  }
+
+  return FAST_EXIT_OVERLAY_SELECTORS.filter(sel => !covered.has(sel)).map(
+    sel => `${sel}[data-ending-style]: missing --dkf-ease-in-fast fast exit curve`,
+  )
+}
+
+/**
+ * Bans blanket `* { animation-duration: 0.01ms !important }` / `animation-iteration-count: 1 !important`
+ * wildcard freezes inside reduced-motion CSS so functional loading spinners and progress indicators stay alive.
+ */
+export function findReducedMotionWildcardFreezeViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const ruleBlockRegex = /([^{}@]+)\{([^{}]+)\}/g
+
+  for (const file of cssFiles) {
+    const cleaned = stripCssComments(file.content)
+    for (const match of cleaned.matchAll(ruleBlockRegex)) {
+      const selector = (match[1] ?? '').trim()
+      const body = match[2] ?? ''
+      if (!/(?:^|,|\s)\*(?:\s|,|$|:)/.test(selector)) continue
+      if (
+        /animation-duration\s*:\s*0(?:\.0+)?\d*m?s\s*!important/i.test(body) ||
+        /animation-iteration-count\s*:\s*1\s*!important/i.test(body)
+      ) {
+        violations.push(
+          `${file.relPath} [${selector}]: forbids wildcard 0.01ms/1-iteration !important freeze; preserve functional spinners & indeterminate progress under reduced-motion`,
+        )
+      }
+    }
+  }
+
+  return violations
+}
+
+/**
+ * Prevents WAI-ARIA nested interactive violations: card/row primitives containing nested action slots
+ * (`topRightAction`, `footerAction`, `<SoftIconButton`, `<button`) must never declare outer `role="button"`.
+ */
+export function findNestedInteractiveRoleButtonViolations(primitiveTsxFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  for (const file of primitiveTsxFiles) {
+    const cleaned = file.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    if (!/\brole\s*=\s*['"]button['"]/.test(cleaned)) continue
+    const hasNestedActions =
+      /\b(?:topRightAction|footerAction)\b/.test(cleaned) ||
+      /<(?:SoftIconButton|Button|button)\b/.test(cleaned)
+    if (hasNestedActions) {
+      violations.push(
+        `${file.relPath}: outer role="button" combined with nested interactive controls violates WAI-ARIA; use stretched primary action (::after) inside semantic <article>/<li>`,
+      )
+    }
+  }
+  return violations
+}
+
+const REQUIRED_LOCALE_FONT_SELECTORS = [
+  ':lang(zh-Hans)',
+  ':lang(zh-Hant)',
+  ':lang(ja)',
+  ':lang(ko)',
+  ':lang(en)',
+] as const
+
+/**
+ * Enforces five-locale CJK & Latin `:lang(...)` font-stack routing in `base-tokens-and-core.css`.
+ */
+export function findLocaleFontRoutingViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const coreCss = cssFiles.find(f => f.relPath.endsWith('base-tokens-and-core.css'))
+  if (!coreCss) {
+    return ['base-tokens-and-core.css not found while checking five-locale :lang() font routing']
+  }
+  const cleaned = stripCssComments(coreCss.content)
+  const violations: string[] = []
+  for (const sel of REQUIRED_LOCALE_FONT_SELECTORS) {
+    const idx = cleaned.indexOf(sel)
+    if (idx < 0) {
+      violations.push(`${coreCss.relPath}: missing ${sel} regional font-stack rule`)
+      continue
+    }
+    const blockEnd = cleaned.indexOf('}', idx)
+    const slice = blockEnd > idx ? cleaned.slice(idx, blockEnd) : ''
+    if (!/--dkf-font-sans\s*:/.test(slice)) {
+      violations.push(`${coreCss.relPath}: ${sel} block must define --dkf-font-sans`)
+    }
+  }
+  return violations
+}
+
+/**
+ * Enforces zero hardcoded `cubic-bezier(...)` strings inside `motion/view-transition.ts`
+ * so theme circle transitions consume named `:root` `--dkf-ease-*` curves.
+ */
+export function findViewTransitionCubicBezierViolations(tsFiles: readonly FileSnapshot[]): string[] {
+  const vt = tsFiles.find(f => f.relPath.endsWith('motion/view-transition.ts'))
+  if (!vt) return ['motion/view-transition.ts not found']
+  const stripped = vt.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+  if (/cubic-bezier\s*\(/i.test(stripped)) {
+    return [`${vt.relPath}: raw cubic-bezier(...) literal forbidden; resolve named :root --dkf-ease-* tokens`]
+  }
+  return []
+}
+
+/**
+ * Enforces that `CoverAtmosphereScope` only sets container-local `--dkf-local-*` tokens
+ * and never mutates `--dkf-bg` or `document.documentElement`.
+ */
+export function findScopedAtmosphereGlobalLeakViolations(tsxFiles: readonly FileSnapshot[]): string[] {
+  const scope = tsxFiles.find(f => f.relPath.endsWith('CoverAtmosphereScope.tsx'))
+  if (!scope) return ['CoverAtmosphereScope.tsx not found']
+  const stripped = scope.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+  const violations: string[] = []
+  if (/--dkf-bg\b/.test(stripped)) {
+    violations.push(`${scope.relPath}: CoverAtmosphereScope must never mutate global --dkf-bg canvas`)
+  }
+  if (/document\.documentElement/.test(stripped)) {
+    violations.push(`${scope.relPath}: CoverAtmosphereScope must never write styles to document.documentElement`)
+  }
+  return violations
+}
+
 const EXIT_LIFECYCLE_OVERLAY_FILES = [
   'packages/design-system/src/primitives/overlays/ModalShell.tsx',
   'packages/design-system/src/primitives/overlays/AlertModal.tsx',
@@ -688,6 +845,42 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
 
   it('verifies every exiting overlay surface releases pointer-events: none on [data-ending-style]', () => {
     expect(findEndingOverlayPointerEventsViolations(cssFiles)).toEqual([])
+  })
+
+  it('verifies every animated overlay, drawer, hover card, and toast uses --dkf-ease-in-fast on [data-ending-style]', () => {
+    expect(findEndingFastExitCurveViolations(cssFiles)).toEqual([])
+  })
+
+  it('forbids wildcard 0.01ms/1-iteration !important reduced-motion freezes that kill functional spinners', () => {
+    expect(findReducedMotionWildcardFreezeViolations(cssFiles)).toEqual([])
+  })
+
+  it('forbids outer role="button" combined with nested interactive controls in design-system primitives', () => {
+    const primitiveTsxFiles = collectFiles(
+      path.join(frontendRoot, 'packages', 'design-system', 'src', 'primitives'),
+      /\.tsx$/,
+    )
+    expect(findNestedInteractiveRoleButtonViolations(primitiveTsxFiles)).toEqual([])
+  })
+
+  it('enforces five-locale CJK & Latin :lang() font routing in base-tokens-and-core.css', () => {
+    expect(findLocaleFontRoutingViolations(cssFiles)).toEqual([])
+  })
+
+  it('forbids raw cubic-bezier(...) literals inside motion/view-transition.ts', () => {
+    const motionTsFiles = collectFiles(
+      path.join(frontendRoot, 'packages', 'design-system', 'src', 'motion'),
+      /\.ts$/,
+    )
+    expect(findViewTransitionCubicBezierViolations(motionTsFiles)).toEqual([])
+  })
+
+  it('enforces CoverAtmosphereScope never mutates --dkf-bg or document.documentElement', () => {
+    const dsTsxFiles = collectFiles(
+      path.join(frontendRoot, 'packages', 'design-system', 'src'),
+      /\.tsx$/,
+    )
+    expect(findScopedAtmosphereGlobalLeakViolations(dsTsxFiles)).toEqual([])
   })
 
   it('enforces exit payload retention and onOpenChangeComplete wiring across modal, drawer, settings, and lightbox overlays', () => {
@@ -866,5 +1059,59 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
       },
     ]
     expect(findExitLifecycleViolations(badExitFiles)).toHaveLength(10)
+
+    expect(
+      findEndingFastExitCurveViolations([
+        {
+          relPath: 'packages/design-system/src/styles/bad.css',
+          content: `.dkf-drawer-popup[data-ending-style] { pointer-events: none; transition: opacity 150ms ease; }`,
+        },
+      ]),
+    ).toHaveLength(FAST_EXIT_OVERLAY_SELECTORS.length)
+
+    expect(
+      findReducedMotionWildcardFreezeViolations([
+        {
+          relPath: 'packages/design-system/src/styles/bad.css',
+          content: `:root[data-reduced-motion='true'] * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }`,
+        },
+      ]),
+    ).toHaveLength(1)
+
+    expect(
+      findNestedInteractiveRoleButtonViolations([
+        {
+          relPath: 'packages/design-system/src/primitives/display/BadCard.tsx',
+          content: `export function BadCard({ topRightAction }) { return <article role="button">{topRightAction}</article> }`,
+        },
+      ]),
+    ).toHaveLength(1)
+
+    expect(
+      findLocaleFontRoutingViolations([
+        {
+          relPath: 'packages/design-system/src/styles/base-tokens-and-core.css',
+          content: `:where(:lang(zh-Hans)) { --dkf-font-sans: sans-serif; }`,
+        },
+      ]),
+    ).toHaveLength(4)
+
+    expect(
+      findViewTransitionCubicBezierViolations([
+        {
+          relPath: 'packages/design-system/src/motion/view-transition.ts',
+          content: `const easing = 'cubic-bezier(0.22, 1, 0.36, 1)'`,
+        },
+      ]),
+    ).toHaveLength(1)
+
+    expect(
+      findScopedAtmosphereGlobalLeakViolations([
+        {
+          relPath: 'packages/design-system/src/primitives/display/CoverAtmosphereScope.tsx',
+          content: `export function CoverAtmosphereScope() { document.documentElement.style.setProperty('--dkf-bg', '#000'); return null }`,
+        },
+      ]),
+    ).toHaveLength(2)
   })
 })
