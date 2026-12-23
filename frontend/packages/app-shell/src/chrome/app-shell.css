@@ -263,7 +263,6 @@
   flex: 1 1 auto;
   min-height: 0;
   gap: 16px;
-  overflow: clip;
 }
 
 .dkf-settings-workbench__search {
@@ -275,13 +274,19 @@
   min-height: 0;
 }
 
+.dkf-settings-workbench__results-content {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding-bottom: 12px;
+}
+
 .dkf-settings-workbench__split {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   gap: 14px;
-  overflow: clip;
 }
 
 @media (min-width: 760px) {
@@ -297,6 +302,8 @@
 .dkf-settings-workbench__nav {
   min-width: 0;
   flex-shrink: 0;
+  margin: -4px;
+  padding: 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -314,8 +321,7 @@
 
 .dkf-settings-workbench__content {
   min-width: 0;
-  padding-inline-end: 8px;
-  padding-bottom: 8px;
+  padding-bottom: 12px;
 }
 
 /* Live Mini-Stage Preview Card */

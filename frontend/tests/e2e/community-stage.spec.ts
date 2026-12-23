@@ -400,6 +400,49 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
       const contentViewport = page.getByTestId('settings-content-scroll-viewport')
       await expect(contentViewport).toBeVisible()
 
+      // Optical bleed clearance audit: first-column cards, trailing cards, and top block must never sit flush against clip edge
+      const splitClearance = await page.evaluate(() => {
+        const vpRect = document.querySelector('[data-testid="settings-content-scroll-viewport"]')?.getBoundingClientRect()
+        const mini = document.querySelector('[data-testid="settings-mini-stage-preview"]')?.getBoundingClientRect()
+        const lightCard = document.querySelector('[data-testid="scheme-card-light"]')?.getBoundingClientRect()
+        const sysCard = document.querySelector('[data-testid="scheme-card-system"]')?.getBoundingClientRect()
+        const pinkCard = document.querySelector('[data-testid="palette-card-pink"]')?.getBoundingClientRect()
+        const lightStage = document.querySelector('[data-testid="scheme-card-light"] .dkf-scheme-card__stage')
+        const afterShadow = lightStage ? getComputedStyle(lightStage, '::after').boxShadow : ''
+        return {
+          topGap: vpRect && mini ? Math.round(mini.top - vpRect.top) : -1,
+          lightLeftGap: vpRect && lightCard ? Math.round(lightCard.left - vpRect.left) : -1,
+          sysRightGap: vpRect && sysCard ? Math.round(vpRect.right - sysCard.right) : -1,
+          pinkLeftGap: vpRect && pinkCard ? Math.round(pinkCard.left - vpRect.left) : -1,
+          hasInsetSelectedRing: afterShadow.includes('inset'),
+        }
+      })
+      expect(splitClearance.topGap, `${vp.label}: top bleed clearance`).toBeGreaterThanOrEqual(4)
+      expect(splitClearance.lightLeftGap, `${vp.label}: scheme-card-light left bleed`).toBeGreaterThanOrEqual(8)
+      expect(splitClearance.sysRightGap, `${vp.label}: scheme-card-system right scrollbar bleed`).toBeGreaterThanOrEqual(12)
+      expect(splitClearance.pinkLeftGap, `${vp.label}: palette-card-pink left bleed`).toBeGreaterThanOrEqual(8)
+      expect(splitClearance.hasInsetSelectedRing, `${vp.label}: scheme-card-light inset ring`).toBe(true)
+
+      if (vp.label === 'short-desktop') {
+        // Search results scroll viewport must maintain the exact same optical bleed clearances
+        const searchBox = page.getByTestId('settings-search-input')
+        await searchBox.fill('主题')
+        await expect(page.getByTestId('settings-search-scroll-viewport')).toBeVisible()
+        const searchClearance = await page.evaluate(() => {
+          const vpRect = document.querySelector('[data-testid="settings-search-scroll-viewport"]')?.getBoundingClientRect()
+          const lightCard = document.querySelector('[data-testid="scheme-card-light"]')?.getBoundingClientRect()
+          const sysCard = document.querySelector('[data-testid="scheme-card-system"]')?.getBoundingClientRect()
+          return {
+            lightLeftGap: vpRect && lightCard ? Math.round(lightCard.left - vpRect.left) : -1,
+            sysRightGap: vpRect && sysCard ? Math.round(vpRect.right - sysCard.right) : -1,
+          }
+        })
+        expect(searchClearance.lightLeftGap).toBeGreaterThanOrEqual(8)
+        expect(searchClearance.sysRightGap).toBeGreaterThanOrEqual(12)
+        await searchBox.fill('')
+        await expect(contentViewport).toBeVisible()
+      }
+
       const searchTopBefore = await page
         .getByTestId('settings-search-input')
         .evaluate(el => Math.round(el.getBoundingClientRect().top))

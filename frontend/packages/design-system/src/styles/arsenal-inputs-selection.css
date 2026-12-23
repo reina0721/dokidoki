@@ -738,14 +738,14 @@
 }
 
 .dkf-checkbox-row {
+  position: relative;
   display: inline-flex;
   align-items: flex-start;
   gap: 9px;
   cursor: pointer;
   user-select: none;
-  padding: 5px 7px;
+  padding: 6px 8px;
   border-radius: var(--dkf-radius-sm);
-  overflow: clip;
   transition: background-color 160ms var(--dkf-ease-out-max);
 }
 
@@ -829,6 +829,7 @@
   gap: 6px;
   padding: 0;
   border: 0;
+  border-radius: var(--dkf-radius-card);
   background: transparent;
   text-align: left;
   font-family: inherit;
@@ -847,8 +848,19 @@
     box-shadow 180ms var(--dkf-ease-out-max);
 }
 
-.dkf-check-card[data-checked='true'] .dkf-check-card__stage {
-  box-shadow: var(--dkf-shadow-air), 0 0 0 2.5px var(--dkf-accent);
+.dkf-check-card__stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  box-shadow: inset 0 0 0 0 transparent;
+  transition: box-shadow 180ms var(--dkf-ease-out-max);
+}
+
+.dkf-check-card[data-checked='true'] .dkf-check-card__stage::after {
+  box-shadow: inset 0 0 0 2.5px var(--dkf-accent);
 }
 
 .dkf-check-card__tint {
@@ -902,12 +914,12 @@
 }
 
 .dkf-radio-row {
+  position: relative;
   display: inline-flex;
   align-items: flex-start;
   gap: 9px;
-  padding: 5px 7px;
+  padding: 6px 8px;
   border-radius: var(--dkf-radius-sm);
-  overflow: clip;
   cursor: pointer;
   user-select: none;
   transition: background-color 160ms var(--dkf-ease-out-max);
@@ -942,7 +954,7 @@
 
 .dkf-radio-card[data-checked='true'] {
   background-color: var(--dkf-accent-soft);
-  box-shadow: 0 0 0 2px var(--dkf-accent);
+  box-shadow: inset 0 0 0 2px var(--dkf-accent);
 }
 
 .dkf-radio {

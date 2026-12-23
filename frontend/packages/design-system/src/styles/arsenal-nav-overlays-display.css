@@ -8,8 +8,8 @@
   flex-direction: column;
   align-items: stretch;
   overflow-x: visible;
-  padding-bottom: 0;
-  padding-left: 6px;
+  padding-block: 2px;
+  padding-inline: 8px 2px;
 }
 
 .dkf-tabbar[data-overflow='right'] {
@@ -34,18 +34,18 @@
   transition:
     color 160ms var(--dkf-ease-out-max),
     background-color 160ms var(--dkf-ease-out-max),
-    padding-left 220ms var(--dkf-ease-expo-out);
+    padding-inline-start 220ms var(--dkf-ease-expo-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .dkf-tabbar--vertical .dkf-tab-item:hover,
   .dkf-tabbar--vertical .dkf-tab-item[aria-selected='true'] {
-    padding-left: 17px;
+    padding-inline-start: 17px;
   }
 }
 
 .dkf-tabbar__indicator--vertical {
-  left: 0;
+  inset-inline-start: 0;
   width: 3px;
   border-radius: 3px;
   background-color: var(--dkf-accent);
@@ -471,10 +471,32 @@
 .dkf-scroll-area__viewport {
   flex: 1 1 auto;
   width: 100%;
+  box-sizing: border-box;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+}
+
+/* Optical bleed gutters: expand clip-box symmetrically via negative margin while restoring 0px visual alignment via viewport padding */
+.dkf-scroll-area--bleed-sm {
+  margin-inline: -6px;
+  margin-block: -4px;
+}
+
+.dkf-scroll-area--bleed-sm > .dkf-scroll-area__viewport {
+  padding-inline: 6px 14px;
+  padding-block: 4px 6px;
+}
+
+.dkf-scroll-area--bleed-md {
+  margin-inline: -10px;
+  margin-block: -6px;
+}
+
+.dkf-scroll-area--bleed-md > .dkf-scroll-area__viewport {
+  padding-inline: 10px 14px;
+  padding-block: 6px 10px;
 }
 
 .dkf-scroll-area__content {
@@ -1540,7 +1562,7 @@
   gap: 8px;
   max-width: min(64vw, 560px);
   overflow-x: auto;
-  padding: 2px 4px;
+  padding: 5px 6px;
 }
 
 .dkf-lightbox__thumb {

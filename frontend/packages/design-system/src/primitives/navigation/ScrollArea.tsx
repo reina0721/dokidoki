@@ -1,9 +1,18 @@
 import { ScrollArea as BaseScrollArea } from '@base-ui/react/scroll-area'
 import type { CSSProperties, ReactNode, Ref } from 'react'
 
+export type ScrollAreaBleed = 'none' | 'sm' | 'md'
+
 export interface ScrollAreaProps {
   readonly maxHeight?: number | string
   readonly height?: number | string
+  /**
+   * Optical bleed gutter that expands the scroll clip box via negative margin while restoring
+   * exact inner visual alignment via matching viewport padding. Prevents outer selection rings,
+   * 8px hover/focus halos, hover lifts, and ambient shadows from clipping against `x=0`/`y=0`
+   * and keeps trailing edges clear of the 10px floating vertical scrollbar.
+   */
+  readonly bleed?: ScrollAreaBleed
   readonly className?: string
   readonly viewportClassName?: string
   readonly viewportRef?: Ref<HTMLDivElement>
@@ -22,6 +31,7 @@ export interface ScrollAreaProps {
 export function ScrollArea({
   maxHeight,
   height,
+  bleed = 'none',
   className,
   viewportClassName,
   viewportRef,
@@ -33,7 +43,14 @@ export function ScrollArea({
   return (
     <BaseScrollArea.Root
       data-testid={testId}
-      className={['dkf-scroll-area', className].filter(Boolean).join(' ')}
+      data-bleed={bleed !== 'none' ? bleed : undefined}
+      className={[
+        'dkf-scroll-area',
+        bleed !== 'none' ? `dkf-scroll-area--bleed-${bleed}` : null,
+        className,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={{ height, maxHeight, ...style }}
     >
       <BaseScrollArea.Viewport

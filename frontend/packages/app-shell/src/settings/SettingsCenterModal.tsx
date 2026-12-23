@@ -724,6 +724,7 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
 
         {isSearching ? (
           <ScrollArea
+            bleed="md"
             className="dkf-settings-workbench__results"
             testId="settings-search-results"
             viewportTestId="settings-search-scroll-viewport"
@@ -738,7 +739,7 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
                 }
               />
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '26px', paddingInlineEnd: '6px' }}>
+              <div className="dkf-settings-workbench__results-content">
                 {showAppearanceGroup ? renderAppearanceContent() : null}
                 {showPreferencesGroup ? renderPreferencesContent() : null}
                 {showLanguageGroup ? renderLanguageContent() : null}
@@ -759,6 +760,7 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
               />
             </aside>
             <ScrollArea
+              bleed="md"
               className="dkf-settings-workbench__content-scroll"
               viewportTestId="settings-content-scroll-viewport"
             >

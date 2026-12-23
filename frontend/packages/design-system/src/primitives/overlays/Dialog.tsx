@@ -160,10 +160,11 @@ export function Dialog({
 
           {scrollBody ? (
             <ScrollArea
+              bleed={noBodyPadding ? 'none' : 'md'}
               className="dkf-dialog-popup__body"
               viewportTestId={testId ? `${testId}-scroll-viewport` : undefined}
             >
-              <div style={noBodyPadding ? undefined : { paddingInlineEnd: '2px' }}>{children}</div>
+              <div>{children}</div>
             </ScrollArea>
           ) : (
             <div className="dkf-dialog-popup__body--static">{children}</div>

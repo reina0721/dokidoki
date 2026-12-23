@@ -238,8 +238,10 @@ export function ColorPicker({
         onPointerUp={() => onValueCommit?.(latestOutRef.current)}
         onKeyDown={handlePlaneKeyDown}
       >
-        <div className="dkf-color-picker__plane-white" />
-        <div className="dkf-color-picker__plane-black" />
+        <span className="dkf-color-picker__plane-surface" aria-hidden="true">
+          <span className="dkf-color-picker__plane-white" />
+          <span className="dkf-color-picker__plane-black" />
+        </span>
         <div
           className="dkf-color-picker__thumb"
           style={{

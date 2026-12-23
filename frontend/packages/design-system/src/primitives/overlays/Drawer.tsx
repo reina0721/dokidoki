@@ -123,10 +123,11 @@ export function Drawer({
 
             <BaseDrawer.Content className="dkf-drawer-content">
               <ScrollArea
+                bleed="md"
                 className="dkf-dialog-popup__body"
                 viewportTestId={`${testId}-scroll-viewport`}
               >
-                <div style={{ paddingInlineEnd: '2px' }}>{children}</div>
+                <div>{children}</div>
               </ScrollArea>
             </BaseDrawer.Content>
 

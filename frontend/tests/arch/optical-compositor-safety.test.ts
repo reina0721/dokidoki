@@ -260,6 +260,98 @@ export function findScrollAreaFlexChainViolations(cssFiles: readonly FileSnapsho
   return violations
 }
 
+/**
+ * Prevents optical clipping regressions across scroll viewports, 8px control halos,
+ * ColorPicker corner thumbs, Lightbox filmstrip thumbs, and selectable cards:
+ * 1. `.dkf-checkbox-row` & `.dkf-radio-row` MUST NOT declare `overflow: clip | hidden`
+ *    (their 8px hover/focus circular halos expand outside padding, while `.dkf-ripple-layer` clips ripples independently).
+ * 2. `.dkf-color-picker__plane` MUST NOT declare `overflow: clip | hidden` (protects the 20px thumb at 0%/100% corners).
+ * 3. `.dkf-scroll-area--bleed-md` & its viewport MUST keep optical negative-margin bleed + padding,
+ *    and `.dkf-lightbox__filmstrip` MUST keep >= 4px top padding for active thumb lift + 2px ring.
+ * 4. Selected card states (`PaletteCard`, `ThemeSchemeCard`, `CheckCard`, `RadioCard`) MUST paint rings via `inset`,
+ *    never bare outer `0 0 0 <n>px` rings that slice at `x=0` inside compact scroll containers.
+ */
+export function findOverflowClippingBleedViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const ruleBlockRegex = /([^{}@]+)\{([^{}]+)\}/g
+
+  const inputsCss = cssFiles.find(f => f.relPath.endsWith('arsenal-inputs-selection.css'))
+  const navCss = cssFiles.find(f => f.relPath.endsWith('arsenal-nav-overlays-display.css'))
+  const coreCss = cssFiles.find(f => f.relPath.endsWith('base-tokens-and-core.css'))
+
+  if (!inputsCss || !navCss || !coreCss) {
+    return ['missing core design-system CSS stylesheets while checking overflow clipping bleed invariants']
+  }
+
+  for (const file of [coreCss, inputsCss, navCss]) {
+    const cleaned = stripCssComments(file.content)
+    for (const match of cleaned.matchAll(ruleBlockRegex)) {
+      const selector = (match[1] ?? '').trim()
+      const body = match[2] ?? ''
+
+      if (/(?:^|,|\s)\.(?:dkf-checkbox-row|dkf-radio-row)(?:\s|,|$)/.test(selector)) {
+        if (/(?:^|;)\s*overflow(?:-[xy])?\s*:\s*(?:clip|hidden)\b/i.test(body)) {
+          violations.push(
+            `${file.relPath} [${selector}]: checkbox/radio rows must not clip overflow (slices 8px hover/focus halo)`,
+          )
+        }
+      }
+
+      if (/(?:^|,|\s)\.dkf-color-picker__plane(?:\s|,|$)/.test(selector)) {
+        if (/(?:^|;)\s*overflow(?:-[xy])?\s*:\s*(?:clip|hidden)\b/i.test(body)) {
+          violations.push(
+            `${file.relPath} [${selector}]: .dkf-color-picker__plane must keep overflow: visible so corner thumbs are never sliced`,
+          )
+        }
+      }
+
+      if (
+        /\.dkf-(?:palette|scheme)-card\[aria-checked=['"]true['"]\]|\.dkf-(?:check|radio)-card\[data-checked=['"]true['"]\]/.test(
+          selector,
+        )
+      ) {
+        const shadowMatch = body.match(/(?:^|;)\s*box-shadow\s*:\s*([^;]+)/i)
+        if (shadowMatch) {
+          const shadowVal = shadowMatch[1] ?? ''
+          const hasOuterRing = shadowVal
+            .split(',')
+            .some(layer => !/\binset\b/i.test(layer) && /\b0\s+0\s+0\s+\d+(?:\.\d+)?px\b/i.test(layer))
+          if (hasOuterRing) {
+            violations.push(
+              `${file.relPath} [${selector}]: selected card ring must use inset box-shadow so flush scroll edges never clip it`,
+            )
+          }
+        }
+      }
+    }
+  }
+
+  const navCleaned = stripCssComments(navCss.content)
+  const bleedRoot = navCleaned.match(/(?:^|\})\s*\.dkf-scroll-area--bleed-md\s*\{([^{}]+)\}/)?.[1] ?? ''
+  if (!/margin-inline\s*:\s*-\d+/i.test(bleedRoot)) {
+    violations.push(`${navCss.relPath}: .dkf-scroll-area--bleed-md must declare negative margin-inline optical bleed`)
+  }
+  const bleedVp =
+    navCleaned.match(/(?:^|\})\s*\.dkf-scroll-area--bleed-md\s*>\s*\.dkf-scroll-area__viewport\s*\{([^{}]+)\}/)?.[1] ??
+    ''
+  if (!/padding-inline\s*:\s*\d+px\s+\d+px/i.test(bleedVp)) {
+    violations.push(
+      `${navCss.relPath}: .dkf-scroll-area--bleed-md > .dkf-scroll-area__viewport must restore optical padding-inline`,
+    )
+  }
+
+  const filmstripBody = navCleaned.match(/(?:^|\})\s*\.dkf-lightbox__filmstrip\s*\{([^{}]+)\}/)?.[1] ?? ''
+  const padMatch = filmstripBody.match(/(?:^|;)\s*padding(?:-top|-block)?\s*:\s*(\d+(?:\.\d+)?)px/i)
+  const topPad = padMatch ? Number(padMatch[1]) : 0
+  if (topPad < 4) {
+    violations.push(
+      `${navCss.relPath}: .dkf-lightbox__filmstrip must keep >= 4px top padding for active thumb lift and ring (found ${topPad}px)`,
+    )
+  }
+
+  return violations
+}
+
 export function findDebugJargonViolations(userFacingFiles: readonly FileSnapshot[]): string[] {
   const violations: string[] = []
   for (const file of userFacingFiles) {
@@ -313,6 +405,10 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
 
   it('enforces Flex-aware min-height: 0 scroll propagation on .dkf-scroll-area', () => {
     expect(findScrollAreaFlexChainViolations(cssFiles)).toEqual([])
+  })
+
+  it('prevents optical edge clipping on ScrollArea bleed gutters, Checkbox/Radio 8px halos, ColorPicker plane, Lightbox filmstrip, and selected cards', () => {
+    expect(findOverflowClippingBleedViolations(cssFiles)).toEqual([])
   })
 
   it('forbids raw hex/rgb/hsl color magic literals in app-shell, domains, and web host', () => {
@@ -377,8 +473,27 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
         `,
       },
       {
+        relPath: 'packages/design-system/src/styles/base-tokens-and-core.css',
+        content: `
+          .dkf-color-picker__plane { overflow: clip; }
+          .dkf-scheme-card[aria-checked='true'] .dkf-scheme-card__stage {
+            box-shadow: var(--dkf-shadow-air), 0 0 0 2.5px var(--dkf-accent);
+          }
+        `,
+      },
+      {
+        relPath: 'packages/design-system/src/styles/arsenal-inputs-selection.css',
+        content: `
+          .dkf-checkbox-row { overflow: clip; }
+          .dkf-radio-card[data-checked='true'] { box-shadow: 0 0 0 2px var(--dkf-accent); }
+        `,
+      },
+      {
         relPath: 'packages/design-system/src/styles/arsenal-nav-overlays-display.css',
-        content: `.dkf-scroll-area { display: block; height: 100%; }`,
+        content: `
+          .dkf-scroll-area { display: block; height: 100%; }
+          .dkf-lightbox__filmstrip { padding: 2px 4px; }
+        `,
       },
     ]
     expect(findCompositorCssViolations(badCss)).toHaveLength(2)
@@ -386,6 +501,7 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
     expect(findBlockBorderViolations(badCss)).toHaveLength(1)
     expect(findAnonymousCubicBezierViolations(badCss)).toHaveLength(1)
     expect(findScrollAreaFlexChainViolations(badCss)).toHaveLength(3)
+    expect(findOverflowClippingBleedViolations(badCss)).toHaveLength(7)
 
     const badConsumer: FileSnapshot[] = [
       { relPath: 'packages/app-shell/src/bad.tsx', content: 'const style = { color: "#f06e8e" }' },

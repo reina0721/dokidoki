@@ -93,14 +93,43 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await expect(page.getByTestId('playground-context-menu')).toBeVisible()
     await page.keyboard.press('Escape')
 
-    // 7. Lightbox open, zoom to 150%, and Escape dismiss
+    // 7. Lightbox open, filmstrip optical clearance, zoom to 150%, and Escape dismiss
     await page.getByTestId('open-lightbox-btn').click()
     const lb = page.getByTestId('playground-lightbox')
     await expect(lb).toBeVisible()
+    const filmstripTopGap = await page.evaluate(() => {
+      const strip = document.querySelector('.dkf-lightbox__filmstrip')?.getBoundingClientRect()
+      const activeThumb = document.querySelector('.dkf-lightbox__thumb[data-active="true"]')?.getBoundingClientRect()
+      return strip && activeThumb ? activeThumb.top - strip.top : -1
+    })
+    expect(filmstripTopGap).toBeGreaterThanOrEqual(3)
     await page.getByTestId('playground-lightbox-zoom-in').click()
     await expect(lb).toContainText('150%')
     await page.keyboard.press('Escape')
     await expect(lb).toBeHidden()
+
+    // 8. Checkbox/Radio rows preserve unclipped 8px hover/focus halos & ColorPicker plane keeps overflow: visible for corner thumbs
+    const rowOverflows = await page.evaluate(() => {
+      const cbRow = document.querySelector('.dkf-checkbox-row')
+      const radioRow = document.querySelector('.dkf-radio-row')
+      return {
+        cbOverflowX: cbRow ? getComputedStyle(cbRow).overflowX : 'missing',
+        cbOverflowY: cbRow ? getComputedStyle(cbRow).overflowY : 'missing',
+        radioOverflowX: radioRow ? getComputedStyle(radioRow).overflowX : 'missing',
+        radioOverflowY: radioRow ? getComputedStyle(radioRow).overflowY : 'missing',
+      }
+    })
+    expect(rowOverflows.cbOverflowX).not.toMatch(/clip|hidden/)
+    expect(rowOverflows.cbOverflowY).not.toMatch(/clip|hidden/)
+    expect(rowOverflows.radioOverflowX).not.toMatch(/clip|hidden/)
+    expect(rowOverflows.radioOverflowY).not.toMatch(/clip|hidden/)
+
+    await page.getByTestId('playground-alpha-picker-trigger').click()
+    const pickerPlane = page.getByTestId('color-picker-plane')
+    await expect(pickerPlane).toBeVisible()
+    const planeOverflow = await pickerPlane.evaluate(el => getComputedStyle(el).overflow)
+    expect(planeOverflow).toBe('visible')
+    await page.keyboard.press('Escape')
   })
 
   test('renders cleanly on 390x844 mobile viewport with damped bottom drawer and zero horizontal overflow', async ({
@@ -386,10 +415,21 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
       await page.evaluate(() => (window as unknown as { __dkfSpaAlive?: string }).__dkfSpaAlive),
     ).toBe('yes')
 
-    // 2. Dialog with nested TagInput Portal suggestions (escapes overflow: clip) & unsavedChanges swing guard
+    // 2. Dialog with nested TagInput Portal suggestions (escapes overflow: clip), optical bleed & unsavedChanges swing guard
     await page.getByTestId('open-demo-dialog-btn').click()
     const demoDialog = page.getByTestId('playground-demo-dialog')
     await expect(demoDialog).toBeVisible()
+
+    const dialogBleed = await page.evaluate(() => {
+      const vp = document.querySelector('[data-testid="playground-demo-dialog-scroll-viewport"]')?.getBoundingClientRect()
+      const field = document.querySelector('[data-testid="dialog-title-input"]')?.closest('.dkf-field')?.getBoundingClientRect()
+      return {
+        leftGap: vp && field ? Math.round(field.left - vp.left) : -1,
+        rightGap: vp && field ? Math.round(vp.right - field.right) : -1,
+      }
+    })
+    expect(dialogBleed.leftGap).toBeGreaterThanOrEqual(8)
+    expect(dialogBleed.rightGap).toBeGreaterThanOrEqual(12)
 
     const nestedTagEntry = page.getByTestId('dialog-nested-tag-input-entry')
     await nestedTagEntry.focus()
@@ -484,6 +524,20 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await page.getByTestId('open-bottom-drawer-btn').click()
     const drawerViewport = page.getByTestId('playground-bottom-drawer-scroll-viewport')
     await expect(drawerViewport).toBeVisible()
+    const drawerBleed = await page.evaluate(() => {
+      const vp = document.querySelector('[data-testid="playground-bottom-drawer-scroll-viewport"]')?.getBoundingClientRect()
+      const cards = [...document.querySelectorAll('[data-testid="playground-bottom-drawer"] .dkf-radio-card')].map(el =>
+        el.getBoundingClientRect(),
+      )
+      const minLeft = cards.length > 0 ? Math.min(...cards.map(r => r.left)) : -1
+      const maxRight = cards.length > 0 ? Math.max(...cards.map(r => r.right)) : 99999
+      return {
+        leftGap: vp && minLeft >= 0 ? Math.round(minLeft - vp.left) : -1,
+        rightGap: vp && maxRight < 99999 ? Math.round(vp.right - maxRight) : -1,
+      }
+    })
+    expect(drawerBleed.leftGap).toBeGreaterThanOrEqual(8)
+    expect(drawerBleed.rightGap).toBeGreaterThanOrEqual(12)
     const drawerScrollOk = await drawerViewport.evaluate(el => {
       const sh = el.scrollHeight
       const ch = el.clientHeight
