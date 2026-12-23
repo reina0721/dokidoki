@@ -303,6 +303,7 @@ export function Pagination({
         })}
 
         <div
+          {...rippleProps({ disabled: disabled || editingJump || safeTotal <= 1, tone: 'on-accent' })}
           className="dkf-pagination__thumb"
           data-testid={`${testId}-thumb`}
           style={{

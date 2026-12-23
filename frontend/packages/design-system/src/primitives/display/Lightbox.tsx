@@ -448,7 +448,7 @@ export function Lightbox({
           </div>
 
           <div className="dkf-lightbox__footer">
-            <span style={{ fontSize: '12px', color: 'rgb(255 255 255 / 0.65)' }}>
+            <span className="dkf-lightbox__hint">
               {messages.lightboxHint}
             </span>
 
@@ -458,7 +458,7 @@ export function Lightbox({
                   const active = idx === clampedIdx
                   return (
                     <button
-                      {...rippleProps({ tone: 'on-accent' })}
+                      {...rippleProps({ tone: 'tinted', layer: 'overlay' })}
                       key={item.id}
                       type="button"
                       aria-label={item.title}
@@ -476,6 +476,8 @@ export function Lightbox({
             ) : (
               <span />
             )}
+
+            <span aria-hidden="true" />
           </div>
         </BaseDialog.Popup>
       </BaseDialog.Portal>

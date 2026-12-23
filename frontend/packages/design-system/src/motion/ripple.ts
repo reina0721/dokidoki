@@ -1,11 +1,19 @@
 import { useEffect, useRef } from 'react'
 
 export type RippleTone = 'neutral' | 'tinted' | 'success' | 'warning' | 'danger' | 'on-accent'
+export type RippleLayer = 'underlay' | 'overlay'
 
 export interface RippleOptions {
   readonly disabled?: boolean
   readonly tone?: RippleTone
   readonly centered?: boolean
+  /**
+   * Controls where `.dkf-ripple-layer` paints relative to children of the ripple surface:
+   * - `'underlay'` (default, `z-index: 1`): sits above the host's own background and below crisp text/icons.
+   * - `'overlay'` (`z-index: 3`): shimmers over opaque media children (`<svg>`, `<img>`, `<CoverSceneArt>`)
+   *   while staying beneath interactive sub-actions/badges (`z-index: 4`) and inset selection rings (`z-index: 5`).
+   */
+  readonly layer?: RippleLayer
 }
 
 export interface RippleDataAttributes {
@@ -13,6 +21,7 @@ export interface RippleDataAttributes {
   readonly 'data-dkf-ripple-host'?: ''
   readonly 'data-dkf-ripple-tone'?: RippleTone
   readonly 'data-dkf-ripple-centered'?: 'true'
+  readonly 'data-dkf-ripple-layer'?: RippleLayer
 }
 
 export interface RippleTelemetryEvent {
@@ -52,6 +61,7 @@ interface DelegatedPointerSession {
   readonly host: HTMLElement
   readonly tone: RippleTone
   readonly centered: boolean
+  readonly layer: RippleLayer
   readonly pointerType: string
   pendingTouchTimer: ReturnType<typeof setTimeout> | null
   pendingTouchOrigin: { x: number; y: number } | null
@@ -95,16 +105,40 @@ function isNestedInteractiveTarget(target: EventTarget | null, host: HTMLElement
   return true
 }
 
-function ensureRippleLayer(host: HTMLElement): HTMLElement {
-  for (const child of host.children) {
+function resolveRippleSurface(host: HTMLElement): HTMLElement {
+  const candidates = host.querySelectorAll<HTMLElement>('[data-dkf-ripple-surface]')
+  for (const candidate of candidates) {
+    if (candidate.closest(RIPPLE_HOST_SELECTOR) === host) {
+      return candidate
+    }
+  }
+  return host
+}
+
+function resolveLayer(host: HTMLElement, surface: HTMLElement): RippleLayer {
+  const attr = surface.getAttribute('data-dkf-ripple-layer') ?? host.getAttribute('data-dkf-ripple-layer')
+  return attr === 'overlay' ? 'overlay' : 'underlay'
+}
+
+function ensureRippleLayer(surface: HTMLElement, layerMode: RippleLayer, tone: RippleTone): HTMLElement {
+  for (const child of surface.children) {
     if (child instanceof HTMLElement && child.classList.contains('dkf-ripple-layer')) {
+      child.classList.toggle('dkf-ripple-layer--overlay', layerMode === 'overlay')
+      child.setAttribute('data-dkf-ripple-layer', layerMode)
+      child.setAttribute('data-dkf-ripple-tone', tone)
       return child
     }
   }
-  const layer = host.ownerDocument.createElement('span')
-  layer.className = 'dkf-ripple-layer'
+  const layer = surface.ownerDocument.createElement('span')
+  layer.className = layerMode === 'overlay' ? 'dkf-ripple-layer dkf-ripple-layer--overlay' : 'dkf-ripple-layer'
   layer.setAttribute('aria-hidden', 'true')
-  host.prepend(layer)
+  layer.setAttribute('data-dkf-ripple-layer', layerMode)
+  layer.setAttribute('data-dkf-ripple-tone', tone)
+  if (layerMode === 'overlay') {
+    surface.append(layer)
+  } else {
+    surface.prepend(layer)
+  }
   return layer
 }
 
@@ -148,13 +182,17 @@ function spawnWaveOnHost(
   pointerType: string,
   tone: RippleTone,
   centered: boolean,
+  layerMode: RippleLayer,
 ): void {
   if (isReducedMotionPreferred(host.ownerDocument)) return
-  const rect = host.getBoundingClientRect()
+  const surface = resolveRippleSurface(host)
+  const rect = surface.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return
 
-  const cx = centered ? rect.left + rect.width / 2 : clientX
-  const cy = centered ? rect.top + rect.height / 2 : clientY
+  const clampedX = Math.max(rect.left, Math.min(rect.right, clientX))
+  const clampedY = Math.max(rect.top, Math.min(rect.bottom, clientY))
+  const cx = centered ? rect.left + rect.width / 2 : clampedX
+  const cy = centered ? rect.top + rect.height / 2 : clampedY
   const radius = computeEnvelopeRadius(rect, cx, cy)
   const size = radius * 2
   const left = cx - rect.left - radius
@@ -168,8 +206,8 @@ function spawnWaveOnHost(
     timestamp: Date.now(),
   })
 
-  const layer = ensureRippleLayer(host)
-  const wave = host.ownerDocument.createElement('span')
+  const layer = ensureRippleLayer(surface, layerMode, tone)
+  const wave = surface.ownerDocument.createElement('span')
   wave.className = 'dkf-ripple-wave'
   wave.style.width = `${size}px`
   wave.style.height = `${size}px`
@@ -247,7 +285,16 @@ export function ensureDocumentRippleDelegation(doc?: Document): void {
       const { x, y } = session.pendingTouchOrigin
       cancelSessionTimer(session)
       if (isPointerUp && !isHostDisabled(session.host)) {
-        spawnWaveOnHost(state, session.host, x, y, session.pointerType, session.tone, session.centered)
+        spawnWaveOnHost(
+          state,
+          session.host,
+          x,
+          y,
+          session.pointerType,
+          session.tone,
+          session.centered,
+          session.layer,
+        )
       }
     } else {
       cancelSessionTimer(session)
@@ -267,6 +314,8 @@ export function ensureDocumentRippleDelegation(doc?: Document): void {
 
       // Ensure attribute consistency if host only declared data-dkf-ripple
       const tone = resolveTone(host)
+      const surface = resolveRippleSurface(host)
+      const layerMode = resolveLayer(host, surface)
       if (!host.hasAttribute('data-dkf-ripple-host')) {
         host.setAttribute('data-dkf-ripple-host', '')
       }
@@ -284,6 +333,7 @@ export function ensureDocumentRippleDelegation(doc?: Document): void {
         host,
         tone,
         centered,
+        layer: layerMode,
         pointerType,
         pendingTouchTimer: null,
         pendingTouchOrigin: null,
@@ -301,14 +351,14 @@ export function ensureDocumentRippleDelegation(doc?: Document): void {
           if (isHostDisabled(host)) return
           host.dataset.dkfPressed = 'true'
           session.spawned = true
-          spawnWaveOnHost(state, host, x, y, 'touch', tone, centered)
+          spawnWaveOnHost(state, host, x, y, 'touch', tone, centered, layerMode)
         }, TOUCH_HOLD_DELAY_MS)
         return
       }
 
       host.dataset.dkfPressed = 'true'
       session.spawned = true
-      spawnWaveOnHost(state, host, event.clientX, event.clientY, pointerType, tone, centered)
+      spawnWaveOnHost(state, host, event.clientX, event.clientY, pointerType, tone, centered, layerMode)
     },
     true,
   )
@@ -394,11 +444,13 @@ export function rippleProps(options: RippleOptions = {}): RippleDataAttributes {
     return {}
   }
   const tone: RippleTone = options.tone ?? 'tinted'
+  const layer = options.layer
   return {
     'data-dkf-ripple': tone,
     'data-dkf-ripple-host': '',
     'data-dkf-ripple-tone': tone,
     ...(options.centered ? { 'data-dkf-ripple-centered': 'true' as const } : {}),
+    ...(layer === 'overlay' ? { 'data-dkf-ripple-layer': 'overlay' as const } : {}),
   }
 }
 
@@ -414,6 +466,7 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
     host.removeAttribute('data-dkf-ripple-host')
     host.removeAttribute('data-dkf-ripple-tone')
     host.removeAttribute('data-dkf-ripple-centered')
+    host.removeAttribute('data-dkf-ripple-layer')
     delete host.dataset.dkfPressed
     return () => {}
   }
@@ -426,6 +479,11 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
     host.setAttribute('data-dkf-ripple-centered', 'true')
   } else {
     host.removeAttribute('data-dkf-ripple-centered')
+  }
+  if (options.layer === 'overlay') {
+    host.setAttribute('data-dkf-ripple-layer', 'overlay')
+  } else {
+    host.removeAttribute('data-dkf-ripple-layer')
   }
 
   return () => {

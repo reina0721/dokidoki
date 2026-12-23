@@ -424,6 +424,98 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
       expect(splitClearance.hasInsetSelectedRing, `${vp.label}: scheme-card-light inset ring`).toBe(true)
 
       if (vp.label === 'short-desktop') {
+        // Composite card ripple surface & grid row parity audit (no ghost tail below PaletteCard, no blue box on ThemeSchemeCard caption, equal row heights)
+        const paletteRowAudit = await page.evaluate(() => {
+          const cards = [...document.querySelectorAll<HTMLElement>('[data-testid^="palette-card-"]')]
+          const customCard = document.querySelector<HTMLElement>('[data-testid="palette-card-custom"]')
+          if (!customCard) return null
+          const customTop = Math.round(customCard.getBoundingClientRect().top)
+          const sameRow = cards.filter(c => Math.abs(Math.round(c.getBoundingClientRect().top) - customTop) <= 4)
+          const heights = sameRow.map(c => Math.round(c.getBoundingClientRect().height))
+          const stageDeltas = sameRow.map(c => {
+            const st = c.querySelector('.dkf-palette-card__stage')
+            return st ? Math.abs(c.getBoundingClientRect().height - st.getBoundingClientRect().height) : 999
+          })
+          return {
+            rowCount: sameRow.length,
+            heightSpan: Math.max(...heights) - Math.min(...heights),
+            maxButtonStageDelta: Math.max(...stageDeltas),
+          }
+        })
+        expect(paletteRowAudit).not.toBeNull()
+        expect(paletteRowAudit!.rowCount).toBeGreaterThanOrEqual(2)
+        expect(paletteRowAudit!.heightSpan).toBeLessThanOrEqual(1)
+        expect(paletteRowAudit!.maxButtonStageDelta).toBeLessThanOrEqual(1)
+
+        // Press a row-2 palette card beside Custom and assert ripple stays strictly inside __stage
+        const row2Card = page.locator('[data-testid^="palette-card-"]').nth(6)
+        await row2Card.scrollIntoViewIfNeeded()
+        const pBox = await row2Card.boundingBox()
+        expect(pBox).not.toBeNull()
+        await page.mouse.move(pBox!.x + pBox!.width / 2, pBox!.y + pBox!.height / 2)
+        await page.mouse.down()
+        await page.waitForTimeout(45)
+        const paletteRippleCheck = await row2Card.evaluate(el => ({
+          directLayer: el.querySelector(':scope > .dkf-ripple-layer') !== null,
+          stageLayer: el.querySelector('.dkf-palette-card__stage > .dkf-ripple-layer') !== null,
+        }))
+        await page.mouse.up()
+        expect(paletteRippleCheck.directLayer).toBe(false)
+        expect(paletteRippleCheck.stageLayer).toBe(true)
+
+        // Press ThemeSchemeCard directly on its caption label ("深色") and verify overlay ripple stays strictly inside __stage above caption
+        const darkScheme = page.getByTestId('scheme-card-dark')
+        await darkScheme.scrollIntoViewIfNeeded()
+        const captionBox = await darkScheme.locator('.dkf-card-caption').boundingBox()
+        expect(captionBox).not.toBeNull()
+        await page.mouse.move(captionBox!.x + captionBox!.width / 2, captionBox!.y + captionBox!.height / 2)
+        await page.mouse.down()
+        await page.waitForTimeout(45)
+        const schemeRippleCheck = await darkScheme.evaluate(el => {
+          const directLayer = el.querySelector(':scope > .dkf-ripple-layer') !== null
+          const layer = el.querySelector<HTMLElement>('.dkf-scheme-card__stage > .dkf-ripple-layer--overlay')
+          const caption = el.querySelector<HTMLElement>('.dkf-card-caption')
+          const layerRect = layer?.getBoundingClientRect()
+          const captionRect = caption?.getBoundingClientRect()
+          return {
+            directLayer,
+            hasOverlayLayer: layer !== null,
+            layerZ: layer ? Number.parseInt(getComputedStyle(layer).zIndex || '0', 10) : 0,
+            leaksIntoCaption: Boolean(layerRect && captionRect && layerRect.bottom > captionRect.top + 0.5),
+          }
+        })
+        await page.mouse.up()
+        expect(schemeRippleCheck.directLayer).toBe(false)
+        expect(schemeRippleCheck.hasOverlayLayer).toBe(true)
+        expect(schemeRippleCheck.layerZ).toBeGreaterThanOrEqual(3)
+        expect(schemeRippleCheck.leaksIntoCaption).toBe(false)
+        // Restore light theme after testing dark scheme card click
+        await page.getByTestId('scheme-card-light').click()
+        await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+
+        // Wallpaper RadioGroup cards in the same row must share uniform height (<= 1px delta)
+        const wallpaperGroup = page.getByTestId('settings-wallpaper-group')
+        await wallpaperGroup.scrollIntoViewIfNeeded()
+        const wallpaperParity = await wallpaperGroup.evaluate(el => {
+          const cards = [...el.querySelectorAll<HTMLElement>('.dkf-radio-card')]
+          if (cards.length < 2) return null
+          const firstTop = Math.round(cards[0]!.getBoundingClientRect().top)
+          const row1 = cards.filter(c => Math.abs(Math.round(c.getBoundingClientRect().top) - firstTop) <= 4)
+          const heights = row1.map(c => Math.round(c.getBoundingClientRect().height))
+          return {
+            row1Count: row1.length,
+            heightSpan: Math.max(...heights) - Math.min(...heights),
+          }
+        })
+        expect(wallpaperParity).not.toBeNull()
+        expect(wallpaperParity!.row1Count).toBeGreaterThanOrEqual(2)
+        expect(wallpaperParity!.heightSpan).toBeLessThanOrEqual(1)
+
+        // Reset scroll to top before search clearance audit
+        await contentViewport.evaluate(el => {
+          el.scrollTop = 0
+        })
+
         // Search results scroll viewport must maintain the exact same optical bleed clearances
         const searchBox = page.getByTestId('settings-search-input')
         await searchBox.fill('主题')

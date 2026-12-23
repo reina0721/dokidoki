@@ -93,7 +93,7 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await expect(page.getByTestId('playground-context-menu')).toBeVisible()
     await page.keyboard.press('Escape')
 
-    // 7. Lightbox open, filmstrip optical clearance, zoom to 150%, and Escape dismiss
+    // 7. Lightbox open, filmstrip optical clearance, overlay thumbnail ripple, zoom to 150%, and Escape dismiss
     await page.getByTestId('open-lightbox-btn').click()
     const lb = page.getByTestId('playground-lightbox')
     await expect(lb).toBeVisible()
@@ -103,10 +103,51 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
       return strip && activeThumb ? activeThumb.top - strip.top : -1
     })
     expect(filmstripTopGap).toBeGreaterThanOrEqual(3)
+
+    const secondThumb = page.getByTestId('playground-lightbox-thumb-1')
+    const thumbBox = await secondThumb.boundingBox()
+    expect(thumbBox).not.toBeNull()
+    await page.mouse.move(thumbBox!.x + thumbBox!.width / 2, thumbBox!.y + thumbBox!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(45)
+    const lbThumbRipple = await secondThumb.evaluate(el => {
+      const layer = el.querySelector<HTMLElement>(':scope > .dkf-ripple-layer--overlay')
+      return {
+        hasOverlay: layer !== null,
+        zIndex: layer ? Number.parseInt(getComputedStyle(layer).zIndex || '0', 10) : 0,
+      }
+    })
+    await page.mouse.up()
+    expect(lbThumbRipple.hasOverlay).toBe(true)
+    expect(lbThumbRipple.zIndex).toBeGreaterThanOrEqual(3)
+
     await page.getByTestId('playground-lightbox-zoom-in').click()
     await expect(lb).toContainText('150%')
     await page.keyboard.press('Escape')
     await expect(lb).toBeHidden()
+
+    // 8. CheckCard overlay ripple stays strictly inside __stage without leaking into caption
+    const checkCard = page.getByTestId('playground-checkcard-sakura-train')
+    await checkCard.scrollIntoViewIfNeeded()
+    const ccBox = await checkCard.locator('.dkf-check-card__stage').boundingBox()
+    expect(ccBox).not.toBeNull()
+    await page.mouse.move(ccBox!.x + ccBox!.width / 2, ccBox!.y + ccBox!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(45)
+    const checkCardRipple = await checkCard.evaluate(el => {
+      const directLayer = el.querySelector(':scope > .dkf-ripple-layer') !== null
+      const stage = el.querySelector<HTMLElement>('.dkf-check-card__stage')
+      const layer = stage?.querySelector<HTMLElement>(':scope > .dkf-ripple-layer--overlay') ?? null
+      return {
+        directLayer,
+        hasOverlay: layer !== null,
+        zIndex: layer ? Number.parseInt(getComputedStyle(layer).zIndex || '0', 10) : 0,
+      }
+    })
+    await page.mouse.up()
+    expect(checkCardRipple.directLayer).toBe(false)
+    expect(checkCardRipple.hasOverlay).toBe(true)
+    expect(checkCardRipple.zIndex).toBeGreaterThanOrEqual(3)
 
     // 8. Checkbox/Radio rows preserve unclipped 8px hover/focus halos & ColorPicker plane keeps overflow: visible for corner thumbs
     const rowOverflows = await page.evaluate(() => {
@@ -211,7 +252,24 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await expect(page.getByTestId('playground-crop-preview')).toBeVisible()
 
     await page.getByTestId('playground-card-layout-switch-tile').click()
-    await expect(page.getByTestId('playground-thumb-card-1')).toHaveAttribute('data-layout', 'tile')
+    const tileCard = page.getByTestId('playground-thumb-card-1')
+    await expect(tileCard).toHaveAttribute('data-layout', 'tile')
+    await tileCard.scrollIntoViewIfNeeded()
+    const tileBox = await tileCard.boundingBox()
+    expect(tileBox).not.toBeNull()
+    await page.mouse.move(tileBox!.x + tileBox!.width / 2, tileBox!.y + tileBox!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(45)
+    const tileRipple = await tileCard.evaluate(el => {
+      const layer = el.querySelector<HTMLElement>(':scope > .dkf-ripple-layer--overlay')
+      return {
+        hasOverlay: layer !== null,
+        zIndex: layer ? Number.parseInt(getComputedStyle(layer).zIndex || '0', 10) : 0,
+      }
+    })
+    await page.mouse.up()
+    expect(tileRipple.hasOverlay).toBe(true)
+    expect(tileRipple.zIndex).toBeGreaterThanOrEqual(3)
 
     // 5. Burst 3 multi-line toasts, hover region, verify progress animation pauses & cards do not overlap
     await page.getByTestId('burst-toasts-btn').click()

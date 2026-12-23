@@ -61,7 +61,7 @@ export function ThumbCard({
 
   return (
     <article
-      {...rippleProps({ tone: 'tinted' })}
+      {...rippleProps({ tone: 'tinted', layer: 'overlay' })}
       ref={ref}
       tabIndex={onClick ? 0 : undefined}
       role={onClick ? 'button' : undefined}

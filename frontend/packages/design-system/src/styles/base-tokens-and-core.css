@@ -412,14 +412,20 @@ body {
 }
 
 /* ==========================================================================
-   Feathered Multi-Wave Water Ripple Layer (Above host bg, below crisp content)
+   Feathered Multi-Wave Water Ripple Layer
+   - Default `underlay` (`z-index: 1`): paints above host background, below crisp text/icons (`z-index: 2`).
+   - Media `overlay` (`z-index: 3`): shimmers over opaque artwork (`<svg>`, `<img>`, `<CoverSceneArt>`) while
+     staying beneath floating sub-actions/badges (`z-index: 4`) and inset selection rings (`z-index: 5`).
+   - Composite cards delegate `[data-dkf-ripple-surface]` onto their inner visual `__stage` so ripples never
+     leak onto external captions or stretched grid dead-zones.
    ========================================================================== */
-[data-dkf-ripple-host] {
+:where([data-dkf-ripple-host], [data-dkf-ripple-surface]) {
   position: relative;
   isolation: isolate;
 }
 
-:where([data-dkf-ripple-host]) > :where(:not(.dkf-ripple-layer)) {
+:where([data-dkf-ripple-host]:not([data-dkf-ripple-layer='overlay']):not(:has([data-dkf-ripple-surface]))) > :where(:not(.dkf-ripple-layer)),
+:where([data-dkf-ripple-surface]:not([data-dkf-ripple-layer='overlay'])) > :where(:not(.dkf-ripple-layer)) {
   position: relative;
   z-index: 2;
 }
@@ -431,6 +437,10 @@ body {
   overflow: clip;
   pointer-events: none;
   z-index: 1;
+}
+
+.dkf-ripple-layer--overlay {
+  z-index: 3;
 }
 
 .dkf-ripple-wave {
@@ -448,23 +458,28 @@ body {
   );
 }
 
-[data-dkf-ripple-tone='neutral'] > .dkf-ripple-layer > .dkf-ripple-wave {
+[data-dkf-ripple-tone='neutral'] > .dkf-ripple-layer > .dkf-ripple-wave,
+.dkf-ripple-layer[data-dkf-ripple-tone='neutral'] > .dkf-ripple-wave {
   --dkf-ripple-fill: var(--dkf-ripple-neutral);
 }
 
-[data-dkf-ripple-tone='success'] > .dkf-ripple-layer > .dkf-ripple-wave {
+[data-dkf-ripple-tone='success'] > .dkf-ripple-layer > .dkf-ripple-wave,
+.dkf-ripple-layer[data-dkf-ripple-tone='success'] > .dkf-ripple-wave {
   --dkf-ripple-fill: var(--dkf-ripple-success);
 }
 
-[data-dkf-ripple-tone='warning'] > .dkf-ripple-layer > .dkf-ripple-wave {
+[data-dkf-ripple-tone='warning'] > .dkf-ripple-layer > .dkf-ripple-wave,
+.dkf-ripple-layer[data-dkf-ripple-tone='warning'] > .dkf-ripple-wave {
   --dkf-ripple-fill: var(--dkf-ripple-warning);
 }
 
-[data-dkf-ripple-tone='danger'] > .dkf-ripple-layer > .dkf-ripple-wave {
+[data-dkf-ripple-tone='danger'] > .dkf-ripple-layer > .dkf-ripple-wave,
+.dkf-ripple-layer[data-dkf-ripple-tone='danger'] > .dkf-ripple-wave {
   --dkf-ripple-fill: var(--dkf-ripple-danger);
 }
 
-[data-dkf-ripple-tone='on-accent'] > .dkf-ripple-layer > .dkf-ripple-wave {
+[data-dkf-ripple-tone='on-accent'] > .dkf-ripple-layer > .dkf-ripple-wave,
+.dkf-ripple-layer[data-dkf-ripple-tone='on-accent'] > .dkf-ripple-wave {
   --dkf-ripple-fill: var(--dkf-ripple-on-accent);
 }
 
@@ -1163,7 +1178,7 @@ body {
     transform 180ms var(--dkf-ease-back-out);
 }
 
-.dkf-segmented__item:not(:disabled):is(:active, [data-dkf-pressed='true']) {
+.dkf-segmented__item:not([aria-checked='true']):not(:disabled):is(:active, [data-dkf-pressed='true']) {
   transform: scale(var(--dkf-press-control));
 }
 
@@ -1294,7 +1309,7 @@ body {
   position: absolute;
   right: 8px;
   top: 8px;
-  z-index: 3;
+  z-index: 4;
 }
 
 .dkf-thumb-card__action .dkf-soft-icon-btn {
@@ -1382,10 +1397,19 @@ body {
   font-family: inherit;
 }
 
+.dkf-palette-card {
+  height: 100%;
+}
+
+.dkf-scheme-card {
+  align-self: start;
+}
+
 .dkf-palette-card__stage,
 .dkf-scheme-card__stage {
   position: relative;
   width: 100%;
+  box-sizing: border-box;
   aspect-ratio: 16 / 10;
   border-radius: var(--dkf-radius-card);
   overflow: clip;
@@ -1395,6 +1419,10 @@ body {
     box-shadow 200ms var(--dkf-ease-out-max);
 }
 
+.dkf-palette-card__stage {
+  flex: 1 1 auto;
+}
+
 .dkf-palette-card__stage::after,
 .dkf-scheme-card__stage::after {
   content: '';
@@ -1402,7 +1430,7 @@ body {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  z-index: 4;
+  z-index: 5;
   box-shadow: inset 0 0 0 0 transparent;
   transition: box-shadow 180ms var(--dkf-ease-out-max);
 }
@@ -1414,8 +1442,8 @@ body {
   }
 }
 
-.dkf-palette-card:active .dkf-palette-card__stage,
-.dkf-scheme-card:active .dkf-scheme-card__stage {
+.dkf-palette-card:is(:active, [data-dkf-pressed='true']) .dkf-palette-card__stage,
+.dkf-scheme-card:is(:active, [data-dkf-pressed='true']) .dkf-scheme-card__stage {
   transform: scale(var(--dkf-press-card));
 }
 

@@ -8,6 +8,7 @@ import {
   Breadcrumb,
   Button,
   CapsuleSlider,
+  CheckCard,
   Checkbox,
   CheckboxGroup,
   ColorPicker,
@@ -22,6 +23,7 @@ import {
   MediaImage,
   PRESET_THEME_PALETTES,
   Pagination,
+  PaletteCard,
   ProgressBar,
   ProgressRing,
   RichCommentBox,
@@ -34,6 +36,7 @@ import {
   Tag,
   TagInput,
   TextField,
+  ThemeSchemeCard,
   ThumbCard,
   TimecodePicker,
   ToastStack,
@@ -824,5 +827,102 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     fireEvent.click(spaBtn)
     fireEvent.click(screen.getByRole('link', { name: '首页' }))
     expect(spaClicks).toEqual(['/dev/components', '/'])
+  })
+
+  it('delegates composite card ripples strictly inside __stage surfaces and uses overlay layers for opaque media', () => {
+    const mockRect = (el: Element, top: number, height: number) => {
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: top,
+        width: 160,
+        height,
+        top,
+        left: 0,
+        right: 160,
+        bottom: top + height,
+        toJSON: () => ({}),
+      })
+    }
+
+    render(
+      <div>
+        <PaletteCard
+          title="珊瑚红"
+          subtitle="奈津惠"
+          accentHex="#f45b69"
+          selected={false}
+          data-testid="unit-palette-card"
+        />
+        <ThemeSchemeCard
+          mode="dark"
+          label="深色"
+          selected={false}
+          testId="unit-scheme-card"
+          onSelect={() => {}}
+        />
+        <CheckCard
+          checked={false}
+          onCheckedChange={() => {}}
+          cover={<div style={{ width: '100%', height: '100%' }} />}
+          title="分镜封面"
+          testId="unit-check-card"
+        />
+        <ThumbCard
+          layout="tile"
+          cover={<div style={{ width: '100%', height: '100%' }} />}
+          title="星夜歌会"
+          creator="星野"
+          viewsText="12.8万"
+          testId="unit-thumb-tile"
+          topRightAction={
+            <SoftIconButton label="收藏" testId="unit-thumb-nested-btn">
+              <span>★</span>
+            </SoftIconButton>
+          }
+          onClick={() => {}}
+        />
+      </div>,
+    )
+
+    // 1. PaletteCard mounts underlay ripple inside .dkf-palette-card__stage (never on outer button)
+    const paletteBtn = screen.getByTestId('unit-palette-card')
+    const paletteStage = paletteBtn.querySelector('.dkf-palette-card__stage')!
+    mockRect(paletteStage, 0, 100)
+    fireEvent.pointerDown(paletteStage, { button: 0, pointerId: 31, pointerType: 'mouse', clientX: 80, clientY: 50 })
+    expect(paletteBtn.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
+    expect(paletteStage.querySelector(':scope > .dkf-ripple-layer:not(.dkf-ripple-layer--overlay)')).not.toBeNull()
+    fireEvent.pointerUp(paletteStage, { pointerId: 31, pointerType: 'mouse' })
+
+    // 2. ThemeSchemeCard clicking directly on caption text still mounts overlay ripple strictly inside __stage
+    const schemeBtn = screen.getByTestId('unit-scheme-card')
+    const schemeStage = schemeBtn.querySelector('.dkf-scheme-card__stage')!
+    const schemeCaption = schemeBtn.querySelector('.dkf-card-caption')!
+    mockRect(schemeStage, 0, 100)
+    fireEvent.pointerDown(schemeCaption, { button: 0, pointerId: 32, pointerType: 'mouse', clientX: 80, clientY: 118 })
+    expect(schemeBtn.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
+    expect(schemeStage.querySelector(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')).not.toBeNull()
+    fireEvent.pointerUp(schemeCaption, { pointerId: 32, pointerType: 'mouse' })
+
+    // 3. CheckCard mounts overlay ripple strictly inside .dkf-check-card__stage
+    const checkBtn = screen.getByTestId('unit-check-card')
+    const checkStage = checkBtn.querySelector('.dkf-check-card__stage')!
+    mockRect(checkStage, 0, 100)
+    fireEvent.pointerDown(checkStage, { button: 0, pointerId: 33, pointerType: 'mouse', clientX: 60, clientY: 50 })
+    expect(checkBtn.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
+    expect(checkStage.querySelector(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')).not.toBeNull()
+    fireEvent.pointerUp(checkStage, { pointerId: 33, pointerType: 'mouse' })
+
+    // 4. ThumbCard mounts overlay ripple while nested SoftIconButton remains strictly isolated
+    const thumbTile = screen.getByTestId('unit-thumb-tile')
+    const nestedBtn = screen.getByTestId('unit-thumb-nested-btn')
+    mockRect(thumbTile, 0, 140)
+    mockRect(nestedBtn, 8, 32)
+    fireEvent.pointerDown(nestedBtn, { button: 0, pointerId: 34, pointerType: 'mouse', clientX: 16, clientY: 20 })
+    expect(thumbTile.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
+    fireEvent.pointerUp(nestedBtn, { pointerId: 34, pointerType: 'mouse' })
+
+    fireEvent.pointerDown(thumbTile, { button: 0, pointerId: 35, pointerType: 'mouse', clientX: 80, clientY: 70 })
+    expect(thumbTile.querySelector(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')).not.toBeNull()
+    fireEvent.pointerUp(thumbTile, { pointerId: 35, pointerType: 'mouse' })
   })
 })

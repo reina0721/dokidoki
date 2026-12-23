@@ -352,6 +352,65 @@ export function findOverflowClippingBleedViolations(cssFiles: readonly FileSnaps
   return violations
 }
 
+/**
+ * Enforces composite card ripple surface delegation, media overlay layering, and uniform grid row heights:
+ * 1. Any design-system primitive combining `rippleProps(...)` with a `*-card__stage` inner visual stage
+ *    MUST declare `data-dkf-ripple-surface` so ripples mount inside the stage and never leak into
+ *    external captions or stretched grid dead-zones.
+ * 2. Opaque media ripple hosts (`ThemeSchemeCard`, `CheckCard`, `ThumbCard`, `Lightbox`) MUST explicitly
+ *    declare `layer: 'overlay'` so `z-index: 2` artwork never swallows `z-index: 1` ripples.
+ * 3. `.dkf-palette-card` MUST declare `height: 100%`, and `.dkf-radio-group--cards > *` / `.dkf-radio-card`
+ *    MUST propagate full row height so multi-line sibling cards never leave ragged bottoms or dead tails.
+ */
+export function findCompositeRippleSurfaceViolations(
+  primitiveTsxFiles: readonly FileSnapshot[],
+  cssFiles: readonly FileSnapshot[],
+): string[] {
+  const violations: string[] = []
+
+  for (const file of primitiveTsxFiles) {
+    const cleaned = file.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    const hasRipple = /\brippleProps\s*\(/.test(cleaned)
+    const hasCardStage = /className\s*=\s*["'][^"']*dkf-(?:palette|scheme|check)-card__stage/.test(cleaned)
+    if (hasRipple && hasCardStage && !/data-dkf-ripple-surface/.test(cleaned)) {
+      violations.push(
+        `${file.relPath}: composite stage card with rippleProps must declare data-dkf-ripple-surface on its visual __stage`,
+      )
+    }
+
+    const isOpaqueMediaPrimitive = /(?:ThemeSchemeCard|ThumbCard|Lightbox|Checkbox)\.tsx$/.test(file.relPath)
+    if (isOpaqueMediaPrimitive && hasRipple && !/layer\s*:\s*['"]overlay['"]/.test(cleaned)) {
+      violations.push(
+        `${file.relPath}: opaque media ripple host must use layer: 'overlay' so artwork never swallows ripples`,
+      )
+    }
+  }
+
+  const coreCss = cssFiles.find(f => f.relPath.endsWith('base-tokens-and-core.css'))
+  const inputsCss = cssFiles.find(f => f.relPath.endsWith('arsenal-inputs-selection.css'))
+  if (!coreCss || !inputsCss) {
+    return [...violations, 'missing base-tokens-and-core.css or arsenal-inputs-selection.css for composite card checks']
+  }
+
+  const coreCleaned = stripCssComments(coreCss.content)
+  const paletteCardBlock = coreCleaned.match(/(?:^|\})\s*\.dkf-palette-card\s*\{([^{}]+)\}/)?.[1] ?? ''
+  if (!/height\s*:\s*100%/i.test(paletteCardBlock)) {
+    violations.push(`${coreCss.relPath}: .dkf-palette-card must declare height: 100% to eliminate grid stretch dead-zones`)
+  }
+
+  const inputsCleaned = stripCssComments(inputsCss.content)
+  const radioGridChild = inputsCleaned.match(/(?:^|\})\s*\.dkf-radio-group--cards\s*>\s*\*\s*\{([^{}]+)\}/)?.[1] ?? ''
+  if (!/display\s*:\s*flex\b/i.test(radioGridChild)) {
+    violations.push(`${inputsCss.relPath}: .dkf-radio-group--cards > * must declare display: flex for uniform row height`)
+  }
+  const radioCardBlock = inputsCleaned.match(/(?:^|\})\s*\.dkf-radio-card\s*\{([^{}]+)\}/)?.[1] ?? ''
+  if (!/height\s*:\s*100%/i.test(radioCardBlock)) {
+    violations.push(`${inputsCss.relPath}: .dkf-radio-card must declare height: 100% so sibling cards align flush`)
+  }
+
+  return violations
+}
+
 export function findDebugJargonViolations(userFacingFiles: readonly FileSnapshot[]): string[] {
   const violations: string[] = []
   for (const file of userFacingFiles) {
@@ -409,6 +468,14 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
 
   it('prevents optical edge clipping on ScrollArea bleed gutters, Checkbox/Radio 8px halos, ColorPicker plane, Lightbox filmstrip, and selected cards', () => {
     expect(findOverflowClippingBleedViolations(cssFiles)).toEqual([])
+  })
+
+  it('enforces composite ripple surface delegation, media overlay layering, and uniform grid card heights', () => {
+    const primitiveTsxFiles = collectFiles(
+      path.join(frontendRoot, 'packages', 'design-system', 'src', 'primitives'),
+      /\.tsx$/,
+    )
+    expect(findCompositeRippleSurfaceViolations(primitiveTsxFiles, cssFiles)).toEqual([])
   })
 
   it('forbids raw hex/rgb/hsl color magic literals in app-shell, domains, and web host', () => {
@@ -502,6 +569,30 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
     expect(findAnonymousCubicBezierViolations(badCss)).toHaveLength(1)
     expect(findScrollAreaFlexChainViolations(badCss)).toHaveLength(3)
     expect(findOverflowClippingBleedViolations(badCss)).toHaveLength(7)
+
+    const badCompositePrimitives: FileSnapshot[] = [
+      {
+        relPath: 'packages/design-system/src/primitives/display/ThemeSchemeCard.tsx',
+        content: `
+          export function ThemeSchemeCard() {
+            return (
+              <button {...rippleProps({ tone: 'tinted' })}>
+                <div className="dkf-scheme-card__stage" />
+              </button>
+            )
+          }
+        `,
+      },
+      {
+        relPath: 'packages/design-system/src/primitives/display/ThumbCard.tsx',
+        content: `
+          export function ThumbCard() {
+            return <article {...rippleProps({ tone: 'tinted' })}><div className="dkf-thumb-card__cover" /></article>
+          }
+        `,
+      },
+    ]
+    expect(findCompositeRippleSurfaceViolations(badCompositePrimitives, badCss)).toHaveLength(6)
 
     const badConsumer: FileSnapshot[] = [
       { relPath: 'packages/app-shell/src/bad.tsx', content: 'const style = { color: "#f06e8e" }' },

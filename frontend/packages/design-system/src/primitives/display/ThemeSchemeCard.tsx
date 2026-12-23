@@ -27,7 +27,7 @@ export function ThemeSchemeCard({
 }: ThemeSchemeCardProps) {
   return (
     <button
-      {...rippleProps({ tone: 'tinted' })}
+      {...rippleProps({ tone: 'tinted', layer: 'overlay' })}
       ref={ref}
       type="button"
       role="radio"
@@ -37,7 +37,11 @@ export function ThemeSchemeCard({
       className="dkf-scheme-card"
       onClick={onSelect}
     >
-      <div className="dkf-scheme-card__stage">
+      <div
+        data-dkf-ripple-surface=""
+        data-dkf-ripple-layer="overlay"
+        className="dkf-scheme-card__stage"
+      >
         <svg
           viewBox="0 0 160 100"
           width="100%"

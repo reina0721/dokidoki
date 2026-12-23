@@ -41,6 +41,7 @@ export function PaletteCard({
       {...rest}
     >
       <div
+        data-dkf-ripple-surface=""
         className="dkf-palette-card__stage"
         style={{
           background: isCustom

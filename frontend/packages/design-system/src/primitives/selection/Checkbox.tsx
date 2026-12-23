@@ -194,7 +194,7 @@ export function CheckCard({
 }: CheckCardProps) {
   return (
     <button
-      {...rippleProps({ disabled, tone: 'tinted' })}
+      {...rippleProps({ disabled, tone: 'tinted', layer: 'overlay' })}
       type="button"
       role="checkbox"
       aria-checked={checked}
@@ -208,7 +208,11 @@ export function CheckCard({
         if (!disabled) onCheckedChange(!checked)
       }}
     >
-      <div className="dkf-check-card__stage">
+      <div
+        data-dkf-ripple-surface=""
+        data-dkf-ripple-layer="overlay"
+        className="dkf-check-card__stage"
+      >
         {cover}
         <span aria-hidden="true" className="dkf-check-card__tint" />
         <span aria-hidden="true" className="dkf-check-card__badge">
