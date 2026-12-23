@@ -1,31 +1,31 @@
 # frontend/AGENTS.md — DokiDoki Community Client Workspace Guide
 
-本文件定义 `frontend/` 社区客户端工作区（Web 网页端 + 未来电脑桌面端与安卓 App 共享底座）的架构边界、视觉流派挂载、页面编排契约、自研与成熟内核红线及验证命令。顶层思考与边界判断遵循 [`autonomous-thinking-and-breakthrough`](../.agents/skills/autonomous-thinking-and-breakthrough/SKILL.md)。
+本文件说明 `frontend/` 社区客户端工作区（Web 网页端 + 未来电脑桌面端与安卓 App 共享底座）的架构分层、视觉与器物交互挂载、空间编排契约、工业内核分工及验证入口。顶层推演与创作者团队心性遵循 [`autonomous-thinking-and-breakthrough`](../.agents/skills/autonomous-thinking-and-breakthrough/SKILL.md) 与 [`creator-craft-ethos`](../.agents/skills/creator-craft-ethos/SKILL.md)。
 
-> **强制挂载的视觉、组合与交互 Skills 组合**：进入 `frontend/` 开发或评审任何页面与组件时，必须同时遵循 [`style-luminous-acrylic-expressive`](../.agents/skills/style-luminous-acrylic-expressive/SKILL.md)（本工作区专属净白清透画布、高明度鲜活主色 OKLab 混色、三级无框表面天花板、局部钳制封面氛围、无框光学亚克力、触屏防误触柔边水波纹与空间连续编排流派）、[`frontend-system-composition`](../.agents/skills/frontend-system-composition/SKILL.md)、[`master-design-world-and-delight`](../.agents/skills/master-design-world-and-delight/SKILL.md)、[`master-craft-rauno-emil`](../.agents/skills/master-craft-rauno-emil/SKILL.md)、[`frontend-design-mindset`](../.agents/skills/frontend-design-mindset/SKILL.md)、[`master-react-abramov-vercel`](../.agents/skills/master-react-abramov-vercel/SKILL.md)、[`master-web-roe-harris`](../.agents/skills/master-web-roe-harris/SKILL.md)、[`master-monolith-dhh-linsley`](../.agents/skills/master-monolith-dhh-linsley/SKILL.md) 与 [`master-product-community-soul`](../.agents/skills/master-product-community-soul/SKILL.md)（按业务场景按需挂载 `master-media-realtime-streaming`、`master-growth-pg-coldstart`、`lifecycle-public-launch-readiness`）。
-> **严禁串台**：本工作区不加载管理后台专用的 `master-design-karri-jobs`，严禁套用 `console/` 的密集后台表格外观、多框线布局或 Nuxt/Vue 架构习惯。
+> **本工作区挂载的视觉、组合与交互认知组合**：在 `frontend/` 设计、开发或审视页面与组件时，协同运用 [`style-luminous-acrylic-expressive`](../.agents/skills/style-luminous-acrylic-expressive/SKILL.md)（净白清透画布、高明度鲜活角色主色 OKLab 混色、无框双层亚克力托盘、多剧种灵动动效分工、触底收影与跟手拖拽器物感、卡片焦点礼让、微排版张力与二次元社区温度）、[`frontend-system-composition`](../.agents/skills/frontend-system-composition/SKILL.md)、[`master-design-world-and-delight`](../.agents/skills/master-design-world-and-delight/SKILL.md)、[`master-craft-rauno-emil`](../.agents/skills/master-craft-rauno-emil/SKILL.md)、[`frontend-design-mindset`](../.agents/skills/frontend-design-mindset/SKILL.md)、[`master-react-abramov-vercel`](../.agents/skills/master-react-abramov-vercel/SKILL.md)、[`master-web-roe-harris`](../.agents/skills/master-web-roe-harris/SKILL.md)、[`master-monolith-dhh-linsley`](../.agents/skills/master-monolith-dhh-linsley/SKILL.md) 与 [`master-product-community-soul`](../.agents/skills/master-product-community-soul/SKILL.md)（按业务场景协同 `master-media-realtime-streaming`、`master-growth-pg-coldstart`、`lifecycle-public-launch-readiness`）。
+> **场域气质独立**：本工作区面向创作者与社区观众的内容舞台，不套用管理后台专用的 `master-design-karri-jobs`，也不混入 `console/` 的密集后台框线表格或 Nuxt/Vue 目录习惯。
 
-## 一、核心工程边界与单向依赖
+## 一、架构分层、视觉器物细节与内核分工
 
-1. **包级单向依赖、设计系统内聚与页面编排契约（零逆向、零跨业务域私调、零原生交互标签逃逸、零交互嵌套违规）**：
-   - `packages/host-ports`（纯 TS 7 个跨端窄插口 + `adapters-web`）与 `packages/contracts-sdk`（纯 TS OpenAPI 派生契约、双模单飞防误杀传输与 16 频道分片实时池）保持零 React / 零浏览器专有 DOM 强绑定；
-   - `packages/i18n`（五语种协商与本地化格式器）← `packages/design-system`（净白/曜黑色彩令牌、五语种 CJK 地区字族路由、无框通透亚克力、柔边水波纹、空间与状态编排原语、多体裁复合插槽与 `@base-ui/react` 原语）← `packages/app-shell`（桌面无框悬浮亚克力胶囊 Dock + 通透搜索顶栏 / 窄屏胶囊底栏 + 外观个性化工作台 + 原位登录续接）← `packages/domains/*` ← `apps/web`；
-   - 各业务域 `packages/domains/<A>` 严禁直接导入 `packages/domains/<B>`，各自就近持有 `locales/{zh-Hans,zh-Hant,en,ja,ko}.json` 五语种词包；`packages/*` 严禁反向导入 `apps/*`；`packages/design-system` 之外严禁裸写原生 `<button>`、`<input>`、`<select>`、`<textarea>` 标签，严禁在 `role="button"` 容器内嵌子交互按钮；阶段一零桌面/安卓空壳目录；
-   - 拼装任何列表流、多体裁卡片、条件折叠区、异步骨架与乐观互动前，必须遵循 [`docs/architecture/composition-and-choreography.md`](docs/architecture/composition-and-choreography.md) 声明的复合插槽、三级表面上限、`@container` 容器查询与空间编排规范，禁止在业务页面散落 `0ms` 生硬条件卸载或多层“卡套卡”嵌套。
-2. **契约派生与跨端宿主隔离**：
-   - 全部后端接口类型由 `backend/.cache/final-openapi.yaml` 经 `pnpm run sync:openapi` 派生至 `packages/contracts-sdk/src/generated/openapi.d.ts`，严禁维护手写影子 DTO；
-   - 业务域与上层模块严禁绕过 `@dokidoki/host-ports` 裸调 `localStorage`、`document.cookie`、`navigator.mediaSession`、`SharedWorker` 或写死单平台顶栏像素；`ResilientStoragePort` 硬限制单键 `<= 64 KiB` 纯 JSON，严禁将大视频 `File/Blob` 写入 IndexedDB/OPFS。
-3. **光学合成器防掉帧、双轨减动效、存量细节台账联动与自研边界**：
-   - 浅色画布保持纯净 `#ffffff`、块级组件统一 `border: 0`；带 `-webkit-backdrop-filter` / `backdrop-filter` 的亚克力浮层锁死静态圆角，严禁过渡宽高或圆角；常规按钮保持稳定温润圆角，严禁对 `>= 100px` 哨兵圆角做过渡或对圆角套过冲曲线；开启 `reduced-motion` 时剥离空间位移与摇晃弹跳，但必须保活加载旋转与进度指示，严禁全局 `0.01ms !important` 冻死功能性状态；
-   - 修改任何交互手感、空间编排、浮层阻断策略或视觉令牌前，必查现行有效态台账 [`docs/architecture/interaction-details-and-invariants.md`](docs/architecture/interaction-details-and-invariants.md)，在同一变更内同步收敛受牵连组件、架构文档、`/dev` 与 `/dev/components` 靶场及测试断言，并在真实浏览器中截取入场稳态与退场中间帧自审；
-   - HLS/DASH 流媒体（`hls.js`）、`.ass` 特效字幕（按需懒加载 `libass` WASM Worker）、TUS 底层协议（`tus-js-client`）、富文本双模编辑器（`Tiptap`/`Lexical`）与互动视频节点画布（`@xyflow/react`）一律封装成熟工业内核并按路由动态分包，严禁从零编写底层协议解析器。
+1. **包级单向依赖、设计系统封装与空间编排连续性**：
+   - `packages/host-ports`（纯 TS 7 个跨端窄插口 + `adapters-web`）与 `packages/contracts-sdk`（纯 TS OpenAPI 派生契约、双模单飞防误杀传输与 16 频道分片实时池）保持零 React 与零浏览器专有 DOM 强绑定，确保可在 SSR、Web Worker 及未来 Tauri 容器中纯净运行；
+   - `packages/i18n`（五语种协商与本地化格式器）← `packages/design-system`（净白/曜黑色彩令牌、五语种 CJK 地区字族路由、无框双层光学亚克力、柔边水波纹、多剧种空间编排原语、多体裁复合插槽与 `@base-ui/react` 无障碍原语）← `packages/app-shell`（桌面无框悬浮亚克力胶囊 Dock + 通透搜索顶栏 / 窄屏胶囊底栏 + 外观个性化工作台 + 原位登录续接）← `packages/domains/*` ← `apps/web`；
+   - 业务域 `packages/domains/<A>` 与 `packages/domains/<B>` 独立解耦、各自就近持有 `locales/{zh-Hans,zh-Hant,en,ja,ko}.json` 五语种词包，`packages/*` 不反向导入 `apps/*`，阶段一不预置空的桌面或安卓目录；交互控件统一经 `packages/design-system` 封装以获得一致的触底收影、水波纹与无障碍保护，复合可点击卡片采用 `<article>` 主标题伪元素热区铺满 + 平级子控件与焦点礼让结构，避免交互标签嵌套冲突；
+   - 装配列表流、多体裁卡片、折叠区、骨架屏与乐观互动时，参照 [`docs/architecture/composition-and-choreography.md`](docs/architecture/composition-and-choreography.md) 的复合插槽、三级表面纵深、`@container` 容器查询与多剧种空间编排机制，保持视图流转自然连贯、不层层套嵌卡片框。
+2. **单一契约派生与跨端宿主窄插口隔离**：
+   - 后端接口类型统一由 `backend/.cache/final-openapi.yaml` 经 `pnpm run sync:openapi` 生成至 `packages/contracts-sdk/src/generated/openapi.d.ts`，省去易失步的手写影子 DTO；
+   - 业务域与外壳层通过 `@dokidoki/host-ports` 访问本地存储、Cookie/令牌锁、媒体会话、推送分享与窗口几何，不直接耦合 `localStorage`、`document.cookie`、`navigator.mediaSession` 或 Android WebView 缺失的 `SharedWorker`；`ResilientStoragePort` 保持单键 `<= 64 KiB` 纯 JSON 存根契约，避免大视频 `File/Blob` 写入 IndexedDB/OPFS 占满磁盘。
+3. **光学合成器帧率、多剧种器物细节、活体备忘录联动与成熟内核复用**：
+   - 浅色主画布保持纯净 `#ffffff`、块级表面统一 `border: 0`；带 `-webkit-backdrop-filter` / `backdrop-filter` 的亚克力层锁死静态圆角、不过渡宽高或圆角以免触发离屏模糊重算掉帧；常规按钮保持温润稳态圆角与按下触底收影，开关/分段器/模态标题栏兼顾细腻光影与直接跟手拖拽，`AlertModal` 保持无框双层托盘质感与阅读视线阶梯入场；`reduced-motion` 执行双轨降级——收起空间位移与摇晃弹跳，同时完整保活加载旋转器与柔和呼吸进度条；
+   - 演进交互手感、动效分工、浮层策略或视觉令牌前，先翻阅团队交互资产活体备忘录 [`docs/architecture/interaction-details-and-invariants.md`](docs/architecture/interaction-details-and-invariants.md)，看清既有巧思与上下游联动脉络，在同一变更内主动照顾并同步升级关联组件、架构文档、`/dev` 与 `/dev/components` 靶场及测试断言，并在真实浏览器中核对入场稳态与退场中间帧；
+   - HLS/DASH 流媒体（`hls.js`）、`.ass` 特效字幕（按需懒加载 `libass` WASM Worker）、TUS 分片协议（`tus-js-client`）、富文本双模编辑器（`Tiptap`/`Lexical`）与互动视频节点画布（`@xyflow/react`）统一封装成熟工业内核并按路由动态分包，把自研精力集中投向自家光学质感、交互灵气与社区业务体验。
 
-## 二、验证命令（仅限 Linux 环境的 `frontend/` 下执行）
+## 二、验证命令（Linux 环境的 `frontend/` 下执行）
 
 | 命令 | 用途 |
 |---|---|
 | `pnpm run sync:openapi` / `pnpm run sync:openapi:check` | 从 `backend/.cache/final-openapi.yaml` 重新生成或校验 `packages/contracts-sdk/src/generated/openapi.d.ts` |
-| `pnpm run arch:check` | 运行 `dependency-cruiser`、Oxlint、ESLint 与 `tests/arch/*` 全部静态架构守卫 |
+| `pnpm run arch:check` | 运行 `dependency-cruiser`、Oxlint、ESLint 与 `tests/arch/*` 静态架构守卫 |
 | `pnpm run typecheck` | 运行工作区全量 TypeScript Strict 类型检查 |
 | `pnpm run test:unit` | 运行 `host-ports`、`i18n`、`contracts-sdk`、`design-system` 与 `app-shell` 单元测试 |
 | `pnpm run build` | 构建 `apps/web` TanStack Start 生产服务端与客户端产物 |

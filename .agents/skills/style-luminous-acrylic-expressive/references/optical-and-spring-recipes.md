@@ -1,71 +1,75 @@
-# 净白清透光学配比、基础组件族与空间连续编排配方
+# 净白清透光学配比、多剧种动效、器物触觉与微排版配方
 
-本参考文件提供 `style-luminous-acrylic-expressive` 流派的精确数值配方、多语种排版栈、局部封面提色钳制边界与原语/编排光学约定。
+本参考文件整理 `style-luminous-acrylic-expressive` 流派的精确色彩混色比、多语种微排版细节、无框双层托盘光学参数、多剧种动效时序与全组件器物触觉约定。
 
-## 一、色彩、局部氛围钳制与五语种字形栈
+## 一、色彩、双层亚克力、局部氛围钳制与微排版细节
 
-### 1. 画布与中性表面（零全局主题色雾，最多三级表面纵深）
+### 1. 画布、中性表面与无框双层托盘（零全局色雾，三级表面纵深）
 
-| 语义令牌 | 浅色态（Light） | 深色态（Dark） | 海拔归属与说明 |
+| 语义令牌 / 层次 | 浅色态（Light） | 深色态（Dark） | 光学角色与器物层次说明 |
 |---|---|---|---|
-| `--dkf-bg` | `#ffffff` | `#141416` | L0 主画布（浅色占视口 90%+ 纯净白，切换任何种子色均零色雾） |
-| `--dkf-surface-elevated` | `#ffffff` | `#1e1f23` | L1 悬停浮起卡片、实心降级浮层 |
-| `--dkf-surface-subtle` | `#f8f9fa` | `#191a1e` | L1 空状态横幅、页头轻分区块（禁止在其内部套娃带阴影 L1 白卡） |
-| `--dkf-inset-bg` | `rgb(0 0 0 / 0.034)` | `rgb(255 255 255 / 0.06)` | L2 输入框、文本域、验证码格、分段器、分页轨内凹净灰底 |
-| `--dkf-hover-overlay` | `rgb(0 0 0 / 0.045)` | `rgb(255 255 255 / 0.065)` | 中性无背景控件与菜单行悬停柔光 |
-| `--dkf-divider` | `rgb(0 0 0 / 0.06)` | `rgb(255 255 255 / 0.075)` | 极轻明度分隔柔线（仅用于 `Divider` 与菜单组间距） |
-| `--dkf-text-1` | `#1f2328` | `#f4f5f7` | 一级标题与正文 |
-| `--dkf-text-2` | `#596069` | `#b8bec6` | 次要说明文本 |
-| `--dkf-text-3` | `#8a919a` | `#7d848d` | 占位符与辅助元数据 |
+| `--dkf-bg` | `#ffffff` | `#141416` | L0 主画布（浅色占视口 90%+ 纯净白，切换任意种子色均保持纯净零色雾） |
+| `--dkf-surface-elevated` | `#ffffff` | `#1e1f23` | L1 悬停轻浮卡片底面、降级高对比实心浮层 |
+| `--dkf-surface-subtle` | `#f8f9fa` | `#191a1e` | L1 空状态横幅、页头轻分区块（内部不再嵌套带独立阴影的 L1 白卡） |
+| `--dkf-inset-bg` | `rgb(0 0 0 / 0.034)` | `rgb(255 255 255 / 0.06)` | L2 输入框、文本域、验证码格、开关/单复选内凹槽、分段器与分页底轨 |
+| `--dkf-acrylic-bg-1` / `--dkf-acrylic-filter-1` | `rgb(255 255 255 / 0.78)` + `blur(20px) saturate(180%)` | `rgb(26 27 31 / 0.76)` + `blur(20px) saturate(180%)` | 一级悬浮亚克力（胶囊 Dock、搜索顶栏、下拉/气泡浮窗、叠卡通知） |
+| `--dkf-acrylic-bg-2` / `--dkf-acrylic-filter-2` | `rgb(255 255 255 / 0.86)` + `blur(28px) saturate(180%)` | `rgb(28 29 34 / 0.84)` + `blur(28px) saturate(180%)` | 二级模态亚克力基底；`AlertModal` 上半阅读区叠入 `color-mix(in oklab, var(--dkf-bg), transparent 14%)` 温润半透信纸层，下半底栏保留高通透亚克力底托，交界辅以极淡空气微柔影；失焦或退居后景层温和降低通透对比度烘托前景焦点 |
+| `--dkf-hover-overlay` | `rgb(0 0 0 / 0.045)` | `rgb(255 255 255 / 0.065)` | 无底色轻量控件与菜单项悬停柔光 |
+| `--dkf-divider` | `rgb(0 0 0 / 0.06)` | `rgb(255 255 255 / 0.075)` | 极轻明度分隔柔线（仅用于显式 `Divider` 与菜单分组间隔） |
+| `--dkf-text-1` / `--dkf-text-2` / `--dkf-text-3` | `#1f2328` / `#596069` / `#8a919a` | `#f4f5f7` / `#b8bec6` / `#7d848d` | 一级标题正文、次要说明、占位符与辅助时间戳 |
 
-### 2. 高明度清透主题色、四级语义色与局部封面氛围双钳制
+### 2. 高明度清透角色色板、四级语义色与局部封面氛围双钳制
 
 预设角色色板：`pink (#f06e8e)` · `blue (#4581e1)` · `purple (#9b5de5)` · `green (#3eb489)` · `amber (#f59e0b)` · `cyan (#199bb6)` · `coral (#ef476f)`。
 
-语义功能种子色：
-- `--dkf-success`: `#10b981`（清透翠绿，前景色 `#ffffff`，轻底 `11%` alpha，悬停 `OKLab` 混白 `16%`）
-- `--dkf-warning`: `#f59e0b`（明亮琥珀，实心按钮前景色 `#18181b`，文本态微调可读琥珀 `#b87407` / 深色 `#fbbf24`，轻底 `12%` alpha）
-- `--dkf-danger`: `#ef4444`（清亮珊瑚红，前景色 `#ffffff`，轻底 `11%` alpha，悬停 `OKLab` 混白 `16%`）
+四级语义种子色：
+- `--dkf-success`: `#10b981`（清透翠绿，前景 `#ffffff`，轻底 `11%` alpha，悬停 `OKLab` 混白 `16%`）
+- `--dkf-warning`: `#f59e0b`（明亮琥珀，实心前景 `#18181b`，文本态可读琥珀 `#b87407` / 深色 `#fbbf24`，轻底 `12%` alpha）
+- `--dkf-danger`: `#ef4444`（清亮珊瑚红，前景 `#ffffff`，轻底 `11%` alpha，悬停 `OKLab` 混白 `16%`）
 
-主色与局部封面氛围派生公式：
-- `--dkf-accent`: 原色直出（如 `#f06e8e`）；相对亮度 `Y <= 0.42` 时 `--dkf-on-accent` 取 `#ffffff`，`Y > 0.42` 时自动翻转取 `#18181b`；
+主色派生、空气阴影与局部封面氛围公式：
+- `--dkf-accent`: 原色直出（默认 `#f06e8e`）；相对亮度 `Y <= 0.42` 时 `--dkf-on-accent` 取 `#ffffff`，`Y > 0.42` 时自动翻转为 `#18181b`；
 - `--dkf-accent-hover`: 浅色 `mixOklab(accent, #ffffff, 18%)`，深色 `mixOklab(accent, #ffffff, 14%)`；`--dkf-accent-pressed`: `mixOklab(accent, #000000, 4.5%)`；
-- `--dkf-shadow-air`: 基于 `mixOklab(accent, #b3b3b3, 80%)` 低不透明度弥散；
-- **局部封面氛围双钳制（Scoped Clamped Cover Atmosphere）**：从任意用户封面或头图提取代表色时，在 `OKLCH` 空间强制钳制明度（浅色 `L ∈ [0.58, 0.76]`，深色 `L ∈ [0.62, 0.78]`）与彩度（`C ∈ [0.06, 0.16]`；输入纯黑、纯白或低饱和灰图 `C < 0.025` 自动回退当前 `--dkf-accent`），仅挂载于单张卡片或详情页头图局部容器作用域（写入 `--dkf-local-*` 驱动局部环境柔光或局部进度强调），严禁写回根文档污染 `--dkf-bg`。
+- `--dkf-shadow-air` / `--dkf-shadow-card-hover` / `--dkf-shadow-modal`: 由 `80%` 浅银灰 `#b3b3b3` 与 `20%` 主题色在 `OKLab` 混合后低不透明度弥散；
+- **局部封面氛围双钳制（`CoverAtmosphereScope`）**：从用户作品封面或头图提取代表色时，在 `OKLCH` 空间钳制明度（浅色 `L ∈ [0.58, 0.76]`，深色 `L ∈ [0.62, 0.78]`）与彩度（`C ∈ [0.06, 0.16]`；低饱和灰图 `C < 0.025` 回退当前 `--dkf-accent`），仅写入单卡或详情头图局部容器的 `--dkf-local-accent` 与 `--dkf-local-glow`，保持根级 `--dkf-bg` 纯白无染。
 
-### 3. 五语种 CJK 地区首选字族路由与微排版
+### 3. 五语种 CJK 字族路由、微排版张力与原生宿主边角
 
-- `:lang(zh-Hans)` / 默认：`Inter` → `Noto Sans CJK SC` → `Source Han Sans SC` → `PingFang SC` → `Microsoft YaHei UI`
-- `:lang(zh-Hant)`：`Inter` → `Noto Sans CJK TC` → `Source Han Sans TC` → `PingFang TC` → `Microsoft JhengHei UI` → `Noto Sans CJK HK`
-- `:lang(ja)`：`Inter` → `Noto Sans CJK JP` → `Source Han Sans JP` → `Hiragino Kaku Gothic ProN` → `Hiragino Sans` → `Yu Gothic UI` → `Meiryo`
-- `:lang(ko)`：`Inter` → `Noto Sans CJK KR` → `Source Han Sans KR` → `Apple SD Gothic Neo` → `Malgun Gothic`
-- `:lang(en)`：`Inter` → `-apple-system` → `BlinkMacSystemFont` → `Segoe UI` → `Noto Sans CJK SC`
-- 全局微排版：正文与标签开启 `text-autospace: normal`；大标题与空状态标题开启 `text-wrap: balance`；多行摘要与弹窗说明开启 `text-wrap: pretty`；`<head>` 动态同步 `<meta name="theme-color">` 与当前浅/深画布底色一致（`#ffffff` ↔ `#141416`）。
+- **按 `:lang()` 分流地区正统字族**：
+  - `:lang(zh-Hans)` / 默认：`Inter` → `Noto Sans CJK SC` → `Source Han Sans SC` → `PingFang SC` → `Microsoft YaHei UI`
+  - `:lang(zh-Hant)`：`Inter` → `Noto Sans CJK TC` → `Source Han Sans TC` → `PingFang TC` → `Microsoft JhengHei UI` → `Noto Sans CJK HK`
+  - `:lang(ja)`：`Inter` → `Noto Sans CJK JP` → `Source Han Sans JP` → `Hiragino Kaku Gothic ProN` → `Hiragino Sans` → `Yu Gothic UI` → `Meiryo`
+  - `:lang(ko)`：`Inter` → `Noto Sans CJK KR` → `Source Han Sans KR` → `Apple SD Gothic Neo` → `Malgun Gothic`
+  - `:lang(en)`：`Inter` → `-apple-system` → `BlinkMacSystemFont` → `Segoe UI` → `Noto Sans CJK SC`
+- **微排版精神气与标点修养**：
+  - 分区小标题（`SectionHeader`）：由**主题色矢量图标 + 主题色粗体标题文本 + 柔和胶囊角标（计数或状态小章）**组成清爽醒目的分区锚点；核心舞台主标题可配以克制的**微斜切字姿与镂空描边英文/副标**提振精神气（单屏核心主分区点睛，不在常规次级列表头机械堆叠）；
+  - 中日文省略号统一使用垂直居中的 `⋯⋯`（U+22EF），正文开启 `text-autospace: normal` 中西文微呼吸间距，标题开启 `text-wrap: balance`，多行说明开启 `text-wrap: pretty`；
+  - 文本选区（`::selection`）采用清透主题柔色底，文本输入控件聚焦时呈现**柔和渐变的主题色呼吸光标**，`<head>` 实时同步 `<meta name="theme-color">`（`#ffffff` ↔ `#141416`）。
 
-## 二、基础无框组件族设计要点
+## 二、多剧种动效分工与时序配方
 
-1. **动作与微庆典（Actions）**：
-   - `Button` 提供 `primary | secondary | tertiary` 三级权重 × 四级语义 × `sm(32px) / md(38px) / lg(44px)` 三档高度；按下采用非对称时序（按下 `~100ms` 贴手微沉，释放 `~240ms` 柔弹）；异步加载启用 `120ms` 延迟防频闪窗与 `260ms` 最小驻留，通过同位光学微模糊平滑过渡文案与转圈且锁定盒宽 `0px` 跳变；支持免弹窗的按住蓄力确认 `HoldButton`（按住 `850ms` 柔光推进充能，中途松手 `160ms` 快退归零）；`CopyButton` 双文案同格微模糊滚轮切换；`fireConfetti` 在 `reducedMotion` 下静默跳过。
-2. **输入与验证（Forms）**：
-   - `TextField`、`Textarea`、`OtpInput`、`NumberField`、`TagInput` 统一 `border: 0` + `--dkf-inset-bg` 内凹槽与底部 `2px` 中心展开指示条；`<Field>` 报错信息经内禀高度平滑展开；`NumberField` 同时覆盖点击、键盘与长按连发撞极值边界的轴向微震；`RichCommentBox` 编辑与预览同高锁定并以微模糊柔和切换。
-3. **选择与弹性滑条（Selection & Sliders）**：
-   - `Checkbox` 两拍内填描边勾选，`CheckCard` 内嵌选中环；`Select` / `Combobox` / `Autocomplete` 共享一级亚克力浮层与 `.dkf-option-item` 悬停微滑；`Slider` 与 `CapsuleSlider` 支持越界纯 `transform` 双曲橡皮筋伸展、双极零点指针微磁吸与平滑复位，且在非 `cursor` 气泡模式下移动指针保持零 React `setState` 重渲染。
-4. **导航、分页与折叠滚动（Navigation & Disclosure）**：
-   - `TabBar` 预留粗体选中隐形等宽测量层（`0px` 邻项挤跳）、双端点非对称胶囊指示条与 `dir="rtl"` 键盘方向键自动镜像；`Segmented` 采用 `280ms` 双层 `clip-path` 同步反白；`Pagination` 实测页码滑块与方向滚轮；`Accordion` 零边框折叠；`ScrollArea` Flex 高度传导与光学出血补偿。
-5. **浮层、菜单与阻尼抽屉（Overlays & Menus）**：
-   - 三阶风险分流：`L1 info/success` 清透幕布、点空白/`Esc` 软关闭且内部 `< 240ms` 同向凝聚入场；`L2` 脏表单弹窗/抽屉点外部空白触发钟摆/轴向微震，**显式点击右上角 `×` 按钮触发放弃草稿确认或受控退出而不死锁**；`L3` 去饱和灰幕与安全取消初焦；**全系浮层（含 `Drawer` 与 `Toast`）在 `[data-ending-style]` 首帧即刻 `pointer-events: none` 并走 `--dkf-ease-in-fast` 快收离场**；`ContextMenu` 主菜单及级联子菜单统一 `0ms` 瞬发；`HoverCard` 在整个退场周期保持 `data-instant` 锁定不回弹。
-6. **进度、骨架与异步状态（Feedback）**：
-   - `ToastStack` 五语义发光叠卡、悬停暂停与展开热区桥接，`promiseToast` 状态切换采用微模糊平滑衔接；`SkeletonThumbCard` 在 `grid / list / tile` 三态下与真实卡片盒模型 `1:1` 像素对齐；高频点赞/收藏采用 `0ms` 乐观更新与失败平缓回滚重试协议。
-7. **多体裁媒体展示基元（Display & Media）**：
-   - 多体裁作品卡片支持视频、插画图集、专栏长文与音频插槽扩展，采用 `<article>` + 主标题伪元素热区铺满（Stretched Primary Action）+ 平级浮层子按钮的合法无障碍结构，并基于 `@container` 容器查询自适应主舞台、窄侧栏与抽屉；`AnimatedStateIcon` 首次挂载静态直出，状态切换采用光学微模糊与正向微绽/逆向平缓非对称物理；`Lightbox` 支持速度识别快划与 `1x` 下拉渐透收起。
+全站具名缓动令牌统一定义于 `:root`（核心响应曲线 `--dkf-ease-out-max: cubic-bezier(0, 0, 0, 1)` 首帧满速启动、尾段丝滑减速；离场快收曲线 `--dkf-ease-in-fast: cubic-bezier(0.6, 0, 1, 0.8)`）：
 
-## 三、空间连续编排、昼夜圆切与双轨减动效红线
+| 动效剧种 | 适用组件族 | 物理轨迹与时序配方 |
+|---|---|---|
+| 舞台视线阶梯编舞 | `AlertModal` / `AlertDialog`（`BlockingAlertShell`）、舞台进入卡片流 | 外框轻盈舒展的同时：左侧圆形语义图标率先弹入（`0ms`）→ 标题从右侧轻快滑入（`~70ms`）→ 正文说明与底栏操作按钮错落滑入（`~140ms`），配合 `--dkf-ease-out-max` 首帧即刻响应；离场剥离全部子项延迟，首帧 `pointer-events: none` 并以 `120ms ~ 135ms` `--dkf-ease-in-fast` 整体利落快收。 |
+| 卷轴揭开与顺滑落位 | `Select` / `Combobox` / `Autocomplete`、`DropdownMenu`、`Popover` / `Flyout`、顶部轻消息 | 顺沿 `data-side` 锚点展开方向做卷轴揭开式尺寸生长与列表项顺滑落位（亚克力外壳锁死静态圆角，不直接过渡 `backdrop-filter` 层的 `border-radius / width / height` 以免离屏模糊重算掉帧）。 |
+| 超高频瞬发与热交接 | `ContextMenu`（含级联 Portal 子菜单）、`Tooltip` / `HoverCard` 连续漫游、键盘方向键漫游 | 右键菜单与各级子菜单 `0ms` 瞬时直出；相邻 `HoverCard` 在 `420ms`（按 `Document` 隔离）冷却窗内滑过时跳过等待直接瞬切，退场全程锁住 `data-instant` 直至 `onOpenChangeComplete(false)`。 |
+| 滚轮翻牌数字过渡 | 点赞/收藏/投币计数器、`Pagination` 页码、媒体时间码 | 结合 `font-variant-numeric: tabular-nums` 等宽锚定，数值增加或减少时按方向执行纵向滚轮翻牌（Odometer）切换，兼顾 `0px` 横向稳定与机械翻牌跃动感。 |
+| 非对称弹性拉伸与暗纹上漂 | `TabBar` 指示条、`Segmented` 反白滑块、`Button`（`warning / danger` 实心态） | `TabBar` 指示条前进端先行探出、尾端弹性追赶；`Segmented` 采用 `280ms` 双层 `clip-path` 反白同步；实心警告/危险按钮内嵌 `0.34` 低不透明度矢量暗纹以 `4s` 周期轻柔上漂，细指针悬停时柔和放大（危险态伴随 `90°` 轻旋）。 |
+| 同位光学微模糊与空间连续原语 | `MorphSwap`、`FluidCollection`、`CollapsibleRegion`、`SharedStageElement` | `MorphSwap` 以 `150ms ~ 190ms` `scale(0.94 → 1)` + `blur(1.5px → none)` 融合同位图标/加载/文案切换（首帧挂载 `0ms` 直出，稳态零 `filter` 残留）；`FluidCollection` 驱动排序、三态布局与标签增删连续滑移（单屏上限 `24` 项）；`CollapsibleRegion` 以 `0fr ↔ 1fr` 呼吸高度并加 `inert`；`SharedStageElement` 保障同名唯一并在 `popstate` / 侧滑返回时瞬切旁路。 |
+| 阻断钟摆、3D 摇头与越界橡皮筋 | 受阻 `Dialog / AlertModal`、受阻 `Drawer`、表单校验失败、`Slider / NumberField` | 居中受阻弹窗触发 `500ms` 顶部轴心钟摆摇晃（`data-swing-parity="odd \| even"`），受阻抽屉触发 `220ms` 轴向微震，非法提交触发水平 3D 阻尼摇头，滑轨越界施加纯 `transform` 双曲橡皮筋微伸展，数值步进器单击与长按连发撞极值均触发节流边界微震。 |
 
-1. **声明式空间与状态编排原语**：
-   - `MorphSwap`：`150ms ~ 190ms` `opacity` + `scale(0.94 → 1)` + `blur(1.5px → 0px)` 桥接同位图标、按钮加载与文案状态更替（首次挂载 `0ms` 静止直出，稳态零 `filter` 残留）；
-   - `FluidCollection` / `FluidItem` / `runFluidTransition`：基于 React 19.3 `<ViewTransition>`（`default="none"`）、`startTransition` 与 `addTransitionType`，驱动列表排序、三态视图切换、收藏移除与标签增删的平滑位移重排（单屏默认上限 `24` 项，超限自动降级）；
-   - `CollapsibleRegion`：基于 `grid-template-rows: 0fr → 1fr` + `opacity` 平滑展开报错提示、搜索条件横幅与折叠面板（折叠态冻结离场内容并施加 `inert`）；
-   - `SharedStageElement`：跨路由封面共享形变通过运行期计数表保证全文档同一时刻唯一 `view-transition-name`，并在检测到 `popstate` 历史回退或原生侧滑返回时自动瞬切旁路；
-   - `CoverAtmosphereScope`：基于 `deriveClampedCoverAtmosphere` 仅在局部容器写入 `--dkf-local-*` 氛围变量，绝不染脏 `:root` 与 `--dkf-bg`。
-2. **双态预编译样式表 + 零残留昼夜圆切**：仅在 `seedHex` 变更时编译 `<style data-dkf-palette="true">`，明暗切换为 `O(1)` 的 `data-theme` 翻转；`::view-transition-*(root)` 消费 `:root` 具名缓动曲线、严禁 `fill: 'forwards'`，垫底伪元素锁 `clipPath: ['none', 'none']` 并在 `finally` `.cancel()` 回收。
-3. **双轨 `reduced-motion` 语义降级**：命中 `:root[data-reduced-motion='true']` 或 `@media (prefers-reduced-motion: reduce)` 时，仅抑制空间平移、缩放过冲、钟摆摇晃、圆切扩散、级联入场与礼花粒子，**保留 `120ms` 温和透明度/颜色确认，并保活 `Button` / `Toast` 加载旋转器、`ProgressBar` 不定态柔和原地呼吸与通知倒计时进度条的正常运转**（禁止全局 `0.01ms !important` 一刀切冻死功能态）。
+## 三、器物触觉、直接跟手拖拽、焦点礼让与双轨减动效
+
+1. **实心按钮悬停抬影与按下“触底收影”**：
+   - `Button`（`primary | secondary | tertiary` × 四语义 × `sm 32px / md 38px / lg 44px`）保持恒定温润圆角；实心按钮静息带柔和彩色底影（`--dkf-shadow-accent`），细指针悬停提亮并抬高底影（`--dkf-shadow-accent-hover`），**按下瞬间（`:active` / `data-dkf-pressed="true"`）以 `95ms` 下沉至 `--dkf-press-control (0.972)` 并同步将 `box-shadow` 收拢归零（触底收影）**，松手以 `240ms` 柔弹恢复；异步点击接入 `120ms` 防频闪窗与 `260ms` 最小驻留，配合 `HoldButton`（`850ms` 充能 / `160ms` 快退）与 `O(1)` 委托柔边水波纹（触屏 `70ms / 8px` 防误触）。
+2. **内凹滑槽微影、呼吸光晕圈与按住跟手拖拽吸附**：
+   - `Switch` 圆球（`--dkf-shadow-ball-off / --dkf-shadow-ball-on`）、`Checkbox`（两拍内填描边勾选）与 `RadioGroup` 均通过底槽内凹微影与悬停/聚焦 `8px ~ 9px` 柔和呼吸光晕圈塑造器物触感（父行保持不裁切溢出，选中卡片采用 `inset` 内环防滚动边裁切）；
+   - `Switch` 圆球、`Segmented` 分段滑块以及桌面模态窗标题栏支持**直接按住跟手拖拽与松手磁吸落位**，`Slider` / `CapsuleSlider` 支持双极中心零点指针微磁吸（不挡键盘步进）且常规悬停模式保持零 `pointermove` `setState` 重渲染。
+3. **作品卡片融白静息、子热区焦点礼让与社区细节**：
+   - `ThumbCard` 支持视频、插画集、专栏与音频四体裁复合插槽、`@container` 容器查询自适应与 `<article>` 主标题 `::after` 热区铺满（无嵌套 `role="button"`），配套 `SkeletonThumbCard` 三态 `1:1` 像素对齐；静息态融于纯白画布，悬停轻浮 `-6px` 亮出白底柔影与主题色主标题，**指针移入创作者头像/昵称子区域时主标题自动礼让退回常规墨水色**；
+   - 配套 `EmojiKaomojiPicker` 颜文字面板与角落 16 步 `22.5°` 弹性旋转的半透装饰大图标 `ShadingIcon`，传递亲切灵动的社区温度。
+4. **预编译昼夜圆切与双轨 `reduced-motion`**：
+   - `<style data-dkf-palette="true">` 预编译浅/深双态色板使明暗切换为 `O(1)` `data-theme` 翻转，圆形 `ViewTransition` 消费具名缓动令牌并在 `finally` 净退回收；
+   - 命中 `:root[data-reduced-motion='true']` 或 `@media (prefers-reduced-motion: reduce)` 时，收起空间位移、缩放过冲、钟摆摇晃、圆切扩散、阶梯延迟与礼花粒子，同时保留 `120ms` 温和透明度/色彩确认，并**完整保活加载旋转器、温和原地呼吸的不定态进度条与通知倒计时条**。

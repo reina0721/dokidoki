@@ -2,46 +2,49 @@
 
 [← 上一篇：光学亚克力与动效系统](optical-and-motion-system.md) · [前端文档](../README.md) · [下一篇：交互细节与联动不变量 →](interaction-details-and-invariants.md)
 
-`packages/design-system` 与 `packages/app-shell` 在原子控件与业务域（`packages/domains/*`）之间提供统一的空间连续性编排、复合插槽组合、三级表面海拔约束、五语种字族路由与异步感知延迟协议，使下游业务页面通过声明式装配即可获得自洽的动态连续性与无障碍结构，无需在各业务域重复手写零散过渡样式。
+`packages/design-system` 与 `packages/app-shell` 在底层原子控件与上层业务域（`packages/domains/*`）之间提供统一的多剧种空间编排、复合插槽组合、子热区焦点礼让、三级表面纵深、五语种微排版张力与异步防频闪协议，使业务页面通过声明式装配就能获得富有呼吸感的动态连续性与清晰的无障碍层次。
 
-## 声明式空间与状态编排
+## 声明式空间与多剧种状态编排
 
-单控件内部的按压与水波纹无法消除页面级状态更替时的机械瞬切。跨元素、跨状态与跨路由的视图变化统一通过以下声明式原语承载（后续演进若出现新的独立编排问题，按平级模块自然扩展）：
+单控件的按压反馈无法替代页面级状态流转时的空间连续感。跨元素、跨状态与跨路由的视图演进按交互语义通过声明式原语分工承载（随着新场景浮现，独立的新编排维度可按平级原语自然生长）：
 
-| 编排场景 | 承载原语 | 物理与合成器边界 |
+| 编排场景 | 承载原语与机制 | 物理节奏与合成器边界 |
 |---|---|---|
-| 同位离散状态更替 | `MorphSwap`（光学微模糊原位形变） | 承载按钮常态文案与加载旋转器、复制图标与文案双态、矢量状态图标（`AnimatedStateIcon`）及状态徽章切换；初次挂载 `0ms` 静止直出，状态切换采用 `150ms ~ 190ms` 透明度、微幅缩放（`0.94 → 1`）与瞬态微模糊（`blur(1.5px) → none`）桥接交界帧，稳态零 `filter` 残留。 |
-| 集合排序、视图切换与增删 | `FluidCollection` / `FluidItem` / `runFluidTransition`（React 19.3 `<ViewTransition>` + `startTransition` + `addTransitionType`） | 承载作品流排序切换、`grid / list / tile` 三态布局变换、稍后再看移除与条目增删；每个列表项紧贴真实 DOM 节点声明具键 `<ViewTransition default="none">`，默认单屏上限 `24` 项（超限自动降级避免大列表截图掉帧），避免后台静默刷新误触发过渡。 |
-| 内禀高度动态伸缩 | `CollapsibleRegion`（零回流抖动高度呼吸） | 承载 `<Field>` 校验错误文案显现、顶部激活过滤横幅插入与可收起提示块；基于 `grid-template-rows: 0fr ↔ 1fr` 与透明度同步展开收拢，折叠态自动冻结最后一帧文案并施加 `inert` 隔离键盘焦点。 |
-| 跨路由钻取与封面衔接 | `SharedStageElement`（运行期唯一名守卫 + 后退手势旁路） | 列表卡片封面与详情主舞台通过具名 `<ViewTransition share="morph" default="none">` 衔接；运行期计数表确保全文档同一时刻同名实例唯一，并在 `DesignSystemRuntimeConfig.shouldBypassViewTransition`（由 `NavigationPort` 桥接 `popstate` 历史回退或边缘侧滑返回）触发时自动瞬切旁路，消除二次过渡重影。 |
-| 非对称施力与按住蓄力 | 非对称按下/松开时序与 `HoldButton` | 常规控件按下阶段以 `95ms` 快速贴合指尖下沉，松手阶段以 `240ms` 柔韧回位；中高频防误触动作（如清空稍后再看队列、重置画布）支持免弹窗按住蓄力确认（支持指针与键盘 `Space / Enter` 长按，默认 `850ms` 慢速柔光推进充能，中途松手 `160ms` 快速归零）。 |
+| 同位离散状态更替 | `MorphSwap`（光学微模糊原位形变） | 承载按钮常态文案与加载旋转器、复制图标与回执文案双态、矢量状态图标（`AnimatedStateIcon`）及通知状态流转；初次挂载 `0ms` 静态直出，状态切换采用 `150ms ~ 190ms` 透明度、微缩放（`0.94 → 1`）与瞬态微模糊（`blur(1.5px) → none`）柔和桥接，稳态零 `filter` 残留。 |
+| 舞台提示与流式视线阶梯 | `BlockingAlertShell`（`AlertModal` / `AlertDialog`）及卡片流阶梯入场 | 顺应阅读视线节拍展开：外框舒展同时圆形语义图标弹入（`0ms`）→ 标题自右侧轻快滑入（`~70ms`）→ 正文与底栏操作按钮错落滑入（`~140ms`），配合 `--dkf-ease-out-max` 首帧即刻响应；关窗时剥离入场延迟，直走 `--dkf-ease-in-fast` 利落快收。 |
+| 锚定浮层揭开与数字翻牌 | 卷轴揭开下拉/气泡层 + 滚轮翻牌计数器 | 下拉菜单、选择器与气泡浮窗顺沿 `data-side` 锚点做卷轴揭开式舒展与条目顺滑落位（亚克力外壳保持静态圆角）；互动计数、`Pagination` 页码与时间码结合 `tabular-nums` 等宽锚定与纵向滚轮翻牌（Odometer）传达增减脉搏。 |
+| 集合排序、视图切换与增删 | `FluidCollection` / `FluidItem` / `runFluidTransition`（React 19.3 `<ViewTransition>` + `startTransition` + `addTransitionType`） | 承载作品流排序切换、`grid / list / tile` 三态布局变换、稍后再看移除与标签增删；每个列表项紧贴真实 DOM 节点声明具键 `<ViewTransition default="none">`，默认单屏上限 `24` 项（超限自动平滑降级以保护帧率），避免后台静默刷新误触发位移。 |
+| 内禀高度动态呼吸 | `CollapsibleRegion`（零回流抖动高度伸缩） | 承载 `<Field>` 校验错误文案显现、顶部激活过滤横幅插入与可收起面板；基于 `grid-template-rows: 0fr ↔ 1fr` 与透明度同步展开收拢，折叠态自动冻结离场文案并施加 `inert` 隔离键盘焦点。 |
+| 跨路由钻取与封面衔接 | `SharedStageElement`（运行期唯一名守卫 + 后退手势旁路） | 列表卡片封面与详情主舞台通过具名 `<ViewTransition share="morph" default="none">` 衔接；运行期计数表确保全文档同一时刻同名实例唯一，并在 `DesignSystemRuntimeConfig.shouldBypassViewTransition`（由 `NavigationPort` 桥接 `popstate` 历史回退或边缘侧滑返回）触发时自动瞬切旁路，避免手势完成后重演二次过渡。 |
+| 非对称施力、触底收影与蓄力 | 非对称按压时序、触底收影与 `HoldButton` | 常规控件按下 `95ms` 快沉贴手（实心按钮同步收拢底影实现触底反馈）、松手 `240ms` 柔韧回弹；中高频防手滑动作（如清空稍后再看队列、重置画布）支持免弹窗按住蓄力确认（兼容指针与键盘 `Space / Enter` 长按，默认 `850ms` 柔光推进充能，中途松手 `160ms` 快退归零）。 |
 
-## 三级表面海拔、容器查询与版式节奏
+## 三级表面纵深、微排版张力与容器查询自治
 
-1. **三级表面海拔上限**：同一视线纵深最多允许三层表面——**L0 纯净主画布**（浅色 `#ffffff` / 深色 `#141416`，信息流卡片静息态零底框直接呼吸于画布之上）→ **L1 轻分区或悬浮表面**（`--dkf-surface-subtle` 页头/空状态块、悬停浮起的白底卡片或 `.dkf-acrylic` 浮岛）→ **L2 内凹控件槽**（`--dkf-inset-bg` 输入槽、分段轨与标签胶囊）。禁止在 L1 区块内部继续层层套嵌带独立背景与投影的 L1 子卡片；同层信息分组依靠留白间距比例（小标题与下方内容间距紧密于与上方区块间距）和字重对比界定。
-2. **主次编辑栅格与装饰水印节制**：发现流与专题页支持主推焦点位与常规网格的尺度对比，并在各响应式列数下保持几何边界闭合；正式业务视图严格节制大写装饰水印（`SectionHeader watermark` 单屏仅用于核心主分区点睛，不在每个常规列表头重复铺排）。
-3. **组件级 `@container` 容器查询自治**：可跨场景复用的内容卡片、评论区与筛选工具条基于父容器内联宽度（`container-type: inline-size` 与 `@container`）自适应横竖排布与元数据密度，确保同一组件挂载于主舞台、详情页右侧窄栏或 `Drawer` 抽屉内均不挤压破版；设计系统之外避免散落内联魔法字号与间距样式。
+1. **三级表面海拔纵深**：同一视线纵深保持在三层表面以内——**L0 纯净主画布**（浅色 `#ffffff` / 深色 `#141416`，信息流作品卡静息态零底框直接融于纯白画布呼吸）→ **L1 轻分区或悬浮表面**（`--dkf-surface-subtle` 页头/空状态块、悬停浮起的柔白卡片或 `.dkf-acrylic` 浮岛）→ **L2 内凹控件槽**（`--dkf-inset-bg` 输入槽、开关轨、分段槽与标签胶囊）。L1 区块内部不再层层套嵌带独立背景与阴影的 L1 子卡片，依靠留白疏密比例（小标题距下方所属内容的间距明显紧密于距上方相邻区块的间距）塑造清爽通透的呼吸感。
+2. **主次版式节奏与分区标题精神气**：发现流与专题页通过主推焦点位与常规网格的尺度反差建立视觉中心，并在各响应式断点下保持栅格几何边界严整闭合；分区小标题（`SectionHeader`）以**主题色矢量图标 + 主题色粗体标题 + 柔和胶囊计数/状态角标**提亮区块节奏，核心主舞台标题则融入克制的**微斜切字姿与镂空描边副标（`watermark`）**立住精神气（单屏核心主分区点睛，不在每个常规次级列表头机械重复）。
+3. **组件级 `@container` 容器查询自治**：跨场景复用的内容卡片、评论区与筛选工具条基于父容器内联宽度（`container-type: inline-size` 与 `@container`）自适应横竖排布与元数据密度，使同一组件挂载于主舞台宽格、详情页右侧窄栏或 `Drawer` 抽屉内均自然舒展合身。
 
-## 复合插槽多体裁卡片与主动作热区铺满
+## 复合插槽多体裁卡片、主热区铺满与焦点礼让
 
-社区内容涵盖视频、多图插画集、专栏长文与音频合成器工程等多类媒介，内容卡片遵循两条组合契约：
+社区内容涵盖视频、多图插画集、专栏长文与音频合成器工程等多类媒介，`ThumbCard` 通过复合插槽与细腻的焦点礼让兼顾丰富体裁与清晰交互：
 
-- **复合插槽与多体裁扩展**：`ThumbCard` 支持 `video`（时长与断点续播条 `resumeProgress`）、`illustration`（图集页数 `pageCount`）、`article`（阅读耗时 `readTimeText`）与 `audio`（无损规格与时长 `audioSpecText`）四类媒介体裁，通过封面舞台、角标槽、右上快捷动作、正文摘要、标签组与底部交互指标组合装配，不在单一卡片上堆砌互斥布尔开关。
-- **主动作热区铺满（Stretched Primary Action）**：外层保持纯净 `<article>` 语义容器（**禁止在包含内部操作按钮的卡片外层挂载 `role="button"` 或外层 `<button>`**）；主标题内的触发按钮（挂载 `data-dkf-ripple-passthrough="true"` 将整卡水波纹交还外层媒体覆盖层）通过 `::after` 伪元素铺满整卡点击热区，标题省略裁切收敛在内部 `.dkf-thumb-card__title-clamp` 节点以防裁死热区；右上角收藏按钮、作者触发器与更多菜单作为平级兄弟按钮提升局部 `z-index`（`>= 4`），保障屏幕阅读器与键盘 `Tab` 顺序清晰无冲突。
+- **复合插槽与多体裁扩展**：`ThumbCard` 支持 `video`（时长与断点续播条 `resumeProgress`）、`illustration`（图集页数 `pageCount`）、`article`（阅读耗时 `readTimeText`）与 `audio`（无损规格与时长 `audioSpecText`）四类媒介体裁，由封面舞台、角标槽、右上快捷动作、正文摘要、标签组与底部创作者/互动指标按需拼装，无需在单一组件上堆砌繁琐的互斥布尔分支。
+- **主动作热区铺满（Stretched Primary Action）与无障碍平级结构**：外层采用语义 `<article>` 容器（不在含子按钮的卡片外层挂 `role="button"` 或外层 `<button>`，避免屏幕阅读器压平内部控件或引发键盘双重抢焦）；主标题内的触发按钮（挂载 `data-dkf-ripple-passthrough="true"` 将整卡水波纹委托给媒体覆盖层）通过 `::after` 伪元素铺满整卡点击热区，多行省略裁切收敛在内部 `.dkf-thumb-card__title-clamp` 节点以防裁切伪元素热区；右上角收藏按钮、创作者入口与更多菜单作为平级兄弟节点抬高局部 `z-index`（`>= 4`），独立响应点击与键盘 `Tab` 漫游。
+- **融白轻浮与创作者子区域焦点礼让（Focus Deference）**：作品卡在静息态零边框融于纯白画布；细指针悬停整卡时轻盈上浮 `-6px`，浮现柔白底面、银灰空气柔影（`--dkf-shadow-card-hover`）并将主标题点亮为主题色（`--dkf-accent-text`）；当指针进一步移入卡片内的创作者头像/昵称等独立子交互区域时，主标题自动礼让退回常规墨水色，让用户一眼看清“此时点击将访问创作者而非打开主作品”。
 
-## 五语种地区字族路由、微排版与局部钳制封面氛围
+## 五语种字族路由、社区温度与局部钳制封面氛围
 
-1. **按 `:lang()` 分流中日韩地区首选字族**：根文档或局部预览容器根据 `:lang(zh-Hans)`、`:lang(zh-Hant)`、`:lang(ja)`、`:lang(ko)` 与 `:lang(en)` 自动匹配对应地区首选无衬线字族栈，避免全站共用简体中文优先字体栈导致日文、繁中与韩文汉字渲染为异体字形；正文开启 `text-autospace: normal` 中西文微间距，标题开启 `text-wrap: balance`，多行说明开启 `text-wrap: pretty` 防止单字孤行；`<head>` 随明暗主题动态同步 `<meta name="theme-color">`。
-2. **局部钳制封面氛围作用域（`CoverAtmosphereScope` + `deriveClampedCoverAtmosphere`）**：从作品封面或创作者头图提取代表色时，在 `OKLCH` 空间强制钳制明度（浅色 `L ∈ [0.58, 0.76]` / 深色 `L ∈ [0.62, 0.78]`）与彩度（`C ∈ [0.06, 0.16]`，低彩度灰图 `C < 0.025` 自动回退当前主题主色），仅在局部容器写入 `--dkf-local-*` 变量驱动柔和环境光晕与局部强调，绝不写回 `:root` 污染全局 `--dkf-bg` 纯白画布。
+1. **按 `:lang()` 路由中日韩地区正统字族与居中标点**：根文档或局部预览容器根据 `:lang(zh-Hans)`、`:lang(zh-Hant)`、`:lang(ja)`、`:lang(ko)` 与 `:lang(en)` 自动匹配对应地区首选无衬线字族栈，消除日文、繁中与韩文汉字退化为简中异体字形的违和感；中日文省略号统一采用垂直居中的 `⋯⋯`，正文开启 `text-autospace: normal` 中西文微间距，标题开启 `text-wrap: balance`，多行说明开启 `text-wrap: pretty`；输入框配有柔和渐变的主题色呼吸光标，配合主题色文本选区（`::selection`）、颜文字选择器（`EmojiKaomojiPicker`）以及角落半透装饰大图标（`ShadingIcon` 16 步弹性旋转），把鲜活亲切的二次元社区温度融入日常读写细节。
+2. **局部钳制封面氛围作用域（`CoverAtmosphereScope` + `deriveClampedCoverAtmosphere`）**：从作品封面或创作者头图提取代表色时，在 `OKLCH` 空间钳制明度（浅色 `L ∈ [0.58, 0.76]` / 深色 `L ∈ [0.62, 0.78]`）与彩度（`C ∈ [0.06, 0.16]`，低彩度灰图 `C < 0.025` 自动回退当前主题主色），仅在局部容器写入 `--dkf-local-*` 变量烘托局部空气柔光与进度强调，保持根级 `--dkf-bg` 纯白画布清澈无染。
 
 ## 异步感知延迟、`1:1` 骨架守恒与乐观回滚
 
-1. **快请求防频闪窗口（`useSpinDelay`）**：`Button onAsyncClick` 与 `TopRouteProgressBar` 在 `120ms` 瞬时感知阈值内完成时静默直出结果，不闪现单帧旋转器或进度条；一旦超过阈值进入可见加载态，至少驻留 `260ms` 再平滑收起。
-2. **三态骨架 `1:1` 盒模型守恒**：`SkeletonThumbCard` 在 `grid`、`list` 与 `tile` 三种视图模式下与真实 `ThumbCard` 精确对齐容器内边距、封面宽度比例及标题与元数据行高总和，确保数据水合替换瞬间 `0px` 纵向与横向跳动。
-3. **高频表态 `0ms` 乐观更新（`useOptimisticToggle`）与脏表单双路径退出**：点赞、收藏、关注与稍后再看在点击当帧即刻乐观更新并合并快速连点，后台请求失败时平缓回滚并弹出带“重试”动作的非阻断 `Toast`；开启 `unsavedChanges` 的 `Dialog` 与 `Drawer` 在误触外部遮罩或按 `Esc` 时触发钟摆/轴向微震防误关，而在用户显式点击右上角关闭按钮时通过 `DesignSystemRuntimeConfig.confirmDiscardChanges`（或内置 `AlertDialog` 兜底）唤起放弃未保存草稿确认，确保用户始终拥有明确退出路径。
+1. **快请求防频闪窗口（`useSpinDelay`）**：`Button onAsyncClick` 与 `TopRouteProgressBar` 在 `120ms` 瞬时感知阈值内完成时直接呈现结果，不闪现单帧旋转器或顶栏进度条；超过阈值进入可见加载态后至少驻留 `260ms` 再平滑收起。
+2. **三态骨架 `1:1` 盒模型守恒**：`SkeletonThumbCard` 在 `grid`、`list` 与 `tile` 三种视图模式下与真实 `ThumbCard` 精确对齐容器内边距、封面宽高比及标题与元数据行高总和，保证数据水合替换瞬间 `0px` 布局跳动。
+3. **高频表态 `0ms` 乐观更新（`useOptimisticToggle`）与脏表单双路径退出**：点赞、收藏、关注与稍后再看在点击当帧即刻乐观生效并合并快速连点，后台请求失败时平缓回滚并弹出带原位“重试”的非阻断 `Toast`；开启 `unsavedChanges` 的 `Dialog` 与 `Drawer` 在误触外部遮罩或按 `Esc` 时触发钟摆摇晃或轴向微震保护草稿，而在用户主动点击右上角关闭按钮（`×`）时经 `DesignSystemRuntimeConfig.confirmDiscardChanges`（或内置 `AlertDialog` 兜底）顺畅唤起放弃草稿确认，确保用户始终拥有清晰可控的退出路径。
 
-## 双轨减弱动效、高频事件性能与跨宿主顶栏预留
+## 双轨减弱动效、高频指针性能与跨宿主顶栏预留
 
-- **双轨 `reduced-motion` 语义降级**：命中 `:root[data-reduced-motion='true']` 或 `@media (prefers-reduced-motion: reduce)` 时，剥离空间位移、弹簧过冲、钟摆摇晃、圆切扩散、级联延迟与礼花粒子，同时保留 `120ms` 原地透明度/色彩确认，并**完整保活功能性加载旋转器、温和呼吸的不定态进度条（`dkf-reduced-pulse`）与通知倒计时条**（禁止使用全局 `0.01ms` 单次迭代一刀切冻死在途状态指示）。
-- **高频指针路径零重渲染风暴**：`Slider` 常规模式仅经 `pointerenter / pointerleave` 控制提示显隐，保持零 `pointermove` 重渲染；游标跟随气泡（`tooltip="cursor"`）直接用 `ref` 更新横坐标，仅在步进量化值真正变化时更新气泡文本。
-- **跨宿主视口几何预留**：`CommunityAppShell` 读取 `ViewportPort.getWindowChromeMetrics()` 并仅在局部 `.dkf-shell` 容器写入 `--dkf-window-titlebar-inset` 与左右窗口控件避让变量（叠加 `env(safe-area-inset-top)`），使 Web、桌面无边框窗口与移动端共享同一套顶栏布局且不污染根文档行内样式。
+- **双轨 `reduced-motion` 语义降级**：命中 `:root[data-reduced-motion='true']` 或 `@media (prefers-reduced-motion: reduce)` 时，收起空间位移、弹簧过冲、钟摆摇晃、圆切扩散、阶梯延迟与礼花粒子，同时保留 `120ms` 原地透明度/色彩确认，并**完整保活功能性加载旋转器、温和呼吸的不定态进度条（`dkf-reduced-pulse`）与通知倒计时条**，避免通配符 `0.01ms` 单次冻结把正在加载的进度条卡成看似已完成的静止色块。
+- **高频指针路径零重渲染风暴**：开关圆球、分段滑块、模态标题栏与滑轨在跟手拖拽热路径中直接以指针捕获与几何偏移驱动位置；`Slider` 常规悬停模式仅经 `pointerenter / pointerleave` 控制提示显隐，游标跟随气泡（`tooltip="cursor"`）直接用 `ref` 更新横坐标、仅在量化步进值真正变化时才更新气泡文本。
+- **跨宿主视口几何预留**：`CommunityAppShell` 读取 `ViewportPort.getWindowChromeMetrics()` 并仅在局部 `.dkf-shell` 容器写入 `--dkf-window-titlebar-inset` 与左右窗口控件避让变量（叠加 `env(safe-area-inset-top)`），使 Web、桌面无边框窗口与移动端共享同一套顶栏布局且保持根文档属性干净。
