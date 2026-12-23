@@ -1068,4 +1068,257 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
 
     expect(errors).toEqual([])
   })
+
+  test('verifies genuine two-tone AlertModal tray & staged choreography, solid button active shadow collapse, Switch/Segmented/Dialog 1:1 pointer drag, background Dialog deference, RollingNumber demo, and ThumbCard focus deference', async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on('pageerror', err => errors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/dev/components', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
+
+    const extractAlpha = (rgba: string) => {
+      const m = rgba.match(/rgba?\([^,]+,[^,]+,[^,]+(?:,\s*([0-9.]+))?\)/)
+      return m ? (m[1] !== undefined ? Number(m[1]) : 1) : -1
+    }
+
+    // 1. AlertModal genuine two-tone borderless tray (Light & Dark) + staged entrance timing + fast exit frame
+    for (const theme of ['light', 'dark'] as const) {
+      if (theme === 'dark') {
+        await page.getByTestId('theme-toggle-btn').click()
+        await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
+        await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+      }
+      await page.getByTestId('open-long-alert-btn').scrollIntoViewIfNeeded()
+      await page.getByTestId('open-long-alert-btn').click()
+      const alertModal = page.getByTestId('shell-alert-modal')
+      await expect(alertModal).toBeVisible()
+
+      const trayAudit = await alertModal.evaluate(el => {
+        const scroll = el.querySelector('.dkf-alert-modal__scroll') as HTMLElement
+        const body = el.querySelector('.dkf-alert-modal__body') as HTMLElement
+        const icon = el.querySelector('.dkf-alert-modal__icon') as HTMLElement
+        const title = el.querySelector('.dkf-alert-modal__title') as HTMLElement
+        const desc = el.querySelector('.dkf-alert-modal__desc') as HTMLElement
+        const footer = el.querySelector('.dkf-alert-modal__footer') as HTMLElement
+        const footerEnd = el.querySelector('.dkf-alert-modal__footer-end') as HTMLElement
+        return {
+          modalBg: getComputedStyle(el).backgroundColor,
+          scrollBg: getComputedStyle(scroll).backgroundColor,
+          scrollShadow: getComputedStyle(scroll).boxShadow,
+          scrollBorder: getComputedStyle(scroll).borderBottomWidth,
+          bodyAnim: getComputedStyle(body).animationName,
+          footerAnim: getComputedStyle(footer).animationName,
+          iconDelay: getComputedStyle(icon).animationDelay,
+          titleDelay: getComputedStyle(title).animationDelay,
+          descDelay: getComputedStyle(desc).animationDelay,
+          footerEndDelay: getComputedStyle(footerEnd).animationDelay,
+          titleTiming: getComputedStyle(title).animationTimingFunction,
+        }
+      })
+
+      const modalAlpha = extractAlpha(trayAudit.modalBg)
+      const scrollAlpha = extractAlpha(trayAudit.scrollBg)
+      expect(scrollAlpha - modalAlpha, `${theme} two-tone tray alpha separation`).toBeGreaterThanOrEqual(0.16)
+      expect(trayAudit.scrollShadow).not.toBe('none')
+      expect(trayAudit.scrollBorder).toBe('0px')
+      expect(trayAudit.bodyAnim).toBe('dkf-alert-body-in')
+      expect(trayAudit.footerAnim).toBe('dkf-alert-footer-in')
+      expect(trayAudit.iconDelay).toBe('0s')
+      expect(trayAudit.titleDelay).toBe('0.07s')
+      expect(trayAudit.descDelay).toBe('0.14s')
+      expect(trayAudit.footerEndDelay).toBe('0.14s')
+      expect(trayAudit.titleTiming).toContain('cubic-bezier(0, 0, 0, 1)')
+
+      // Capture mid-exit frame on close
+      await page.evaluate(() => {
+        const popup = document.querySelector('[data-testid="shell-alert-modal"]') as HTMLElement | null
+        const samples: Array<{ pointerEvents: string; timing: string }> = []
+        ;(window as unknown as { __dkfAlertExitLog?: typeof samples }).__dkfAlertExitLog = samples
+        if (!popup) return
+        const record = () => {
+          if (!popup.isConnected) return
+          if (popup.hasAttribute('data-ending-style')) {
+            const cs = getComputedStyle(popup)
+            samples.push({ pointerEvents: cs.pointerEvents, timing: cs.transitionTimingFunction })
+          }
+        }
+        const mo = new MutationObserver(record)
+        mo.observe(popup, { attributes: true })
+        const tick = () => {
+          record()
+          if (popup.isConnected) requestAnimationFrame(tick)
+          else mo.disconnect()
+        }
+        requestAnimationFrame(tick)
+      })
+      await page.getByTestId('shell-alert-modal-ack').click()
+      await expect(alertModal).toBeHidden()
+      const exitLog = await page.evaluate(
+        () => (window as unknown as { __dkfAlertExitLog?: Array<{ pointerEvents: string; timing: string }> }).__dkfAlertExitLog ?? [],
+      )
+      expect(exitLog.length).toBeGreaterThan(0)
+      for (const s of exitLog) {
+        expect(s.pointerEvents).toBe('none')
+        expect(s.timing).toContain('cubic-bezier(0.6, 0, 1, 0.8)')
+      }
+    }
+    // Restore light mode and wait for circular ViewTransition to finish before pointer-press tests
+    await page.getByTestId('theme-toggle-btn').click()
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+
+    // 2. Solid primary & danger buttons collapse box-shadow to none on active press (bottom-out shadow collapse)
+    for (const btnSelector of [
+      '[data-testid="section-actions"] .dkf-btn--filled:not(.dkf-btn--sev-warning):not(.dkf-btn--sev-danger):not(:disabled)',
+      '[data-testid="section-actions"] .dkf-btn--filled.dkf-btn--sev-danger:not(:disabled)',
+    ]) {
+      const btn = page.locator(btnSelector).first()
+      await btn.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      const restShadow = await btn.evaluate(el => getComputedStyle(el).boxShadow)
+      expect(restShadow).not.toBe('none')
+      const b = await btn.boundingBox()
+      expect(b).not.toBeNull()
+      await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2)
+      await page.mouse.down()
+      await expect
+        .poll(() => btn.evaluate(el => getComputedStyle(el).boxShadow))
+        .toBe('none')
+      await page.mouse.up()
+    }
+
+    // 3. Switch thumb 1:1 horizontal pointer drag-follow + magnetic snap
+    const dragSwitch = page.locator('[data-testid="section-selection"] .dkf-switch:not(:disabled)').first()
+    await dragSwitch.scrollIntoViewIfNeeded()
+    const swBefore = await dragSwitch.getAttribute('aria-checked')
+    const swBox = await dragSwitch.boundingBox()
+    expect(swBox).not.toBeNull()
+    const swStartX = swBefore === 'true' ? swBox!.x + swBox!.width - 6 : swBox!.x + 6
+    const swEndX = swBefore === 'true' ? swBox!.x + 4 : swBox!.x + swBox!.width - 4
+    await page.mouse.move(swStartX, swBox!.y + swBox!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(swEndX, swBox!.y + swBox!.height / 2, { steps: 6 })
+    await page.mouse.up()
+    await expect(dragSwitch).toHaveAttribute('aria-checked', swBefore === 'true' ? 'false' : 'true')
+
+    // 4. Segmented sliding thumb 1:1 horizontal pointer drag-follow + magnetic snap
+    const seg = page.getByTestId('playground-card-layout-switch')
+    await seg.scrollIntoViewIfNeeded()
+    await page.getByTestId('playground-card-layout-switch-list').click()
+    await expect(page.getByTestId('playground-card-layout-switch-list')).toHaveAttribute('aria-checked', 'true')
+    const listBox = await page.getByTestId('playground-card-layout-switch-list').boundingBox()
+    const tileBox = await page.getByTestId('playground-card-layout-switch-tile').boundingBox()
+    expect(listBox).not.toBeNull()
+    expect(tileBox).not.toBeNull()
+    await page.mouse.move(listBox!.x + listBox!.width / 2, listBox!.y + listBox!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(tileBox!.x + tileBox!.width / 2, tileBox!.y + tileBox!.height / 2, { steps: 8 })
+    await page.mouse.up()
+    await expect(page.getByTestId('playground-card-layout-switch-tile')).toHaveAttribute('aria-checked', 'true')
+    await page.getByTestId('playground-card-layout-switch-grid').click()
+
+    // 5. Desktop Dialog title-bar 1:1 drag via standalone CSS translate + background deference + no mid-exit center snap
+    await page.getByTestId('open-demo-dialog-btn').scrollIntoViewIfNeeded()
+    await page.getByTestId('open-demo-dialog-btn').click()
+    const dialog = page.getByTestId('playground-demo-dialog')
+    const header = page.getByTestId('playground-demo-dialog-header')
+    await expect(dialog).toBeVisible()
+    const beforeBox = await dialog.boundingBox()
+    const headerBox = await header.boundingBox()
+    expect(beforeBox).not.toBeNull()
+    expect(headerBox).not.toBeNull()
+    await page.mouse.move(headerBox!.x + 80, headerBox!.y + 18)
+    await page.mouse.down()
+    await page.mouse.move(headerBox!.x + 170, headerBox!.y + 78, { steps: 6 })
+    await page.mouse.up()
+    const afterBox = await dialog.boundingBox()
+    expect(afterBox).not.toBeNull()
+    expect(Math.round(afterBox!.x - beforeBox!.x)).toBeGreaterThanOrEqual(75)
+    expect(Math.round(afterBox!.y - beforeBox!.y)).toBeGreaterThanOrEqual(45)
+
+    // Enable unsavedChanges & trigger foreground discard AlertDialog -> background Dialog enters optical deference
+    await page.getByTestId('dialog-unsaved-switch').click()
+    await page.getByTestId('playground-demo-dialog-close').click()
+    const confirmModal = page.getByTestId('shell-confirm-dialog')
+    await expect(confirmModal).toBeVisible()
+    await expect
+      .poll(() => dialog.evaluate(el => Number.parseFloat(getComputedStyle(el).opacity)))
+      .toBeLessThan(0.9)
+
+    // Record mid-exit drag offset on Dialog while closing via confirm -> must NOT jump back to 0px mid-exit
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="playground-demo-dialog"]') as HTMLElement | null
+      const samples: string[] = []
+      ;(window as unknown as { __dkfDlgExitDrag?: string[] }).__dkfDlgExitDrag = samples
+      if (!el) return
+      const record = () => {
+        if (!el.isConnected) return
+        if (el.hasAttribute('data-ending-style')) {
+          samples.push(el.style.getPropertyValue('--dkf-dialog-drag-x'))
+        }
+      }
+      const mo = new MutationObserver(record)
+      mo.observe(el, { attributes: true })
+      const tick = () => {
+        record()
+        if (el.isConnected) requestAnimationFrame(tick)
+        else mo.disconnect()
+      }
+      requestAnimationFrame(tick)
+    })
+    await page.getByTestId('shell-confirm-dialog-confirm').click()
+    await expect(dialog).toBeHidden()
+    const dlgExitDrags = await page.evaluate(
+      () => (window as unknown as { __dkfDlgExitDrag?: string[] }).__dkfDlgExitDrag ?? [],
+    )
+    expect(dlgExitDrags.length).toBeGreaterThan(0)
+    for (const dx of dlgExitDrags) {
+      expect(dx).not.toBe('')
+      expect(dx).not.toBe('0px')
+    }
+
+    // 6. RollingNumber playground showcase (compact count & timecode) + ThumbCard creator focus deference
+    const rollDemo = page.getByTestId('playground-rolling-number-demo')
+    await rollDemo.scrollIntoViewIfNeeded()
+    await expect(page.getByTestId('playground-rolling-compact')).toHaveText('12.8万')
+    await expect(page.getByTestId('playground-rolling-timecode')).toHaveText('04:18')
+    await page.getByTestId('playground-rolling-inc').click()
+    await expect(page.getByTestId('playground-rolling-compact')).toHaveText('12.9万')
+    await expect(page.getByTestId('playground-rolling-timecode')).toHaveText('04:19')
+    await expect(page.getByTestId('playground-rolling-timecode')).toHaveAttribute('data-roll-direction', 'up')
+    await page.getByTestId('playground-rolling-dec').click()
+    await expect(page.getByTestId('playground-rolling-compact')).toHaveText('12.8万')
+    await expect(page.getByTestId('playground-rolling-timecode')).toHaveText('04:18')
+    await expect(page.getByTestId('playground-rolling-timecode')).toHaveAttribute('data-roll-direction', 'down')
+
+    const pgCard = page.getByTestId('playground-thumb-card-1')
+    await pgCard.scrollIntoViewIfNeeded()
+    const pgCover = await pgCard.locator('.dkf-thumb-card__cover').boundingBox()
+    const pgCreator = await page.getByTestId('playground-thumb-card-1-creator').boundingBox()
+    expect(pgCover).not.toBeNull()
+    expect(pgCreator).not.toBeNull()
+    await page.mouse.move(pgCover!.x + pgCover!.width * 0.4, pgCover!.y + pgCover!.height * 0.5)
+    await expect
+      .poll(() => pgCard.locator('.dkf-thumb-card__title').evaluate(el => getComputedStyle(el).color))
+      .toBe('rgb(240, 110, 142)')
+    await page.mouse.move(pgCreator!.x + pgCreator!.width * 0.5, pgCreator!.y + pgCreator!.height * 0.5)
+    await expect
+      .poll(() => pgCard.locator('.dkf-thumb-card__title').evaluate(el => getComputedStyle(el).color))
+      .toBe('rgb(31, 35, 40)')
+
+    // 7. DropdownMenu does NOT carry data-instant="true" (scroll-unroll active)
+    await page.getByTestId('open-dropdown-menu-btn').scrollIntoViewIfNeeded()
+    await page.getByTestId('open-dropdown-menu-btn').click()
+    const ddMenu = page.getByTestId('playground-dropdown-menu')
+    await expect(ddMenu).toBeVisible()
+    await expect(ddMenu).not.toHaveAttribute('data-instant', 'true')
+    await page.keyboard.press('Escape')
+
+    expect(errors).toEqual([])
+  })
 })

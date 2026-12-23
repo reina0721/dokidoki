@@ -309,23 +309,50 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     const lightCard = page.getByTestId('scheme-card-light')
     const lightCardBox = await lightCard.boundingBox()
     expect(lightCardBox).not.toBeNull()
+    await page.evaluate(() => {
+      const samples: Array<{ readonly oldClip: string; readonly newClip: string }> = []
+      ;(window as unknown as { __dkfModalVtSamples?: typeof samples; __dkfModalVtStop?: boolean }).__dkfModalVtSamples =
+        samples
+      ;(window as unknown as { __dkfModalVtStop?: boolean }).__dkfModalVtStop = false
+      const sample = () => {
+        const root = document.documentElement
+        if (root.dataset.vtRunning === 'true') {
+          const oldClip = getComputedStyle(root, '::view-transition-old(root)').clipPath
+          const newClip = getComputedStyle(root, '::view-transition-new(root)').clipPath
+          if (/circle\([\d.]+px at [\d.]+px [\d.]+px\)/.test(newClip)) {
+            samples.push({ oldClip, newClip })
+          }
+        }
+        if (!(window as unknown as { __dkfModalVtStop?: boolean }).__dkfModalVtStop) {
+          requestAnimationFrame(sample)
+        }
+      }
+      requestAnimationFrame(sample)
+    })
     await lightCard.click()
-    await page.waitForTimeout(100)
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
+    const modalSamples = await page.evaluate(() => {
+      ;(window as unknown as { __dkfModalVtStop?: boolean }).__dkfModalVtStop = true
+      return (
+        (
+          window as unknown as {
+            __dkfModalVtSamples?: Array<{ readonly oldClip: string; readonly newClip: string }>
+          }
+        ).__dkfModalVtSamples ?? []
+      )
+    })
     if (browserName === 'chromium' && lightCardBox) {
-      const modalSpread = await page.evaluate(() => ({
-        oldClip: getComputedStyle(document.documentElement, '::view-transition-old(root)').clipPath,
-        newClip: getComputedStyle(document.documentElement, '::view-transition-new(root)').clipPath,
-      }))
-      expect(modalSpread.oldClip).toBe('none')
-      const m = /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(modalSpread.newClip)
+      expect(modalSamples.length).toBeGreaterThan(0)
+      const lastSample = modalSamples[modalSamples.length - 1]!
+      expect(lastSample.oldClip).toBe('none')
+      const m = /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/.exec(lastSample.newClip)
       expect(m).not.toBeNull()
       const cx = lightCardBox.x + lightCardBox.width / 2
       const cy = lightCardBox.y + lightCardBox.height / 2
       expect(Math.abs(Number(m?.[2] ?? 0) - cx)).toBeLessThanOrEqual(45)
       expect(Math.abs(Number(m?.[3] ?? 0) - cy)).toBeLessThanOrEqual(45)
     }
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.vtRunning ?? null)).toBeNull()
   })
 
   test('keeps 390x844 mobile viewport overflow-free with centered floating safe-area bottom Dock', async ({
@@ -722,5 +749,95 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     expect(mobile375.searchWidth).toBeGreaterThanOrEqual(100)
 
     expect(errors).toEqual([])
+  })
+
+  test('verifies ThumbCard creator focus deference, SectionHeader restrained watermark & accent typography, home RollingNumber cheer & Pagination, settings gear activation spin, and CJK centered ellipsis', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
+
+    // 1. Locale ellipsis calibration: English uses Latin `…`, switching to zh-Hans uses CJK vertically centered `⋯⋯`
+    await page.getByTestId('locale-popover-trigger').click()
+    await page.getByTestId('locale-menu-zh-Hans').click()
+    await expect(page.getByTestId('shell-search-input')).toHaveAttribute('placeholder', /⋯⋯/)
+
+    // 2. Primary stage SectionHeader displays accent-bold title + hollow-stroke DISCOVER watermark;
+    //    secondary nav sections stay clean without repetitive watermarks
+    const primaryHeader = await page.evaluate(() => {
+      const title = document.querySelector('.dkf-section-header__title') as HTMLElement | null
+      const watermark = document.querySelector('.dkf-section-header__watermark') as HTMLElement | null
+      const accentText = getComputedStyle(document.documentElement).getPropertyValue('--dkf-accent-text').trim()
+      return {
+        titleColor: title ? getComputedStyle(title).color : '',
+        watermarkText: watermark?.textContent?.trim() ?? '',
+        watermarkCount: document.querySelectorAll('.dkf-section-header__watermark').length,
+        accentText,
+      }
+    })
+    expect(primaryHeader.watermarkText).toBe('DISCOVER')
+    expect(primaryHeader.watermarkCount).toBe(1)
+
+    // 3. ThumbCard composite focus deference: hovering card body lights title with accent,
+    //    moving pointer onto creator sub-hotzone defers title back to normal ink (--dkf-text-1)
+    const card = page.getByTestId('work-card-sakura-express')
+    await card.scrollIntoViewIfNeeded()
+    const coverBox = await card.locator('.dkf-thumb-card__cover').boundingBox()
+    expect(coverBox).not.toBeNull()
+    await page.mouse.move(coverBox!.x + coverBox!.width * 0.4, coverBox!.y + coverBox!.height * 0.5)
+    await expect
+      .poll(() =>
+        card.locator('.dkf-thumb-card__title').evaluate(el => getComputedStyle(el).color),
+      )
+      .toBe('rgb(240, 110, 142)')
+
+    const creatorHotzone = page.getByTestId('work-creator-sakura-express')
+    const creatorBox = await creatorHotzone.boundingBox()
+    expect(creatorBox).not.toBeNull()
+    await page.mouse.move(creatorBox!.x + creatorBox!.width * 0.5, creatorBox!.y + creatorBox!.height * 0.5)
+    await expect
+      .poll(() =>
+        card.locator('.dkf-thumb-card__title').evaluate(el => getComputedStyle(el).color),
+      )
+      .toBe('rgb(31, 35, 40)')
+
+    // 4. Home spotlight RollingNumber cheer button flips up & down cleanly
+    const cheerBtn = page.getByTestId('home-spotlight-cheer-btn')
+    const cheerCount = page.getByTestId('home-spotlight-cheer-count')
+    await cheerBtn.scrollIntoViewIfNeeded()
+    await expect(cheerCount).toHaveText('1,284')
+    await cheerBtn.click()
+    await expect(cheerCount).toHaveText('1,285')
+    await expect(cheerCount).toHaveAttribute('data-roll-direction', 'up')
+    await cheerBtn.click()
+    await expect(cheerCount).toHaveText('1,284')
+    await expect(cheerCount).toHaveAttribute('data-roll-direction', 'down')
+
+    // 5. Home stage Pagination rolls active page digits cleanly
+    const pagination = page.getByTestId('home-discover-pagination')
+    await pagination.scrollIntoViewIfNeeded()
+    const rollingPage = page.getByTestId('home-discover-pagination-rolling-page')
+    await expect(rollingPage).toHaveText('1')
+    await page.getByTestId('home-discover-pagination-page-3').click()
+    await expect(rollingPage).toHaveText('3')
+    await expect(rollingPage).toHaveAttribute('data-roll-direction', 'up')
+    await page.getByTestId('home-discover-pagination-page-2').click()
+    await expect(rollingPage).toHaveText('2')
+    await expect(rollingPage).toHaveAttribute('data-roll-direction', 'down')
+
+    // 6. Settings gear trigger activates rotation when Settings Center opens
+    const gearBtn = page.getByTestId('open-appearance-btn')
+    await gearBtn.click()
+    await expect(gearBtn).toHaveAttribute('data-active', 'true')
+    await expect(page.getByTestId('appearance-modal-body')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('appearance-modal-body')).toBeHidden()
+    await expect(gearBtn).not.toHaveAttribute('data-active', 'true')
+
+    // 7. Secondary navigation section (`following`) renders crisp SectionHeader with zero watermark
+    await page.getByTestId('dock-item-following').click()
+    await expect(page.getByTestId('following-video-grid')).toBeVisible()
+    expect(await page.locator('.dkf-section-header__watermark').count()).toBe(0)
   })
 })

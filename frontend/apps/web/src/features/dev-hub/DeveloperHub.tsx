@@ -18,6 +18,7 @@ import {
   PRESET_THEME_PALETTES,
   Pagination,
   Palette,
+  RollingNumber,
   SectionHeader,
   Segmented,
   ShadingIcon,
@@ -376,7 +377,7 @@ export default function DeveloperHub() {
                     void promiseToast(
                       new Promise<string>(resolve => setTimeout(() => resolve('4K 封面已入库'), 900)),
                       {
-                        loading: '正在校验封面分辨率与色彩配置…',
+                        loading: '正在校验封面分辨率与色彩配置⋯⋯',
                         success: msg => `处理完成：${msg}`,
                         error: () => '校验失败',
                       },
@@ -419,7 +420,7 @@ export default function DeveloperHub() {
                   模拟校验失败摇头
                 </Button>
                 <Badge tone="neutral" testId="dev-hub-shake-counter">
-                  已触发 {shakeCount} 次
+                  已触发 <RollingNumber value={shakeCount} /> 次
                 </Badge>
               </div>
             </div>

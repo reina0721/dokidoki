@@ -5,6 +5,8 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
@@ -29,12 +31,23 @@ export interface SegmentedProps<T extends string = string> {
   readonly testId?: string
 }
 
+interface MeasuredSegmentedItem<T extends string> {
+  readonly id: T
+  readonly disabled: boolean
+  readonly left: number
+  readonly width: number
+  readonly center: number
+}
+
+const SEGMENTED_DRAG_THRESHOLD_PX = 3
+
 /**
  * KIRAKIRA `Segmented.vue`-inspired borderless recessed segmented control (`32 / 38 / 44px`):
  * - Measures real active-option subpixel `getBoundingClientRect()` geometry via `ResizeObserver`
  *   & `document.fonts.ready` (automatically RTL-safe!).
  * - Synchronized dual-layer `clip-path` inverted-ink overlay moving in exact lockstep with the thumb.
- * - Powered by O(1) document-delegated water ripples with RTL-aware keyboard arrows.
+ * - Supports `setPointerCapture` `1:1` horizontal drag-follow with position + velocity magnetic snap,
+ *   plus O(1) document-delegated water ripples and RTL-aware keyboard arrows.
  */
 export function Segmented<T extends string = string>({
   options,
@@ -47,7 +60,25 @@ export function Segmented<T extends string = string>({
   testId,
 }: SegmentedProps<T>) {
   const railRef = useRef<HTMLDivElement>(null)
+  const thumbRef = useRef<HTMLSpanElement>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const suppressClickRef = useRef(false)
+  const dragRef = useRef<{
+    pointerId: number
+    startX: number
+    lastX: number
+    lastTime: number
+    vx: number
+    dragging: boolean
+    railWidth: number
+    startCenter: number
+    minLeft: number
+    maxRight: number
+    items: readonly MeasuredSegmentedItem<T>[]
+    currentLeft: number
+    currentWidth: number
+  } | null>(null)
   const selectedIndex = Math.max(0, options.findIndex(o => o.id === value))
   const count = Math.max(1, options.length)
 
@@ -113,6 +144,194 @@ export function Segmented<T extends string = string>({
     }
   }, [measure, options])
 
+  const applyThumbGeometry = useCallback((left: number, width: number, railWidth: number) => {
+    if (thumbRef.current) {
+      thumbRef.current.style.width = `${width.toFixed(1)}px`
+      thumbRef.current.style.transform = `translate3d(${(left - 3).toFixed(1)}px, 0, 0)`
+    }
+    if (overlayRef.current) {
+      const rightInset = Math.max(3, railWidth - (left + width))
+      const leftInset = Math.max(3, left)
+      overlayRef.current.style.clipPath = `inset(3px ${rightInset.toFixed(1)}px 3px ${leftInset.toFixed(1)}px round 7px)`
+    }
+  }, [])
+
+  const handlePointerDown = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      if (disabled || event.button !== 0) return
+      const rail = railRef.current
+      if (!rail) return
+      const railRect = rail.getBoundingClientRect()
+      const railWidth = railRect.width > 0 ? railRect.width : rail.clientWidth
+      if (railWidth <= 0) return
+
+      const measuredItems: MeasuredSegmentedItem<T>[] = []
+      for (const option of options) {
+        const el = itemRefs.current[option.id]
+        if (!el) continue
+        const rect = el.getBoundingClientRect()
+        const width = rect.width > 0 ? rect.width : el.offsetWidth
+        const left = rect.width > 0 ? rect.left - railRect.left : el.offsetLeft
+        if (width <= 0) continue
+        measuredItems.push({
+          id: option.id,
+          disabled: Boolean(option.disabled),
+          left,
+          width,
+          center: left + width / 2,
+        })
+      }
+      if (measuredItems.length < 2) return
+      measuredItems.sort((a, b) => a.left - b.left)
+
+      const activeBox = measuredItems.find(item => item.id === value) ?? measuredItems[0]
+      if (!activeBox) return
+
+      const firstBox = measuredItems[0]
+      const lastBox = measuredItems[measuredItems.length - 1]
+      if (!firstBox || !lastBox) return
+
+      dragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        vx: 0,
+        dragging: false,
+        railWidth,
+        startCenter: activeBox.center,
+        minLeft: firstBox.left,
+        maxRight: lastBox.left + lastBox.width,
+        items: measuredItems,
+        currentLeft: activeBox.left,
+        currentWidth: activeBox.width,
+      }
+    },
+    [disabled, options, value],
+  )
+
+  const handlePointerMove = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      const session = dragRef.current
+      const rail = railRef.current
+      if (!session || session.pointerId !== event.pointerId || !rail) return
+
+      const deltaX = event.clientX - session.startX
+      if (!session.dragging) {
+        if (Math.abs(deltaX) <= SEGMENTED_DRAG_THRESHOLD_PX) return
+        session.dragging = true
+        rail.dataset.dragging = 'true'
+        try {
+          rail.setPointerCapture?.(event.pointerId)
+        } catch {
+          // Ignore synthetic pointers in unit tests
+        }
+      }
+
+      const now = performance.now()
+      const dt = Math.max(1, now - session.lastTime)
+      session.vx = (event.clientX - session.lastX) / dt
+      session.lastX = event.clientX
+      session.lastTime = now
+
+      const targetCenter = session.startCenter + deltaX
+      const items = session.items
+      let width = session.currentWidth
+
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (first && last) {
+        if (targetCenter <= first.center) {
+          width = first.width
+        } else if (targetCenter >= last.center) {
+          width = last.width
+        } else {
+          for (let i = 0; i < items.length - 1; i++) {
+            const leftItem = items[i]
+            const rightItem = items[i + 1]
+            if (!leftItem || !rightItem) continue
+            if (targetCenter >= leftItem.center && targetCenter <= rightItem.center) {
+              const span = Math.max(1, rightItem.center - leftItem.center)
+              const t = (targetCenter - leftItem.center) / span
+              width = leftItem.width + (rightItem.width - leftItem.width) * t
+              break
+            }
+          }
+        }
+      }
+
+      const clampedLeft = Math.max(
+        session.minLeft,
+        Math.min(session.maxRight - width, targetCenter - width / 2),
+      )
+      session.currentLeft = clampedLeft
+      session.currentWidth = width
+      applyThumbGeometry(clampedLeft, width, session.railWidth)
+    },
+    [applyThumbGeometry],
+  )
+
+  const finishDrag = useCallback(
+    (event: PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+      const session = dragRef.current
+      const rail = railRef.current
+      if (!session || session.pointerId !== event.pointerId) return
+      dragRef.current = null
+
+      const wasDragging = session.dragging
+      if (rail) {
+        delete rail.dataset.dragging
+        try {
+          if (rail.hasPointerCapture?.(event.pointerId)) {
+            rail.releasePointerCapture?.(event.pointerId)
+          }
+        } catch {
+          // Safe cleanup for synthetic pointers
+        }
+      }
+
+      if (!wasDragging) return
+
+      suppressClickRef.current = true
+      setTimeout(() => {
+        suppressClickRef.current = false
+      }, 80)
+
+      const enabledItems = session.items.filter(item => !item.disabled)
+      let target = session.items.find(item => item.id === value) ?? enabledItems[0]
+
+      if (!cancelled && enabledItems.length > 0) {
+        const projectedCenter =
+          session.currentLeft + session.currentWidth / 2 + session.vx * 85
+        let best = enabledItems[0]
+        let bestDist = best ? Math.abs(best.center - projectedCenter) : Number.POSITIVE_INFINITY
+        for (const candidate of enabledItems) {
+          const dist = Math.abs(candidate.center - projectedCenter)
+          if (dist < bestDist) {
+            best = candidate
+            bestDist = dist
+          }
+        }
+        if (best) target = best
+      }
+
+      if (target) {
+        applyThumbGeometry(target.left, target.width, session.railWidth)
+        if (target.id !== value) {
+          onValueChange(target.id)
+        }
+      }
+    },
+    [applyThumbGeometry, onValueChange, value],
+  )
+
+  const handleClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current) return
+    event.preventDefault()
+    event.stopPropagation()
+    suppressClickRef.current = false
+  }, [])
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return
     const enabled = options.filter(o => !o.disabled)
@@ -172,9 +391,15 @@ export function Segmented<T extends string = string>({
         .filter(Boolean)
         .join(' ')}
       style={disabled ? { opacity: 0.46, pointerEvents: 'none' } : undefined}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={e => finishDrag(e, false)}
+      onPointerCancel={e => finishDrag(e, true)}
+      onClickCapture={handleClickCapture}
       onKeyDown={handleKeyDown}
     >
       <span
+        ref={thumbRef}
         aria-hidden="true"
         className="dkf-segmented__thumb"
         style={
@@ -208,7 +433,7 @@ export function Segmented<T extends string = string>({
             data-testid={testId ? `${testId}-${option.id}` : undefined}
             className="dkf-segmented__item"
             onClick={() => {
-              if (!itemDisabled) onValueChange(option.id)
+              if (!itemDisabled && !suppressClickRef.current) onValueChange(option.id)
             }}
           >
             {option.icon}
@@ -217,6 +442,7 @@ export function Segmented<T extends string = string>({
         )
       })}
       <div
+        ref={overlayRef}
         aria-hidden="true"
         className="dkf-segmented__overlay"
         style={{ clipPath: clipPathValue }}

@@ -7,6 +7,72 @@ import { ScrollArea } from '../navigation/ScrollArea.tsx'
 
 export type BlockingModalSeverity = 'info' | 'success' | 'warning' | 'danger'
 
+const activeTopAlertCount = new WeakMap<Document, number>()
+const activeWindowFocusListeners = new WeakMap<
+  Document,
+  { count: number; onBlur: () => void; onFocus: () => void }
+>()
+
+/**
+ * Tracks active top-layer `BlockingAlertShell` instances on `document.documentElement`
+ * so any open background `Dialog` smoothly enters optical deference without requiring
+ * shared React context across imperative queues and declarative portals.
+ */
+function useTopAlertLayerFlag(open: boolean) {
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return
+    const doc = document
+    const next = (activeTopAlertCount.get(doc) ?? 0) + 1
+    activeTopAlertCount.set(doc, next)
+    doc.documentElement.dataset.hasTopAlert = 'true'
+    return () => {
+      const remaining = Math.max(0, (activeTopAlertCount.get(doc) ?? 1) - 1)
+      if (remaining === 0) {
+        activeTopAlertCount.delete(doc)
+        delete doc.documentElement.dataset.hasTopAlert
+      } else {
+        activeTopAlertCount.set(doc, remaining)
+      }
+    }
+  }, [open])
+}
+
+/**
+ * Ref-counted host window blur/focus flag (`data-window-inactive="true"`) attached only
+ * while a `Dialog` is open so unfocused desktop windows relax dialog contrast gently.
+ */
+export function useWindowInactiveFlag(open: boolean) {
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || typeof document === 'undefined') return
+    const doc = document
+    let entry = activeWindowFocusListeners.get(doc)
+    if (!entry) {
+      const onBlur = () => {
+        doc.documentElement.dataset.windowInactive = 'true'
+      }
+      const onFocus = () => {
+        delete doc.documentElement.dataset.windowInactive
+      }
+      window.addEventListener('blur', onBlur)
+      window.addEventListener('focus', onFocus)
+      entry = { count: 0, onBlur, onFocus }
+      activeWindowFocusListeners.set(doc, entry)
+    }
+    entry.count += 1
+    return () => {
+      const current = activeWindowFocusListeners.get(doc)
+      if (!current) return
+      current.count -= 1
+      if (current.count <= 0) {
+        window.removeEventListener('blur', current.onBlur)
+        window.removeEventListener('focus', current.onFocus)
+        activeWindowFocusListeners.delete(doc)
+        delete doc.documentElement.dataset.windowInactive
+      }
+    }
+  }, [open])
+}
+
 /**
  * Shared zero-reflow dual-parity pulse state machine powering both center-top pendulum swing
  * (`Dialog`, `AlertDialog`, blocking `AlertModal`) and directional axial rubber-band nudges (`Drawer`).
@@ -156,6 +222,7 @@ export function BlockingAlertShell({
 
   const { swingCount, isSwinging, swingParity, triggerSwing } = usePendulumSwing(open)
   useVisualViewportOffset(open)
+  useTopAlertLayerFlag(open)
 
   const handleOpenChangeComplete = useCallback(
     (nextOpen: boolean) => {

@@ -14,6 +14,7 @@ import {
   MorphSwap,
   Plus,
   RefreshCw,
+  RollingNumber,
   SectionHeader,
   Segmented,
   Sparkles,
@@ -115,6 +116,19 @@ export function ChoreographySection({ globalDisabled }: PlaygroundSectionProps) 
   const [committedLiked, setCommittedLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(128)
   const [simulateRollback, setSimulateRollback] = useState(false)
+
+  // RollingNumber odometer showcase state (compact count, page, timecode)
+  const [odometerCompact, setOdometerCompact] = useState(128400)
+  const [odometerSeconds, setOdometerSeconds] = useState(258)
+
+  const formatCompactZh = (n: number) =>
+    n >= 10000 ? `${(n / 10000).toFixed(1)}万` : n.toLocaleString('en-US')
+  const formatClock = (totalSec: number) => {
+    const safe = Math.max(0, totalSec)
+    const mm = String(Math.floor(safe / 60)).padStart(2, '0')
+    const ss = String(safe % 60).padStart(2, '0')
+    return `${mm}:${ss}`
+  }
 
   const optimisticLike = useOptimisticToggle({
     value: committedLiked,
@@ -287,7 +301,7 @@ export function ChoreographySection({ globalDisabled }: PlaygroundSectionProps) 
                 {morphMode === 'draft'
                   ? '待发布草稿'
                   : morphMode === 'syncing'
-                    ? '云端同步中…'
+                    ? '云端同步中⋯⋯'
                     : '全站已公开'}
               </MorphSwap>
             </Badge>
@@ -321,7 +335,7 @@ export function ChoreographySection({ globalDisabled }: PlaygroundSectionProps) 
               variant="secondary"
               disabled={globalDisabled}
               leadingIcon={<Trash2 size={14} />}
-              holdingLabel="继续按住确认清空…"
+              holdingLabel="继续按住确认清空⋯⋯"
               completedLabel="已清空"
               testId="playground-hold-btn"
               onHoldComplete={() => {
@@ -332,7 +346,7 @@ export function ChoreographySection({ globalDisabled }: PlaygroundSectionProps) 
               按住 0.75 秒清空队列
             </HoldButton>
             <Badge tone="neutral" testId="playground-hold-counter">
-              已触发 {holdCount} 次
+              已触发 <RollingNumber value={holdCount} /> 次
             </Badge>
           </div>
 
@@ -372,7 +386,11 @@ export function ChoreographySection({ globalDisabled }: PlaygroundSectionProps) 
               leadingIcon={<AnimatedStateIcon kind="heart" active={optimisticLike.active} size={15} />}
               onClick={optimisticLike.toggle}
             >
-              <span className="dkf-tabular">{displayedLikes} 赞</span>
+              <RollingNumber
+                value={displayedLikes}
+                suffix=" 赞"
+                testId="playground-optimistic-like-count"
+              />
             </Button>
             <span className="dkf-pg-inline-switch">
               <Switch
@@ -423,6 +441,60 @@ export function ChoreographySection({ globalDisabled }: PlaygroundSectionProps) 
             <Badge tone="neutral">全局画布始终保持纯净底色</Badge>
           </div>
         </CoverAtmosphereScope>
+      </div>
+
+      <div className="dkf-pg-card" data-testid="playground-rolling-number-demo">
+        <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
+          <span className="dkf-pg-card__title">
+            5. 滚轮翻牌数字原语 RollingNumber（紧凑播放量 · 时间码按增减方向纵向翻牌）
+          </span>
+          <div className="dkf-pg-row">
+            <Button
+              size="sm"
+              variant="secondary"
+              shape="capsule"
+              disabled={globalDisabled}
+              testId="playground-rolling-dec"
+              onClick={() => {
+                setOdometerCompact(n => Math.max(1000, n - 1000))
+                setOdometerSeconds(s => Math.max(0, s - 1))
+              }}
+            >
+              -1 步进
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              shape="capsule"
+              disabled={globalDisabled}
+              testId="playground-rolling-inc"
+              onClick={() => {
+                setOdometerCompact(n => n + 1000)
+                setOdometerSeconds(s => s + 1)
+              }}
+            >
+              +1 步进
+            </Button>
+          </div>
+        </div>
+        <div className="dkf-pg-row" style={{ gap: '20px' }}>
+          <Badge tone="soft">
+            播放量{' '}
+            <RollingNumber
+              value={odometerCompact}
+              formatted={formatCompactZh(odometerCompact)}
+              testId="playground-rolling-compact"
+            />
+          </Badge>
+          <Badge tone="neutral">
+            时间码{' '}
+            <RollingNumber
+              value={odometerSeconds}
+              formatted={formatClock(odometerSeconds)}
+              testId="playground-rolling-timecode"
+            />
+          </Badge>
+        </div>
       </div>
     </section>
   )

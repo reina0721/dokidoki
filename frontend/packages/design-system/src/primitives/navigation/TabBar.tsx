@@ -47,6 +47,7 @@ export function TabBar<T extends string = string>({
   const railRef = useRef<HTMLDivElement>(null)
   const indicatorRef = useRef<HTMLSpanElement>(null)
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const prevStartRef = useRef<number | null>(null)
   const prevIdxRef = useRef(items.findIndex(i => i.id === value))
   const [indicator, setIndicator] = useState<{
     start: number
@@ -81,35 +82,46 @@ export function TabBar<T extends string = string>({
     const rail = railRef.current
     const activeEl = itemRefs.current[value]
     if (!rail || !activeEl) return
+    let nextStart: number
     if (orientation === 'vertical') {
       const containerHeight = Math.max(rail.scrollHeight, rail.clientHeight)
       const itemHeight = activeEl.offsetHeight
       const pillHeight = Math.min(22, Math.max(16, Math.round(itemHeight * 0.52)))
-      const start = activeEl.offsetTop + (itemHeight - pillHeight) / 2
-      const end = Math.max(0, containerHeight - (start + pillHeight))
-      setIndicator({ start, end, ready: true })
+      nextStart = activeEl.offsetTop + (itemHeight - pillHeight) / 2
+      const end = Math.max(0, containerHeight - (nextStart + pillHeight))
+      setIndicator({ start: nextStart, end, ready: true })
     } else {
       const containerWidth = Math.max(rail.scrollWidth, rail.clientWidth)
       const itemWidth = activeEl.offsetWidth
       const pillWidth = Math.min(28, Math.max(18, Math.round(itemWidth * 0.44)))
-      const start = activeEl.offsetLeft + (itemWidth - pillWidth) / 2
-      const end = Math.max(0, containerWidth - (start + pillWidth))
-      setIndicator({ start, end, ready: true })
+      nextStart = activeEl.offsetLeft + (itemWidth - pillWidth) / 2
+      const end = Math.max(0, containerWidth - (nextStart + pillWidth))
+      setIndicator({ start: nextStart, end, ready: true })
     }
+    if (prevStartRef.current !== null && Math.abs(nextStart - prevStartRef.current) > 0.5) {
+      if (indicatorRef.current) {
+        indicatorRef.current.dataset.dir = nextStart >= prevStartRef.current ? 'forward' : 'backward'
+      }
+    }
+    prevStartRef.current = nextStart
     updateOverflowMask()
   }, [orientation, updateOverflowMask, value])
 
   useLayoutEffect(() => {
     const curIdx = items.findIndex(i => i.id === value)
     if (curIdx !== -1 && curIdx !== prevIdxRef.current) {
-      const nextDir: TabSlideDirection = curIdx >= prevIdxRef.current ? 'forward' : 'backward'
+      const rtl = orientation === 'horizontal' && isElementRtl(railRef.current)
+      const logicalForward = curIdx >= prevIdxRef.current
+      const nextDir: TabSlideDirection = (rtl ? !logicalForward : logicalForward)
+        ? 'forward'
+        : 'backward'
       prevIdxRef.current = curIdx
       if (indicatorRef.current) {
         indicatorRef.current.dataset.dir = nextDir
       }
     }
     measure()
-  }, [measure, items, value])
+  }, [measure, items, orientation, value])
 
   useEffect(() => {
     if (orientation !== 'horizontal') return

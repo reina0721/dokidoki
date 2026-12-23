@@ -234,7 +234,7 @@ export function DropdownMenu({
             className="dkf-acrylic dkf-acrylic--radius-md dkf-menu-popup"
           >
             {header ? <div className="dkf-menu-header">{header}</div> : null}
-            {renderMenuEntries(items, testId, { count: 0 }, true)}
+            {renderMenuEntries(items, testId, { count: 0 }, false)}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

@@ -91,6 +91,7 @@ export * from './primitives/choreography/MorphSwap.tsx'
 export * from './primitives/choreography/CollapsibleRegion.tsx'
 export * from './primitives/choreography/FluidCollection.tsx'
 export * from './primitives/choreography/SharedStageElement.tsx'
+export * from './primitives/choreography/RollingNumber.tsx'
 
 // Re-exported Lucide icons (encapsulated behind @dokidoki/design-system)
 export {

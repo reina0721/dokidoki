@@ -126,6 +126,15 @@ export function DisplaySection({
               description="142 张水彩原画扫描合成，记录海湾樱花雨午后光影。"
               tags={['手书动画', '4K']}
               creator="星野绘梨香"
+              creatorNode={
+                <span
+                  data-testid="playground-thumb-card-1-creator"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0 }}
+                >
+                  <Avatar size="xs" fallback="星" illustrationSeed="pink" />
+                  <span>星野绘梨香</span>
+                </span>
+              }
               viewsText="12.8万"
               duration="04:18"
               badge="动画"
@@ -139,6 +148,15 @@ export function DisplaySection({
               description="双合成器琶音与清透人声叠录，附干声分轨下载。"
               tags={['Synthpop', '原创曲']}
               creator="AoiSynth"
+              creatorNode={
+                <span
+                  data-testid="playground-thumb-card-2-creator"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0 }}
+                >
+                  <Avatar size="xs" fallback="A" illustrationSeed="blue" />
+                  <span>AoiSynth</span>
+                </span>
+              }
               viewsText="8.4万"
               duration="03:52"
               badge="音乐"

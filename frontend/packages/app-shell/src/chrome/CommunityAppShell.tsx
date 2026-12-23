@@ -15,7 +15,6 @@ import {
   Layers,
   LogIn,
   LogOut,
-  Palette,
   Search,
   Settings,
   SoftIconButton,
@@ -112,6 +111,7 @@ export function CommunityAppShell({
     browsingPrefs,
     isDark,
     toggleDarkMode,
+    appearanceOpen,
     openSettingsCenter,
     registerSearchInput,
     searchShortcutPulse,
@@ -405,10 +405,12 @@ export function CommunityAppShell({
 
             <SoftIconButton
               label={t('nav.appearance')}
+              active={appearanceOpen}
+              className="dkf-settings-gear-trigger"
               onClick={() => openSettingsCenter('appearance')}
               data-testid="open-appearance-btn"
             >
-              <Palette size={18} />
+              <Settings size={18} />
             </SoftIconButton>
 
             <SoftIconButton
@@ -489,11 +491,13 @@ export function CommunityAppShell({
               <Tooltip side="right" content={t('nav.appearance')}>
                 <SoftIconButton
                   label={t('nav.appearance')}
+                  active={appearanceOpen}
                   onTinted={visualPrefs.coloredDock}
+                  className="dkf-settings-gear-trigger"
                   onClick={() => openSettingsCenter('appearance')}
                   data-testid="dock-appearance-btn"
                 >
-                  <Palette size={18} />
+                  <Settings size={18} />
                 </SoftIconButton>
               </Tooltip>
               <Tooltip side="right" content={isDark ? t('appearance.light') : t('appearance.dark')}>

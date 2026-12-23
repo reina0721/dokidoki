@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { RollingNumber } from '../choreography/RollingNumber.tsx'
 
 export type BadgeTone = 'accent' | 'soft' | 'neutral' | 'success' | 'warning' | 'danger'
 
@@ -82,7 +83,11 @@ export function SectionHeader({
             </span>
           ) : null}
           <h3 className="dkf-section-header__title">{title}</h3>
-          {badge !== undefined ? <Badge tone="soft">{badge}</Badge> : null}
+          {badge !== undefined ? (
+            <Badge tone="soft">
+              {typeof badge === 'number' ? <RollingNumber value={badge} /> : badge}
+            </Badge>
+          ) : null}
           {watermark ? (
             <span aria-hidden="true" className="dkf-section-header__watermark">
               {watermark}

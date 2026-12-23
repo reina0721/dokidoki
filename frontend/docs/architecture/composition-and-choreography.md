@@ -11,8 +11,8 @@
 | 编排场景 | 承载原语与机制 | 物理节奏与合成器边界 |
 |---|---|---|
 | 同位离散状态更替 | `MorphSwap`（光学微模糊原位形变） | 承载按钮常态文案与加载旋转器、复制图标与回执文案双态、矢量状态图标（`AnimatedStateIcon`）及通知状态流转；初次挂载 `0ms` 静态直出，状态切换采用 `150ms ~ 190ms` 透明度、微缩放（`0.94 → 1`）与瞬态微模糊（`blur(1.5px) → none`）柔和桥接，稳态零 `filter` 残留。 |
-| 舞台提示与流式视线阶梯 | `BlockingAlertShell`（`AlertModal` / `AlertDialog`）及卡片流阶梯入场 | 顺应阅读视线节拍展开：外框舒展同时圆形语义图标弹入（`0ms`）→ 标题自右侧轻快滑入（`~70ms`）→ 正文与底栏操作按钮错落滑入（`~140ms`），配合 `--dkf-ease-out-max` 首帧即刻响应；关窗时剥离入场延迟，直走 `--dkf-ease-in-fast` 利落快收。 |
-| 锚定浮层揭开与数字翻牌 | 卷轴揭开下拉/气泡层 + 滚轮翻牌计数器 | 下拉菜单、选择器与气泡浮窗顺沿 `data-side` 锚点做卷轴揭开式舒展与条目顺滑落位（亚克力外壳保持静态圆角）；互动计数、`Pagination` 页码与时间码结合 `tabular-nums` 等宽锚定与纵向滚轮翻牌（Odometer）传达增减脉搏。 |
+| 舞台提示与流式视线阶梯 | `BlockingAlertShell`（`AlertModal` / `AlertDialog`）及卡片流阶梯入场 | 顺应阅读视线节拍展开：外框展开同时上半信纸区（`-14px → 0`）与下半操作底托（`+14px → 0`）反向舒展归位，圆形语义图标率先弹入（`0ms`）→ 标题自右侧轻快滑入（`70ms`）→ 正文与右下主操作按钮右侧滑入、左下辅助区左侧对称滑入（`140ms`），配合 `--dkf-ease-out-max` 首帧即刻响应；关窗时剥离入场延迟，直走 `--dkf-ease-in-fast` 利落快收。 |
+| 锚定浮层揭开与数字翻牌 | 卷轴揭开下拉/气泡层 + `RollingNumber` 滚轮翻牌原语 | 下拉菜单、选择器与气泡浮窗顺沿 `data-side` 锚点做非对称卷轴揭开式舒展与条目顺滑落位（亚克力外壳保持静态圆角）；互动计数、`Pagination` 页码、`SectionHeader` 计数角标与时间码通过 `RollingNumber` 结合 `tabular-nums` 等宽锚定与纵向滚轮翻牌（Odometer）传达增减脉搏。 |
 | 集合排序、视图切换与增删 | `FluidCollection` / `FluidItem` / `runFluidTransition`（React 19.3 `<ViewTransition>` + `startTransition` + `addTransitionType`） | 承载作品流排序切换、`grid / list / tile` 三态布局变换、稍后再看移除与标签增删；每个列表项紧贴真实 DOM 节点声明具键 `<ViewTransition default="none">`，默认单屏上限 `24` 项（超限自动平滑降级以保护帧率），避免后台静默刷新误触发位移。 |
 | 内禀高度动态呼吸 | `CollapsibleRegion`（零回流抖动高度伸缩） | 承载 `<Field>` 校验错误文案显现、顶部激活过滤横幅插入与可收起面板；基于 `grid-template-rows: 0fr ↔ 1fr` 与透明度同步展开收拢，折叠态自动冻结离场文案并施加 `inert` 隔离键盘焦点。 |
 | 跨路由钻取与封面衔接 | `SharedStageElement`（运行期唯一名守卫 + 后退手势旁路） | 列表卡片封面与详情主舞台通过具名 `<ViewTransition share="morph" default="none">` 衔接；运行期计数表确保全文档同一时刻同名实例唯一，并在 `DesignSystemRuntimeConfig.shouldBypassViewTransition`（由 `NavigationPort` 桥接 `popstate` 历史回退或边缘侧滑返回）触发时自动瞬切旁路，避免手势完成后重演二次过渡。 |

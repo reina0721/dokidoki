@@ -53,9 +53,18 @@
 .dkf-btn--ghost.dkf-btn--sev-danger { color: var(--dkf-danger-text); }
 
 @media (hover: hover) and (pointer: fine) {
-  .dkf-btn--filled.dkf-btn--sev-success:not(:disabled):hover { background-color: var(--dkf-success-hover); }
-  .dkf-btn--filled.dkf-btn--sev-warning:not(:disabled):hover { background-color: var(--dkf-warning-hover); }
-  .dkf-btn--filled.dkf-btn--sev-danger:not(:disabled):hover { background-color: var(--dkf-danger-hover); }
+  .dkf-btn--filled.dkf-btn--sev-success:not(:disabled):hover {
+    background-color: var(--dkf-success-hover);
+    box-shadow: var(--dkf-shadow-success-hover);
+  }
+  .dkf-btn--filled.dkf-btn--sev-warning:not(:disabled):hover {
+    background-color: var(--dkf-warning-hover);
+    box-shadow: var(--dkf-shadow-warning-hover);
+  }
+  .dkf-btn--filled.dkf-btn--sev-danger:not(:disabled):hover {
+    background-color: var(--dkf-danger-hover);
+    box-shadow: var(--dkf-shadow-danger-hover);
+  }
   .dkf-btn--tonal.dkf-btn--sev-success:not(:disabled):hover { background-color: var(--dkf-success-soft-hover); }
   .dkf-btn--tonal.dkf-btn--sev-warning:not(:disabled):hover { background-color: var(--dkf-warning-soft-hover); }
   .dkf-btn--tonal.dkf-btn--sev-danger:not(:disabled):hover { background-color: var(--dkf-danger-soft-hover); }
@@ -63,6 +72,21 @@
     background-color: var(--dkf-danger-soft);
     color: var(--dkf-danger-text);
   }
+}
+
+.dkf-btn--filled.dkf-btn--sev-success:not(:disabled):is([data-dkf-pressed='true'], :active) {
+  background-color: var(--dkf-success-pressed);
+  box-shadow: none;
+}
+
+.dkf-btn--filled.dkf-btn--sev-warning:not(:disabled):is([data-dkf-pressed='true'], :active) {
+  background-color: var(--dkf-warning-pressed);
+  box-shadow: none;
+}
+
+.dkf-btn--filled.dkf-btn--sev-danger:not(:disabled):is([data-dkf-pressed='true'], :active) {
+  background-color: var(--dkf-danger-pressed);
+  box-shadow: none;
 }
 
 .dkf-soft-icon-btn--lg {
@@ -219,11 +243,14 @@
   .dkf-fab:not(:disabled):hover {
     transform: translateY(-2px);
     background-color: var(--dkf-accent-hover);
+    box-shadow: var(--dkf-shadow-accent-hover);
   }
 }
 
 .dkf-fab:not(:disabled):is([data-dkf-pressed='true'], :active) {
   transform: scale(var(--dkf-press-control));
+  background-color: var(--dkf-accent-pressed);
+  box-shadow: none;
   transition-duration: 95ms;
   transition-timing-function: var(--dkf-ease-out-max);
 }
@@ -921,28 +948,36 @@
   padding: 0;
   border: 0;
   border-radius: 5px;
-  background-color: transparent;
-  box-shadow: inset 0 0 0 2px var(--dkf-icon-color);
+  background-color: var(--dkf-inset-bg);
+  box-shadow: inset 0 0 0 2px var(--dkf-icon-color), var(--dkf-shadow-track-inset);
   cursor: inherit;
   transition:
     box-shadow 170ms var(--dkf-ease-in-fast),
+    background-color 170ms var(--dkf-ease-out-max),
     transform 180ms var(--dkf-ease-back-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .dkf-checkbox:not([data-disabled]):hover {
-    box-shadow: inset 0 0 0 2px var(--dkf-icon-color), 0 0 0 8px var(--dkf-hover-overlay);
+    box-shadow:
+      inset 0 0 0 2px var(--dkf-icon-color),
+      var(--dkf-shadow-track-inset),
+      0 0 0 8px var(--dkf-hover-overlay);
   }
 }
 
 .dkf-checkbox:is([data-checked], [data-indeterminate]) {
+  background-color: var(--dkf-accent);
   box-shadow: inset 0 0 0 10px var(--dkf-accent), var(--dkf-shadow-accent);
   animation: dkf-check-press 260ms var(--dkf-ease-out-smooth);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .dkf-checkbox:is([data-checked], [data-indeterminate]):not([data-disabled]):hover {
-    box-shadow: inset 0 0 0 10px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
+    box-shadow:
+      inset 0 0 0 10px var(--dkf-accent),
+      var(--dkf-shadow-accent),
+      0 0 0 8px var(--dkf-accent-soft-hover);
   }
 }
 
@@ -952,11 +987,17 @@
 
 .dkf-checkbox:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
+  box-shadow:
+    inset 0 0 0 2px var(--dkf-accent),
+    var(--dkf-shadow-track-inset),
+    0 0 0 8px var(--dkf-accent-soft-hover);
 }
 
 .dkf-checkbox:is([data-checked], [data-indeterminate]):focus-visible {
-  box-shadow: inset 0 0 0 10px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
+  box-shadow:
+    inset 0 0 0 10px var(--dkf-accent),
+    var(--dkf-shadow-accent),
+    0 0 0 8px var(--dkf-accent-soft-hover);
 }
 
 .dkf-checkbox__indicator {
@@ -1137,26 +1178,33 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--dkf-icon-color);
+  background-color: var(--dkf-inset-bg);
+  box-shadow: inset 0 0 0 2px var(--dkf-icon-color), var(--dkf-shadow-track-inset);
   cursor: inherit;
   transition:
     box-shadow 180ms var(--dkf-ease-out-max),
+    background-color 180ms var(--dkf-ease-out-max),
     transform 180ms var(--dkf-ease-back-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .dkf-radio:not([data-disabled]):hover {
-    box-shadow: inset 0 0 0 2px var(--dkf-icon-color), 0 0 0 8px var(--dkf-hover-overlay);
+    box-shadow:
+      inset 0 0 0 2px var(--dkf-icon-color),
+      var(--dkf-shadow-track-inset),
+      0 0 0 8px var(--dkf-hover-overlay);
   }
 
   .dkf-radio[data-checked]:not([data-disabled]):hover {
-    box-shadow: inset 0 0 0 2px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
+    box-shadow:
+      inset 0 0 0 2px var(--dkf-accent),
+      var(--dkf-shadow-track-inset),
+      0 0 0 8px var(--dkf-accent-soft-hover);
   }
 }
 
 .dkf-radio[data-checked] {
-  box-shadow: inset 0 0 0 2px var(--dkf-accent);
+  box-shadow: inset 0 0 0 2px var(--dkf-accent), var(--dkf-shadow-track-inset);
   animation: dkf-check-press 260ms var(--dkf-ease-out-smooth);
 }
 
@@ -1179,7 +1227,10 @@
 
 .dkf-radio:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--dkf-accent), 0 0 0 8px var(--dkf-accent-soft-hover);
+  box-shadow:
+    inset 0 0 0 2px var(--dkf-accent),
+    var(--dkf-shadow-track-inset),
+    0 0 0 8px var(--dkf-accent-soft-hover);
 }
 
 /* --- Select & Combobox --- */
@@ -1263,35 +1314,59 @@
   padding: 6px;
   box-shadow: var(--dkf-shadow-modal);
   transform-origin: var(--transform-origin, top center);
-  transform: translate3d(0, 0, 0) scale(1);
+  transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
   transition:
-    opacity 150ms var(--dkf-ease-out-max),
-    transform 170ms var(--dkf-ease-out-damped);
+    opacity 180ms var(--dkf-ease-out-max),
+    transform 220ms var(--dkf-ease-out-max);
+}
+
+.dkf-select-popup[data-side='top'] {
+  transform-origin: var(--transform-origin, bottom center);
+}
+
+.dkf-select-popup[data-side='left'] {
+  transform-origin: var(--transform-origin, right center);
+}
+
+.dkf-select-popup[data-side='right'] {
+  transform-origin: var(--transform-origin, left center);
 }
 
 .dkf-select-popup[data-starting-style],
 .dkf-select-popup[data-ending-style] {
   opacity: 0;
-  transform: translate3d(0, -4px, 0) scale(0.96);
+  transform: translate3d(0, -6px, 0) scaleX(0.97) scaleY(0.84);
 }
 
 .dkf-select-popup[data-side='top']:is([data-starting-style], [data-ending-style]) {
-  transform: translate3d(0, 4px, 0) scale(0.96);
+  transform: translate3d(0, 6px, 0) scaleX(0.97) scaleY(0.84);
 }
 
 .dkf-select-popup[data-side='left']:is([data-starting-style], [data-ending-style]) {
-  transform: translate3d(4px, 0, 0) scale(0.96);
+  transform: translate3d(6px, 0, 0) scaleX(0.86) scaleY(0.97);
 }
 
 .dkf-select-popup[data-side='right']:is([data-starting-style], [data-ending-style]) {
-  transform: translate3d(-4px, 0, 0) scale(0.96);
+  transform: translate3d(-6px, 0, 0) scaleX(0.86) scaleY(0.97);
+}
+
+.dkf-select-popup .dkf-option-item {
+  animation: dkf-unroll-item-in 200ms var(--dkf-ease-out-max) backwards;
+}
+
+.dkf-select-popup[data-side='top'] .dkf-option-item {
+  animation-name: dkf-unroll-item-up;
 }
 
 .dkf-select-popup[data-ending-style] {
   pointer-events: none;
   transition:
-    opacity 110ms var(--dkf-ease-in-fast),
-    transform 110ms var(--dkf-ease-in-fast);
+    opacity 115ms var(--dkf-ease-in-fast),
+    transform 115ms var(--dkf-ease-in-fast);
+}
+
+.dkf-select-popup[data-ending-style] .dkf-option-item {
+  animation: none;
 }
 
 .dkf-option-item {

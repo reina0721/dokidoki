@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
+import { RollingNumber } from '../choreography/RollingNumber.tsx'
 import { isElementRtl, useDesignSystemMessages } from '../control-contract.ts'
 
 function PaginationCellButton({
@@ -137,9 +138,6 @@ export function Pagination({
 
   const railRef = useRef<HTMLDivElement>(null)
   const slotRefs = useRef<Record<string, HTMLElement | null>>({})
-  const rollNumRef = useRef<HTMLSpanElement>(null)
-  const prevPageRef = useRef(clampedPage)
-  const rollSeqRef = useRef(0)
   const [thumbGeom, setThumbGeom] = useState<{ left: number; width: number; ready: boolean }>({
     left: activeSlotIndex * 34 + 3,
     width: 34,
@@ -164,15 +162,6 @@ export function Pagination({
   }, [activeSlotIndex, clampedPage])
 
   useLayoutEffect(() => {
-    if (prevPageRef.current !== clampedPage) {
-      const dir = clampedPage >= prevPageRef.current ? 'up' : 'down'
-      prevPageRef.current = clampedPage
-      rollSeqRef.current += 1
-      if (rollNumRef.current) {
-        rollNumRef.current.dataset.roll = dir
-        rollNumRef.current.dataset.rollParity = rollSeqRef.current % 2 === 1 ? 'odd' : 'even'
-      }
-    }
     measureThumb()
   }, [clampedPage, measureThumb, slots])
 
@@ -270,7 +259,7 @@ export function Pagination({
                 }}
               >
                 <span className="dkf-pagination__ellipsis-dots" aria-hidden="true">
-                  …
+                  ⋯
                 </span>
                 <span className="dkf-pagination__ellipsis-jump" aria-hidden="true">
                   {isLeft ? <ChevronsLeft size={14} /> : <ChevronsRight size={14} />}
@@ -347,12 +336,11 @@ export function Pagination({
               }}
             />
           ) : (
-            <span
-              ref={rollNumRef}
-              className="dkf-pagination__roll-num dkf-tabular"
-            >
-              {clampedPage}
-            </span>
+            <RollingNumber
+              value={clampedPage}
+              className="dkf-pagination__roll-num"
+              testId={`${testId}-rolling-page`}
+            />
           )}
         </div>
       </div>

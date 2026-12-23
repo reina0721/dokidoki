@@ -181,7 +181,7 @@ export function FeedbackSection({
                 void promiseToast(
                   new Promise<void>(resolve => setTimeout(resolve, 800)),
                   {
-                    loading: '正在转码并校验音频峰值…',
+                    loading: '正在转码并校验音频峰值⋯⋯',
                     success: '音频峰值校验通过~',
                     error: '转码校验异常',
                   },

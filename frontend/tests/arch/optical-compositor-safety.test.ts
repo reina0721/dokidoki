@@ -787,6 +787,98 @@ function collectFiles(dir: string, exts: RegExp, out: FileSnapshot[] = []): File
   return out
 }
 
+/**
+ * Enforces optical materiality & tactile craft invariants:
+ * 1. Genuine two-tone AlertModal/AlertDialog tray contrast (`--dkf-acrylic-bg-2` light alpha <= 0.76
+ *    vs `--dkf-tray-sheet-bg` light alpha >= 0.92, delta >= 0.16) + `.dkf-alert-modal__scroll`
+ *    consuming `--dkf-tray-sheet-bg` and `--dkf-tray-sheet-shadow`.
+ * 2. AlertModal staged reading-gaze choreography (`dkf-alert-body-in`, `dkf-alert-footer-in`,
+ *    `70ms` title & `140ms` desc/footer stagger on `--dkf-ease-out-max`).
+ * 3. Dialog title-bar drag offset composed on standalone CSS `translate:` (`--dkf-dialog-drag-x/y`),
+ *    never colliding with `[data-ending-style]` / deference `transform`.
+ * 4. Active bottom-out shadow collapse (`box-shadow: none`) across solid primary, semantic, and Fab buttons.
+ * 5. Translucent `::selection` (`color-mix`), breathing theme caret (`dkf-caret-breathe`), and
+ *    `ThumbCard` `:has(.dkf-thumb-card__meta-interactive:hover` focus deference.
+ */
+export function findTwoToneTrayAndTactileCraftViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const coreCss = cssFiles.find(f => f.relPath.endsWith('base-tokens-and-core.css'))
+  const inputsCss = cssFiles.find(f => f.relPath.endsWith('arsenal-inputs-selection.css'))
+  if (!coreCss || !inputsCss) {
+    return ['missing core CSS files while verifying two-tone tray and tactile craft invariants']
+  }
+
+  const core = stripCssComments(coreCss.content)
+  const inputs = stripCssComments(inputsCss.content)
+
+  const rootBlock = core.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+  const trayBaseAlpha = Number(rootBlock.match(/--dkf-acrylic-bg-2\s*:\s*rgb\([^/]+\/\s*([0-9.]+)\)/)?.[1] ?? '1')
+  const sheetAlpha = Number(rootBlock.match(/--dkf-tray-sheet-bg\s*:\s*rgb\([^/]+\/\s*([0-9.]+)\)/)?.[1] ?? '0')
+  if (trayBaseAlpha > 0.76 || sheetAlpha < 0.92 || sheetAlpha - trayBaseAlpha < 0.16) {
+    violations.push(
+      `${coreCss.relPath}: two-tone tray requires genuine translucency delta (acrylic-bg-2=${trayBaseAlpha}, tray-sheet-bg=${sheetAlpha})`,
+    )
+  }
+
+  const alertScrollBlock = core.match(/\.dkf-alert-modal__scroll\s*\{([^{}]+)\}/)?.[1] ?? ''
+  if (
+    !/var\(--dkf-tray-sheet-bg\)/.test(alertScrollBlock) ||
+    !/var\(--dkf-tray-sheet-shadow\)/.test(alertScrollBlock)
+  ) {
+    violations.push(
+      `${coreCss.relPath}: .dkf-alert-modal__scroll must consume --dkf-tray-sheet-bg and --dkf-tray-sheet-shadow`,
+    )
+  }
+
+  const hasStagedChoreo =
+    /@keyframes\s+dkf-alert-body-in\b/.test(core) &&
+    /@keyframes\s+dkf-alert-footer-in\b/.test(core) &&
+    /\.dkf-alert-modal__title\s*\{[^}]*var\(--dkf-ease-out-max\)\s*70ms/.test(core) &&
+    /\.dkf-alert-modal__desc\s*\{[^}]*var\(--dkf-ease-out-max\)\s*140ms/.test(core) &&
+    /\.dkf-alert-modal__footer-start\s*\{[^}]*var\(--dkf-ease-out-max\)\s*140ms/.test(core) &&
+    /\.dkf-alert-modal__footer-end\s*\{[^}]*var\(--dkf-ease-out-max\)\s*140ms/.test(core)
+  if (!hasStagedChoreo) {
+    violations.push(
+      `${coreCss.relPath}: AlertModal must define counter-expanding body/footer and 0ms/70ms/140ms --dkf-ease-out-max staged entrance`,
+    )
+  }
+
+  const dialogBlock = core.match(/\.dkf-dialog-popup\s*\{([^{}]+)\}/)?.[1] ?? ''
+  if (
+    !/translate\s*:[^;]*--dkf-dialog-drag-x[^;]*--dkf-dialog-drag-y/.test(dialogBlock) ||
+    /transform\s*:[^;]*--dkf-dialog-drag-/.test(dialogBlock)
+  ) {
+    violations.push(
+      `${coreCss.relPath}: .dkf-dialog-popup must compose drag offsets in standalone CSS translate:, never transform:`,
+    )
+  }
+
+  const hasSolidShadowCollapse =
+    /\.dkf-btn--filled:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(core) &&
+    /\.dkf-btn--filled\.dkf-btn--sev-success:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
+    /\.dkf-btn--filled\.dkf-btn--sev-warning:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
+    /\.dkf-btn--filled\.dkf-btn--sev-danger:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
+    /\.dkf-fab:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs)
+  if (!hasSolidShadowCollapse) {
+    violations.push(
+      'solid primary, semantic (success/warning/danger), and Fab buttons must collapse box-shadow: none on active press',
+    )
+  }
+
+  const selectionBlock = core.match(/(?:^|\})\s*::selection\s*\{([^{}]+)\}/)?.[1] ?? ''
+  if (!/color-mix\(/.test(selectionBlock)) {
+    violations.push(`${coreCss.relPath}: ::selection must use translucent color-mix() tint rather than opaque solid fill`)
+  }
+  if (!/@keyframes\s+dkf-caret-breathe\b/.test(core)) {
+    violations.push(`${coreCss.relPath}: missing @keyframes dkf-caret-breathe breathing caret animation`)
+  }
+  if (!/\.dkf-thumb-card:hover:has\([\s\S]*?\.dkf-thumb-card__meta-interactive:hover/.test(core)) {
+    violations.push(`${coreCss.relPath}: ThumbCard must implement :has(.dkf-thumb-card__meta-interactive:hover) focus deference`)
+  }
+
+  return violations
+}
+
 describe('architecture guard: optical purity, borderless blocks & GPU compositor safety', () => {
   const cssFiles = [
     ...collectFiles(path.join(frontendRoot, 'packages'), /\.css$/),
@@ -901,6 +993,10 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
     ]
     const corpus = allSourceFiles.map(f => f.content).join('\n')
     expect(findInvariantLedgerViolations(ledgerContent, corpus)).toEqual([])
+  })
+
+  it('enforces genuine two-tone modal tray contrast, AlertModal staged entrance, Dialog standalone translate drag, solid button shadow collapse, translucent selection, breathing caret, and ThumbCard focus deference', () => {
+    expect(findTwoToneTrayAndTactileCraftViolations(cssFiles)).toEqual([])
   })
 
   it('isolates /dev hub and /dev/components playground into lazy chunks outside the home route import graph', () => {
@@ -1113,5 +1209,26 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
         },
       ]),
     ).toHaveLength(2)
+
+    expect(
+      findTwoToneTrayAndTactileCraftViolations([
+        {
+          relPath: 'packages/design-system/src/styles/base-tokens-and-core.css',
+          content: `
+            :root {
+              --dkf-acrylic-bg-2: rgb(255 255 255 / 0.86);
+              --dkf-tray-sheet-bg: rgb(255 255 255 / 0.86);
+            }
+            ::selection { background-color: var(--dkf-accent); }
+            .dkf-alert-modal__scroll { background-color: var(--dkf-bg); }
+            .dkf-dialog-popup { transform: translate(var(--dkf-dialog-drag-x, 0px), 0); }
+          `,
+        },
+        {
+          relPath: 'packages/design-system/src/styles/arsenal-inputs-selection.css',
+          content: `.dkf-fab:active { transform: scale(0.97); }`,
+        },
+      ]),
+    ).toHaveLength(8)
   })
 })

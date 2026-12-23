@@ -342,6 +342,7 @@ function buildSemanticToneVars(prefix: string, seed: string, isDark: boolean): R
     [`--dkf-${prefix}-soft-hover`]: hexWithAlpha(seed, isDark ? 0.24 : 0.17),
     [`--dkf-ripple-${prefix}`]: hexWithAlpha(pressedHex, isDark ? 0.28 : 0.22),
     [`--dkf-shadow-${prefix}`]: `0 4px 12px -2px ${hexWithAlpha(seed, 0.34)}`,
+    [`--dkf-shadow-${prefix}-hover`]: `0 8px 20px -3px ${hexWithAlpha(seed, isDark ? 0.48 : 0.44)}`,
     [`--dkf-glow-${prefix}`]: `0 6px 22px -4px ${hexWithAlpha(seed, isDark ? 0.46 : 0.36)}, 0 2px 8px ${hexWithAlpha(seed, 0.14)}`,
   }
 }
@@ -422,8 +423,12 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
         '--dkf-ripple-tinted': hexWithAlpha(accentPressedHex, 0.22),
         '--dkf-ripple-on-accent': accentLum > 0.42 ? 'rgb(0 0 0 / 0.18)' : 'rgb(255 255 255 / 0.30)',
         '--dkf-glow-accent': `0 6px 22px -4px ${hexWithAlpha(accentHex, 0.36)}, 0 2px 8px ${hexWithAlpha(accentHex, 0.14)}`,
-        '--dkf-acrylic-bg-1': 'rgb(255 255 255 / 0.78)',
-        '--dkf-acrylic-bg-2': 'rgb(255 255 255 / 0.86)',
+        '--dkf-acrylic-bg-1': 'rgb(255 255 255 / 0.85)',
+        '--dkf-acrylic-bg-2': 'rgb(255 255 255 / 0.70)',
+        '--dkf-tray-sheet-bg': 'rgb(255 255 255 / 0.95)',
+        '--dkf-tray-sheet-shadow': `0 8px 20px -10px ${hexWithAlpha(shadowBaseHex, 0.34)}, 0 1px 3px rgb(15 23 42 / 0.045)`,
+        '--dkf-shadow-track-inset':
+          'inset 0 1px 2.5px rgb(15 23 42 / 0.13), inset 0 0 0 0.5px rgb(15 23 42 / 0.04)',
         '--dkf-acrylic-fallback-1': '#ffffff',
         '--dkf-acrylic-fallback-2': '#ffffff',
         '--dkf-acrylic-specular-1':
@@ -476,8 +481,13 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
       '--dkf-ripple-tinted': hexWithAlpha(accentHex, 0.26),
       '--dkf-ripple-on-accent': accentLum > 0.42 ? 'rgb(0 0 0 / 0.20)' : 'rgb(255 255 255 / 0.28)',
       '--dkf-glow-accent': `0 8px 24px -4px ${hexWithAlpha(accentHex, 0.44)}, 0 2px 8px ${hexWithAlpha(accentHex, 0.18)}`,
-      '--dkf-acrylic-bg-1': 'rgb(26 27 31 / 0.76)',
-      '--dkf-acrylic-bg-2': 'rgb(28 29 34 / 0.84)',
+      '--dkf-acrylic-bg-1': 'rgb(26 27 31 / 0.84)',
+      '--dkf-acrylic-bg-2': 'rgb(24 25 30 / 0.72)',
+      '--dkf-tray-sheet-bg': 'rgb(38 40 48 / 0.93)',
+      '--dkf-tray-sheet-shadow':
+        '0 10px 22px -10px rgb(0 0 0 / 0.52), 0 1px 0 rgb(255 255 255 / 0.055)',
+      '--dkf-shadow-track-inset':
+        'inset 0 1px 3px rgb(0 0 0 / 0.42), inset 0 0 0 0.5px rgb(255 255 255 / 0.04)',
       '--dkf-acrylic-fallback-1': '#1c1d21',
       '--dkf-acrylic-fallback-2': '#212227',
       '--dkf-acrylic-specular-1':

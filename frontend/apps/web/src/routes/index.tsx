@@ -26,12 +26,15 @@ import {
   Link2,
   MoreHorizontal,
   Music,
+  Pagination,
   Palette,
   PenTool,
   Play,
   RefreshCw,
+  RollingNumber,
   SectionHeader,
   Segmented,
+  ShadingIcon,
   SoftIconButton,
   SortControl,
   Sparkles,
@@ -438,6 +441,9 @@ function CommunityHomeStage() {
   const [searchInput, setSearchInput] = useState(() => urlSearch.q ?? '')
   const [stageDirection, setStageDirection] = useState<StageMotionDirection>('forward')
   const [feedCycle, setFeedCycle] = useState(0)
+  const [discoverPage, setDiscoverPage] = useState(1)
+  const [spotlightCheered, setSpotlightCheered] = useState(false)
+  const [spotlightCheers, setSpotlightCheers] = useState(1284)
   const [watchLaterIds, setWatchLaterIds] = useState<readonly string[]>(['sakura-express'])
 
   useEffect(() => {
@@ -514,10 +520,27 @@ function CommunityHomeStage() {
       const prevIdx = CATEGORIES.findIndex(c => c.id === activeCategory)
       const nextIdx = CATEGORIES.findIndex(c => c.id === nextCategory)
       setStageDirection(nextIdx >= prevIdx ? 'forward' : 'backward')
+      setDiscoverPage(1)
       commitStageState({ cat: nextCategory, tab: 'discover' })
     },
     [activeCategory, activeNav, commitStageState],
   )
+
+  const handleSelectDiscoverPage = useCallback(
+    (nextPage: number) => {
+      setStageDirection(nextPage >= discoverPage ? 'forward' : 'backward')
+      setDiscoverPage(nextPage)
+    },
+    [discoverPage],
+  )
+
+  const handleToggleSpotlightCheer = useCallback(() => {
+    setSpotlightCheered(prev => {
+      const next = !prev
+      setSpotlightCheers(count => (next ? count + 1 : Math.max(0, count - 1)))
+      return next
+    })
+  }, [])
 
   const handleRefreshFeed = useCallback(async () => {
     await new Promise<void>(resolve => {
@@ -603,7 +626,7 @@ function CommunityHomeStage() {
       byCategory.length >= 2
         ? byCategory
         : [...byCategory, ...base.filter(item => !seenIds.has(item.id)).slice(0, 4)]
-    const rotated = rotateBatch(pool, feedCycle)
+    const rotated = rotateBatch(pool, feedCycle + (discoverPage - 1))
     const sorted = sortWorks(rotated)
     if (!appliedQuery) return sorted
     const needle = appliedQuery.toLowerCase()
@@ -613,7 +636,7 @@ function CommunityHomeStage() {
         item.creator.toLowerCase().includes(needle) ||
         item.tags.some(tag => tag.toLowerCase().includes(needle)),
     )
-  }, [activeCategory, appliedQuery, feedCycle, sortWorks])
+  }, [activeCategory, appliedQuery, discoverPage, feedCycle, sortWorks])
 
   const followingWorks = useMemo(
     () => sortWorks(rotateBatch(COMMUNITY_WORKS.slice(0, 6), feedCycle)),
@@ -663,6 +686,7 @@ function CommunityHomeStage() {
       <HoverCard
         trigger={
           <span
+            data-testid={`work-creator-${work.id}`}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -826,7 +850,7 @@ function CommunityHomeStage() {
       ? discoverWorks[0]
       : undefined
 
-  const stageKey = `${activeNav}:${activeCategory}:${feedCycle}:${appliedQuery}`
+  const stageKey = `${activeNav}:${activeCategory}:${feedCycle}:${discoverPage}:${appliedQuery}`
 
   return (
     <CommunityAppShell
@@ -842,6 +866,7 @@ function CommunityHomeStage() {
       }}
       onSearchSubmit={query => {
         setStageDirection('refresh')
+        setDiscoverPage(1)
         commitStageState({ q: query, tab: 'discover' })
       }}
     >
@@ -917,6 +942,7 @@ function CommunityHomeStage() {
                   testId="home-featured-spotlight"
                   className="dkf-featured-spotlight"
                 >
+                  <ShadingIcon preset="sparkles" position="bottom-right" size={116} motion="elastic-steps" />
                   <div className="dkf-featured-spotlight__media">
                     <CoverSceneArt scene={spotlightWork.scene} />
                   </div>
@@ -932,25 +958,42 @@ function CommunityHomeStage() {
                       <span>·</span>
                       <span className="dkf-tabular">{spotlightWork.viewsText}</span>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      shape="capsule"
-                      leadingIcon={<Play size={14} />}
-                      onClick={() => {
-                        void showAlert({
-                          severity: 'info',
-                          title: t('alert.defaultTitle'),
-                          description: t('alert.workPreviewNote', {
-                            title: spotlightWork.title,
-                            creator: spotlightWork.creator,
-                          }),
-                          acknowledgeLabel: t('alert.acknowledge'),
-                        })
-                      }}
-                    >
-                      {t('home.browseDiscover')}
-                    </Button>
+                    <div className="dkf-featured-spotlight__actions">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        shape="capsule"
+                        leadingIcon={<Play size={14} />}
+                        onClick={() => {
+                          void showAlert({
+                            severity: 'info',
+                            title: t('alert.defaultTitle'),
+                            description: t('alert.workPreviewNote', {
+                              title: spotlightWork.title,
+                              creator: spotlightWork.creator,
+                            }),
+                            acknowledgeLabel: t('alert.acknowledge'),
+                          })
+                        }}
+                      >
+                        {t('home.browseDiscover')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={spotlightCheered ? 'primary' : 'secondary'}
+                        shape="capsule"
+                        aria-pressed={spotlightCheered}
+                        data-testid="home-spotlight-cheer-btn"
+                        leadingIcon={<AnimatedStateIcon kind="heart" active={spotlightCheered} size={14} />}
+                        onClick={handleToggleSpotlightCheer}
+                      >
+                        <RollingNumber
+                          value={spotlightCheers}
+                          formatted={spotlightCheers.toLocaleString('en-US')}
+                          testId="home-spotlight-cheer-count"
+                        />
+                      </Button>
+                    </div>
                   </div>
                 </CoverAtmosphereScope>
               ) : null}
@@ -959,6 +1002,7 @@ function CommunityHomeStage() {
                 size="lg"
                 icon={<Sparkles size={18} />}
                 title={t('home.latestSection')}
+                watermark="DISCOVER"
                 badge={discoverWorks.length}
                 actions={viewAndSortControls}
               />
@@ -996,6 +1040,7 @@ function CommunityHomeStage() {
             <section className="dkf-stage-section" aria-label={t('home.followingSection')}>
               <SectionHeader
                 size="lg"
+                icon={<User size={18} />}
                 title={t('home.followingSection')}
                 badge={followingWorks.length}
                 actions={viewAndSortControls}
@@ -1012,6 +1057,7 @@ function CommunityHomeStage() {
             <section className="dkf-stage-section" aria-label={t('home.partitionsSection')}>
               <SectionHeader
                 size="lg"
+                icon={<Layers size={18} />}
                 title={t('home.partitionsSection')}
                 badge={CATEGORIES.length - 1}
               />
@@ -1042,6 +1088,7 @@ function CommunityHomeStage() {
             <section className="dkf-stage-section" aria-label={t('home.librarySection')}>
               <SectionHeader
                 size="lg"
+                icon={<Bookmark size={18} />}
                 title={t('home.librarySection')}
                 badge={savedWorks.length}
                 actions={
@@ -1096,10 +1143,12 @@ function CommunityHomeStage() {
               {!browsingPrefs.hideRecommendations ? (
                 <SectionHeader
                   size="lg"
+                  icon={<Upload size={18} />}
                   title={t('home.studioSection')}
                 />
               ) : null}
               <div className="dkf-surface-banner" data-testid="studio-launch-banner">
+                <ShadingIcon preset="sparkles" position="bottom-right" size={112} motion="elastic-steps" />
                 <h2 className="dkf-surface-banner__title">{t('home.studioSection')}</h2>
                 <p className="dkf-surface-banner__desc">{t('home.studioReadyDesc')}</p>
                 <Button
@@ -1121,6 +1170,17 @@ function CommunityHomeStage() {
             </section>
           ) : null}
         </StageTransition>
+
+        {activeNav === 'discover' && discoverWorks.length > 0 && !appliedQuery ? (
+          <div className="dkf-stage-pagination">
+            <Pagination
+              page={discoverPage}
+              totalPages={6}
+              onPageChange={handleSelectDiscoverPage}
+              testId="home-discover-pagination"
+            />
+          </div>
+        ) : null}
       </div>
     </CommunityAppShell>
   )

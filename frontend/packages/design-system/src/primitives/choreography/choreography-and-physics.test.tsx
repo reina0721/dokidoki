@@ -8,12 +8,16 @@ import {
   DesignSystemProvider,
   Dialog,
   Drawer,
+  DropdownMenu,
   HoldButton,
   LIGHT_CANVAS_HEX,
   MorphSwap,
   NumberField,
+  RollingNumber,
+  Segmented,
   SharedStageElement,
   Slider,
+  Switch,
   TabBar,
   ThumbCard,
   applyDerivedThemeToElement,
@@ -367,5 +371,145 @@ describe('choreography primitives, async timing physics, scoped cover atmosphere
     expect(card.tagName).toBe('ARTICLE')
     expect(card.getAttribute('role')).toBeNull()
     expect(card.textContent).toContain('18P')
+  })
+
+  it('rolls only changed digit slots by direction in RollingNumber without duplicating DOM textContent', () => {
+    function OdometerHarness() {
+      const [count, setCount] = useState(128)
+      const [sec, setSec] = useState(258)
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0')
+      const ss = String(sec % 60).padStart(2, '0')
+      return (
+        <div>
+          <RollingNumber value={count} formatted={`${(count / 10).toFixed(1)}万`} testId="unit-roll-compact" />
+          <RollingNumber value={sec} formatted={`${mm}:${ss}`} testId="unit-roll-time" />
+          <button type="button" onClick={() => { setCount(c => c + 1); setSec(s => s + 1) }}>inc</button>
+          <button type="button" onClick={() => { setCount(c => c - 1); setSec(s => s - 1) }}>dec</button>
+        </div>
+      )
+    }
+
+    render(<OdometerHarness />)
+    const compact = screen.getByTestId('unit-roll-compact')
+    const time = screen.getByTestId('unit-roll-time')
+    expect(compact.textContent).toBe('12.8万')
+    expect(compact.getAttribute('data-roll-seq')).toBe('0')
+    expect(compact.getAttribute('data-roll-direction')).toBeNull()
+    expect(time.textContent).toBe('04:18')
+
+    fireEvent.click(screen.getByText('inc'))
+    expect(compact.textContent).toBe('12.9万')
+    expect(compact.getAttribute('data-roll-direction')).toBe('up')
+    expect(time.textContent).toBe('04:19')
+    const rolledDigits = time.querySelectorAll('.dkf-rolling-num__digit[data-roll="up"]')
+    expect(rolledDigits).toHaveLength(1)
+    expect(rolledDigits[0]?.getAttribute('data-prev')).toBe('8')
+    expect(rolledDigits[0]?.textContent).toBe('9')
+
+    fireEvent.click(screen.getByText('dec'))
+    expect(compact.textContent).toBe('12.8万')
+    expect(compact.getAttribute('data-roll-direction')).toBe('down')
+    expect(time.textContent).toBe('04:18')
+    const rolledDown = time.querySelectorAll('.dkf-rolling-num__digit[data-roll="down"]')
+    expect(rolledDown).toHaveLength(1)
+    expect(rolledDown[0]?.getAttribute('data-prev')).toBe('9')
+  })
+
+  it('supports setPointerCapture 1:1 drag-follow on Switch and Segmented without post-drag double-toggle', () => {
+    const onSwitch = vi.fn()
+    render(<Switch checked={false} onCheckedChange={onSwitch} ariaLabel="drag-switch" testId="unit-drag-switch" />)
+    const sw = screen.getByTestId('unit-drag-switch')
+
+    fireEvent.pointerDown(sw, { button: 0, pointerId: 7, clientX: 10 })
+    fireEvent.pointerMove(sw, { pointerId: 7, clientX: 28 })
+    expect(sw.dataset.dragging).toBe('true')
+    expect(sw.dataset.dragChecked).toBe('true')
+    fireEvent.pointerUp(sw, { pointerId: 7, clientX: 28 })
+    fireEvent.click(sw)
+    expect(onSwitch).toHaveBeenCalledTimes(1)
+    expect(onSwitch).toHaveBeenCalledWith(true)
+    expect(sw.dataset.dragging).toBeUndefined()
+
+    const onSeg = vi.fn()
+    render(
+      <Segmented<'a' | 'b' | 'c'>
+        ariaLabel="drag-seg"
+        value="a"
+        onValueChange={onSeg}
+        testId="unit-drag-seg"
+        options={[
+          { id: 'a', label: 'A' },
+          { id: 'b', label: 'B', disabled: true },
+          { id: 'c', label: 'C' },
+        ]}
+      />,
+    )
+    const rail = screen.getByTestId('unit-drag-seg')
+    const btnA = screen.getByTestId('unit-drag-seg-a')
+    const btnB = screen.getByTestId('unit-drag-seg-b')
+    const btnC = screen.getByTestId('unit-drag-seg-c')
+    vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 186, bottom: 38, width: 186, height: 38, x: 0, y: 0, toJSON: () => {},
+    })
+    vi.spyOn(btnA, 'getBoundingClientRect').mockReturnValue({
+      left: 3, top: 3, right: 63, bottom: 35, width: 60, height: 32, x: 3, y: 3, toJSON: () => {},
+    })
+    vi.spyOn(btnB, 'getBoundingClientRect').mockReturnValue({
+      left: 63, top: 3, right: 123, bottom: 35, width: 60, height: 32, x: 63, y: 3, toJSON: () => {},
+    })
+    vi.spyOn(btnC, 'getBoundingClientRect').mockReturnValue({
+      left: 123, top: 3, right: 183, bottom: 35, width: 60, height: 32, x: 123, y: 3, toJSON: () => {},
+    })
+
+    fireEvent.pointerDown(rail, { button: 0, pointerId: 8, clientX: 30 })
+    fireEvent.pointerMove(rail, { pointerId: 8, clientX: 150 })
+    expect(rail.dataset.dragging).toBe('true')
+    fireEvent.pointerUp(rail, { pointerId: 8, clientX: 150 })
+    expect(onSeg).toHaveBeenCalledTimes(1)
+    expect(onSeg).toHaveBeenCalledWith('c')
+    expect(rail.dataset.dragging).toBeUndefined()
+  })
+
+  it('drags desktop Dialog via standalone CSS translate vars, ignores narrow mobile viewports, and keeps DropdownMenu non-instant', () => {
+    const origWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
+    const onComplete = vi.fn()
+    render(
+      <>
+        <Dialog open onOpenChange={() => {}} onOpenChangeComplete={onComplete} title="可拖拽窗" testId="unit-drag-dialog">
+          <p>body</p>
+        </Dialog>
+        <DropdownMenu
+          open
+          testId="unit-dropdown"
+          trigger={<button type="button">menu</button>}
+          items={[
+            {
+              id: 'sub',
+              type: 'submenu',
+              label: '更多',
+              items: [{ id: 'child', label: '子项' }],
+            },
+          ]}
+        />
+      </>,
+    )
+
+    const popup = screen.getByTestId('unit-drag-dialog')
+    const header = screen.getByTestId('unit-drag-dialog-header')
+    vi.spyOn(popup, 'getBoundingClientRect').mockReturnValue({
+      left: 320, top: 180, right: 960, bottom: 520, width: 640, height: 340, x: 320, y: 180, toJSON: () => {},
+    })
+    fireEvent.pointerDown(header, { button: 0, pointerId: 11, clientX: 400, clientY: 200 })
+    fireEvent.pointerMove(header, { pointerId: 11, clientX: 485, clientY: 255 })
+    expect(popup.dataset.dragging).toBe('true')
+    expect(popup.style.getPropertyValue('--dkf-dialog-drag-x')).toBe('85px')
+    expect(popup.style.getPropertyValue('--dkf-dialog-drag-y')).toBe('55px')
+    fireEvent.pointerUp(header, { pointerId: 11, clientX: 485, clientY: 255 })
+    expect(popup.dataset.dragging).toBeUndefined()
+
+    expect(screen.getByTestId('unit-dropdown').getAttribute('data-instant')).toBeNull()
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origWidth })
   })
 })
