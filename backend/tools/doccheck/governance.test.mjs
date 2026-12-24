@@ -260,6 +260,10 @@ test('governance validates controlled locations, SKILL.md frontmatter, ADR/Plan 
     checkGov(root, 'dev-scaffold/README.md', '# DokiDoki 开发脚手架\n\n## 快速开始\n\n```sh\ndocker compose up --watch\n```\n'),
     []
   );
+  assert.deepEqual(
+    checkGov(root, 'dev-scaffold/win/README.md', '# DokiDoki 开发脚手架（Windows + WSL 专版）\n\n## 快速开始\n\n```sh\ndocker compose up\n```\n'),
+    []
+  );
 
   // 10. Console workspace docs governed and personal MEMO.md / uninitialized frontend skipped.
   assert.deepEqual(

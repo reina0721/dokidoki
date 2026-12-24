@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const colocatedDocRe = /^(?:README\.md|AGENTS\.md|(?:console|frontend|dev-scaffold)\/README\.md|(?:console|frontend)\/AGENTS\.md|console\/(?:domains|platform|ui|sdk)\/[a-z0-9-]+\/README\.md|frontend\/(?:packages\/(?:[a-z0-9-]+|domains\/[a-z0-9-]+)|apps\/[a-z0-9-]+)\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/extensions\/(?:(?:system|platform|integrations)\/[a-z0-9-]+|domains\/[a-z0-9-]+\/[a-z0-9-]+)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
+const colocatedDocRe = /^(?:README(?:_en)?\.md|AGENTS\.md|(?:console|frontend|dev-scaffold(?:\/win)?)\/README\.md|(?:console|frontend)\/AGENTS\.md|console\/(?:domains|platform|ui|sdk)\/[a-z0-9-]+\/README\.md|frontend\/(?:packages\/(?:[a-z0-9-]+|domains\/[a-z0-9-]+)|apps\/[a-z0-9-]+)\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/extensions\/(?:(?:system|platform|integrations)\/[a-z0-9-]+|domains\/[a-z0-9-]+\/[a-z0-9-]+)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
 const domainLeafReadmeRe = /^backend\/extensions\/domains\/[a-z0-9-]+\/[a-z0-9-]+\/README\.md$/;
 const backendDocRe = /^(?:backend|console|frontend)\/docs\/(?:README\.md|(?:architecture|specs|guides|plans|changelog)\/[a-z0-9][a-z0-9-]*\.md|changelog\/(?:adr|upgrades|postmortem)\/[a-z0-9][a-z0-9-]*\.md)$/;
 const agentAssetRe = /^\.agents\/(?:templates\/AGENTS\.md|skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:SKILL\.md|(?:references|templates)\/[a-z0-9][a-z0-9-]*\.md))$/;
 
-const entryFacadeRe = /^(?:README\.md|(?:backend|frontend|console|dev-scaffold)\/README\.md)$/;
+const entryFacadeRe = /^(?:README(?:_en)?\.md|(?:backend|frontend|console|dev-scaffold)\/README\.md)$/;
 const datedPlanRe = /^backend\/docs\/plans\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/;
 const datedAdrRe = /^backend\/docs\/changelog\/adr\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/;
 const upgradeDocRe = /^backend\/docs\/changelog\/upgrades\/[a-z0-9][a-z0-9-]*\.md$/;
@@ -329,7 +329,7 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
         }
       }
       const isFullCheckout = fs.existsSync(path.join(root, 'backend/go.mod'));
-      if (isFullCheckout && relPath === 'README.md' && allHeadings.length > 0) {
+      if (isFullCheckout && (relPath === 'README.md' || relPath === 'README_en.md') && allHeadings.length > 0) {
         const fences = options.tokens.filter(t => t.type === 'fence').map(t => t.info.trim().split(/\s+/)[0]);
         if (!fences.includes('mermaid')) {
           issues.push({ from: relPath, line: 1, reason: 'facade-structure-incomplete', fragment: 'mermaid' });

@@ -35,11 +35,20 @@ function parseMarkdown(source) {
   const ids = new Set();
   const links = [];
   function addHtml(fragment, line) {
-    for (const tag of fragment.matchAll(/<(?:a|img)\b[^>]*>/gi)) {
-      for (const a of tag[0].matchAll(/\b(href|src|name|id)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) {
+    for (const tag of fragment.matchAll(/<(?:a|img|source)\b[^>]*>/gi)) {
+      for (const a of tag[0].matchAll(/\b(href|src|srcset|name|id)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) {
+        const attr = a[1].toLowerCase();
         const value = a[2] ?? a[3] ?? a[4];
-        if (/^(name|id)$/i.test(a[1])) ids.add(value);
-        else links.push({ target: value, line });
+        if (attr === 'name' || attr === 'id') {
+          ids.add(value);
+        } else if (attr === 'srcset') {
+          for (const entry of value.split(',')) {
+            const candidate = entry.trim().split(/\s+/)[0];
+            if (candidate) links.push({ target: candidate, line });
+          }
+        } else {
+          links.push({ target: value, line });
+        }
       }
     }
   }

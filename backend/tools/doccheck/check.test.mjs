@@ -18,7 +18,7 @@ function runCheck(fixture, expectedExit) {
   return JSON.parse(fs.readFileSync(path.join(fixture, 'backend/.cache/architecture-evidence/ci/documentation-links.json'), 'utf8')).issues;
 }
 
-test('governed docs validate exact targets, repeated heading slugs and source line ranges', t => {
+test('governed docs validate exact targets, repeated heading slugs, picture srcset assets and source line ranges', t => {
   const cache = path.resolve(tool, '../../.cache');
   fs.mkdirSync(cache, {recursive: true});
   const fixture = fs.mkdtempSync(path.join(cache, 'doccheck-test-'));
@@ -27,15 +27,31 @@ test('governed docs validate exact targets, repeated heading slugs and source li
 
   const guide = path.join(fixture, 'backend/docs/guides/setup-guide.md');
   const code = path.join(fixture, 'backend/main.go');
+  const coverLight = path.join(fixture, '.github/assets/cover-light.svg');
+  const coverDark = path.join(fixture, '.github/assets/cover-dark.svg');
   fs.mkdirSync(path.dirname(guide), {recursive: true});
+  fs.mkdirSync(path.dirname(coverLight), {recursive: true});
   fs.writeFileSync(guide, '# 同名\n\n## 同名\n');
   fs.writeFileSync(code, 'package main\n\nfunc main() {}\n');
+  fs.writeFileSync(coverLight, '<svg></svg>\n');
+  fs.writeFileSync(coverDark, '<svg></svg>\n');
 
   const source = path.join(fixture, 'README.md');
-  fs.writeFileSync(source, '[段落](backend/docs/guides/setup-guide.md#同名-1) [源码](backend/main.go#L1-L3)\n');
+  fs.writeFileSync(
+    source,
+    [
+      '<picture>',
+      '  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/cover-dark.svg" />',
+      '  <img alt="Cover" src=".github/assets/cover-light.svg" />',
+      '</picture>',
+      '',
+      '[段落](backend/docs/guides/setup-guide.md#同名-1) [源码](backend/main.go#L1-L3)',
+    ].join('\n')
+  );
   assert.deepEqual(runCheck(fixture, 0), []);
 
   fs.writeFileSync(source, [
+    '<picture><source srcset=".github/assets/missing-dark.svg" /><img src=".github/assets/cover-light.svg" /></picture>',
     '[片段](backend/docs/guides/setup-guide.md#错)',
     '[大小写](backend/docs/guides/Setup-Guide.md)',
     '[目录](backend/docs/guides/setup-guide.md/child)',
@@ -44,11 +60,11 @@ test('governed docs validate exact targets, repeated heading slugs and source li
   ].join('\n\n'));
   assert.deepEqual(
     runCheck(fixture, 1).map(issue => issue.reason),
-    ['missing-markdown-anchor', 'path-case-mismatch', 'missing-target', 'outside-repository', 'invalid-source-line']
+    ['missing-target', 'missing-markdown-anchor', 'path-case-mismatch', 'missing-target', 'outside-repository', 'invalid-source-line']
   );
 });
 
-test('documentation location guard rejects root docs/ and ungoverned subdirectories', t => {
+test('documentation location guard accepts bilingual entry READMEs and rejects root docs/ or ungoverned subdirectories', t => {
   const cache = path.resolve(tool, '../../.cache');
   fs.mkdirSync(cache, {recursive: true});
   const fixture = fs.mkdtempSync(path.join(cache, 'doccheck-layout-'));
@@ -57,6 +73,9 @@ test('documentation location guard rejects root docs/ and ungoverned subdirector
 
   for (const allowed of [
     'README.md',
+    'README_en.md',
+    'dev-scaffold/README.md',
+    'dev-scaffold/win/README.md',
     'backend/README.md',
     'backend/cmd/README.md',
     'backend/extensions/README.md',
