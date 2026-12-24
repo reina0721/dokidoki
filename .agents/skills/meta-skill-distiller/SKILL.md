@@ -30,7 +30,7 @@ description: >-
 5. **仓库专属工作流适配类（`<project>-*`）**：
    - 承载当前仓库独有的构建工具、代码生成器、并发任务协调与验证门禁规程，与上方可跨仓移植的认知资产清晰分离。
 
-**开放式概念生长原则**：上述划分与仓库内的 Skill 目录均不设封闭的数量上限或固定层数。每当对话中的思维火花或外部调研孕育出够格独立的全新顶层概念（或既有文件生长出两个职责独立的子主题），直接赋予平级的独立文件或平级新分类，必要时顺势重排索引结构，避免把重要新概念委屈塞进旧文件末尾充当附注。
+**开放式概念生长与合理粒度原则**：上述划分与仓库内的 Skill 目录不设封闭的数量上限或固定层数——每当对话中的思维火花或外部调研孕育出具备独立唤醒场域的全新顶层概念（如独立工程层、技术栈、垂直赛道或 `style-*` 风格包），直接赋予平级的独立文件或平级新分类，必要时顺势重排索引结构；同时拿捏好合理的唤醒粒度，单个控件或局部零件的深水区经验（单独建顶层技能反而会在日常写页面时被漏唤醒、造成目录碎片化的主题），将日常必守的几句高频底线融入对应宿主技能主干，详细排障与实现配方归入该宿主技能的 `references/<kebab-name>.md` 按需索引。
 
 ## 二、一手开源真源与外部成熟 Skills 取经
 
@@ -60,15 +60,6 @@ description: >-
    - 通用与技术栈类 Skill 的主干句子直接阐明结构关系与因果机制，不把当前仓库刚修完的业务小事当成通用例子；确需借具体事物辅助理解抽象同构关系时，可在括号内并列两个跨度极大的异构短例（如底层内核/编译器机制与客户端交互机制并列），帮助提取共性结构并在实战时自然卸下例子外壳；
    - 选配风格与垂直领域 Skill 则大方给出具体、鲜活、可感知的质感描述与精确配方（超长数值表可拆入同目录 `references/<kebab-name>.md` 按需读取），主文件保持高密度、好读易懂的自然章节结构；YAML `name` 与目录名保持一致，`description` 以第三人称清晰说明触发场景与边界。
 
-## 五、自动化纯度巡检与隔离三智能体双盲 A/B 验收
+## 五、复合压力双盲 A/B 验收
 
-本元技能不止是静态文档方法论，同时附带零外部依赖的可移植验证脚本，位于同目录 `scripts/` 下，可在任意仓库直接执行：
-
-1. **静态纯度与边界巡检（[audit_skill_purity.py](scripts/audit_skill_purity.py)）**：
-   - 运行 `python3 scripts/audit_skill_purity.py <skills-dir> [--project-prefix <repo-prefix>]`，自动校验每份 `SKILL.md` 的 YAML 头部（`name` 与目录一致、第三人称触发 `description`）、可移植技能中零特定仓库路径与项目名泄漏、去训话平实语感以及 `references/` / `scripts/` 相对链接完整性。
-2. **物理隔离三智能体复合压力双盲 A/B 评测（[blind_ab_protocol.py](scripts/blind_ab_protocol.py)）**：
-   - 参照 [ab-contrast-rubric.md](references/ab-contrast-rubric.md) 构造刻意避开文中括号短例、包含真实工期冲突与旧代码沉没成本诱惑的异构场景题；
-   - 启动两个物理隔离的无状态执行体：对照组 A（不加载目标 Skill，且隔离知识库目录）与实验组 B（仅注入待验 `SKILL.md` 文本），由两者并行作答；
-   - 通过 `blind_ab_protocol.py seal`（基于加密随机源 `secrets.randbelow(2)`）将 A/B 匿名洗牌为 `Candidate Alpha` 与 `Candidate Beta` 并生成脱敏评审题与密封密钥 `sealed_key.json`；
-   - 由第三个独立隔离的盲审裁判按六项标尺（`decision_delta`、`causal_depth`、`hidden_risk_anticipation`、`anti_default_restraint`、`non_anchoring_transfer`、`natural_tone`，各 `1–5` 分）输出结构化 JSON 裁决；
-   - 运行 `blind_ab_protocol.py unblind` 揭盲汇总：确认实验组在总分与关键决断上显著胜出且在跨场景零锚定与平实语感上零退化；若任一维度不达标，回到 `SKILL.md` 根因继续打磨并复测，避免自导自演的同上下文自评。
+新建或深度演进一份 Skill 后，参照 [ab-contrast-rubric.md](references/ab-contrast-rubric.md) 构造包含真实约束冲突与偷懒惯性诱惑（赶工期、存量旧代码沉没成本、表面凑合能跑）的场景题，对比加载前后的方案：确认在关键取舍决断、因果边界解释、细节质感完整度以及平实自然的表达语感上均展现出清晰提升。
