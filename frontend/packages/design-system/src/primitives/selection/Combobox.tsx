@@ -191,10 +191,11 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
                 <Loader2 size={15} style={{ animation: 'dkf-spin 0.75s linear infinite', display: 'inline-block', marginInlineEnd: '6px', verticalAlign: '-2px' }} />
                 <span>{messages.loading}</span>
               </div>
-            ) : null}
-            <BaseCombobox.Empty className="dkf-combobox__empty">
-              {loading ? null : (emptyText ?? messages.noMatches)}
-            </BaseCombobox.Empty>
+            ) : (
+              <BaseCombobox.Empty className="dkf-combobox__empty">
+                {emptyText ?? messages.noMatches}
+              </BaseCombobox.Empty>
+            )}
             <BaseCombobox.List>
               {groups && groups.length > 0
                 ? (group: { value: string; items: readonly T[] }) => (

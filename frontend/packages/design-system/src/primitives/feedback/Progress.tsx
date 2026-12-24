@@ -24,7 +24,7 @@ function clamp(v: number, min: number, max: number): number {
 export function ProgressBar({
   value,
   max = 100,
-  height = 6,
+  height = 4,
   tone = 'accent',
   showValueLabel = false,
   ariaLabel = 'Progress',
@@ -57,8 +57,12 @@ export function ProgressBar({
       >
         {indeterminate ? (
           <>
-            <span aria-hidden="true" className="dkf-progress-bar__wave dkf-progress-bar__wave--1" />
-            <span aria-hidden="true" className="dkf-progress-bar__wave dkf-progress-bar__wave--2" />
+            <span aria-hidden="true" className="dkf-progress-bar__wave-wrap dkf-progress-bar__wave-wrap--1">
+              <span className="dkf-progress-bar__wave dkf-progress-bar__wave--1" />
+            </span>
+            <span aria-hidden="true" className="dkf-progress-bar__wave-wrap dkf-progress-bar__wave-wrap--2">
+              <span className="dkf-progress-bar__wave dkf-progress-bar__wave--2" />
+            </span>
           </>
         ) : (
           <div

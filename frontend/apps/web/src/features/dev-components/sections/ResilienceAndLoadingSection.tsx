@@ -14,10 +14,10 @@ import {
   InfiniteFeedFooter,
   InlineAlert,
   MediaImage,
+  PillSwitcher,
   RefreshCw,
   SectionErrorBoundary,
   SectionHeader,
-  Segmented,
   SkeletonCommentThread,
   SkeletonCreatorHero,
   SkeletonFormPanel,
@@ -456,8 +456,9 @@ export function ResilienceAndLoadingSection({
             <span className="dkf-pg-card__title">
               2. 同相净灰多体裁 1:1 骨架家族（全视口共享相位，减动效优雅退守柔和呼吸）
             </span>
-            <Segmented<SkeletonGenreId>
+            <PillSwitcher<SkeletonGenreId>
               size="sm"
+              tone="soft"
               ariaLabel="骨架体裁切换"
               value={skeletonGenre}
               onValueChange={setSkeletonGenre}
@@ -692,8 +693,9 @@ export function ResilienceAndLoadingSection({
         <div className="dkf-pg-card" data-testid="temporal-empty-variants-lab">
           <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
             <span className="dkf-pg-card__title">6. 五语义空状态矩阵（初次空白 / 筛选无匹配 / 需登录 / 受限 / 失效）</span>
-            <Segmented<EmptyStateVariant>
+            <PillSwitcher<EmptyStateVariant>
               size="sm"
+              tone="soft"
               ariaLabel="空状态语义切换"
               value={emptyVariant}
               onValueChange={setEmptyVariant}

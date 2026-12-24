@@ -326,6 +326,7 @@ function buildSemanticToneVars(prefix: string, seed: string, isDark: boolean): R
   const onHex = lum > 0.42 ? '#18181b' : '#ffffff'
   const hoverHex = mixOklabHex(seed, '#ffffff', isDark ? 0.14 : 0.16)
   const pressedHex = mixOklabHex(seed, '#000000', 0.06)
+  const disabledHex = mixOklabHex(seed, isDark ? '#1e1f23' : '#ffffff', isDark ? 0.56 : 0.6)
   const textHex =
     !isDark && lum > 0.38
       ? mixOklabHex(seed, '#1f2328', 0.28)
@@ -337,6 +338,7 @@ function buildSemanticToneVars(prefix: string, seed: string, isDark: boolean): R
     [`--dkf-on-${prefix}`]: onHex,
     [`--dkf-${prefix}-hover`]: hoverHex,
     [`--dkf-${prefix}-pressed`]: pressedHex,
+    [`--dkf-${prefix}-disabled`]: disabledHex,
     [`--dkf-${prefix}-text`]: textHex,
     [`--dkf-${prefix}-soft`]: hexWithAlpha(seed, isDark ? 0.16 : 0.11),
     [`--dkf-${prefix}-soft-hover`]: hexWithAlpha(seed, isDark ? 0.24 : 0.17),
@@ -370,6 +372,7 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
   const onAccentHex = accentLum > 0.42 ? '#18181b' : '#ffffff'
   const accentHoverHex = mixOklabHex(accentHex, '#ffffff', isDark ? 0.14 : 0.18)
   const accentPressedHex = mixOklabHex(accentHex, '#000000', 0.045)
+  const accentDisabledHex = mixOklabHex(accentHex, isDark ? '#1e1f23' : '#ffffff', isDark ? 0.56 : 0.6)
 
   const canvasHex = isDark ? '#141416' : '#ffffff'
 
@@ -414,6 +417,7 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
         '--dkf-on-accent': onAccentHex,
         '--dkf-accent-hover': accentHoverHex,
         '--dkf-accent-pressed': accentPressedHex,
+        '--dkf-accent-disabled': accentDisabledHex,
         '--dkf-accent-text': accentTextHex,
         '--dkf-accent-soft': hexWithAlpha(accentHex, 0.1),
         '--dkf-accent-soft-hover': hexWithAlpha(accentHex, 0.16),
@@ -425,6 +429,7 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
         '--dkf-glow-accent': `0 6px 22px -4px ${hexWithAlpha(accentHex, 0.36)}, 0 2px 8px ${hexWithAlpha(accentHex, 0.14)}`,
         '--dkf-acrylic-bg-1': 'rgb(255 255 255 / 0.85)',
         '--dkf-acrylic-bg-2': 'rgb(255 255 255 / 0.70)',
+        '--dkf-flyout-select-bg': 'rgb(255 255 255 / 0.97)',
         '--dkf-tray-sheet-bg': 'rgb(255 255 255 / 0.95)',
         '--dkf-tray-sheet-shadow': `0 8px 20px -10px ${hexWithAlpha(shadowBaseHex, 0.34)}, 0 1px 3px rgb(15 23 42 / 0.045)`,
         '--dkf-shadow-track-inset':
@@ -438,6 +443,9 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
         '--dkf-shadow-air': `0 6px 20px -4px ${hexWithAlpha(shadowBaseHex, 0.26)}, 0 2px 6px rgb(0 0 0 / 0.03)`,
         '--dkf-shadow-card-hover': `0 12px 28px -6px ${hexWithAlpha(shadowBaseHex, 0.34)}, 0 3px 10px -2px ${hexWithAlpha(shadowBaseHex, 0.14)}`,
         '--dkf-shadow-float': `0 10px 30px -6px ${hexWithAlpha(shadowBaseHex, 0.3)}, 0 2px 8px rgb(0 0 0 / 0.04)`,
+        '--dkf-shadow-flyout': `0 0 0 1px rgb(15 23 42 / 0.065), 0 10px 26px -2px ${hexWithAlpha(shadowBaseHex, 0.46)}, 0 3px 8px rgb(15 23 42 / 0.06)`,
+        '--dkf-shadow-chip': `0 2px 6px ${hexWithAlpha(shadowBaseHex, 0.24)}, 0 0 0 1px rgb(15 23 42 / 0.055)`,
+        '--dkf-shadow-chip-hover': `0 6px 14px -2px ${hexWithAlpha(shadowBaseHex, 0.32)}, 0 0 0 1px rgb(15 23 42 / 0.08)`,
         '--dkf-shadow-modal': `0 24px 56px -12px ${hexWithAlpha(shadowBaseHex, 0.4)}, 0 6px 18px -4px rgb(0 0 0 / 0.05)`,
         '--dkf-shadow-accent': `0 4px 12px -2px ${hexWithAlpha(accentHex, 0.34)}`,
         '--dkf-shadow-accent-hover': `0 8px 20px -3px ${hexWithAlpha(accentHex, 0.42)}`,
@@ -472,6 +480,7 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
       '--dkf-on-accent': onAccentHex,
       '--dkf-accent-hover': accentHoverHex,
       '--dkf-accent-pressed': accentPressedHex,
+      '--dkf-accent-disabled': accentDisabledHex,
       '--dkf-accent-text': accentTextHex,
       '--dkf-accent-soft': hexWithAlpha(accentHex, 0.16),
       '--dkf-accent-soft-hover': hexWithAlpha(accentHex, 0.24),
@@ -483,6 +492,7 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
       '--dkf-glow-accent': `0 8px 24px -4px ${hexWithAlpha(accentHex, 0.44)}, 0 2px 8px ${hexWithAlpha(accentHex, 0.18)}`,
       '--dkf-acrylic-bg-1': 'rgb(26 27 31 / 0.84)',
       '--dkf-acrylic-bg-2': 'rgb(24 25 30 / 0.72)',
+      '--dkf-flyout-select-bg': 'rgb(30 31 36 / 0.97)',
       '--dkf-tray-sheet-bg': 'rgb(38 40 48 / 0.93)',
       '--dkf-tray-sheet-shadow':
         '0 10px 22px -10px rgb(0 0 0 / 0.52), 0 1px 0 rgb(255 255 255 / 0.055)',
@@ -497,6 +507,12 @@ export function deriveThemePalette(seedHex: string, isDark: boolean): DerivedThe
       '--dkf-shadow-air': '0 8px 22px -4px rgb(0 0 0 / 0.45)',
       '--dkf-shadow-card-hover': `0 14px 32px -6px rgb(0 0 0 / 0.58), 0 0 20px -6px ${hexWithAlpha(accentHex, 0.18)}`,
       '--dkf-shadow-float': '0 14px 36px -6px rgb(0 0 0 / 0.56)',
+      '--dkf-shadow-flyout':
+        '0 0 0 1px rgb(255 255 255 / 0.085), 0 14px 32px -2px rgb(0 0 0 / 0.62), 0 4px 10px rgb(0 0 0 / 0.36)',
+      '--dkf-shadow-chip':
+        '0 2px 6px rgb(0 0 0 / 0.34), 0 0 0 1px rgb(255 255 255 / 0.075)',
+      '--dkf-shadow-chip-hover':
+        '0 6px 14px -2px rgb(0 0 0 / 0.48), 0 0 0 1px rgb(255 255 255 / 0.11)',
       '--dkf-shadow-modal': '0 28px 64px -12px rgb(0 0 0 / 0.72)',
       '--dkf-shadow-accent': `0 4px 14px -2px ${hexWithAlpha(accentHex, 0.36)}`,
       '--dkf-shadow-accent-hover': `0 8px 22px -3px ${hexWithAlpha(accentHex, 0.46)}`,

@@ -173,7 +173,7 @@ export function Drawer({
                     testId={`${testId}-close`}
                     className="dkf-dialog-close-btn"
                   >
-                    <X size={17} />
+                    <X size={18} />
                   </SoftIconButton>
                 }
               />

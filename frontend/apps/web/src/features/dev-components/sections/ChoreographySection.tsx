@@ -12,6 +12,7 @@ import {
   HoldButton,
   InlineAlert,
   MorphSwap,
+  PillSwitcher,
   Plus,
   RefreshCw,
   RollingNumber,
@@ -281,8 +282,9 @@ export function ChoreographySection({ globalDisabled }: PlaygroundSectionProps) 
         <div className="dkf-pg-card">
           <div className="dkf-pg-card__title">2. MorphSwap 微模糊状态融合 & CollapsibleRegion 内禀高度折叠</div>
           <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
-            <Segmented<'draft' | 'syncing' | 'published'>
+            <PillSwitcher<'draft' | 'syncing' | 'published'>
               size="sm"
+              tone="soft"
               ariaLabel="状态融合演示"
               value={morphMode}
               onValueChange={setMorphMode}
@@ -411,8 +413,9 @@ export function ChoreographySection({ globalDisabled }: PlaygroundSectionProps) 
           <span className="dkf-pg-card__title">
             4. 局部钳制封面氛围 CoverAtmosphereScope（仅作用于当前容器，绝不染脏全局纯白画布）
           </span>
-          <Segmented<(typeof COVER_ATMOSPHERE_DIAGNOSTIC_SAMPLES)[number]['id']>
+          <PillSwitcher<(typeof COVER_ATMOSPHERE_DIAGNOSTIC_SAMPLES)[number]['id']>
             size="sm"
+            tone="chip"
             ariaLabel="封面主色测试"
             value={atmosphereId}
             onValueChange={setAtmosphereId}

@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   LayoutList,
   Pagination,
+  PillSwitcher,
   ScrollArea,
   SectionHeader,
   Segmented,
@@ -39,14 +40,14 @@ export function NavigationSection({
     <section id="section-navigation" data-testid="section-navigation" className="dkf-pg-section">
       <SectionHeader
         icon={<LayoutGrid size={18} />}
-        title="正交切换族（TabBar / Segmented / SortControl）、实测滑块分页与一体式手风琴"
+        title="三级切换器谱系（TabBar / PillSwitcher / Segmented）、SortControl、实测分页与手风琴"
         watermark="NAVIGATION"
-        badge="7 项原语"
+        badge="8 项原语"
       />
 
       <div className="dkf-pg-grid-2">
         <div className="dkf-pg-card">
-          <div className="dkf-pg-card__title">TabBar（切分栏）/ Segmented（2–5 项视图）/ SortControl（带升降翻转）</div>
+          <div className="dkf-pg-card__title">TabBar（开放指示条）/ PillSwitcher（轻灵胶囊）/ Segmented（精密拨档滑轨）</div>
           <TabBar
             ariaLabel="投稿体裁分栏"
             value={hTab}
@@ -167,13 +168,15 @@ export function NavigationSection({
 
           <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
             <span style={{ fontSize: '12.5px', fontWeight: 650, color: 'var(--dkf-text-2)' }}>
-              无框手风琴容器样式
+              无框手风琴容器样式（轻量 PillSwitcher，无冗余凹轨）
             </span>
-            <Segmented<'unified' | 'separated'>
+            <PillSwitcher<'unified' | 'separated'>
               size="sm"
+              tone="chip"
               ariaLabel="手风琴容器形态"
               value={accordionVariant}
               onValueChange={setAccordionVariant}
+              testId="playground-accordion-variant-pill"
               options={[
                 { id: 'unified', label: '一体式浮层' },
                 { id: 'separated', label: '独立分卡' },

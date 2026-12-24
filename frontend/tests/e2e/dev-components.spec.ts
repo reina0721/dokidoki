@@ -1501,4 +1501,130 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await expect(page.getByTestId('dev-hub-stage')).toBeVisible()
     await expect(page.getByTestId('shell-bg-tasks-trigger')).toBeVisible()
   })
+
+  test('verifies flyout optical distinction, Combobox zero top gap, Segmented press/leave/reenter resilience, PillSwitcher, AnimatedIcon 4-mode lab, and KIRAKIRA loading buttons', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/dev/components', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
+
+    // 1. 【图2】Select elevated chip trigger & high-opacity flyout vs frosted DropdownMenu
+    const selectTrigger = page.getByTestId('playground-select-quality')
+    await selectTrigger.scrollIntoViewIfNeeded()
+    await selectTrigger.click()
+    const selectPopup = page.locator('.dkf-select-popup').first()
+    await expect(selectPopup).toBeVisible()
+    const selectStyles = await selectPopup.evaluate(el => ({
+      bg: getComputedStyle(el).backgroundColor,
+      shadow: getComputedStyle(el).boxShadow,
+    }))
+    expect(selectStyles.shadow).not.toBe('none')
+    expect(selectStyles.bg).toContain('0.97')
+    await page.keyboard.press('Escape')
+
+    const compareMenuBtn = page.getByTestId('playground-selection-compare-menu-btn')
+    await compareMenuBtn.click()
+    const compareMenu = page.getByTestId('playground-selection-compare-menu')
+    await expect(compareMenu).toBeVisible()
+    const menuBg = await compareMenu.evaluate(el => getComputedStyle(el).backgroundColor)
+    expect(menuBg).not.toBe(selectStyles.bg)
+    await page.keyboard.press('Escape')
+
+    // 2. 【图3】Multi-select Combobox & single Combobox have zero phantom 28px top gap
+    const multiComboInput = page.getByTestId('playground-multi-combobox-input')
+    await multiComboInput.scrollIntoViewIfNeeded()
+    await multiComboInput.click()
+    const multiPopup = page.getByTestId('playground-multi-combobox-popup')
+    await expect(multiPopup).toBeVisible()
+    const multiTopGap = await multiPopup.evaluate(el => {
+      const pRect = el.getBoundingClientRect()
+      const firstOpt = el.querySelector('.dkf-option-item')?.getBoundingClientRect()
+      return firstOpt ? firstOpt.top - pRect.top : -1
+    })
+    expect(multiTopGap).toBeGreaterThanOrEqual(4)
+    expect(multiTopGap).toBeLessThanOrEqual(9)
+    await page.keyboard.press('Escape')
+
+    // 3. 【图4】PillSwitcher replaces Segmented on accordion variant; Segmented handles inactive press & out-of-bounds release cleanly
+    const accPill = page.getByTestId('playground-accordion-variant-pill')
+    await accPill.scrollIntoViewIfNeeded()
+    await expect(accPill).toBeVisible()
+    await page.getByTestId('playground-accordion-variant-pill-separated').click()
+    await expect(page.getByTestId('playground-accordion-variant-pill-separated')).toHaveAttribute('aria-checked', 'true')
+
+    const navSeg = page.getByTestId('playground-view-segmented')
+    await navSeg.scrollIntoViewIfNeeded()
+    await page.getByTestId('playground-view-segmented-list').click()
+    await expect(page.getByTestId('playground-view-segmented-list')).toHaveAttribute('aria-checked', 'true')
+
+    const listBtn = page.getByTestId('playground-view-segmented-list')
+    const tileBtn = page.getByTestId('playground-view-segmented-tile')
+    const thumbEl = navSeg.locator('.dkf-segmented__thumb')
+    const listRect = (await listBtn.boundingBox())!
+    const tileRect = (await tileBtn.boundingBox())!
+
+    // Pressing inactive right tab with slight mouse jitter must NOT shift active thumb horizontally
+    const thumbBeforeRightPress = (await thumbEl.boundingBox())!.x
+    await page.mouse.move(tileRect.x + tileRect.width / 2, tileRect.y + tileRect.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(tileRect.x + tileRect.width / 2 - 6, tileRect.y + tileRect.height / 2)
+    const thumbDuringRightPress = (await thumbEl.boundingBox())!.x
+    expect(Math.abs(thumbDuringRightPress - thumbBeforeRightPress)).toBeLessThanOrEqual(0.5)
+    await page.mouse.up()
+
+    // Reset to list, press active thumb, drag outside container vertically, release outside, re-enter unpressed -> ZERO zombie drag
+    await listBtn.click()
+    await expect(listBtn).toHaveAttribute('aria-checked', 'true')
+    await page.waitForTimeout(350)
+    const thumbRestingX = (await thumbEl.boundingBox())!.x
+    await page.mouse.move(listRect.x + listRect.width / 2, listRect.y + listRect.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(listRect.x + listRect.width / 2, listRect.y - 60, { steps: 4 })
+    await page.mouse.up()
+    await page.mouse.move(tileRect.x + tileRect.width / 2, tileRect.y + tileRect.height / 2, { steps: 4 })
+    await expect(listBtn).toHaveAttribute('aria-checked', 'true')
+    const thumbAfterReenterX = (await thumbEl.boundingBox())!.x
+    expect(Math.abs(thumbAfterReenterX - thumbRestingX)).toBeLessThanOrEqual(1)
+
+    // 4. 【图6】AnimatedIcon intrinsic & custom motion lab works cleanly
+    const customIcoBtn = page.getByTestId('playground-ico-custom')
+    await customIcoBtn.scrollIntoViewIfNeeded()
+    await page.getByTestId('playground-custom-icon-preset-orbit').click()
+    await expect(customIcoBtn.locator('.dkf-ico')).toHaveAttribute('data-custom-motion', 'orbit')
+
+    // 5. 【图7】KIRAKIRA loading buttons keep crisp readable captions (opacity === 1) + contrasting bottom ribbons
+    const activeLoadBtn = page.getByTestId('feedback-loading-active-btn')
+    const disabledLoadBtn = page.getByTestId('feedback-loading-disabled-btn')
+    await activeLoadBtn.scrollIntoViewIfNeeded()
+    await expect(disabledLoadBtn).toBeVisible()
+    const loadAudit = await page.evaluate(() => {
+      const a = document.querySelector('[data-testid="feedback-loading-active-btn"]') as HTMLButtonElement
+      const d = document.querySelector('[data-testid="feedback-loading-disabled-btn"]') as HTMLButtonElement
+      const aLabel = a.querySelector('.dkf-btn__label')!
+      const dLabel = d.querySelector('.dkf-btn__label')!
+      const aWave = a.querySelector('.dkf-progress-bar__wave')!
+      const dWave = d.querySelector('.dkf-progress-bar__wave')!
+      return {
+        aDisabled: a.disabled,
+        dDisabled: d.disabled,
+        aLabelOpacity: getComputedStyle(aLabel).opacity,
+        dLabelOpacity: getComputedStyle(dLabel).opacity,
+        aBtnOpacity: getComputedStyle(a).opacity,
+        dBtnOpacity: getComputedStyle(d).opacity,
+        aWaveBg: getComputedStyle(aWave).backgroundColor,
+        dWaveBg: getComputedStyle(dWave).backgroundColor,
+        dBtnBg: getComputedStyle(d).backgroundColor,
+        aBtnBg: getComputedStyle(a).backgroundColor,
+      }
+    })
+    expect(loadAudit.aDisabled).toBe(false)
+    expect(loadAudit.dDisabled).toBe(true)
+    expect(loadAudit.aLabelOpacity).toBe('1')
+    expect(loadAudit.dLabelOpacity).toBe('1')
+    expect(loadAudit.aBtnOpacity).toBe('1')
+    expect(loadAudit.dBtnOpacity).toBe('1')
+    expect(loadAudit.aWaveBg).not.toBe(loadAudit.dWaveBg)
+    expect(loadAudit.aBtnBg).not.toBe(loadAudit.dBtnBg)
+  })
 })

@@ -270,7 +270,7 @@ export function Autocomplete({
               className="dkf-acrylic dkf-acrylic--radius-md dkf-select-popup"
             >
               <ScrollArea maxHeight={280}>
-                {emptyText ? (
+                {!loading && emptyText ? (
                   <BaseAutocomplete.Empty className="dkf-combobox__empty">
                     {emptyText}
                   </BaseAutocomplete.Empty>

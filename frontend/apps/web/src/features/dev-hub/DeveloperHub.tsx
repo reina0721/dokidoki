@@ -18,6 +18,7 @@ import {
   PRESET_THEME_PALETTES,
   Pagination,
   Palette,
+  PillSwitcher,
   RollingNumber,
   SectionHeader,
   Segmented,
@@ -348,8 +349,9 @@ export default function DeveloperHub() {
 
               <div className="dkf-pg-row" style={{ justifyContent: 'space-between', paddingTop: '6px' }}>
                 <span className="dkf-pg-card__title">2. 五语义着色发光紧凑 Toast 与位置切换</span>
-                <Segmented<ToastPlacement>
+                <PillSwitcher<ToastPlacement>
                   size="sm"
+                  tone="soft"
                   ariaLabel="通知位置切换"
                   value={toastPlacement}
                   onValueChange={setToastPlacement}
@@ -624,8 +626,9 @@ export default function DeveloperHub() {
             watermark="TYPOGRAPHY"
             actions={
               <div className="dkf-pg-row">
-                <Segmented<'ltr' | 'rtl'>
+                <PillSwitcher<'ltr' | 'rtl'>
                   size="sm"
+                  tone="chip"
                   ariaLabel="读写方向切换"
                   value={previewDir}
                   onValueChange={setPreviewDir}
@@ -635,8 +638,9 @@ export default function DeveloperHub() {
                     { id: 'rtl', label: 'RTL' },
                   ]}
                 />
-                <Segmented<SupportedLocale>
+                <PillSwitcher<SupportedLocale>
                   size="sm"
+                  tone="soft"
                   ariaLabel="字形测试语言"
                   value={fontLang}
                   onValueChange={setFontLang}
@@ -720,8 +724,9 @@ export default function DeveloperHub() {
             watermark="ERROR STAGES"
             badge={STATUS_GALLERY_CODES.length}
             actions={
-              <Segmented<string>
+              <PillSwitcher<string>
                 size="sm"
+                tone="soft"
                 ariaLabel="错误状态码切换"
                 value={String(statusCode)}
                 onValueChange={val =>

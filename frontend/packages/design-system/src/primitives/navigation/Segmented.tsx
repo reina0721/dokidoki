@@ -39,15 +39,41 @@ interface MeasuredSegmentedItem<T extends string> {
   readonly center: number
 }
 
-const SEGMENTED_DRAG_THRESHOLD_PX = 3
+const SEGMENTED_DRAG_THRESHOLD_PX = 4
+
+function measureElementInRail(
+  rail: HTMLDivElement,
+  el: HTMLButtonElement,
+  railRect: DOMRect | null,
+): { left: number; width: number; railWidth: number } | null {
+  if (el.offsetWidth > 0 && rail.clientWidth > 0) {
+    return {
+      left: el.offsetLeft,
+      width: el.offsetWidth,
+      railWidth: rail.clientWidth,
+    }
+  }
+  const resolvedRailRect = railRect ?? rail.getBoundingClientRect()
+  const elRect = el.getBoundingClientRect()
+  if (elRect.width > 0 && resolvedRailRect.width > 0) {
+    return {
+      left: elRect.left - resolvedRailRect.left,
+      width: elRect.width,
+      railWidth: resolvedRailRect.width,
+    }
+  }
+  return null
+}
 
 /**
- * KIRAKIRA `Segmented.vue`-inspired borderless recessed segmented control (`32 / 38 / 44px`):
- * - Measures real active-option subpixel `getBoundingClientRect()` geometry via `ResizeObserver`
- *   & `document.fonts.ready` (automatically RTL-safe!).
- * - Synchronized dual-layer `clip-path` inverted-ink overlay moving in exact lockstep with the thumb.
- * - Supports `setPointerCapture` `1:1` horizontal drag-follow with position + velocity magnetic snap,
- *   plus O(1) document-delegated water ripples and RTL-aware keyboard arrows.
+ * KIRAKIRA `Segmented.vue`-aligned borderless recessed segmented control (`32 / 38 / 44px`):
+ * - Measures transform-immune layout geometry (`offsetLeft` / `offsetWidth`) so `:active`
+ *   press transitions never corrupt thumb coordinates or shift labels.
+ * - Dragging initiates exclusively from the active thumb with immediate `setPointerCapture`,
+ *   `lostpointercapture` + `window` blur/pointerup cleanup, and `(event.buttons & 1) === 0`
+ *   hardware-button self-healing to eliminate press-leave-reenter zombie drag states.
+ * - Synchronized dual-layer `clip-path` inverted-ink overlay moves and scales in 1:1 lockstep
+ *   with the thumb (`scale: calc(35 / 36)` on active press), with zero inactive-button squish.
  */
 export function Segmented<T extends string = string>({
   options,
@@ -64,8 +90,11 @@ export function Segmented<T extends string = string>({
   const overlayRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const suppressClickRef = useRef(false)
+  const suppressClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dragRef = useRef<{
     pointerId: number
+    pointerType: string
+    hadButtonsOnDown: boolean
     startX: number
     lastX: number
     lastTime: number
@@ -98,24 +127,21 @@ export function Segmented<T extends string = string>({
     const rail = railRef.current
     const activeEl = itemRefs.current[value]
     if (rail && activeEl) {
-      const railRect = rail.getBoundingClientRect()
-      const elRect = activeEl.getBoundingClientRect()
-      if (elRect.width > 0 && railRect.width > 0) {
-        setThumb({
-          left: elRect.left - railRect.left,
-          width: elRect.width,
-          railWidth: railRect.width,
-          measured: true,
-        })
-        return
-      }
-      if (activeEl.offsetWidth > 0 && rail.clientWidth > 0) {
-        setThumb({
-          left: activeEl.offsetLeft,
-          width: activeEl.offsetWidth,
-          railWidth: rail.clientWidth,
-          measured: true,
-        })
+      const box = measureElementInRail(rail, activeEl, null)
+      if (box) {
+        setThumb(prev =>
+          prev.measured &&
+          Math.abs(prev.left - box.left) < 0.25 &&
+          Math.abs(prev.width - box.width) < 0.25 &&
+          Math.abs(prev.railWidth - box.railWidth) < 0.25
+            ? prev
+            : {
+                left: box.left,
+                width: box.width,
+                railWidth: box.railWidth,
+                measured: true,
+              },
+        )
         return
       }
     }
@@ -156,43 +182,123 @@ export function Segmented<T extends string = string>({
     }
   }, [])
 
+  const snapBackToCurrentValue = useCallback(() => {
+    const rail = railRef.current
+    const activeEl = itemRefs.current[value]
+    if (!rail || !activeEl) return
+    const box = measureElementInRail(rail, activeEl, null)
+    if (box) {
+      applyThumbGeometry(box.left, box.width, box.railWidth)
+    }
+  }, [applyThumbGeometry, value])
+
+  const clearDragSession = useCallback(
+    (snapBack: boolean) => {
+      const session = dragRef.current
+      const rail = railRef.current
+      if (!session) return
+      dragRef.current = null
+
+      if (rail) {
+        delete rail.dataset.dragging
+        delete rail.dataset.pressedActive
+        try {
+          if (rail.hasPointerCapture?.(session.pointerId)) {
+            rail.releasePointerCapture?.(session.pointerId)
+          }
+        } catch {
+          // Safe cleanup for synthetic pointers
+        }
+      }
+
+      if (snapBack) {
+        snapBackToCurrentValue()
+      }
+    },
+    [snapBackToCurrentValue],
+  )
+
+  useEffect(() => {
+    const handleWindowBlur = () => {
+      if (dragRef.current) {
+        clearDragSession(true)
+      }
+    }
+    const handleWindowPointerEnd = (event: globalThis.PointerEvent) => {
+      const session = dragRef.current
+      if (!session || session.pointerId !== event.pointerId) return
+      clearDragSession(true)
+    }
+    window.addEventListener('blur', handleWindowBlur)
+    window.addEventListener('pointerup', handleWindowPointerEnd, false)
+    window.addEventListener('pointercancel', handleWindowPointerEnd, false)
+    return () => {
+      window.removeEventListener('blur', handleWindowBlur)
+      window.removeEventListener('pointerup', handleWindowPointerEnd, false)
+      window.removeEventListener('pointercancel', handleWindowPointerEnd, false)
+      if (suppressClickTimerRef.current !== null) {
+        clearTimeout(suppressClickTimerRef.current)
+      }
+    }
+  }, [clearDragSession])
+
   const handlePointerDown = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
       if (disabled || event.button !== 0) return
       const rail = railRef.current
       if (!rail) return
       const railRect = rail.getBoundingClientRect()
-      const railWidth = railRect.width > 0 ? railRect.width : rail.clientWidth
+      const railWidth = rail.clientWidth > 0 ? rail.clientWidth : railRect.width
       if (railWidth <= 0) return
 
       const measuredItems: MeasuredSegmentedItem<T>[] = []
       for (const option of options) {
         const el = itemRefs.current[option.id]
         if (!el) continue
-        const rect = el.getBoundingClientRect()
-        const width = rect.width > 0 ? rect.width : el.offsetWidth
-        const left = rect.width > 0 ? rect.left - railRect.left : el.offsetLeft
-        if (width <= 0) continue
+        const box = measureElementInRail(rail, el, railRect)
+        if (!box) continue
         measuredItems.push({
           id: option.id,
           disabled: Boolean(option.disabled),
-          left,
-          width,
-          center: left + width / 2,
+          left: box.left,
+          width: box.width,
+          center: box.left + box.width / 2,
         })
       }
       if (measuredItems.length < 2) return
       measuredItems.sort((a, b) => a.left - b.left)
 
-      const activeBox = measuredItems.find(item => item.id === value) ?? measuredItems[0]
-      if (!activeBox) return
+      const activeBox = measuredItems.find(item => item.id === value)
+      const activeEl = itemRefs.current[value]
+      if (!activeBox || !activeEl) return
+
+      // Only initiate thumb press/drag when the pointer targets the currently active thumb/item
+      // (matching KIRAKIRA Segmented.vue). Pressing an inactive tab must never start dragging
+      // or horizontally shifting the active thumb.
+      const targetNode = event.target as Node | null
+      const hitActiveButton = Boolean(targetNode && activeEl.contains(targetNode))
+      const relX = event.clientX - railRect.left
+      const hitActiveThumbBounds =
+        targetNode === rail && relX >= activeBox.left && relX <= activeBox.left + activeBox.width
+      if (!hitActiveButton && !hitActiveThumbBounds) {
+        return
+      }
 
       const firstBox = measuredItems[0]
       const lastBox = measuredItems[measuredItems.length - 1]
       if (!firstBox || !lastBox) return
 
+      rail.dataset.pressedActive = 'true'
+      try {
+        rail.setPointerCapture?.(event.pointerId)
+      } catch {
+        // Ignore synthetic pointers in unit tests
+      }
+
       dragRef.current = {
         pointerId: event.pointerId,
+        pointerType: event.pointerType || 'mouse',
+        hadButtonsOnDown: (event.buttons & 1) !== 0,
         startX: event.clientX,
         lastX: event.clientX,
         lastTime: performance.now(),
@@ -216,16 +322,18 @@ export function Segmented<T extends string = string>({
       const rail = railRef.current
       if (!session || session.pointerId !== event.pointerId || !rail) return
 
+      // Hardware-button self-healing guard: if the primary mouse button is no longer held,
+      // immediately abort the drag session so re-entering the rail can never zombie-drag.
+      if (session.pointerType === 'mouse' && session.hadButtonsOnDown && (event.buttons & 1) === 0) {
+        clearDragSession(true)
+        return
+      }
+
       const deltaX = event.clientX - session.startX
       if (!session.dragging) {
         if (Math.abs(deltaX) <= SEGMENTED_DRAG_THRESHOLD_PX) return
         session.dragging = true
         rail.dataset.dragging = 'true'
-        try {
-          rail.setPointerCapture?.(event.pointerId)
-        } catch {
-          // Ignore synthetic pointers in unit tests
-        }
       }
 
       const now = performance.now()
@@ -268,7 +376,7 @@ export function Segmented<T extends string = string>({
       session.currentWidth = width
       applyThumbGeometry(clampedLeft, width, session.railWidth)
     },
-    [applyThumbGeometry],
+    [applyThumbGeometry, clearDragSession],
   )
 
   const finishDrag = useCallback(
@@ -281,6 +389,7 @@ export function Segmented<T extends string = string>({
       const wasDragging = session.dragging
       if (rail) {
         delete rail.dataset.dragging
+        delete rail.dataset.pressedActive
         try {
           if (rail.hasPointerCapture?.(event.pointerId)) {
             rail.releasePointerCapture?.(event.pointerId)
@@ -293,8 +402,12 @@ export function Segmented<T extends string = string>({
       if (!wasDragging) return
 
       suppressClickRef.current = true
-      setTimeout(() => {
+      if (suppressClickTimerRef.current !== null) {
+        clearTimeout(suppressClickTimerRef.current)
+      }
+      suppressClickTimerRef.current = setTimeout(() => {
         suppressClickRef.current = false
+        suppressClickTimerRef.current = null
       }, 80)
 
       const enabledItems = session.items.filter(item => !item.disabled)
@@ -395,6 +508,7 @@ export function Segmented<T extends string = string>({
       onPointerMove={handlePointerMove}
       onPointerUp={e => finishDrag(e, false)}
       onPointerCancel={e => finishDrag(e, true)}
+      onLostPointerCapture={() => clearDragSession(true)}
       onClickCapture={handleClickCapture}
       onKeyDown={handleKeyDown}
     >
@@ -433,11 +547,15 @@ export function Segmented<T extends string = string>({
             data-testid={testId ? `${testId}-${option.id}` : undefined}
             className="dkf-segmented__item"
             onClick={() => {
-              if (!itemDisabled && !suppressClickRef.current) onValueChange(option.id)
+              if (!itemDisabled && !suppressClickRef.current && option.id !== value) {
+                onValueChange(option.id)
+              }
             }}
           >
-            {option.icon}
-            {option.label ? <span>{option.label}</span> : null}
+            <span className="dkf-segmented__item-inner">
+              {option.icon}
+              {option.label ? <span>{option.label}</span> : null}
+            </span>
           </button>
         )
       })}
@@ -447,12 +565,21 @@ export function Segmented<T extends string = string>({
         className="dkf-segmented__overlay"
         style={{ clipPath: clipPathValue }}
       >
-        {options.map(option => (
-          <span key={option.id} className="dkf-segmented__overlay-item">
-            {option.icon}
-            {option.label ? <span>{option.label}</span> : null}
-          </span>
-        ))}
+        {options.map(option => {
+          const checked = option.id === value
+          return (
+            <span
+              key={option.id}
+              data-active={checked ? 'true' : undefined}
+              className="dkf-segmented__overlay-item"
+            >
+              <span className="dkf-segmented__item-inner">
+                {option.icon}
+                {option.label ? <span>{option.label}</span> : null}
+              </span>
+            </span>
+          )
+        })}
       </div>
     </div>
   )

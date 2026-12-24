@@ -89,6 +89,39 @@
   box-shadow: none;
 }
 
+.dkf-btn--filled.dkf-btn--sev-success:is(:disabled, [data-disabled='true']) {
+  background-color: var(--dkf-success-disabled);
+  color: var(--dkf-on-success);
+}
+
+.dkf-btn--filled.dkf-btn--sev-warning:is(:disabled, [data-disabled='true']) {
+  background-color: var(--dkf-warning-disabled);
+  color: var(--dkf-on-warning);
+}
+
+.dkf-btn--filled.dkf-btn--sev-danger:is(:disabled, [data-disabled='true']) {
+  background-color: var(--dkf-danger-disabled);
+  color: var(--dkf-on-danger);
+}
+
+.dkf-btn--filled.dkf-btn--sev-success:is(:disabled, [data-disabled='true']) .dkf-btn__loading-bar .dkf-progress-bar__wave,
+.dkf-btn--tonal.dkf-btn--sev-success .dkf-btn__loading-bar .dkf-progress-bar__wave,
+.dkf-btn--ghost.dkf-btn--sev-success .dkf-btn__loading-bar .dkf-progress-bar__wave {
+  background-color: var(--dkf-success);
+}
+
+.dkf-btn--filled.dkf-btn--sev-warning:is(:disabled, [data-disabled='true']) .dkf-btn__loading-bar .dkf-progress-bar__wave,
+.dkf-btn--tonal.dkf-btn--sev-warning .dkf-btn__loading-bar .dkf-progress-bar__wave,
+.dkf-btn--ghost.dkf-btn--sev-warning .dkf-btn__loading-bar .dkf-progress-bar__wave {
+  background-color: var(--dkf-warning);
+}
+
+.dkf-btn--filled.dkf-btn--sev-danger:is(:disabled, [data-disabled='true']) .dkf-btn__loading-bar .dkf-progress-bar__wave,
+.dkf-btn--tonal.dkf-btn--sev-danger .dkf-btn__loading-bar .dkf-progress-bar__wave,
+.dkf-btn--ghost.dkf-btn--sev-danger .dkf-btn__loading-bar .dkf-progress-bar__wave {
+  background-color: var(--dkf-danger);
+}
+
 .dkf-soft-icon-btn--lg {
   width: var(--dkf-control-h-lg);
   height: var(--dkf-control-h-lg);
@@ -1245,14 +1278,17 @@
   padding: 0 12px;
   border: 0;
   border-radius: var(--dkf-radius-md);
-  background-color: var(--dkf-inset-bg);
+  background-color: var(--dkf-surface-elevated);
+  box-shadow: var(--dkf-shadow-chip);
   color: var(--dkf-text-1);
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 560;
   cursor: pointer;
   user-select: none;
-  transition: background-color 160ms var(--dkf-ease-out-max);
+  transition:
+    background-color 160ms var(--dkf-ease-out-max),
+    box-shadow 180ms var(--dkf-ease-out-max);
 }
 
 .dkf-select-trigger--sm {
@@ -1285,25 +1321,39 @@
 
 @media (hover: hover) and (pointer: fine) {
   .dkf-select-trigger:not(:disabled):hover {
-    background-color: var(--dkf-hover-overlay);
+    background-color: var(--dkf-surface-subtle);
+    box-shadow: var(--dkf-shadow-chip-hover);
   }
+}
+
+.dkf-select-trigger:not(:disabled):is(:active, [data-dkf-pressed='true']) {
+  background-color: var(--dkf-surface-elevated);
+  box-shadow: 0 0 0 1px var(--dkf-divider);
+}
+
+.dkf-select-trigger:not(:disabled):is(:active, [data-dkf-pressed='true']) .dkf-select-trigger__chevron {
+  translate: 0 2px;
 }
 
 .dkf-select-trigger:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--dkf-accent-ring);
+  box-shadow: var(--dkf-shadow-chip), 0 0 0 2px var(--dkf-accent-ring);
 }
 
 .dkf-select-trigger__chevron {
   color: var(--dkf-icon-color);
   display: inline-flex;
-  transition: transform 180ms var(--dkf-ease-out-damped);
+  transition:
+    rotate 180ms var(--dkf-ease-out-damped),
+    translate 140ms var(--dkf-ease-out-max);
 }
 
 .dkf-select-trigger[data-popup-open] .dkf-select-trigger__chevron {
-  transform: rotate(180deg);
+  rotate: 180deg;
 }
 
+/* Selection flyout (Select / Combobox / Autocomplete): high-clarity opaque-leaning
+   surface + omnidirectional flyout halo distinguishing enum pickers from frosted action menus */
 .dkf-select-popup {
   z-index: var(--dkf-z-popover);
   min-width: var(--anchor-width, 168px);
@@ -1312,7 +1362,8 @@
   display: flex;
   flex-direction: column;
   padding: 6px;
-  box-shadow: var(--dkf-shadow-modal);
+  background-color: var(--dkf-flyout-select-bg);
+  box-shadow: var(--dkf-acrylic-specular-1), var(--dkf-shadow-flyout);
   transform-origin: var(--transform-origin, top center);
   transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
   transition:
@@ -1407,16 +1458,32 @@
   font-weight: 700;
 }
 
+@keyframes dkf-option-indicator-in {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
 .dkf-option-item[data-selected]::before {
   content: '';
   position: absolute;
   inset-inline-start: 3px;
   top: 50%;
   width: 3px;
-  height: 15px;
-  margin-top: -7.5px;
+  height: 16px;
+  margin-top: -8px;
   border-radius: 3px;
   background-color: var(--dkf-accent);
+  transform-origin: center;
+  animation: dkf-option-indicator-in 240ms var(--dkf-ease-out-max) both;
+  transition: transform 140ms var(--dkf-ease-out-max);
+}
+
+.dkf-option-item[data-selected]:is(:active, [data-dkf-pressed='true'])::before {
+  transform: scaleY(0.62);
 }
 
 .dkf-option-item[data-disabled] {
@@ -1555,6 +1622,12 @@
   text-align: center;
   font-size: 13px;
   color: var(--dkf-text-3);
+}
+
+.dkf-combobox__empty:empty,
+.dkf-combobox__empty[hidden] {
+  display: none;
+  padding: 0;
 }
 
 /* --- KIRAKIRA Elastic Slider & Dual-Layer Clip-Path CapsuleSlider --- */

@@ -2,6 +2,7 @@ import { useAppShell } from '@dokidoki/app-shell'
 import {
   Autocomplete,
   Badge,
+  Button,
   CapsuleSlider,
   CheckCard,
   Checkbox,
@@ -9,13 +10,18 @@ import {
   Combobox,
   CoverSceneArt,
   Divider,
+  Download,
+  DropdownMenu,
   Field,
+  MoreHorizontal,
   RadioGroup,
   SectionHeader,
   Select,
+  Share2,
   Slider,
   SlidersHorizontal,
   Switch,
+  Trash2,
 } from '@dokidoki/design-system'
 import { useState } from 'react'
 import {
@@ -118,6 +124,26 @@ export function SelectionSection({ globalDisabled, stressMode }: PlaygroundSecti
                 { value: '4k', label: stressMode ? '4K · สวัสดีชาวโลก' : '4K 臻彩高码率' },
                 { value: '1080p60', label: '1080P 60帧高帧率' },
                 { value: '720p', label: '720P 省流流畅' },
+              ]}
+            />
+            <DropdownMenu
+              testId="playground-selection-compare-menu"
+              trigger={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={globalDisabled}
+                  leadingIcon={<MoreHorizontal size={14} />}
+                  testId="playground-selection-compare-menu-btn"
+                >
+                  对比：磨砂命令菜单
+                </Button>
+              }
+              items={[
+                { id: 'share', label: '复制分享链接', icon: <Share2 size={14} />, shortcut: 'C', onSelect: () => pushToast('已复制链接', 'info') },
+                { id: 'dl', label: '离线缓存原画', icon: <Download size={14} />, shortcut: 'D', onSelect: () => pushToast('已加入离线缓存队列', 'success') },
+                { id: 'sep-1', type: 'separator' },
+                { id: 'del', label: '移出播放列表', icon: <Trash2 size={14} />, danger: true, onSelect: () => pushToast('已移出列表', 'warning') },
               ]}
             />
           </div>

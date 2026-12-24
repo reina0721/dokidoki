@@ -953,4 +953,68 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     await expect(page.locator('[data-testid="shell-route-progress"]')).toBeAttached()
     expect(errors).toEqual([])
   })
+
+  test('renders full-bleed CoverSceneArt SVGs (no 24px boot clamp), zero-jitter integer-centered gear/close rotation, and KIRAKIRA multi-part sidebar icons', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('data-dkf-hydrated', 'true')
+
+    // 1. 【图1】Spotlight & ThumbCard CoverSceneArt SVGs fill >= 98% of their containers (never 24px postage stamp)
+    const spotlightSvg = page.getByTestId('home-featured-spotlight').locator('svg.dkf-cover-scene-art').first()
+    await expect(spotlightSvg).toBeVisible()
+    const spotlightMetrics = await spotlightSvg.evaluate(svg => {
+      const s = svg.getBoundingClientRect()
+      const p = svg.parentElement!.getBoundingClientRect()
+      return { sw: s.width, sh: s.height, pw: p.width, ph: p.height }
+    })
+    expect(spotlightMetrics.sw).toBeGreaterThan(240)
+    expect(spotlightMetrics.sh).toBeGreaterThan(135)
+    expect(spotlightMetrics.sw / spotlightMetrics.pw).toBeGreaterThanOrEqual(0.98)
+    expect(spotlightMetrics.sh / spotlightMetrics.ph).toBeGreaterThanOrEqual(0.98)
+
+    // 2. 【图5】TopBar settings gear & Settings modal close button keep exact integer center (0 jitter) during hover rotation
+    const gearBtn = page.getByTestId('open-appearance-btn')
+    const gearGlyph = gearBtn.locator('.dkf-soft-icon-btn__glyph')
+    const gearRest = await gearGlyph.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height }
+    })
+    expect(Math.round(gearRest.w)).toBe(20)
+    expect(Math.round(gearRest.h)).toBe(20)
+    await gearBtn.hover()
+    await page.waitForTimeout(220)
+    const gearHovered = await gearGlyph.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 }
+    })
+    expect(Math.abs(gearHovered.cx - gearRest.cx)).toBeLessThan(0.5)
+    expect(Math.abs(gearHovered.cy - gearRest.cy)).toBeLessThan(0.5)
+
+    await gearBtn.click()
+    const closeBtn = page.getByTestId('settings-center-modal-close')
+    await expect(closeBtn).toBeVisible()
+    await page.waitForTimeout(260)
+    const closeGlyph = closeBtn.locator('.dkf-soft-icon-btn__glyph')
+    const closeRest = await closeGlyph.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height }
+    })
+    expect(Math.round(closeRest.w)).toBe(18)
+    expect(Math.round(closeRest.h)).toBe(18)
+    await closeBtn.hover()
+    await page.waitForTimeout(200)
+    const closeHovered = await closeGlyph.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 }
+    })
+    expect(Math.abs(closeHovered.cx - closeRest.cx)).toBeLessThan(0.5)
+    expect(Math.abs(closeHovered.cy - closeRest.cy)).toBeLessThan(0.5)
+    await page.keyboard.press('Escape')
+
+    // 3. 【图6】Desktop sidebar Dock uses multi-part intrinsic AnimatedIcon glyphs
+    const dockCompass = page.getByTestId('dock-item-discover').locator('.dkf-ico[data-icon-name="compass"] [data-part="needle"]')
+    await expect(dockCompass).toBeAttached()
+  })
 })

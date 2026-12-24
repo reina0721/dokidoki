@@ -26,6 +26,7 @@ export interface TabBarProps<T extends string = string> {
   readonly onValueChange: (id: T, direction: TabSlideDirection) => void
   readonly ariaLabel: string
   readonly orientation?: 'horizontal' | 'vertical'
+  readonly size?: 'sm' | 'md'
   readonly getPanelId?: (id: T) => string
   readonly testId?: string
 }
@@ -41,6 +42,7 @@ export function TabBar<T extends string = string>({
   onValueChange,
   ariaLabel,
   orientation = 'horizontal',
+  size = 'md',
   getPanelId,
   testId,
 }: TabBarProps<T>) {
@@ -188,7 +190,11 @@ export function TabBar<T extends string = string>({
       aria-orientation={orientation}
       data-testid={testId}
       data-overflow={overflowState !== 'none' ? overflowState : undefined}
-      className={['dkf-tabbar', orientation === 'vertical' ? 'dkf-tabbar--vertical' : null]
+      className={[
+        'dkf-tabbar',
+        orientation === 'vertical' ? 'dkf-tabbar--vertical' : null,
+        size === 'sm' ? 'dkf-tabbar--sm' : null,
+      ]
         .filter(Boolean)
         .join(' ')}
       onScroll={updateOverflowMask}

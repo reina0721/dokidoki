@@ -1,5 +1,6 @@
 import {
   AcrylicSurface,
+  AnimatedIcon,
   AnimatedStateIcon,
   Autocomplete,
   Avatar,
@@ -8,14 +9,12 @@ import {
   Button,
   CheckCircle2,
   CollapsibleRegion,
-  Compass,
   DropdownMenu,
   Flame,
   FolderHeart,
   Globe,
   History,
   Keyboard,
-  Layers,
   LogIn,
   LogOut,
   Popover,
@@ -36,6 +35,7 @@ import {
   resolveTransitionOriginFromEvent,
   useDesignSystemLinkRenderer,
   useIntentPreload,
+  type AnimatedIconName,
   type AutocompleteSuggestionGroup,
   type MenuEntry,
   type StageBootVeilProps,
@@ -60,15 +60,15 @@ export type ShellLayoutMode = 'standard' | 'wide' | 'immersive' | 'viewport-lock
 interface NavDestination {
   readonly id: ShellNavDestinationId
   readonly labelKey: TranslationKey
-  readonly icon: ReactNode
+  readonly iconName: AnimatedIconName
 }
 
 const NAV_DESTINATIONS: readonly NavDestination[] = [
-  { id: 'discover', labelKey: 'nav.discover', icon: <Compass size={19} /> },
-  { id: 'following', labelKey: 'nav.following', icon: <Flame size={19} /> },
-  { id: 'partitions', labelKey: 'nav.partitions', icon: <Layers size={19} /> },
-  { id: 'library', labelKey: 'nav.library', icon: <FolderHeart size={19} /> },
-  { id: 'studio', labelKey: 'nav.studio', icon: <Upload size={19} /> },
+  { id: 'discover', labelKey: 'nav.discover', iconName: 'compass' },
+  { id: 'following', labelKey: 'nav.following', iconName: 'flame' },
+  { id: 'partitions', labelKey: 'nav.partitions', iconName: 'layers' },
+  { id: 'library', labelKey: 'nav.library', iconName: 'folder-heart' },
+  { id: 'studio', labelKey: 'nav.studio', iconName: 'upload' },
 ]
 
 const LOCALE_LABELS: Record<SupportedLocale, string> = {
@@ -730,7 +730,12 @@ export function CommunityAppShell({
                     onClick={() => onSelectNav?.(item.id)}
                     data-testid={`dock-item-${item.id}`}
                   >
-                    {item.icon}
+                    <AnimatedIcon
+                      name={item.iconName}
+                      size={20}
+                      active={activeNav === item.id}
+                      trigger="hover"
+                    />
                   </SoftIconButton>
                 </Tooltip>
               ))}
@@ -778,7 +783,12 @@ export function CommunityAppShell({
                   dockIndicator="bottom"
                   onClick={() => onSelectNav?.(item.id)}
                 >
-                  {item.icon}
+                  <AnimatedIcon
+                    name={item.iconName}
+                    size={20}
+                    active={activeNav === item.id}
+                    trigger="hover"
+                  />
                 </SoftIconButton>
               ))}
             </AcrylicSurface>

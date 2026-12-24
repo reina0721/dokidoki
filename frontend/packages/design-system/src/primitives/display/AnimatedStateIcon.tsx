@@ -58,7 +58,14 @@ export function AnimatedStateIcon({
       <span
         ref={glyphRef}
         className="dkf-anim-icon__glyph"
-        style={{ display: 'inline-grid', placeItems: 'center' }}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: `${size}px`,
+          height: `${size}px`,
+          lineHeight: 0,
+        }}
       >
         {kind === 'play-pause' ? (
           <MorphSwap stateKey={active ? 'pause' : 'play'}>

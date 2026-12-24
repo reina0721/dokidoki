@@ -915,10 +915,17 @@ export function findFirstFrameBootAndShimmerSafetyViolations(
     !/#ffffff/i.test(bootSrc) ||
     !/#141416/i.test(bootSrc) ||
     !/color-scheme/.test(bootSrc) ||
-    !/:where\(\s*svg:not\(\[width\]\):not\(\[height\]\)\s*\)/.test(bootSrc)
+    !/:where\(\s*svg:not\(\[width\]\):not\(\[height\]\):not\(\[class\]\):not\(\[style\]\)\s*\)/.test(bootSrc)
   ) {
     violations.push(
-      `${bootScriptFile.relPath}: getCriticalBootCss() must lock #ffffff/#141416 canvas, color-scheme, and unmeasured bare <svg> dimensions`,
+      `${bootScriptFile.relPath}: getCriticalBootCss() must lock #ffffff/#141416 canvas, color-scheme, and scoped bare <svg> dimensions without clamping classed/styled fluid SVGs`,
+    )
+  }
+
+  const coreSvgReset = cssFiles.find(f => f.relPath.endsWith('base-tokens-and-core.css'))
+  if (!coreSvgReset || !/\bsvg\s*\{[^}]*max-width\s*:\s*none[^}]*max-height\s*:\s*none/s.test(stripCssComments(coreSvgReset.content))) {
+    violations.push(
+      'base-tokens-and-core.css: must reset `svg { max-width: none; max-height: none; }` after critical boot CSS loads',
     )
   }
 
@@ -1335,6 +1342,6 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
           { relPath: 'packages/design-system/src/styles/base-tokens-and-core.css', content: ':root {}' },
         ],
       ),
-    ).toHaveLength(9)
+    ).toHaveLength(10)
   })
 })

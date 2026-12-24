@@ -1,5 +1,6 @@
 import { useAppShell } from '@dokidoki/app-shell'
 import {
+  AnimatedIcon,
   AnimatedStateIcon,
   Bell,
   Bookmark,
@@ -12,6 +13,7 @@ import {
   Heart,
   MessageCircle,
   PartyPopper,
+  PillSwitcher,
   Plus,
   SectionHeader,
   Send,
@@ -21,6 +23,7 @@ import {
   ToggleButton,
   ToggleGroup,
   Trash2,
+  type CustomIconMotionPreset,
 } from '@dokidoki/design-system'
 import { useState } from 'react'
 import type { PlaygroundSectionProps } from './shared.ts'
@@ -33,6 +36,12 @@ export function ActionsSection({ globalDisabled, stressMode }: PlaygroundSection
   const [animHeart, setAnimHeart] = useState(true)
   const [animSaved, setAnimSaved] = useState(false)
   const [animVolume, setAnimVolume] = useState(true)
+  const [intrinsicPulse, setIntrinsicPulse] = useState<Record<string, number>>({})
+  const [customPreset, setCustomPreset] = useState<CustomIconMotionPreset>('pendulum')
+  const [customPulse, setCustomPulse] = useState(0)
+
+  const bumpIntrinsic = (key: string) =>
+    setIntrinsicPulse(prev => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }))
 
   return (
     <section id="section-actions" data-testid="section-actions" className="dkf-pg-section">
@@ -96,8 +105,14 @@ export function ActionsSection({ globalDisabled, stressMode }: PlaygroundSection
             <Button variant="primary" size="lg" shape="capsule" disabled={globalDisabled}>
               胶囊 44px
             </Button>
+            <Button variant="primary" loading testId="playground-loading-active-btn">
+              加载中的按钮
+            </Button>
+            <Button variant="primary" loading disabled testId="playground-loading-disabled-btn">
+              加载中的禁用按钮
+            </Button>
             <Button variant="secondary" loading>
-              静态加载态
+              次级加载态
             </Button>
             <Button
               variant="primary"
@@ -105,14 +120,14 @@ export function ActionsSection({ globalDisabled, stressMode }: PlaygroundSection
               testId="playground-async-btn"
               onAsyncClick={async () => {
                 await new Promise<void>(r => setTimeout(r, 420))
-                pushToast('异步提交完成，按钮宽度全程零跳动', 'success')
+                pushToast('异步提交完成，按钮文字全程清晰且底部流光平滑收起', 'success')
               }}
             >
-              点击实测保宽异步
+              点击实测底部流光异步
             </Button>
           </div>
 
-          <Divider label="流星品牌字标折叠展开 & 矢量状态动效图标" />
+          <Divider label="流星字标折叠 & 矢量图标四模式动效（水波纹 / 状态切换 / 本征物理部件 / 自定义配方）" />
 
           <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
             <div className="dkf-pg-row">
@@ -128,7 +143,7 @@ export function ActionsSection({ globalDisabled, stressMode }: PlaygroundSection
               </Button>
             </div>
 
-            <div className="dkf-pg-row">
+            <div className="dkf-pg-row" data-testid="playground-state-icons">
               <SoftIconButton
                 size="sm"
                 active={animPlaying}
@@ -161,6 +176,82 @@ export function ActionsSection({ globalDisabled, stressMode }: PlaygroundSection
               >
                 <AnimatedStateIcon kind="volume" active={animVolume} />
               </SoftIconButton>
+            </div>
+          </div>
+
+          <div
+            className="dkf-pg-row"
+            data-testid="playground-intrinsic-icons"
+            style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}
+          >
+            <div className="dkf-pg-row">
+              {(
+                [
+                  { name: 'compass', label: '指南针磁摆' },
+                  { name: 'bell', label: '铃舌钟摆' },
+                  { name: 'sparkles', label: '双星错相' },
+                  { name: 'trash', label: '掀盖清理' },
+                  { name: 'upload', label: '箭头跃迁' },
+                  { name: 'download', label: '箭头落入' },
+                  { name: 'layers', label: '图层展开' },
+                  { name: 'refresh', label: '单向顺旋' },
+                ] as const
+              ).map(item => (
+                <SoftIconButton
+                  key={item.name}
+                  size="md"
+                  label={item.label}
+                  testId={`playground-ico-${item.name}`}
+                  onClick={() => bumpIntrinsic(item.name)}
+                >
+                  <AnimatedIcon
+                    name={item.name}
+                    size={20}
+                    trigger="hover"
+                    pulse={intrinsicPulse[item.name] ?? 0}
+                  />
+                </SoftIconButton>
+              ))}
+            </div>
+
+            <div className="dkf-pg-row" data-testid="playground-custom-icon-lab">
+              <SoftIconButton
+                size="md"
+                label="自定义部件矢量动效图标"
+                testId="playground-ico-custom"
+                onClick={() => setCustomPulse(c => c + 1)}
+              >
+                <AnimatedIcon
+                  name="custom"
+                  size={20}
+                  trigger="hover"
+                  pulse={customPulse}
+                  customMotion={customPreset}
+                  motionVars={{ rotateDeg: -22, tyPx: -2.8, durationMs: 520 }}
+                >
+                  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path data-part="primary" d="M12 3l2.6 5.4L20.5 9.2l-4.2 4.1 1 5.8L12 16.3 6.7 19.1l1-5.8-4.2-4.1 5.9-.8L12 3Z" />
+                    <circle data-part="secondary" cx="19" cy="5" r="1.4" fill="currentColor" stroke="none" />
+                  </svg>
+                </AnimatedIcon>
+              </SoftIconButton>
+              <PillSwitcher<CustomIconMotionPreset>
+                size="sm"
+                tone="soft"
+                ariaLabel="自定义图标动效配方"
+                value={customPreset}
+                onValueChange={next => {
+                  setCustomPreset(next)
+                  setCustomPulse(c => c + 1)
+                }}
+                testId="playground-custom-icon-preset"
+                options={[
+                  { id: 'pendulum', label: '钟摆' },
+                  { id: 'orbit', label: '轨道旋转' },
+                  { id: 'lift', label: '轻跃' },
+                  { id: 'twinkle', label: '星闪' },
+                ]}
+              />
             </div>
           </div>
         </div>

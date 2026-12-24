@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react'
 import {
   useRef,
   useState,
@@ -115,11 +114,12 @@ function SeverityEmblemLayer({ severity }: { readonly severity: 'warning' | 'dan
 }
 
 /**
- * Borderless, stable-corner tactile button with unified `primary | secondary | tertiary` vocabulary:
- * - Powered by O(1) document-delegated OKLab water ripples on both `<button>` and SPA-bridged `href` links.
- * - Constant warm corner radius (`32 / 38 / 44px` height grid or geometric capsule).
- * - Primary `warning` & `danger` buttons render KIRAKIRA's 5 floating translucent vector emblems.
- * - Preserves exact label box width (`0px` shift) during async loading with automatic re-entry lock.
+ * KIRAKIRA `Button.vue`-aligned borderless tactile button (`primary | secondary | tertiary`):
+ * - Powered by O(1) document-delegated OKLab water ripples on both `<button>` and SPA `href` links.
+ * - Keeps caption and icons 100% crisp and readable during `loading` (zero label occlusion or circular
+ *   spinner overlay), gliding a contrasting indeterminate progress ribbon along the inner bottom edge
+ *   (pure white on active filled buttons, vibrant accent on pastel `--dkf-accent-disabled` buttons).
+ * - Distinct active-loading vs disabled-loading visuals with automatic async re-entry lock.
  */
 export function Button({
   ref: externalRef,
@@ -147,10 +147,11 @@ export function Button({
   const linkRenderer = useDesignSystemLinkRenderer()
   const hostRef = useRef<HTMLButtonElement | HTMLAnchorElement | null>(null)
   const [asyncPending, setAsyncPending] = useState(false)
-  const asyncSpinnerVisible = useSpinDelay(asyncPending, { delayMs: 120, minDwellMs: 260 })
+  const asyncBarVisible = useSpinDelay(asyncPending, { delayMs: 120, minDwellMs: 260 })
+  const isExplicitDisabled = Boolean(disabled)
   const isBusy = loading || asyncPending
-  const showSpinner = loading || asyncSpinnerVisible
-  const isDisabled = Boolean(disabled || isBusy)
+  const showLoadingBar = loading || asyncBarVisible
+  const isInteractionBlocked = isExplicitDisabled || isBusy
   const cssVariant = variantCssSuffix(variant)
   const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
   const showSeverityEmblems =
@@ -159,7 +160,7 @@ export function Button({
     (severity === 'warning' || severity === 'danger')
 
   const rippleAttrs = rippleProps({
-    disabled: isDisabled,
+    disabled: isInteractionBlocked,
     tone: resolveButtonRippleTone(cssVariant, severity),
   })
 
@@ -188,6 +189,17 @@ export function Button({
     })
   }
 
+  const loadingRibbon = showLoadingBar ? (
+    <span className="dkf-btn__loading-bar" aria-hidden="true">
+      <span className="dkf-progress-bar__wave-wrap dkf-progress-bar__wave-wrap--1">
+        <span className="dkf-progress-bar__wave dkf-progress-bar__wave--1" />
+      </span>
+      <span className="dkf-progress-bar__wave-wrap dkf-progress-bar__wave-wrap--2">
+        <span className="dkf-progress-bar__wave dkf-progress-bar__wave--2" />
+      </span>
+    </span>
+  ) : null
+
   if (href) {
     const linkChildren = (
       <>
@@ -197,18 +209,22 @@ export function Button({
           {children}
           {trailingIcon}
         </span>
+        {loadingRibbon}
       </>
     )
 
-    if (isDisabled) {
+    if (isExplicitDisabled) {
       return (
         <a
           ref={setHostNode}
           aria-disabled={true}
+          aria-busy={isBusy || undefined}
+          data-disabled="true"
+          data-loading={showLoadingBar ? 'true' : undefined}
           tabIndex={-1}
           data-testid={resolvedTestId}
           className={classes}
-          style={{ opacity: 0.56, pointerEvents: 'none', ...rest.style }}
+          style={{ pointerEvents: 'none', ...rest.style }}
           onClick={e => e.preventDefault()}
         >
           {linkChildren}
@@ -227,6 +243,10 @@ export function Button({
       className: classes,
       style: rest.style,
       onClick: e => {
+        if (isBusy) {
+          e.preventDefault()
+          return
+        }
         triggerConfetti()
         onClick?.(e as unknown as MouseEvent<HTMLButtonElement>)
       },
@@ -235,7 +255,10 @@ export function Button({
   }
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (isDisabled) return
+    if (isInteractionBlocked) {
+      event.preventDefault()
+      return
+    }
     triggerConfetti()
     onClick?.(event)
     if (!event.defaultPrevented && onAsyncClick) {
@@ -252,29 +275,20 @@ export function Button({
       {...rippleAttrs}
       ref={setHostNode}
       type={type}
-      disabled={isDisabled}
+      disabled={isExplicitDisabled}
       aria-busy={isBusy || undefined}
+      data-loading={showLoadingBar ? 'true' : undefined}
       data-testid={resolvedTestId}
       className={classes}
       onClick={handleClick}
     >
       {showSeverityEmblems ? <SeverityEmblemLayer severity={severity} /> : null}
-      <span className={['dkf-btn__label', showSpinner ? 'dkf-btn__label--hidden' : null].filter(Boolean).join(' ')}>
+      <span className="dkf-btn__label">
         {leadingIcon}
         {children}
         {trailingIcon}
       </span>
-      {showSpinner ? (
-        <>
-          <span className="dkf-btn__spinner" aria-hidden="true">
-            <Loader2 size={16} style={{ animation: 'dkf-spin 0.75s linear infinite' }} />
-          </span>
-          <span className="dkf-btn__loading-bar" aria-hidden="true">
-            <span className="dkf-progress-bar__wave dkf-progress-bar__wave--1" />
-            <span className="dkf-progress-bar__wave dkf-progress-bar__wave--2" />
-          </span>
-        </>
-      ) : null}
+      {loadingRibbon}
     </button>
   )
 }

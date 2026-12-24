@@ -8,10 +8,10 @@ import {
   ErrorState,
   Field,
   InlineAlert,
+  PillSwitcher,
   ProgressBar,
   ProgressRing,
   SectionHeader,
-  Segmented,
   SkeletonAvatar,
   SkeletonText,
   SkeletonThumbCard,
@@ -89,8 +89,9 @@ export function FeedbackSection({
         <div className="dkf-pg-card">
           <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
             <span className="dkf-pg-card__title">四层反馈：钟摆摇晃 AlertModal、Confirm 与语义光晕叠卡 Toast</span>
-            <Segmented<ToastPlacement>
+            <PillSwitcher<ToastPlacement>
               size="sm"
+              tone="soft"
               ariaLabel="Toast 显示方位"
               value={toastPlacement}
               onValueChange={setToastPlacement}
@@ -308,10 +309,19 @@ export function FeedbackSection({
 
           <ProgressBar
             value={progressIndeterminate ? null : progressValue}
-            height={7}
+            height={4}
             showValueLabel
             testId="playground-progress-bar-main"
           />
+
+          <div className="dkf-pg-row" data-testid="playground-loading-buttons-pair">
+            <Button variant="primary" loading testId="feedback-loading-active-btn">
+              加载中的按钮
+            </Button>
+            <Button variant="primary" loading disabled testId="feedback-loading-disabled-btn">
+              加载中的禁用按钮
+            </Button>
+          </div>
 
           <div className="dkf-pg-grid-3">
             <Field label={`进度值：${progressValue}%`}>
@@ -384,8 +394,9 @@ export function FeedbackSection({
       <div className="dkf-pg-card">
         <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
           <span className="dkf-pg-card__title">全站异常与受挫恢复舞台 StatusStage（全 7 码统一）</span>
-          <Segmented<string>
+          <PillSwitcher<string>
             size="sm"
+            tone="soft"
             ariaLabel="HTTP 状态码切换"
             value={String(statusPreviewCode)}
             onValueChange={val =>

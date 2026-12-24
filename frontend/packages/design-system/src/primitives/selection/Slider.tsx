@@ -65,6 +65,7 @@ export function Slider<V extends number | readonly [number, number] = number>({
   const trackRef = useRef<HTMLDivElement>(null)
   const bubbleRef = useRef<HTMLSpanElement>(null)
   const isPointerDraggingRef = useRef(false)
+  const hadMouseButtonsOnDownRef = useRef(false)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null)
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -118,8 +119,31 @@ export function Slider<V extends number | readonly [number, number] = number>({
     track.style.transform = `translate3d(${pullX.toFixed(2)}px, 0, 0) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`
   }
 
+  const endPointerDrag = () => {
+    cancelLongPress()
+    if (!isPointerDraggingRef.current) return
+    isPointerDraggingRef.current = false
+    hadMouseButtonsOnDownRef.current = false
+    releaseOverscroll(true)
+    setDragging(false)
+  }
+
   useEffect(() => {
+    const handleGlobalRelease = () => {
+      if (!isPointerDraggingRef.current) return
+      cancelLongPress()
+      isPointerDraggingRef.current = false
+      hadMouseButtonsOnDownRef.current = false
+      releaseOverscroll(true)
+      setDragging(false)
+    }
+    window.addEventListener('pointerup', handleGlobalRelease, true)
+    window.addEventListener('pointercancel', handleGlobalRelease, true)
+    window.addEventListener('blur', handleGlobalRelease)
     return () => {
+      window.removeEventListener('pointerup', handleGlobalRelease, true)
+      window.removeEventListener('pointercancel', handleGlobalRelease, true)
+      window.removeEventListener('blur', handleGlobalRelease)
       cancelLongPress()
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
     }
@@ -138,6 +162,15 @@ export function Slider<V extends number | readonly [number, number] = number>({
   }
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (
+      isPointerDraggingRef.current &&
+      hadMouseButtonsOnDownRef.current &&
+      e.pointerType === 'mouse' &&
+      (e.buttons & 1) === 0
+    ) {
+      endPointerDrag()
+      return
+    }
     if (longPressStartRef.current) {
       const moved = Math.hypot(
         e.clientX - longPressStartRef.current.x,
@@ -269,25 +302,18 @@ export function Slider<V extends number | readonly [number, number] = number>({
               longPressTimerRef.current = null
               longPressStartRef.current = null
               isPointerDraggingRef.current = false
+              hadMouseButtonsOnDownRef.current = false
               setDragging(false)
               handleReset()
             }, TOUCH_LONG_PRESS_RESET_MS)
           }
+          hadMouseButtonsOnDownRef.current = (e.buttons & 1) !== 0
           isPointerDraggingRef.current = true
           setDragging(true)
         }}
-        onPointerUp={() => {
-          cancelLongPress()
-          isPointerDraggingRef.current = false
-          releaseOverscroll(true)
-          setDragging(false)
-        }}
-        onPointerCancel={() => {
-          cancelLongPress()
-          isPointerDraggingRef.current = false
-          releaseOverscroll(true)
-          setDragging(false)
-        }}
+        onPointerUp={endPointerDrag}
+        onPointerCancel={endPointerDrag}
+        onLostPointerCapture={endPointerDrag}
         onDoubleClick={handleReset}
       >
         <BaseSlider.Track ref={trackRef} className="dkf-slider__track">

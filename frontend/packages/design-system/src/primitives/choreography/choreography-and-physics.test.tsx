@@ -2,9 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  AnimatedIcon,
   AsyncStage,
+  Button,
   CollapsibleRegion,
   CoverAtmosphereScope,
+  CoverSceneArt,
   DARK_CANVAS_HEX,
   DesignSystemProvider,
   Dialog,
@@ -17,6 +20,7 @@ import {
   MediaImage,
   MorphSwap,
   NumberField,
+  PillSwitcher,
   RollingNumber,
   SectionErrorBoundary,
   Segmented,
@@ -826,5 +830,130 @@ describe('choreography primitives, async timing physics, scoped cover atmosphere
     )
     expect(onChunk).toHaveBeenCalledTimes(1)
     consoleSpy.mockRestore()
+  })
+
+  it('scopes critical boot SVG cap away from classed fluid artwork and prevents Segmented/Slider zombie drags', () => {
+    const criticalCss = getCriticalBootCss()
+    expect(criticalCss).toContain(':where(svg:not([width]):not([height]):not([class]):not([style]))')
+
+    const { container: artContainer } = render(<CoverSceneArt scene="summer-sea" />)
+    const artSvg = artContainer.querySelector('svg')
+    expect(artSvg?.classList.contains('dkf-cover-scene-art')).toBe(true)
+
+    // Segmented: pressing inactive right tab must NEVER start drag session or shift thumb;
+    // pressing active thumb with buttons=1 then re-entering with buttons=0 must self-heal cleanly
+    const onSeg = vi.fn()
+    render(
+      <Segmented<'left' | 'right'>
+        ariaLabel="zombie-guard-seg"
+        value="left"
+        onValueChange={onSeg}
+        testId="unit-zombie-seg"
+        options={[
+          { id: 'left', label: '一体式浮层' },
+          { id: 'right', label: '独立分卡' },
+        ]}
+      />,
+    )
+    const rail = screen.getByTestId('unit-zombie-seg')
+    const btnLeft = screen.getByTestId('unit-zombie-seg-left')
+    const btnRight = screen.getByTestId('unit-zombie-seg-right')
+    vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 166, bottom: 38, width: 166, height: 38, x: 0, y: 0, toJSON: () => {},
+    })
+    vi.spyOn(btnLeft, 'getBoundingClientRect').mockReturnValue({
+      left: 3, top: 3, right: 83, bottom: 35, width: 80, height: 32, x: 3, y: 3, toJSON: () => {},
+    })
+    vi.spyOn(btnRight, 'getBoundingClientRect').mockReturnValue({
+      left: 83, top: 3, right: 163, bottom: 35, width: 80, height: 32, x: 83, y: 3, toJSON: () => {},
+    })
+
+    // 1. Press right (inactive) button + jitter mouse -> must NOT enter dragging state
+    fireEvent.pointerDown(btnRight, { button: 0, buttons: 1, pointerId: 21, clientX: 120, pointerType: 'mouse' })
+    fireEvent.pointerMove(rail, { buttons: 1, pointerId: 21, clientX: 100, pointerType: 'mouse' })
+    expect(rail.dataset.dragging).toBeUndefined()
+    expect(rail.dataset.pressedActive).toBeUndefined()
+
+    // 2. Press left (active) button with buttons=1, simulate release outside without pointerup, re-enter with buttons=0 -> self-heals!
+    fireEvent.pointerDown(btnLeft, { button: 0, buttons: 1, pointerId: 22, clientX: 40, pointerType: 'mouse' })
+    expect(rail.dataset.pressedActive).toBe('true')
+    fireEvent.pointerMove(rail, { buttons: 0, pointerId: 22, clientX: 130, pointerType: 'mouse' })
+    expect(rail.dataset.dragging).toBeUndefined()
+    expect(rail.dataset.pressedActive).toBeUndefined()
+    expect(onSeg).not.toHaveBeenCalled()
+
+    // 3. Slider: pressing on control then releasing on window cleanly clears dragging bubble
+    const onSlider = vi.fn()
+    render(<Slider value={50} onValueChange={onSlider} ariaLabel="global-release-slider" testId="unit-slider-rel" />)
+    const sliderControl = screen.getByTestId('unit-slider-rel').querySelector('.dkf-slider__control')!
+    fireEvent.pointerDown(sliderControl, { button: 0, buttons: 1, pointerId: 23, clientX: 50, pointerType: 'mouse' })
+    expect(screen.getByTestId('unit-slider-rel').querySelector('.dkf-slider__bubble')).toBeTruthy()
+    fireEvent.pointerUp(window, { pointerId: 23 })
+    expect(screen.getByTestId('unit-slider-rel').querySelector('.dkf-slider__bubble')).toBeNull()
+  })
+
+  it('supports PillSwitcher keyboard navigation, non-occluding KIRAKIRA loading Buttons, and multi-part/custom AnimatedIcon', () => {
+    const onPill = vi.fn()
+    render(
+      <PillSwitcher<'a' | 'b' | 'c'>
+        ariaLabel="mode-pills"
+        value="a"
+        onValueChange={onPill}
+        testId="unit-pills"
+        options={[
+          { id: 'a', label: 'Alpha' },
+          { id: 'b', label: 'Beta' },
+          { id: 'c', label: 'Gamma' },
+        ]}
+      />,
+    )
+    const pillGroup = screen.getByTestId('unit-pills')
+    fireEvent.keyDown(pillGroup, { key: 'ArrowRight' })
+    expect(onPill).toHaveBeenCalledWith('b')
+    fireEvent.keyDown(pillGroup, { key: 'End' })
+    expect(onPill).toHaveBeenCalledWith('c')
+
+    const onClickBusy = vi.fn()
+    render(
+      <div>
+        <Button variant="primary" loading onClick={onClickBusy} testId="unit-btn-loading-active">
+          加载中的按钮
+        </Button>
+        <Button variant="primary" loading disabled testId="unit-btn-loading-disabled">
+          加载中的禁用按钮
+        </Button>
+      </div>,
+    )
+    const activeLoading = screen.getByTestId('unit-btn-loading-active') as HTMLButtonElement
+    const disabledLoading = screen.getByTestId('unit-btn-loading-disabled') as HTMLButtonElement
+    expect(activeLoading.disabled).toBe(false)
+    expect(activeLoading.getAttribute('aria-busy')).toBe('true')
+    expect(activeLoading.dataset.loading).toBe('true')
+    expect(activeLoading.querySelector('.dkf-btn__label')?.className).not.toContain('hidden')
+    expect(activeLoading.querySelector('.dkf-btn__loading-bar')).toBeTruthy()
+    fireEvent.click(activeLoading)
+    expect(onClickBusy).not.toHaveBeenCalled()
+
+    expect(disabledLoading.disabled).toBe(true)
+    expect(disabledLoading.dataset.loading).toBe('true')
+    expect(disabledLoading.querySelector('.dkf-btn__loading-bar')).toBeTruthy()
+
+    const { rerender } = render(
+      <AnimatedIcon name="compass" size={20} pulse={0} testId="unit-ico-compass" />,
+    )
+    expect(screen.getByTestId('unit-ico-compass').querySelector('[data-part="needle"]')).toBeTruthy()
+    rerender(<AnimatedIcon name="compass" size={20} pulse={1} testId="unit-ico-compass" />)
+    expect(screen.getByTestId('unit-ico-compass').dataset.pulseParity).toBe('odd')
+
+    render(
+      <AnimatedIcon name="custom" customMotion="pendulum" motionVars={{ rotateDeg: -20 }} testId="unit-ico-custom">
+        <svg width={20} height={20} viewBox="0 0 24 24">
+          <path data-part="primary" d="M12 2L14 12L12 22Z" />
+        </svg>
+      </AnimatedIcon>,
+    )
+    const customIco = screen.getByTestId('unit-ico-custom')
+    expect(customIco.dataset.customMotion).toBe('pendulum')
+    expect(customIco.style.getPropertyValue('--dkf-icon-rotate')).toBe('-20deg')
   })
 })

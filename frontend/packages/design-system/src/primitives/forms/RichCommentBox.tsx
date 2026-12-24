@@ -14,7 +14,7 @@ import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { useDesignSystemMessages, useFieldControl } from '../control-contract.ts'
 import { Spoiler } from '../display/Spoiler.tsx'
 import { Tag } from '../display/Tag.tsx'
-import { Segmented } from '../navigation/Segmented.tsx'
+import { PillSwitcher } from '../navigation/PillSwitcher.tsx'
 import { EmojiKaomojiPicker } from '../overlays/EmojiKaomojiPicker.tsx'
 import { Flyout } from '../overlays/Popover.tsx'
 import { Tooltip } from '../overlays/Tooltip.tsx'
@@ -218,8 +218,9 @@ export function RichCommentBox({
       className="dkf-rich-comment"
     >
       <div className="dkf-rich-comment__top">
-        <Segmented<'write' | 'preview'>
+        <PillSwitcher<'write' | 'preview'>
           size="sm"
+          tone="soft"
           ariaLabel="Comment editor mode"
           value={mode}
           onValueChange={handleModeChange}

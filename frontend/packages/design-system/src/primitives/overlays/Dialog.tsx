@@ -318,7 +318,7 @@ export function Dialog({
                   testId={testId ? `${testId}-close` : undefined}
                   className="dkf-dialog-close-btn"
                 >
-                  <X size={17} />
+                  <X size={18} />
                 </SoftIconButton>
               }
             />

@@ -44,13 +44,14 @@ export interface CoverSceneArtProps {
  * consumer routes remain 100% free of raw color literals while presenting rich artwork.
  */
 export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
+  const svgClassName = ['dkf-cover-scene-art', className].filter(Boolean).join(' ')
   switch (scene) {
     case 'sakura-train':
       return (
         <svg
           viewBox="0 0 320 180"
-          className={className}
-          style={{ width: '100%', height: '100%', display: 'block', ...style }}
+          className={svgClassName}
+          style={style}
           aria-hidden="true"
         >
           <defs>
@@ -111,8 +112,8 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
       return (
         <svg
           viewBox="0 0 320 180"
-          className={className}
-          style={{ width: '100%', height: '100%', display: 'block', ...style }}
+          className={svgClassName}
+          style={style}
           aria-hidden="true"
         >
           <defs>
@@ -162,8 +163,8 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
       return (
         <svg
           viewBox="0 0 320 180"
-          className={className}
-          style={{ width: '100%', height: '100%', display: 'block', ...style }}
+          className={svgClassName}
+          style={style}
           aria-hidden="true"
         >
           <defs>
@@ -195,8 +196,8 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
       return (
         <svg
           viewBox="0 0 320 180"
-          className={className}
-          style={{ width: '100%', height: '100%', display: 'block', ...style }}
+          className={svgClassName}
+          style={style}
           aria-hidden="true"
         >
           <defs>
@@ -237,8 +238,8 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
       return (
         <svg
           viewBox="0 0 320 180"
-          className={className}
-          style={{ width: '100%', height: '100%', display: 'block', ...style }}
+          className={svgClassName}
+          style={style}
           aria-hidden="true"
         >
           <defs>
@@ -265,8 +266,8 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
       return (
         <svg
           viewBox="0 0 320 180"
-          className={className}
-          style={{ width: '100%', height: '100%', display: 'block', ...style }}
+          className={svgClassName}
+          style={style}
           aria-hidden="true"
         >
           <defs>
@@ -296,8 +297,8 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
       return (
         <svg
           viewBox="0 0 320 180"
-          className={className}
-          style={{ width: '100%', height: '100%', display: 'block', ...style }}
+          className={svgClassName}
+          style={style}
           aria-hidden="true"
         >
           <defs>
@@ -330,8 +331,8 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
       return (
         <svg
           viewBox="0 0 320 180"
-          className={className}
-          style={{ width: '100%', height: '100%', display: 'block', ...style }}
+          className={svgClassName}
+          style={style}
           aria-hidden="true"
         >
           <defs>
