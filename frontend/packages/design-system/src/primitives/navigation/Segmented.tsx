@@ -12,6 +12,8 @@ import {
 import { rippleProps } from '../../motion/ripple.ts'
 import { isElementRtl, type ControlSize } from '../control-contract.ts'
 
+export type SegmentedVariant = 'recessed' | 'surface' | 'soft' | 'glass'
+
 export interface SegmentedOption<T extends string = string> {
   readonly id: T
   readonly label?: string
@@ -25,7 +27,9 @@ export interface SegmentedProps<T extends string = string> {
   readonly value: T
   readonly onValueChange: (next: T) => void
   readonly ariaLabel: string
+  readonly variant?: SegmentedVariant
   readonly size?: ControlSize
+  readonly equalWidth?: boolean
   readonly fullWidth?: boolean
   readonly disabled?: boolean
   readonly testId?: string
@@ -40,6 +44,10 @@ interface MeasuredSegmentedItem<T extends string> {
 }
 
 const SEGMENTED_DRAG_THRESHOLD_PX = 4
+
+function getVariantTrackInset(variant: SegmentedVariant): number {
+  return variant === 'surface' || variant === 'glass' ? 4 : 0
+}
 
 function measureElementInRail(
   rail: HTMLDivElement,
@@ -66,25 +74,31 @@ function measureElementInRail(
 }
 
 /**
- * KIRAKIRA `Segmented.vue`-aligned borderless recessed segmented control (`32 / 38 / 44px`):
- * - Measures transform-immune layout geometry (`offsetLeft` / `offsetWidth`) so `:active`
- *   press transitions never corrupt thumb coordinates or shift labels.
- * - Dragging initiates exclusively from the active thumb with immediate `setPointerCapture`,
- *   `lostpointercapture` + `window` blur/pointerup cleanup, and `(event.buttons & 1) === 0`
- *   hardware-button self-healing to eliminate press-leave-reenter zombie drag states.
- * - Synchronized dual-layer `clip-path` inverted-ink overlay moves and scales in 1:1 lockstep
- *   with the thumb (`scale: calc(35 / 36)` on active press), with zero inactive-button squish.
+ * Multi-style direct-draggable sliding Segmented switcher (`recessed` | `surface` | `soft` | `glass`):
+ * - `recessed` (default): KIRAKIRA `Segmented.vue` full-height flush thumb + whisper-soft porcelain
+ *   inner shadow + equal-width spacious cells + razor-sharp dual-layer `clip-path` inverted ink.
+ * - `surface`: Floating elevated ceramic card sliding inside a quiet neutral bay (settings/cards).
+ * - `soft`: Zero-track open tinted capsule gliding directly across pure-white or subtle surfaces.
+ * - `glass`: Full-pill Tier-1 specular acrylic island with luminous sliding inner capsule.
+ * - All 4 styles share transform-immune `offsetLeft`/`offsetWidth` measurement, active-thumb-only
+ *   `setPointerCapture` 1:1 drag-follow with velocity snap, and hardware-button zombie-drag self-healing.
  */
 export function Segmented<T extends string = string>({
   options,
   value,
   onValueChange,
   ariaLabel,
+  variant = 'recessed',
   size = 'md',
+  equalWidth,
   fullWidth = false,
   disabled = false,
   testId,
 }: SegmentedProps<T>) {
+  const resolvedEqualWidth = equalWidth ?? (variant !== 'soft')
+  const trackInset = getVariantTrackInset(variant)
+  const useInvertedOverlay = variant === 'recessed'
+
   const railRef = useRef<HTMLDivElement>(null)
   const thumbRef = useRef<HTMLSpanElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
@@ -150,7 +164,7 @@ export function Segmented<T extends string = string>({
 
   useLayoutEffect(() => {
     measure()
-  }, [measure, options, size, fullWidth])
+  }, [measure, options, size, variant, resolvedEqualWidth, fullWidth])
 
   useEffect(() => {
     if (!railRef.current) return
@@ -168,19 +182,22 @@ export function Segmented<T extends string = string>({
       active = false
       ro?.disconnect()
     }
-  }, [measure, options])
+  }, [measure, options, variant])
 
-  const applyThumbGeometry = useCallback((left: number, width: number, railWidth: number) => {
-    if (thumbRef.current) {
-      thumbRef.current.style.width = `${width.toFixed(1)}px`
-      thumbRef.current.style.transform = `translate3d(${(left - 3).toFixed(1)}px, 0, 0)`
-    }
-    if (overlayRef.current) {
-      const rightInset = Math.max(3, railWidth - (left + width))
-      const leftInset = Math.max(3, left)
-      overlayRef.current.style.clipPath = `inset(3px ${rightInset.toFixed(1)}px 3px ${leftInset.toFixed(1)}px round 7px)`
-    }
-  }, [])
+  const applyThumbGeometry = useCallback(
+    (left: number, width: number, railWidth: number) => {
+      if (thumbRef.current) {
+        thumbRef.current.style.width = `${width.toFixed(1)}px`
+        thumbRef.current.style.transform = `translate3d(${(left - trackInset).toFixed(1)}px, 0, 0)`
+      }
+      if (useInvertedOverlay && overlayRef.current) {
+        const rightInset = Math.max(0, railWidth - (left + width))
+        const leftInset = Math.max(0, left)
+        overlayRef.current.style.clipPath = `inset(0px ${rightInset.toFixed(1)}px 0px ${leftInset.toFixed(1)}px round 8px)`
+      }
+    },
+    [trackInset, useInvertedOverlay],
+  )
 
   const snapBackToCurrentValue = useCallback(() => {
     const rail = railRef.current
@@ -273,8 +290,7 @@ export function Segmented<T extends string = string>({
       if (!activeBox || !activeEl) return
 
       // Only initiate thumb press/drag when the pointer targets the currently active thumb/item
-      // (matching KIRAKIRA Segmented.vue). Pressing an inactive tab must never start dragging
-      // or horizontally shifting the active thumb.
+      // (matching KIRAKIRA Segmented.vue). Pressing an inactive tab stays a clean tap/click target.
       const targetNode = event.target as Node | null
       const hitActiveButton = Boolean(targetNode && activeEl.contains(targetNode))
       const relX = event.clientX - railRect.left
@@ -322,8 +338,6 @@ export function Segmented<T extends string = string>({
       const rail = railRef.current
       if (!session || session.pointerId !== event.pointerId || !rail) return
 
-      // Hardware-button self-healing guard: if the primary mouse button is no longer held,
-      // immediately abort the drag session so re-entering the rail can never zombie-drag.
       if (session.pointerType === 'mouse' && session.hadButtonsOnDown && (event.buttons & 1) === 0) {
         clearDragSession(true)
         return
@@ -486,8 +500,8 @@ export function Segmented<T extends string = string>({
   }
 
   const clipPathValue = thumb.measured
-    ? `inset(3px ${Math.max(3, thumb.railWidth - (thumb.left + thumb.width))}px 3px ${Math.max(3, thumb.left)}px round 7px)`
-    : `inset(3px calc(${(((count - 1 - selectedIndex) / count) * 100).toFixed(3)}% + 3px) 3px calc(${((selectedIndex / count) * 100).toFixed(3)}% + 3px) round 7px)`
+    ? `inset(0px ${Math.max(0, thumb.railWidth - (thumb.left + thumb.width))}px 0px ${Math.max(0, thumb.left)}px round 8px)`
+    : `inset(0px ${(((count - 1 - selectedIndex) / count) * 100).toFixed(3)}% 0px ${((selectedIndex / count) * 100).toFixed(3)}% round 8px)`
 
   return (
     <div
@@ -495,9 +509,13 @@ export function Segmented<T extends string = string>({
       role="radiogroup"
       aria-label={ariaLabel}
       data-testid={testId}
+      data-variant={variant}
       data-measured={thumb.measured ? 'true' : undefined}
       className={[
         'dkf-segmented',
+        `dkf-segmented--${variant}`,
+        variant === 'glass' ? 'dkf-acrylic dkf-acrylic--radius-pill' : null,
+        resolvedEqualWidth ? 'dkf-segmented--equal' : null,
         size === 'sm' ? 'dkf-segmented--sm' : size === 'lg' ? 'dkf-segmented--lg' : null,
         fullWidth ? 'dkf-segmented--full' : null,
       ]
@@ -520,10 +538,13 @@ export function Segmented<T extends string = string>({
           thumb.measured
             ? {
                 width: `${thumb.width}px`,
-                transform: `translate3d(${thumb.left - 3}px, 0, 0)`,
+                transform: `translate3d(${thumb.left - trackInset}px, 0, 0)`,
               }
             : {
-                width: `calc((100% - 6px) / ${count})`,
+                width:
+                  trackInset > 0
+                    ? `calc((100% - ${trackInset * 2}px) / ${count})`
+                    : `calc(100% / ${count})`,
                 transform: `translate3d(${selectedIndex * 100}%, 0, 0)`,
               }
         }
@@ -531,9 +552,13 @@ export function Segmented<T extends string = string>({
       {options.map(option => {
         const checked = option.id === value
         const itemDisabled = disabled || Boolean(option.disabled)
+        const iconOnly = !option.label
         return (
           <button
-            {...rippleProps({ disabled: itemDisabled, tone: checked ? 'on-accent' : 'tinted' })}
+            {...rippleProps({
+              disabled: itemDisabled,
+              tone: checked && useInvertedOverlay ? 'on-accent' : 'tinted',
+            })}
             key={option.id}
             ref={el => {
               itemRefs.current[option.id] = el
@@ -544,6 +569,7 @@ export function Segmented<T extends string = string>({
             disabled={itemDisabled}
             aria-checked={checked}
             aria-label={option.ariaLabel ?? option.label}
+            data-icon-only={iconOnly ? 'true' : undefined}
             data-testid={testId ? `${testId}-${option.id}` : undefined}
             className="dkf-segmented__item"
             onClick={() => {
@@ -559,28 +585,32 @@ export function Segmented<T extends string = string>({
           </button>
         )
       })}
-      <div
-        ref={overlayRef}
-        aria-hidden="true"
-        className="dkf-segmented__overlay"
-        style={{ clipPath: clipPathValue }}
-      >
-        {options.map(option => {
-          const checked = option.id === value
-          return (
-            <span
-              key={option.id}
-              data-active={checked ? 'true' : undefined}
-              className="dkf-segmented__overlay-item"
-            >
-              <span className="dkf-segmented__item-inner">
-                {option.icon}
-                {option.label ? <span>{option.label}</span> : null}
+      {useInvertedOverlay ? (
+        <div
+          ref={overlayRef}
+          aria-hidden="true"
+          className="dkf-segmented__overlay"
+          style={{ clipPath: clipPathValue }}
+        >
+          {options.map(option => {
+            const checked = option.id === value
+            const iconOnly = !option.label
+            return (
+              <span
+                key={option.id}
+                data-active={checked ? 'true' : undefined}
+                data-icon-only={iconOnly ? 'true' : undefined}
+                className="dkf-segmented__overlay-item"
+              >
+                <span className="dkf-segmented__item-inner">
+                  {option.icon}
+                  {option.label ? <span>{option.label}</span> : null}
+                </span>
               </span>
-            </span>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      ) : null}
     </div>
   )
 }

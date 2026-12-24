@@ -1,4 +1,12 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
 import { isElementRtl, type ControlSize } from '../control-contract.ts'
 
@@ -24,9 +32,10 @@ export interface PillSwitcherProps<T extends string = string> {
 }
 
 /**
- * Lightweight zero-recessed-track capsule switcher (`soft` tinted pill or `chip` elevated micro-card):
- * - Complements `TabBar` (open underline navigation) and `Segmented` (precision recessed slider)
- *   for secondary filters, variant selectors, and compact card-header toggles without heavy track chrome.
+ * Sliding zero-groove capsule switcher (`soft` tinted pill or `chip` floating ceramic pill):
+ * - Measures transform-immune layout coordinates (`offsetLeft` / `offsetWidth`) so single-row
+ *   switchers glide smoothly across options with zero CLS; gracefully falls back to per-pill
+ *   active fill if narrow viewports wrap items onto multiple lines.
  * - Full WAI-ARIA `radiogroup` with RTL-aware arrow keys, zero-CLS bold weight reservation,
  *   and O(1) document-delegated ripples.
  */
@@ -43,6 +52,74 @@ export function PillSwitcher<T extends string = string>({
 }: PillSwitcherProps<T>) {
   const railRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const thumbInset = tone === 'chip' ? 3 : 0
+
+  const [thumb, setThumb] = useState<{
+    left: number
+    width: number
+    sliding: boolean
+  }>({
+    left: 0,
+    width: 0,
+    sliding: false,
+  })
+
+  const measure = useCallback(() => {
+    const rail = railRef.current
+    const activeEl = itemRefs.current[value]
+    if (!rail || !activeEl || activeEl.offsetWidth <= 0) {
+      setThumb(prev => (prev.sliding ? { ...prev, sliding: false } : prev))
+      return
+    }
+
+    let firstTop: number | null = null
+    let wrapped = false
+    for (const opt of options) {
+      const el = itemRefs.current[opt.id]
+      if (!el || el.offsetWidth <= 0) continue
+      if (firstTop === null) {
+        firstTop = el.offsetTop
+      } else if (Math.abs(el.offsetTop - firstTop) > 4) {
+        wrapped = true
+        break
+      }
+    }
+
+    if (wrapped) {
+      setThumb(prev => (prev.sliding ? { ...prev, sliding: false } : prev))
+      return
+    }
+
+    const left = activeEl.offsetLeft
+    const width = activeEl.offsetWidth
+    setThumb(prev =>
+      prev.sliding && Math.abs(prev.left - left) < 0.25 && Math.abs(prev.width - width) < 0.25
+        ? prev
+        : { left, width, sliding: true },
+    )
+  }, [options, value])
+
+  useLayoutEffect(() => {
+    measure()
+  }, [measure, size, tone, wrap])
+
+  useEffect(() => {
+    if (!railRef.current) return
+    let active = true
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null
+    ro?.observe(railRef.current)
+    for (const el of Object.values(itemRefs.current)) {
+      if (el) ro?.observe(el)
+    }
+    void document.fonts?.ready?.then(() => {
+      if (active) measure()
+    })
+    return () => {
+      active = false
+      ro?.disconnect()
+    }
+  }, [measure, options])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return
@@ -81,6 +158,7 @@ export function PillSwitcher<T extends string = string>({
       aria-label={ariaLabel}
       data-testid={testId}
       data-tone={tone}
+      data-sliding={thumb.sliding ? 'true' : undefined}
       className={[
         'dkf-pill-switcher',
         size === 'sm' ? 'dkf-pill-switcher--sm' : null,
@@ -92,6 +170,16 @@ export function PillSwitcher<T extends string = string>({
       style={disabled ? { opacity: 0.48, pointerEvents: 'none' } : undefined}
       onKeyDown={handleKeyDown}
     >
+      {thumb.sliding ? (
+        <span
+          aria-hidden="true"
+          className="dkf-pill-switcher__thumb"
+          style={{
+            width: `${thumb.width}px`,
+            transform: `translate3d(${thumb.left - thumbInset}px, 0, 0)`,
+          }}
+        />
+      ) : null}
       {options.map(option => {
         const checked = option.id === value
         const itemDisabled = disabled || Boolean(option.disabled)

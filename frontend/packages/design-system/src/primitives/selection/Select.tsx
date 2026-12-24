@@ -79,7 +79,7 @@ export function Select<T extends string = string>({
     .filter(Boolean)
     .join(' ')
 
-  const renderItem = (opt: SelectOption<T>) => (
+  const renderItem = (opt: SelectOption<T>, idx: number) => (
     <BaseSelect.Item
       {...rippleProps({ disabled: opt.disabled, tone: 'tinted' })}
       key={opt.value}
@@ -87,9 +87,10 @@ export function Select<T extends string = string>({
       disabled={opt.disabled}
       data-testid={testId ? `${testId}-option-${opt.value}` : undefined}
       className="dkf-option-item"
+      style={{ ['--dkf-option-idx' as string]: Math.min(idx, 7) }}
     >
       <BaseSelect.ItemText>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+        <span className="dkf-option-item__lead">
           {opt.icon}
           <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <span className="dkf-option-item__label">{opt.label}</span>

@@ -332,7 +332,7 @@ export function TagInput({
                         commitBatch([item])
                       }}
                     >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                      <span className="dkf-option-item__lead" style={{ gap: '7px' }}>
                         <Plus size={13} style={{ color: 'var(--dkf-accent-text)' }} />
                         <span className="dkf-option-item__label">{item}</span>
                       </span>

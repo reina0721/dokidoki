@@ -1278,17 +1278,15 @@
   padding: 0 12px;
   border: 0;
   border-radius: var(--dkf-radius-md);
-  background-color: var(--dkf-surface-elevated);
-  box-shadow: var(--dkf-shadow-chip);
+  background-color: var(--dkf-inset-bg);
   color: var(--dkf-text-1);
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 560;
   cursor: pointer;
   user-select: none;
-  transition:
-    background-color 160ms var(--dkf-ease-out-max),
-    box-shadow 180ms var(--dkf-ease-out-max);
+  overflow: clip;
+  transition: background-color 160ms var(--dkf-ease-out-max);
 }
 
 .dkf-select-trigger--sm {
@@ -1310,10 +1308,6 @@
   width: 100%;
 }
 
-.dkf-select-trigger {
-  overflow: clip;
-}
-
 .dkf-select-trigger[data-invalid='true'] .dkf-field__stripe {
   background-color: var(--dkf-danger);
   transform: scaleX(1);
@@ -1321,39 +1315,26 @@
 
 @media (hover: hover) and (pointer: fine) {
   .dkf-select-trigger:not(:disabled):hover {
-    background-color: var(--dkf-surface-subtle);
-    box-shadow: var(--dkf-shadow-chip-hover);
+    background-color: var(--dkf-hover-overlay);
   }
-}
-
-.dkf-select-trigger:not(:disabled):is(:active, [data-dkf-pressed='true']) {
-  background-color: var(--dkf-surface-elevated);
-  box-shadow: 0 0 0 1px var(--dkf-divider);
-}
-
-.dkf-select-trigger:not(:disabled):is(:active, [data-dkf-pressed='true']) .dkf-select-trigger__chevron {
-  translate: 0 2px;
 }
 
 .dkf-select-trigger:focus-visible {
   outline: none;
-  box-shadow: var(--dkf-shadow-chip), 0 0 0 2px var(--dkf-accent-ring);
+  box-shadow: 0 0 0 2px var(--dkf-accent-ring);
 }
 
 .dkf-select-trigger__chevron {
   color: var(--dkf-icon-color);
   display: inline-flex;
-  transition:
-    rotate 180ms var(--dkf-ease-out-damped),
-    translate 140ms var(--dkf-ease-out-max);
+  transition: rotate 180ms var(--dkf-ease-out-damped);
 }
 
 .dkf-select-trigger[data-popup-open] .dkf-select-trigger__chevron {
   rotate: 180deg;
 }
 
-/* Selection flyout (Select / Combobox / Autocomplete): high-clarity opaque-leaning
-   surface + omnidirectional flyout halo distinguishing enum pickers from frosted action menus */
+/* Unified Tier-1 Borderless Acrylic Selection Flyout (Select / Combobox / Autocomplete) */
 .dkf-select-popup {
   z-index: var(--dkf-z-popover);
   min-width: var(--anchor-width, 168px);
@@ -1362,8 +1343,7 @@
   display: flex;
   flex-direction: column;
   padding: 6px;
-  background-color: var(--dkf-flyout-select-bg);
-  box-shadow: var(--dkf-acrylic-specular-1), var(--dkf-shadow-flyout);
+  box-shadow: var(--dkf-acrylic-specular-1), var(--dkf-shadow-float);
   transform-origin: var(--transform-origin, top center);
   transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
   transition:
@@ -1402,7 +1382,7 @@
 }
 
 .dkf-select-popup .dkf-option-item {
-  animation: dkf-unroll-item-in 200ms var(--dkf-ease-out-max) backwards;
+  animation: dkf-unroll-item-in 200ms var(--dkf-ease-out-max) calc(min(var(--dkf-option-idx, 0), 5) * 14ms) backwards;
 }
 
 .dkf-select-popup[data-side='top'] .dkf-option-item {
@@ -1444,18 +1424,42 @@
   transition:
     background-color 140ms var(--dkf-ease-out-max),
     color 140ms var(--dkf-ease-out-max),
-    padding-inline-start 220ms var(--dkf-ease-expo-out);
+    transform 140ms var(--dkf-ease-out-smooth);
+}
+
+.dkf-option-item__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  transform: translate3d(0, 0, 0);
+  transition: transform 220ms var(--dkf-ease-expo-out);
 }
 
 .dkf-option-item[data-highlighted] {
   background-color: var(--dkf-hover-overlay);
-  padding-inline-start: 17px;
+}
+
+.dkf-option-item[data-highlighted] .dkf-option-item__lead {
+  transform: translate3d(3px, 0, 0);
+}
+
+[dir='rtl'] .dkf-option-item[data-highlighted] .dkf-option-item__lead {
+  transform: translate3d(-3px, 0, 0);
+}
+
+.dkf-option-item:not([data-disabled]):is([data-dkf-pressed='true'], :active) {
+  transform: scale(var(--dkf-press-card));
 }
 
 .dkf-option-item[data-selected] {
   background-color: var(--dkf-accent-soft);
   color: var(--dkf-accent-text);
   font-weight: 700;
+}
+
+.dkf-option-item[data-selected][data-highlighted] {
+  background-color: var(--dkf-accent-soft-hover);
 }
 
 @keyframes dkf-option-indicator-in {

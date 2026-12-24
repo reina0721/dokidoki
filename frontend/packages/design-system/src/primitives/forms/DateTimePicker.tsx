@@ -496,6 +496,7 @@ export function DatePicker({
           </div>
 
           <Segmented
+            variant="surface"
             size="sm"
             ariaLabel="Date picker mode"
             value={pickerView}

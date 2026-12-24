@@ -539,7 +539,7 @@ describe('choreography primitives, async timing physics, scoped cover atmosphere
     expect(criticalCss).toContain('#ffffff')
     expect(criticalCss).toContain('#141416')
     expect(criticalCss).toContain('color-scheme')
-    expect(criticalCss).toContain(':where(svg:not([width]):not([height]))')
+    expect(criticalCss).toContain(':where(svg:not([width]):not([height]):not([class]):not([style]))')
 
     localStorage.setItem(
       THEME_PREF_WEB_STORAGE_FULL_KEY,
@@ -912,6 +912,22 @@ describe('choreography primitives, async timing physics, scoped cover atmosphere
     expect(onPill).toHaveBeenCalledWith('b')
     fireEvent.keyDown(pillGroup, { key: 'End' })
     expect(onPill).toHaveBeenCalledWith('c')
+
+    // Multi-style sliding Segmented variants: recessed uses dual-layer clip-path overlay,
+    // while surface / soft / glass slide clean ceramic/tinted/acrylic thumbs directly behind items
+    render(
+      <div>
+        <Segmented variant="recessed" ariaLabel="seg-rec" value="a" onValueChange={() => {}} testId="unit-seg-recessed" options={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]} />
+        <Segmented variant="surface" ariaLabel="seg-surf" value="a" onValueChange={() => {}} testId="unit-seg-surface" options={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]} />
+        <Segmented variant="soft" ariaLabel="seg-soft" value="a" onValueChange={() => {}} testId="unit-seg-soft" options={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]} />
+        <Segmented variant="glass" ariaLabel="seg-glass" value="a" onValueChange={() => {}} testId="unit-seg-glass" options={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]} />
+      </div>,
+    )
+    expect(screen.getByTestId('unit-seg-recessed').querySelector('.dkf-segmented__overlay')).toBeTruthy()
+    expect(screen.getByTestId('unit-seg-surface').getAttribute('data-variant')).toBe('surface')
+    expect(screen.getByTestId('unit-seg-surface').querySelector('.dkf-segmented__overlay')).toBeNull()
+    expect(screen.getByTestId('unit-seg-soft').getAttribute('data-variant')).toBe('soft')
+    expect(screen.getByTestId('unit-seg-glass').classList.contains('dkf-acrylic')).toBe(true)
 
     const onClickBusy = vi.fn()
     render(

@@ -35,19 +35,22 @@ export function NavigationSection({
   const [sortBy, setSortBy] = useState<'hot' | 'newest' | 'favorites'>('hot')
   const [sortOrder, setSortOrder] = useState<SortDirection>('desc')
   const [accordionVariant, setAccordionVariant] = useState<'unified' | 'separated'>('unified')
+  const [surfaceMode, setSurfaceMode] = useState<'summary' | 'timeline' | 'assets'>('summary')
+  const [softMode, setSoftMode] = useState<'all' | 'original' | 'remix'>('all')
+  const [glassMode, setGlassMode] = useState<'standard' | 'cinema' | 'ambient'>('cinema')
 
   return (
     <section id="section-navigation" data-testid="section-navigation" className="dkf-pg-section">
       <SectionHeader
         icon={<LayoutGrid size={18} />}
-        title="三级切换器谱系（TabBar / PillSwitcher / Segmented）、SortControl、实测分页与手风琴"
+        title="多风格可滑动切换谱系（TabBar / 四态 Segmented / 滑动 PillSwitcher）、SortControl、分页与手风琴"
         watermark="NAVIGATION"
         badge="8 项原语"
       />
 
       <div className="dkf-pg-grid-2">
         <div className="dkf-pg-card">
-          <div className="dkf-pg-card__title">TabBar（开放指示条）/ PillSwitcher（轻灵胶囊）/ Segmented（精密拨档滑轨）</div>
+          <div className="dkf-pg-card__title">TabBar 弹性指示条 & 四种不同视觉质感的可滑动/可拖拽 Segmented 切换器</div>
           <TabBar
             ariaLabel="投稿体裁分栏"
             value={hTab}
@@ -61,9 +64,10 @@ export function NavigationSection({
             ]}
           />
 
-          <div className="dkf-pg-row" style={{ justifyContent: 'space-between' }}>
+          <div className="dkf-pg-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <Segmented<ThumbCardLayout>
-              ariaLabel="视图排版模式"
+              variant="recessed"
+              ariaLabel="视图排版模式（KIRAKIRA 满高内凹）"
               value={viewMode}
               onValueChange={onViewModeChange}
               disabled={globalDisabled}
@@ -90,6 +94,74 @@ export function NavigationSection({
                 { id: 'favorites', label: '最多收藏' },
               ]}
             />
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              padding: '12px 14px',
+              borderRadius: 'var(--dkf-radius-card)',
+              backgroundColor: 'var(--dkf-bg)',
+            }}
+          >
+            <div className="dkf-pg-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', color: 'var(--dkf-text-3)', fontWeight: 600 }}>
+                悬浮白瓷滑块（surface · 设置/卡片内联）
+              </span>
+              <Segmented<'summary' | 'timeline' | 'assets'>
+                variant="surface"
+                ariaLabel="工作区面板视图（悬浮白瓷）"
+                value={surfaceMode}
+                onValueChange={setSurfaceMode}
+                disabled={globalDisabled}
+                testId="playground-segmented-surface"
+                options={[
+                  { id: 'summary', label: '概览' },
+                  { id: 'timeline', label: '时间轴' },
+                  { id: 'assets', label: '素材库' },
+                ]}
+              />
+            </div>
+
+            <div className="dkf-pg-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', color: 'var(--dkf-text-3)', fontWeight: 600 }}>
+                无轨柔光胶囊（soft · 零凹槽轻盈筛选）
+              </span>
+              <Segmented<'all' | 'original' | 'remix'>
+                variant="soft"
+                ariaLabel="创作来源筛选（无轨柔光）"
+                value={softMode}
+                onValueChange={setSoftMode}
+                disabled={globalDisabled}
+                testId="playground-segmented-soft"
+                options={[
+                  { id: 'all', label: '全部稿件' },
+                  { id: 'original', label: '原创首发' },
+                  { id: 'remix', label: '二创混剪' },
+                ]}
+              />
+            </div>
+
+            <div className="dkf-pg-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', color: 'var(--dkf-text-3)', fontWeight: 600 }}>
+                光学亚克力胶囊（glass · 浮岛舞台模式）
+              </span>
+              <Segmented<'standard' | 'cinema' | 'ambient'>
+                variant="glass"
+                ariaLabel="观影舞台模式（光学亚克力）"
+                value={glassMode}
+                onValueChange={setGlassMode}
+                disabled={globalDisabled}
+                testId="playground-segmented-glass"
+                options={[
+                  { id: 'standard', label: '标准' },
+                  { id: 'cinema', label: '剧场' },
+                  { id: 'ambient', label: '沉浸' },
+                ]}
+              />
+            </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '168px 1fr', gap: '14px', alignItems: 'start' }}>

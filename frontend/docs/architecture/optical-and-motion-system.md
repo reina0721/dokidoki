@@ -46,11 +46,11 @@
 
 | 交互问题域 | 适用原语与职责边界 | 避免混用的场景 |
 |---|---|---|
-| 切换与分栏（5 项） | `TabBar`（内容分区切换）、`Segmented`（2–5 项紧凑视图/模式互斥切换，支持点击与按住跟手拖拽滑块）、`SortControl`（带升序/降序二次翻转的排序条）、`ToggleGroup`（多选/表态切换组）、`Button variant="primary/secondary"`（动作触发或主题预设选择） | `Tag checked` 服务于内容筛选标签，不拿来充当单选主题预设按钮或视图分段器。 |
-| 选择与输入联想（4 项） | `Select`（固定短枚举）、`Combobox`（可检索受控单选/多选枚举）、`Autocomplete`（自由文本输入 + 建议补全）、`TagInput`（自由创建、批量逗号粘贴与原位改名多标签） | 四类浮层共用 Portal 定位、`--available-height` 限高滚动与 `.dkf-option-item` 悬停微滑，避免手写容易被父容器裁切的非 Portal 绝对定位下拉层。 |
+| 切换与分栏（6 项） | `TabBar`（开放底线弹性拉伸指示条，支持 `md / sm` 与横纵双轴）、`Segmented`（四套舒展可滑动/可拖拽视觉变体：`recessed` KIRAKIRA 满高内凹双层反白、`surface` 悬浮白瓷、`soft` 无轨柔光胶囊、`glass` 光学亚克力胶囊）、`PillSwitcher`（单行平滑滑动胶囊与多行自适应回退）、`SortControl`（带升序/降序二次翻转的排序条）、`ToggleGroup`（多选/表态切换组）、`Button variant="primary/secondary"`（动作触发或主题预设选择） | 按容器表面与权重选用匹配的滑动风格（浅灰设置卡用 `surface`，轻盈白底用 `soft`，悬浮媒体舞台用 `glass`，主模式用满高精致 `recessed`）；`Tag checked` 服务于内容筛选标签。 |
+| 选择与输入联想（4 项） | `Select`（固定短枚举，无框内凹槽触发器 + 一级通透亚克力弹层）、`Combobox`（可检索受控单选/多选枚举）、`Autocomplete`（自由文本输入 + 建议补全）、`TagInput`（自由创建、批量逗号粘贴与原位改名多标签） | 四类浮层与 `DropdownMenu` 共用一级通透亚克力、`--available-height` 限高滚动、`:empty` 零顶隙空槽折叠以及纯 `transform` 零弹层晃动选项微滑。 |
 | 弹窗与抽屉（3 项） | `Dialog`（复合表单与工作台，支持 `scrollBody={false}` 分栏滚动、标题栏跟手拖拽与 `unsavedChanges` 草稿保护）、`BlockingAlertShell`（`AlertModal` 知会 / `AlertDialog` 高危确认，无框双层托盘并压在常规模态之上）、`Drawer`（侧边队列 / 底部筛选抽屉） | 统一复用 `ModalShell` 的焦点栈、层级与快收退场机制，避免另起孤立弹层导致 `Esc` 栈错乱。 |
 | 连续数值滑条（2 项） | `Slider`（常规表单、音量、时间区间、双极性中心零点与 RTL 镜像）、`CapsuleSlider`（播放器与弹幕紧凑浮层专用的双层反白胶囊滑块） | 常规设置表单保持使用带清晰轨道与拇指热区的 `Slider`。 |
-| 图标、水印与图像载体 | `SoftIconButton` 提供 `xs (26px, 带外扩热区) / sm / md / lg` 四档；角落氛围点缀使用 16 步弹性旋转的半透 `ShadingIcon`；真实媒体封面与头像统一经 `MediaImage` 渲染（固有宽高比、已缓存 0ms 直出、局部钳制 `placeholderColor` / `placeholderSrc`、异步 `decode()`、断链降级与剧透遮罩） | 通过标准尺寸属性与语义组件承载，避免在业务层散落手写宽高像素或无语义的 `<div onClick>` 画廊卡。 |
+| 图标、水印与图像载体 | `SoftIconButton` 提供 `xs (26px, 带外扩热区) / sm / md / lg` 四档（偶数像素字形盒与独立 `rotate/scale` 零抖动）；`AnimatedIcon` 承载 16 组多构件 `data-part` 物理编舞与开放式 `customMotion` 预设；角落氛围点缀使用 16 步弹性旋转的半透 `ShadingIcon`；真实媒体封面与头像统一经 `MediaImage` 渲染（固有宽高比、已缓存 0ms 直出、局部钳制 `placeholderColor` / `placeholderSrc`、异步 `decode()`、断链降级与剧透遮罩） | 通过标准尺寸属性与语义组件承载，避免在业务层散落手写宽高像素或无语义的 `<div onClick>` 画廊卡。 |
 | 等待、续载与边缘韧性 | `StageBootVeil`（按需重舞台开幕帷幕）、`AsyncStage`（冷加载第 0 帧骨架接棒 / SWR 保活刷新）、6 体裁同相 `1:1` 骨架族、`InfiniteFeedFooter`（前瞻续载 / 原位重试 / 星尘社区收尾）、五语义 `EmptyState`（`empty / search / auth / restricted / unavailable`）与 `SectionErrorBoundary`（区块级异常隔离） | 常规 SSR 浏览页不挂载启动帷幕；已有数据下的筛选/排序刷新不回退全屏骨架；分页失败不清空上方已加载作品。 |
 
 ## 容器滚动、视口避让与软路由衔接

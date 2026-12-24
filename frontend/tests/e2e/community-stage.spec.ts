@@ -993,7 +993,7 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     expect(Math.abs(gearHovered.cy - gearRest.cy)).toBeLessThan(0.5)
 
     await gearBtn.click()
-    const closeBtn = page.getByTestId('settings-center-modal-close')
+    const closeBtn = page.getByTestId('settings-center-dialog-close')
     await expect(closeBtn).toBeVisible()
     await page.waitForTimeout(260)
     const closeGlyph = closeBtn.locator('.dkf-soft-icon-btn__glyph')

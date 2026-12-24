@@ -153,7 +153,7 @@ export function Autocomplete({
         onSubmit?.(item.value)
       }}
     >
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
+      <span className="dkf-option-item__lead" style={{ gap: '9px', flex: 1 }}>
         {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex', color: 'var(--dkf-icon-color)' }}>{item.leading}</span> : null}
         <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           <span className="dkf-option-item__label">{item.label ?? item.value}</span>

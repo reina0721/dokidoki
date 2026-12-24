@@ -324,6 +324,7 @@ export function ColorPicker({
       {showChannels ? (
         <div className="dkf-color-picker__channels" data-testid="color-picker-channels">
           <Segmented
+            variant="surface"
             size="sm"
             fullWidth
             ariaLabel="Color space model"

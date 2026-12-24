@@ -1333,6 +1333,7 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     const temporalSection = page.getByTestId('section-temporal')
     await temporalSection.scrollIntoViewIfNeeded()
     await expect(temporalSection).toBeVisible()
+    await page.waitForTimeout(160)
 
     // 1. Measure live card grid geometry, then hold skeleton and verify <= 1px height/width shift
     const liveRectBefore = await page
@@ -1502,16 +1503,27 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await expect(page.getByTestId('shell-bg-tasks-trigger')).toBeVisible()
   })
 
-  test('verifies flyout optical distinction, Combobox zero top gap, Segmented press/leave/reenter resilience, PillSwitcher, AnimatedIcon 4-mode lab, and KIRAKIRA loading buttons', async ({
+  test('verifies borderless Select tone & zero-wobble hover, Combobox zero top gap, 4-style sliding Segmented & PillSwitcher, TabBar indicator width, AnimatedIcon lab, and KIRAKIRA loading buttons', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/dev/components', { waitUntil: 'networkidle' })
     await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
 
-    // 1. 【图2】Select elevated chip trigger & high-opacity flyout vs frosted DropdownMenu
+    // 0. TabBar resting indicator is NOT accidentally shrunk to scaleX(0.64)
+    const tabIndicatorTransform = await page
+      .locator('.dkf-tabbar__indicator')
+      .first()
+      .evaluate(el => getComputedStyle(el).transform)
+    expect(tabIndicatorTransform === 'none' || tabIndicatorTransform === 'matrix(1, 0, 0, 1, 0, 0)').toBe(true)
+
+    // 1. Select trigger restored to borderless recessed inset tone; hovering items causes 0px popup width/x wobble
+    //    and hovering the already-selected item visibly shifts its background tint
     const selectTrigger = page.getByTestId('playground-select-quality')
     await selectTrigger.scrollIntoViewIfNeeded()
+    const triggerShadow = await selectTrigger.evaluate(el => getComputedStyle(el).boxShadow)
+    expect(triggerShadow).toBe('none')
+
     await selectTrigger.click()
     const selectPopup = page.locator('.dkf-select-popup').first()
     await expect(selectPopup).toBeVisible()
@@ -1520,18 +1532,26 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
       shadow: getComputedStyle(el).boxShadow,
     }))
     expect(selectStyles.shadow).not.toBe('none')
-    expect(selectStyles.bg).toContain('0.97')
+    expect(selectStyles.bg).toContain('0.85')
+
+    const opt4k = page.getByTestId('playground-select-quality-option-4k')
+    const opt1080 = page.getByTestId('playground-select-quality-option-1080p60')
+    await opt4k.hover()
+    await page.waitForTimeout(260)
+    const rectHover4k = (await selectPopup.boundingBox())!
+    const selectedBgNotHovered = await opt1080.evaluate(el => getComputedStyle(el).backgroundColor)
+
+    await opt1080.hover()
+    await page.waitForTimeout(260)
+    const rectHover1080 = (await selectPopup.boundingBox())!
+    const selectedBgHovered = await opt1080.evaluate(el => getComputedStyle(el).backgroundColor)
+
+    expect(Math.abs(rectHover1080.width - rectHover4k.width)).toBeLessThanOrEqual(0.2)
+    expect(Math.abs(rectHover1080.x - rectHover4k.x)).toBeLessThanOrEqual(0.2)
+    expect(selectedBgHovered).not.toBe(selectedBgNotHovered)
     await page.keyboard.press('Escape')
 
-    const compareMenuBtn = page.getByTestId('playground-selection-compare-menu-btn')
-    await compareMenuBtn.click()
-    const compareMenu = page.getByTestId('playground-selection-compare-menu')
-    await expect(compareMenu).toBeVisible()
-    const menuBg = await compareMenu.evaluate(el => getComputedStyle(el).backgroundColor)
-    expect(menuBg).not.toBe(selectStyles.bg)
-    await page.keyboard.press('Escape')
-
-    // 2. 【图3】Multi-select Combobox & single Combobox have zero phantom 28px top gap
+    // 2. Multi-select Combobox & single Combobox have zero phantom 28px top gap
     const multiComboInput = page.getByTestId('playground-multi-combobox-input')
     await multiComboInput.scrollIntoViewIfNeeded()
     await multiComboInput.click()
@@ -1546,12 +1566,33 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     expect(multiTopGap).toBeLessThanOrEqual(9)
     await page.keyboard.press('Escape')
 
-    // 3. 【图4】PillSwitcher replaces Segmented on accordion variant; Segmented handles inactive press & out-of-bounds release cleanly
+    // 3. Sliding PillSwitcher + 4-style spacious sliding Segmented (recessed flush height, surface, soft, glass)
     const accPill = page.getByTestId('playground-accordion-variant-pill')
     await accPill.scrollIntoViewIfNeeded()
-    await expect(accPill).toBeVisible()
+    await expect(accPill).toHaveAttribute('data-sliding', 'true')
     await page.getByTestId('playground-accordion-variant-pill-separated').click()
     await expect(page.getByTestId('playground-accordion-variant-pill-separated')).toHaveAttribute('aria-checked', 'true')
+
+    // Verify surface / soft / glass sliding variants glide cleanly
+    for (const [segId, targetOpt] of [
+      ['playground-segmented-surface', 'timeline'],
+      ['playground-segmented-soft', 'original'],
+      ['playground-segmented-glass', 'ambient'],
+    ] as const) {
+      const seg = page.getByTestId(segId)
+      await seg.scrollIntoViewIfNeeded()
+      const btn = page.getByTestId(`${segId}-${targetOpt}`)
+      await btn.click()
+      await expect(btn).toHaveAttribute('aria-checked', 'true')
+      const segThumb = seg.locator('.dkf-segmented__thumb')
+      const btnRect = (await btn.boundingBox())!
+      await expect
+        .poll(async () => {
+          const tb = await segThumb.boundingBox()
+          return tb ? Math.abs(tb.x - btnRect.x) : 999
+        })
+        .toBeLessThanOrEqual(1.5)
+    }
 
     const navSeg = page.getByTestId('playground-view-segmented')
     await navSeg.scrollIntoViewIfNeeded()
@@ -1561,8 +1602,19 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     const listBtn = page.getByTestId('playground-view-segmented-list')
     const tileBtn = page.getByTestId('playground-view-segmented-tile')
     const thumbEl = navSeg.locator('.dkf-segmented__thumb')
+    const railRect = (await navSeg.boundingBox())!
     const listRect = (await listBtn.boundingBox())!
     const tileRect = (await tileBtn.boundingBox())!
+
+    // Recessed KIRAKIRA variant: flush full-height thumb (zero cramped vertical moat)
+    await expect
+      .poll(async () => {
+        const tb = await thumbEl.boundingBox()
+        return tb ? Math.abs(tb.x - listRect.x) : 999
+      })
+      .toBeLessThanOrEqual(1)
+    const settledThumbBox = (await thumbEl.boundingBox())!
+    expect(Math.abs(settledThumbBox.height - railRect.height)).toBeLessThanOrEqual(1)
 
     // Pressing inactive right tab with slight mouse jitter must NOT shift active thumb horizontally
     const thumbBeforeRightPress = (await thumbEl.boundingBox())!.x
@@ -1576,7 +1628,12 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     // Reset to list, press active thumb, drag outside container vertically, release outside, re-enter unpressed -> ZERO zombie drag
     await listBtn.click()
     await expect(listBtn).toHaveAttribute('aria-checked', 'true')
-    await page.waitForTimeout(350)
+    await expect
+      .poll(async () => {
+        const tb = await thumbEl.boundingBox()
+        return tb ? Math.abs(tb.x - listRect.x) : 999
+      })
+      .toBeLessThanOrEqual(1)
     const thumbRestingX = (await thumbEl.boundingBox())!.x
     await page.mouse.move(listRect.x + listRect.width / 2, listRect.y + listRect.height / 2)
     await page.mouse.down()

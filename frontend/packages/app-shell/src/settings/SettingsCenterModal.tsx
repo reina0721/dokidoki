@@ -513,6 +513,7 @@ export function SettingsCenterModal({ shell }: { readonly shell: AppShellContext
         </div>
         <div>
           <Segmented<BrowsingQualityMode>
+            variant="surface"
             ariaLabel={t('settings.prefs.dataSaver')}
             value={browsingPrefs.qualityMode}
             onValueChange={qualityMode => updateBrowsingPrefs({ qualityMode })}

@@ -374,6 +374,7 @@ export function ImageCropper({
       {showControls ? (
         <div className="dkf-cropper__toolbar">
           <Segmented
+            variant="soft"
             size="sm"
             ariaLabel="Crop aspect ratio"
             value={preset}

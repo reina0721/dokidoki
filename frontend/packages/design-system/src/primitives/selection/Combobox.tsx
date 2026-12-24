@@ -155,7 +155,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
         data-testid={`${testId}-option-${item.value}`}
         className="dkf-option-item"
       >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
+        <span className="dkf-option-item__lead" style={{ gap: '9px', flex: 1 }}>
           {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex' }}>{item.leading}</span> : null}
           <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <span className="dkf-option-item__label">{item.label}</span>
