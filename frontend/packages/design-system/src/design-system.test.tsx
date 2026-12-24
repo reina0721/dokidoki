@@ -910,7 +910,7 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     expect(screen.getByTestId('unit-rich-h-preview').style.minHeight).toBe('156px')
   })
 
-  it('handles MediaImage loading/spoiler/error states and routes internal links via DesignSystemLinkProvider', () => {
+  it('handles MediaImage loading/spoiler/error states and routes internal links via DesignSystemLinkProvider', async () => {
     const spaClicks: string[] = []
 
     render(
@@ -948,7 +948,9 @@ describe('design-system clean-white optics, 7-family component arsenal, and tact
     expect(mediaRoot.getAttribute('data-spoiler-hidden')).toBe('true')
     const img = mediaRoot.querySelector('img')!
     fireEvent.load(img)
-    expect(mediaRoot.getAttribute('data-state')).toBe('loaded')
+    await waitFor(() => {
+      expect(mediaRoot.getAttribute('data-state')).toBe('loaded')
+    })
     fireEvent.click(screen.getByTestId('unit-media-reveal'))
     expect(mediaRoot.getAttribute('data-spoiler-hidden')).toBeNull()
     fireEvent.error(img)

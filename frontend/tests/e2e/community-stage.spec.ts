@@ -840,4 +840,117 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     await expect(page.getByTestId('following-video-grid')).toBeVisible()
     expect(await page.locator('.dkf-section-header__watermark').count()).toBe(0)
   })
+
+  test('locks first-frame zero-FOUC light/dark canvas, OKLab derived palette stylesheet, and bounded bare <svg> even before external CSS loads', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    // 1. Light + Chino Blue preset with all external stylesheets blocked
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'dokidoki:web:prefs:visual:v2',
+        JSON.stringify({
+          themeType: 'light',
+          paletteId: 'blue',
+          customSeedHex: '#4581e1',
+          acrylicEnabled: true,
+          coloredDock: false,
+          reducedMotion: false,
+          wallpaperId: 'none',
+        }),
+      )
+    })
+    await page.route('**/*.css', route => route.abort())
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+    const lightBootAudit = await page.evaluate(() => {
+      const headChildren = [...document.head.children]
+      const criticalIdx = headChildren.findIndex(
+        el =>
+          el.getAttribute('data-precedence') === 'dkf-critical' ||
+          el.getAttribute('data-dkf-critical') === 'true',
+      )
+      const stylesheetIdx = headChildren.findIndex(
+        el => el.tagName === 'LINK' && el.getAttribute('rel') === 'stylesheet',
+      )
+      const paletteSheet = document.head.querySelector('style[data-dkf-palette="true"]')
+      const bareSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      bareSvg.setAttribute('viewBox', '0 0 24 24')
+      document.body.appendChild(bareSvg)
+      const svgRect = bareSvg.getBoundingClientRect()
+      bareSvg.remove()
+
+      const rootStyle = getComputedStyle(document.documentElement)
+      return {
+        criticalIdx,
+        stylesheetIdx,
+        hasPaletteSheet: paletteSheet !== null,
+        paletteSeed: paletteSheet?.getAttribute('data-dkf-palette-seed') ?? '',
+        theme: document.documentElement.dataset.theme,
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        accent: rootStyle.getPropertyValue('--dkf-accent').trim().toLowerCase(),
+        inlineRootStyles: document.documentElement.style.length,
+        bareSvgMaxDim: Math.max(svgRect.width, svgRect.height),
+      }
+    })
+
+    expect(lightBootAudit.criticalIdx).toBeGreaterThanOrEqual(0)
+    expect(lightBootAudit.stylesheetIdx).toBeGreaterThan(lightBootAudit.criticalIdx)
+    expect(lightBootAudit.hasPaletteSheet).toBe(true)
+    expect(lightBootAudit.paletteSeed).toBe('#4581e1')
+    expect(lightBootAudit.theme).toBe('light')
+    expect(lightBootAudit.bodyBg).toBe('rgb(255, 255, 255)')
+    expect(lightBootAudit.accent).toBe('#4581e1')
+    expect(lightBootAudit.inlineRootStyles).toBe(0)
+    expect(lightBootAudit.bareSvgMaxDim).toBeLessThanOrEqual(40)
+
+    // 2. Dark + Custom Bright Yellow (#ffff00) with external CSS still blocked -> dark obsidian canvas + dark ink on-accent
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'dokidoki:web:prefs:visual:v2',
+        JSON.stringify({
+          themeType: 'dark',
+          paletteId: 'custom',
+          customSeedHex: '#ffff00',
+          acrylicEnabled: true,
+          coloredDock: false,
+          reducedMotion: false,
+          wallpaperId: 'none',
+        }),
+      )
+    })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+    const darkBootAudit = await page.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement)
+      return {
+        theme: document.documentElement.dataset.theme,
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        onAccent: rootStyle.getPropertyValue('--dkf-on-accent').trim().toLowerCase(),
+        inlineRootStyles: document.documentElement.style.length,
+      }
+    })
+    expect(darkBootAudit.theme).toBe('dark')
+    expect(darkBootAudit.bodyBg).toBe('rgb(20, 20, 22)')
+    expect(darkBootAudit.onAccent).toBe('#18181b')
+    expect(darkBootAudit.inlineRootStyles).toBe(0)
+
+    // 3. Unblock CSS, clear theme override, and verify persistent TopRouteProgressBar across routes
+    await page.unroute('**/*.css')
+    await page.addInitScript(() => {
+      localStorage.removeItem('dokidoki:web:prefs:visual:v2')
+    })
+    const errors: string[] = []
+    page.on('pageerror', err => errors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(page.locator('[data-testid="shell-route-progress"]')).toBeAttached()
+    await page.goto('/dev', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-hub-stage')).toBeVisible()
+    await expect(page.locator('[data-testid="shell-route-progress"]')).toBeAttached()
+    expect(errors).toEqual([])
+  })
 })

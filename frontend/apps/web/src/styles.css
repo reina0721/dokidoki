@@ -577,3 +577,30 @@
   line-height: 1.5;
   color: var(--dkf-text-1);
 }
+
+.dkf-pg-resilience-well {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--dkf-radius-card);
+  background-color: var(--dkf-inset-bg);
+}
+
+.dkf-pg-veil-stage {
+  position: relative;
+  min-height: 176px;
+  display: flex;
+  align-items: center;
+  padding: 20px 22px;
+  border-radius: var(--dkf-radius-card);
+  background-color: var(--dkf-bg);
+  box-shadow: var(--dkf-shadow-air);
+  overflow: clip;
+}
+
+.dkf-pg-feed-mini-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

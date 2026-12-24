@@ -648,3 +648,144 @@
   gap: 6px;
   flex-shrink: 0;
 }
+
+/* Gentle Non-Blocking Connectivity / Version-Skew Strip Beneath TopBar */
+.dkf-shell-status-strip-wrap {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 1360px;
+  margin: 6px auto 0;
+}
+
+.dkf-shell[data-layout='wide'] .dkf-shell-status-strip-wrap {
+  max-width: 1680px;
+}
+
+.dkf-shell-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--dkf-radius-card);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--dkf-shadow-air);
+}
+
+.dkf-shell-status-strip--offline {
+  background-color: var(--dkf-warning-soft);
+  color: var(--dkf-warning-text);
+}
+
+.dkf-shell-status-strip--reconnected {
+  background-color: var(--dkf-success-soft);
+  color: var(--dkf-success-text);
+}
+
+.dkf-shell-status-strip--skew {
+  background-color: var(--dkf-accent-soft);
+  color: var(--dkf-accent-text);
+}
+
+.dkf-shell-status-strip__msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dkf-shell-status-strip__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dkf-shell-status-strip__check {
+  flex-shrink: 0;
+}
+
+/* Lightweight Cross-Route Background Task Pill & Popover Tray */
+.dkf-shell-tasks-pill {
+  padding: 0 10px;
+  gap: 6px;
+}
+
+.dkf-shell-tasks-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(312px, calc(100vw - 48px));
+}
+
+.dkf-shell-tasks-tray__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dkf-shell-tasks-tray__title {
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--dkf-text-1);
+}
+
+.dkf-shell-tasks-tray__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dkf-shell-tasks-tray__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dkf-shell-task-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--dkf-radius-md);
+  background-color: var(--dkf-inset-bg);
+}
+
+.dkf-shell-task-row__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dkf-shell-task-row__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dkf-text-1);
+  min-width: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dkf-shell-task-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.dkf-shell-task-row__detail {
+  font-size: 11.5px;
+  color: var(--dkf-text-3);
+}
+
+.dkf-shell-task-row__status {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--dkf-text-2);
+  align-self: flex-end;
+}

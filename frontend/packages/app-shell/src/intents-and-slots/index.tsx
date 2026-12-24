@@ -13,6 +13,7 @@ import {
   ToastStack,
   TooltipProvider,
   applyDerivedThemeToElement,
+  createLazyPreloadable,
   normalizeHexColor,
   resolveEffectiveSeedHex,
   runThemeCircleViewTransition,
@@ -40,25 +41,33 @@ import {
 import {
   Suspense,
   createContext,
-  lazy,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { flushSync } from 'react-dom'
+import { TopRouteProgressBar } from '../chrome/TopRouteProgressBar.tsx'
 import type {
   AppShellContextValue,
   AppShellSession,
   BrowsingPreferencesSnapshot,
   BrowsingQualityMode,
   SettingsTabId,
+  ShellBackgroundTask,
+  ShellBackgroundTaskStatus,
+  ShellNetworkStatus,
 } from './types.ts'
 
-const LazySettingsCenterModal = lazy(() => import('../settings/SettingsCenterModal.tsx'))
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+const LazySettingsCenterModal = createLazyPreloadable(
+  () => import('../settings/SettingsCenterModal.tsx'),
+)
 
 export type {
   AppShellContextValue,
@@ -66,6 +75,9 @@ export type {
   BrowsingPreferencesSnapshot,
   BrowsingQualityMode,
   SettingsTabId,
+  ShellBackgroundTask,
+  ShellBackgroundTaskStatus,
+  ShellNetworkStatus,
 }
 
 export const BROWSING_PREF_STORAGE_KEY = 'prefs:browsing:v1'
@@ -159,6 +171,8 @@ export interface AppShellProviderProps {
   readonly initialLocale?: SupportedLocale
   readonly initialSession?: AppShellSession
   readonly renderLink?: DesignSystemLinkRenderer | null
+  /** Live router pending / loading signal bridging TanStack Router directly into persistent TopRouteProgressBar. */
+  readonly routeLoading?: boolean
   readonly children: ReactNode
 }
 
@@ -167,20 +181,21 @@ export function AppShellProvider({
   initialLocale = DEFAULT_LOCALE,
   initialSession = { authenticated: false },
   renderLink = null,
+  routeLoading: externalRouteLoading = false,
   children,
 }: AppShellProviderProps) {
   const [locale, setLocaleState] = useState<SupportedLocale>(() => normalizeLocale(initialLocale))
   const [visualPrefs, setVisualPrefs] = useState<VisualPreferencesSnapshot>(
     DEFAULT_VISUAL_PREFERENCES,
   )
-  const [isDark, setIsDark] = useState<boolean>(() =>
-    resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType),
-  )
+  // Keep SSR & first hydration commit deterministic (`false`) to prevent OS-dark aria-label mismatch;
+  // useIsomorphicLayoutEffect converges synchronously before first paint while boot-script locks frame-0 CSS.
+  const [isDark, setIsDark] = useState<boolean>(false)
   const [browsingPrefs, setBrowsingPrefs] = useState<BrowsingPreferencesSnapshot>(
     DEFAULT_BROWSING_PREFERENCES,
   )
   const prefsRef = useRef<VisualPreferencesSnapshot>(DEFAULT_VISUAL_PREFERENCES)
-  const isDarkRef = useRef<boolean>(resolveIsDark(DEFAULT_VISUAL_PREFERENCES.themeType))
+  const isDarkRef = useRef<boolean>(false)
   const hasUserMutatedPrefsRef = useRef(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -193,6 +208,15 @@ export function AppShellProvider({
   const [pendingIntentLabel, setPendingIntentLabel] = useState<string | null>(null)
   const pendingActionRef = useRef<(() => void | Promise<void>) | null>(null)
   const [searchShortcutPulse, setSearchShortcutPulse] = useState(0)
+
+  const [localRouteLoaders, setLocalRouteLoaders] = useState<ReadonlySet<string>>(() => new Set())
+  const [hostOnline, setHostOnline] = useState<boolean>(true)
+  const [simulatedOffline, setSimulatedOffline] = useState<boolean | null>(null)
+  const [reconnectedFlash, setReconnectedFlash] = useState<boolean>(false)
+  const prevEffectiveOnlineRef = useRef<boolean>(true)
+  const reconnectedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [versionSkewExhausted, setVersionSkewExhausted] = useState<boolean>(false)
+  const [backgroundTasks, setBackgroundTasks] = useState<readonly ShellBackgroundTask[]>([])
 
   const { manager, items: toasts, pushToast, dismissToast, updateToast, promiseToast } =
     useToastQueue()
@@ -231,6 +255,49 @@ export function AppShellProvider({
     setAppearanceOpenState(true)
   }, [])
 
+  const preloadSettingsCenter = useCallback(() => LazySettingsCenterModal.preload(), [])
+
+  const setLocalRouteLoading = useCallback((sourceId: string, loading: boolean) => {
+    setLocalRouteLoaders(prev => {
+      const has = prev.has(sourceId)
+      if (loading === has) return prev
+      const next = new Set(prev)
+      if (loading) next.add(sourceId)
+      else next.delete(sourceId)
+      return next
+    })
+  }, [])
+
+  const clearVersionSkewNotice = useCallback(() => {
+    setVersionSkewExhausted(false)
+  }, [])
+
+  const upsertBackgroundTask = useCallback((task: ShellBackgroundTask) => {
+    setBackgroundTasks(prev => {
+      const idx = prev.findIndex(item => item.id === task.id)
+      if (idx === -1) return [task, ...prev]
+      const next = [...prev]
+      next[idx] = task
+      return next
+    })
+  }, [])
+
+  const removeBackgroundTask = useCallback((id: string) => {
+    setBackgroundTasks(prev => prev.filter(item => item.id !== id))
+  }, [])
+
+  const clearCompletedBackgroundTasks = useCallback(() => {
+    setBackgroundTasks(prev => prev.filter(item => item.status !== 'completed'))
+  }, [])
+
+  const effectiveOnline = simulatedOffline !== null ? !simulatedOffline : hostOnline
+  const networkStatus: ShellNetworkStatus = !effectiveOnline
+    ? 'offline'
+    : reconnectedFlash
+      ? 'reconnected'
+      : 'online'
+  const routeLoading = externalRouteLoading || localRouteLoaders.size > 0
+
   const registerSearchInput = useCallback((el: HTMLInputElement | null) => {
     searchInputRef.current = el
   }, [])
@@ -242,7 +309,71 @@ export function AppShellProvider({
   }, [])
 
   useEffect(() => {
-    return ports.navigation.installHistoryPopObserver()
+    const stopPop = ports.navigation.installHistoryPopObserver()
+    const stopPreload = ports.navigation.installPreloadErrorObserver(() => {
+      setVersionSkewExhausted(true)
+    })
+    setHostOnline(ports.navigation.isOnline())
+    const stopNet = ports.navigation.subscribeConnectivity(online => {
+      setHostOnline(online)
+    })
+    return () => {
+      stopPop()
+      stopPreload()
+      stopNet()
+    }
+  }, [ports])
+
+  useEffect(() => {
+    const wasOnline = prevEffectiveOnlineRef.current
+    prevEffectiveOnlineRef.current = effectiveOnline
+
+    if (reconnectedTimerRef.current !== null) {
+      clearTimeout(reconnectedTimerRef.current)
+      reconnectedTimerRef.current = null
+    }
+
+    if (!effectiveOnline) {
+      setReconnectedFlash(false)
+      return undefined
+    }
+
+    if (!wasOnline && effectiveOnline) {
+      setReconnectedFlash(true)
+      reconnectedTimerRef.current = setTimeout(() => {
+        reconnectedTimerRef.current = null
+        setReconnectedFlash(false)
+      }, 3200)
+    }
+
+    return () => {
+      if (reconnectedTimerRef.current !== null) {
+        clearTimeout(reconnectedTimerRef.current)
+        reconnectedTimerRef.current = null
+      }
+    }
+  }, [effectiveOnline])
+
+  // Synchronous post-hydration layout convergence via peekJSON (zero async microtask color jump)
+  useIsomorphicLayoutEffect(() => {
+    if (hasUserMutatedPrefsRef.current) return
+    const peekedVisual = ports.storage.peekJSON?.<Partial<VisualPreferencesSnapshot>>(
+      THEME_PREF_STORAGE_KEY,
+    )
+    const hydrated = hydrateVisualPrefs(peekedVisual)
+    const nextDark = resolveIsDark(hydrated.themeType)
+    prefsRef.current = hydrated
+    isDarkRef.current = nextDark
+    setVisualPrefs(hydrated)
+    setIsDark(nextDark)
+    syncDocumentVisualState(hydrated, nextDark)
+
+    const peekedBrowsing = ports.storage.peekJSON?.<Partial<BrowsingPreferencesSnapshot>>(
+      BROWSING_PREF_STORAGE_KEY,
+    )
+    if (peekedBrowsing) {
+      setBrowsingPrefs(hydrateBrowsingPrefs(peekedBrowsing))
+    }
   }, [ports])
 
   // Keep OS color-scheme listener synchronized when themeType === 'system'
@@ -616,6 +747,18 @@ export function AppShellProvider({
       discardChangesConfirm: t('common.discardChangesConfirm'),
       keepEditing: t('common.keepEditing'),
       holdToConfirmHint: t('common.holdToConfirmHint'),
+      stageBooting: t('stage.booting'),
+      stageRefreshing: t('stage.refreshing'),
+      feedLoadMore: t('feed.loadMore'),
+      feedLoadingMore: t('feed.loadingMore'),
+      feedLoadMoreError: t('feed.loadMoreError'),
+      feedReachedEnd: t('feed.reachedEnd'),
+      emptyClearFilters: t('empty.clearFilters'),
+      errorSectionTitle: t('error.sectionTitle'),
+      errorSectionDesc: t('error.sectionDesc'),
+      errorVersionSkewTitle: t('error.versionSkewTitle'),
+      errorVersionSkewDesc: t('error.versionSkewDesc'),
+      errorReloadApp: t('error.reloadApp'),
     }),
     [t],
   )
@@ -659,6 +802,18 @@ export function AppShellProvider({
       settingsTab,
       setSettingsTab,
       openSettingsCenter,
+      preloadSettingsCenter,
+      routeLoading,
+      setLocalRouteLoading,
+      networkStatus,
+      simulatedOffline,
+      setSimulatedOffline,
+      versionSkewExhausted,
+      clearVersionSkewNotice,
+      backgroundTasks,
+      upsertBackgroundTask,
+      removeBackgroundTask,
+      clearCompletedBackgroundTasks,
       registerSearchInput,
       focusGlobalSearch,
       searchShortcutPulse,
@@ -697,6 +852,18 @@ export function AppShellProvider({
       setAppearanceOpen,
       settingsTab,
       openSettingsCenter,
+      preloadSettingsCenter,
+      routeLoading,
+      setLocalRouteLoading,
+      networkStatus,
+      simulatedOffline,
+      setSimulatedOffline,
+      versionSkewExhausted,
+      clearVersionSkewNotice,
+      backgroundTasks,
+      upsertBackgroundTask,
+      removeBackgroundTask,
+      clearCompletedBackgroundTasks,
       registerSearchInput,
       focusGlobalSearch,
       searchShortcutPulse,
@@ -723,6 +890,7 @@ export function AppShellProvider({
         runtime={dsRuntime}
       >
         <TooltipProvider>
+          <TopRouteProgressBar active={routeLoading} testId="shell-route-progress" />
           {children}
 
           {settingsMounted ? (

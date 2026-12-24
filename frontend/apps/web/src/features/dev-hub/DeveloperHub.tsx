@@ -113,6 +113,11 @@ export default function DeveloperHub() {
     setToastPlacement,
     showAlert,
     confirm,
+    networkStatus,
+    simulatedOffline,
+    setSimulatedOffline,
+    backgroundTasks,
+    upsertBackgroundTask,
   } = useAppShell()
 
   const chromeMetrics = ports.viewport.getWindowChromeMetrics()
@@ -526,6 +531,40 @@ export default function DeveloperHub() {
                     {chromeMetrics.leadingControlsInset}px / R {chromeMetrics.trailingControlsInset}px
                   </strong>
                 </div>
+                <div className="dkf-pg-diag-chip">
+                  <span>网络连通性与后台任务数</span>
+                  <strong className="dkf-tabular" data-testid="dev-hub-resilience-metrics">
+                    {networkStatus} · tasks {backgroundTasks.length}
+                  </strong>
+                </div>
+              </div>
+              <div className="dkf-pg-row" style={{ marginTop: '4px' }}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  shape="capsule"
+                  testId="dev-hub-toggle-offline"
+                  onClick={() => setSimulatedOffline(!simulatedOffline)}
+                >
+                  {networkStatus === 'offline' ? '恢复在线态' : '演练离线横幅'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  shape="capsule"
+                  testId="dev-hub-spawn-task"
+                  onClick={() =>
+                    upsertBackgroundTask({
+                      id: 'hub-transcode',
+                      title: '封面色板批量校验',
+                      detail: '跨路由驻留任务演示',
+                      progress: 64,
+                      status: 'running',
+                    })
+                  }
+                >
+                  注入后台任务
+                </Button>
               </div>
             </div>
           </div>

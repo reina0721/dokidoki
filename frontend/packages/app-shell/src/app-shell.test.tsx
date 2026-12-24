@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button, THEME_PREF_WEB_STORAGE_FULL_KEY } from '@dokidoki/design-system'
-import { createWebHostPorts } from '@dokidoki/host-ports'
+import { createWebHostPorts, createWebNavigationPort } from '@dokidoki/host-ports'
 import { AppShellProvider, CommunityAppShell, useAppShell, useAuthIntent } from './index.ts'
 
 afterEach(() => {
@@ -279,5 +279,129 @@ describe('app-shell clean visual state, searchable settings workbench, shortcuts
     expect(logoLink).not.toBeNull()
     fireEvent.click(logoLink!)
     expect(navigated).toEqual(['/'])
+  })
+
+  it('mounts persistent TopRouteProgressBar, non-blocking offline/reconnected & version-skew strip, and cross-route background task tray', async () => {
+    const basePorts = createWebHostPorts()
+    const ports = {
+      ...basePorts,
+      navigation: createWebNavigationPort({ onReload: () => {} }),
+    }
+
+    function ResilienceProbe() {
+      const {
+        networkStatus,
+        setSimulatedOffline,
+        upsertBackgroundTask,
+        clearCompletedBackgroundTasks,
+      } = useAppShell()
+
+      return (
+        <div>
+          <span data-testid="probe-net-status">{networkStatus}</span>
+          <Button testId="probe-offline-on" onClick={() => setSimulatedOffline(true)}>
+            离线
+          </Button>
+          <Button testId="probe-offline-off" onClick={() => setSimulatedOffline(false)}>
+            恢复
+          </Button>
+          <Button
+            testId="probe-add-task"
+            onClick={() =>
+              upsertBackgroundTask({
+                id: 'up-1',
+                title: '星轨剪辑.mp4',
+                progress: 64,
+                status: 'running',
+              })
+            }
+          >
+            新增任务
+          </Button>
+          <Button
+            testId="probe-complete-task"
+            onClick={() =>
+              upsertBackgroundTask({
+                id: 'up-1',
+                title: '星轨剪辑.mp4',
+                progress: 100,
+                status: 'completed',
+              })
+            }
+          >
+            完成任务
+          </Button>
+          <Button testId="probe-clear-tasks" onClick={clearCompletedBackgroundTasks}>
+            清空已完成
+          </Button>
+        </div>
+      )
+    }
+
+    const { rerender } = render(
+      <AppShellProvider ports={ports} routeLoading={true}>
+        <CommunityAppShell>
+          <ResilienceProbe />
+        </CommunityAppShell>
+      </AppShellProvider>,
+    )
+
+    // 1. Persistent TopRouteProgressBar reflects external routeLoading after 120ms spin-delay
+    const progressBar = screen.getByTestId('shell-route-progress')
+    await waitFor(() => {
+      expect(progressBar.getAttribute('data-active')).toBe('true')
+    })
+
+    rerender(
+      <AppShellProvider ports={ports} routeLoading={false}>
+        <CommunityAppShell>
+          <ResilienceProbe />
+        </CommunityAppShell>
+      </AppShellProvider>,
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-route-progress').getAttribute('data-active')).toBe('false')
+    })
+
+    // 2. Offline -> Reconnected connectivity banner unfolds below TopBar without blocking
+    expect(screen.getByTestId('shell-connectivity-region').getAttribute('data-open')).toBe('false')
+    fireEvent.click(screen.getByTestId('probe-offline-on'))
+    expect(screen.getByTestId('probe-net-status').textContent).toBe('offline')
+    expect(screen.getByTestId('shell-connectivity-region').getAttribute('data-open')).toBe('true')
+    expect(screen.getByTestId('shell-connectivity-banner').getAttribute('data-banner-kind')).toBe('offline')
+
+    fireEvent.click(screen.getByTestId('probe-offline-off'))
+    expect(screen.getByTestId('probe-net-status').textContent).toBe('reconnected')
+    expect(screen.getByTestId('shell-connectivity-banner').getAttribute('data-banner-kind')).toBe('reconnected')
+
+    // 3. Background task pill mounts in TopBar and opens Popover tray
+    expect(screen.queryByTestId('shell-bg-tasks-trigger')).toBeNull()
+    fireEvent.click(screen.getByTestId('probe-add-task'))
+    const taskTrigger = screen.getByTestId('shell-bg-tasks-trigger')
+    expect(taskTrigger).toBeTruthy()
+    fireEvent.click(taskTrigger)
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-bg-tasks-popover')).toBeTruthy()
+    })
+    expect(screen.getByText('星轨剪辑.mp4')).toBeTruthy()
+
+    fireEvent.click(screen.getByTestId('probe-complete-task'))
+    fireEvent.click(screen.getByTestId('probe-clear-tasks'))
+    await waitFor(() => {
+      expect(screen.queryByTestId('shell-bg-tasks-trigger')).toBeNull()
+    })
+
+    // 4. Exhausted vite:preloadError switches banner to version-skew recovery CTA
+    const preloadEvt = new Event('vite:preloadError', { cancelable: true })
+    act(() => {
+      // Trip the 30s reload cooldown once via NavigationPort -> next preloadError surfaces manual reload banner
+      ports.navigation.clearVersionSkewReloadGuard()
+      ports.navigation.attemptVersionSkewReload()
+      window.dispatchEvent(preloadEvt)
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-connectivity-banner').getAttribute('data-banner-kind')).toBe('version-skew')
+    })
+    ports.navigation.clearVersionSkewReloadGuard()
   })
 })

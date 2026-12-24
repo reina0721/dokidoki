@@ -548,6 +548,7 @@ function getOrSyncDualThemeCache(doc: Document, seedHex: string): DualThemeStyle
     }
   }
 
+  styleEl.setAttribute('data-dkf-palette-seed', normalized)
   styleEl.textContent = cssText
   const nextCache: DualThemeStylesheetCache = { seedHex: normalized, styleEl, light, dark }
   documentPaletteCache.set(doc, nextCache)

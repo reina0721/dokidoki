@@ -4,6 +4,7 @@ import type { SupportedLocale } from '@dokidoki/i18n'
 export type FamilySectionId =
   | 'actions'
   | 'choreography'
+  | 'temporal'
   | 'forms'
   | 'selection'
   | 'navigation'

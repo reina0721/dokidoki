@@ -31,8 +31,8 @@ Android System WebView 与 iOS WKWebView 均未提供 `SharedWorker`，且后端
 | 窄插口 | 阶段一 Web 实现（`adapters-web`） | 阶段二桌面 / 安卓扩展职责 |
 |---|---|---|
 | `AuthSessionPort` | `cookie` 默认模式 + `navigator.locks` 刷新互斥锁 | OS Keychain / Android Keystore Bearer 令牌持久化与原生互斥锁 |
-| `NavigationPort` | 浏览器 History、深链打开及 `popstate` 瞬切状态追踪 | 安卓系统返回键/边缘手势栈拦截与桌面深链协议唤起 |
-| `ResilientStoragePort` | IndexedDB/localStorage 纯 JSON 镜像 + `BroadcastChannel` 同步 | 原生 SQLite / 安全本地配置文件存储 |
+| `NavigationPort` | 浏览器 History、深链打开、`popstate` 瞬切状态追踪、在线/离线连通性订阅（`isOnline` / `subscribeConnectivity`）以及发版后 `ChunkLoadError` / `vite:preloadError` 在线门控 + `30s` 防环静默重载（`attemptVersionSkewReload` / `installPreloadErrorObserver`） | 安卓系统返回键/边缘手势栈拦截、原生网络可达性广播与桌面深链协议唤起 |
+| `ResilientStoragePort` | IndexedDB/localStorage 纯 JSON 镜像（含首帧水合同步只读窥探 `peekJSON`）+ `BroadcastChannel` 同步 | 原生 SQLite / 安全本地配置文件存储 |
 | `ViewportPort` | 视口断点、CSS `env(safe-area-inset-*)` 与窗口控制区几何（`WindowChromeMetrics`） | 桌面无边框标题栏拖拽区留白、安卓全面屏沉浸安全区几何 |
 | `MediaBridgePort` | `navigator.mediaSession`、画中画与解码器显存清理工具 | 桌面全局媒体快捷键、安卓锁屏通知栏媒体卡片与音频焦点 |
 | `PushSharePort` | VAPID Web Push 订阅、Web Share API 与剪贴板 | 桌面系统托盘通知、安卓 FCM 推送与系统原生分享面板 |
@@ -46,4 +46,5 @@ Android System WebView 与 iOS WKWebView 均未提供 `SharedWorker`，且后端
 
 业务域间协作无需跨包直接导入，统一经 `app-shell/intents-and-slots` 提供的强类型总线衔接：
 - **原位无损鉴权续接（`requireAuthThen(intent, action)`）**：匿名用户在任意卡片触发点赞、投币、收藏或回复时，外壳原位唤起登录浮层并在认证完成后自动续执行原操作与恢复浏览焦点；
-- **全站统一浮层意图**：举报举证窗（`openReport`）、分享海报（`openShare`）与常驻迷你播客入队（`enqueueMiniAudio`）均由意图总线分发至对应已注册视图槽位。
+- **全站统一浮层意图**：举报举证窗（`openReport`）、分享海报（`openShare`）与常驻迷你播客入队（`enqueueMiniAudio`）均由意图总线分发至对应已注册视图槽位；
+- **外壳级连通性反馈与跨路由后台任务**：`AppShellProvider` 统一维护在线/离线/重连与版本漂移降级状态（顶栏下方非阻断 `CollapsibleRegion` 提示带），并提供 `backgroundTasks` / `upsertBackgroundTask` / `removeBackgroundTask` / `clearCompletedBackgroundTasks` 窄接口在顶栏常驻承载上传或长耗时处理进度，切页不中断跟踪。

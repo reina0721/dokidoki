@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  AsyncStage,
   CollapsibleRegion,
   CoverAtmosphereScope,
   DARK_CANVAS_HEX,
@@ -9,19 +10,35 @@ import {
   Dialog,
   Drawer,
   DropdownMenu,
+  EmptyState,
   HoldButton,
+  InfiniteFeedFooter,
   LIGHT_CANVAS_HEX,
+  MediaImage,
   MorphSwap,
   NumberField,
   RollingNumber,
+  SectionErrorBoundary,
   Segmented,
   SharedStageElement,
+  SkeletonCommentThread,
+  SkeletonCreatorHero,
+  SkeletonFormPanel,
+  SkeletonMediaTheaterStage,
+  SkeletonSpotlightStage,
   Slider,
+  StageBootVeil,
   Switch,
+  THEME_PREF_WEB_STORAGE_FULL_KEY,
   TabBar,
   ThumbCard,
   applyDerivedThemeToElement,
+  clearKnownDecodedImageCache,
+  createLazyPreloadable,
   deriveClampedCoverAtmosphere,
+  getCriticalBootCss,
+  getThemeBootInlineScript,
+  useIntentPreload,
   useOptimisticToggle,
   useSpinDelay,
 } from '../../index.ts'
@@ -511,5 +528,303 @@ describe('choreography primitives, async timing physics, scoped cover atmosphere
     expect(screen.getByTestId('unit-dropdown').getAttribute('data-instant')).toBeNull()
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: origWidth })
+  })
+
+  it('precompiles light/dark OKLab palette stylesheet in boot-script.ts with zero inline root style pollution', () => {
+    const criticalCss = getCriticalBootCss()
+    expect(criticalCss).toContain('#ffffff')
+    expect(criticalCss).toContain('#141416')
+    expect(criticalCss).toContain('color-scheme')
+    expect(criticalCss).toContain(':where(svg:not([width]):not([height]))')
+
+    localStorage.setItem(
+      THEME_PREF_WEB_STORAGE_FULL_KEY,
+      JSON.stringify({
+        themeType: 'dark',
+        paletteId: 'custom',
+        customSeedHex: '#ffff00',
+        acrylicEnabled: false,
+        reducedMotion: true,
+        coloredDock: true,
+      }),
+    )
+
+    document.documentElement.removeAttribute('style')
+    document.head.querySelector('style[data-dkf-palette="true"]')?.remove()
+
+    // Execute inline boot script directly in the test DOM
+    new Function(getThemeBootInlineScript())()
+
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.documentElement.dataset.seed).toBe('#ffff00')
+    expect(document.documentElement.dataset.acrylic).toBe('off')
+    expect(document.documentElement.dataset.reducedMotion).toBe('true')
+    expect(document.documentElement.dataset.coloredDock).toBe('true')
+    expect(document.documentElement.style.length).toBe(0)
+
+    const sheet = document.head.querySelector('style[data-dkf-palette="true"]')
+    expect(sheet).not.toBeNull()
+    expect(sheet?.getAttribute('data-dkf-palette-seed')).toBe('#ffff00')
+    expect(sheet?.textContent).toContain('--dkf-bg:#ffffff;')
+    expect(sheet?.textContent).toContain('--dkf-bg:#141416;')
+    expect(sheet?.textContent).toContain('--dkf-on-accent:#18181b;')
+
+    localStorage.removeItem(THEME_PREF_WEB_STORAGE_FULL_KEY)
+    delete document.documentElement.dataset.acrylic
+    delete document.documentElement.dataset.reducedMotion
+    delete document.documentElement.dataset.coloredDock
+    applyDerivedThemeToElement(document.documentElement, '#f06e8e', false)
+  })
+
+  it('handles StageBootVeil initial bypass, calm dwell, optical [data-ending-style] exit, and unmount', () => {
+    vi.useFakeTimers()
+    const onRevealComplete = vi.fn()
+
+    const { rerender } = render(
+      <StageBootVeil ready={true} testId="unit-veil-bypass" onRevealComplete={onRevealComplete} />,
+    )
+    expect(screen.queryByTestId('unit-veil-bypass')).toBeNull()
+
+    rerender(
+      <StageBootVeil
+        ready={false}
+        minDwellMs={220}
+        exitDurationMs={180}
+        testId="unit-veil-live"
+        onRevealComplete={onRevealComplete}
+      />,
+    )
+    expect(screen.getByTestId('unit-veil-live')).toBeTruthy()
+    expect(screen.getByTestId('unit-veil-live').hasAttribute('data-ending-style')).toBe(false)
+
+    // Ready after 60ms -> must still dwell until 220ms before entering ending-style
+    act(() => {
+      vi.advanceTimersByTime(60)
+    })
+    rerender(
+      <StageBootVeil
+        ready={true}
+        minDwellMs={220}
+        exitDurationMs={180}
+        testId="unit-veil-live"
+        onRevealComplete={onRevealComplete}
+      />,
+    )
+    expect(screen.getByTestId('unit-veil-live').hasAttribute('data-ending-style')).toBe(false)
+
+    act(() => {
+      vi.advanceTimersByTime(170)
+    })
+    expect(screen.getByTestId('unit-veil-live').hasAttribute('data-ending-style')).toBe(true)
+
+    act(() => {
+      vi.advanceTimersByTime(190)
+    })
+    expect(screen.queryByTestId('unit-veil-live')).toBeNull()
+    expect(onRevealComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it('coordinates AsyncStage fast suppression, slow skeleton -> handoff -> ready, SWR keep-alive, and multi-genre skeletons', () => {
+    vi.useFakeTimers()
+
+    const renderStage = (loading: boolean, hasData: boolean) => (
+      <div>
+        <SkeletonSpotlightStage testId="unit-skel-spotlight" />
+        <SkeletonMediaTheaterStage testId="unit-skel-theater" />
+        <SkeletonCreatorHero testId="unit-skel-creator" />
+        <SkeletonCommentThread replies={2} testId="unit-skel-comments" />
+        <SkeletonFormPanel fields={2} testId="unit-skel-form" />
+        <AsyncStage
+          loading={loading}
+          hasData={hasData}
+          delayMs={120}
+          minDwellMs={260}
+          testId="unit-async"
+          skeleton={<div data-testid="unit-async-skel-inner">Skel</div>}
+        >
+          <div data-testid="unit-async-live">Live Content</div>
+        </AsyncStage>
+      </div>
+    )
+
+    const { rerender } = render(renderStage(true, false))
+
+    expect(screen.getByTestId('unit-skel-spotlight')).toBeTruthy()
+    expect(screen.getByTestId('unit-skel-theater')).toBeTruthy()
+    expect(screen.getByTestId('unit-skel-creator')).toBeTruthy()
+    expect(screen.getByTestId('unit-skel-comments')).toBeTruthy()
+    expect(screen.getByTestId('unit-skel-form')).toBeTruthy()
+
+    // Fast cold load (<120ms): phase stays idle, zero skeleton rendered
+    act(() => {
+      vi.advanceTimersByTime(60)
+    })
+    expect(screen.getByTestId('unit-async').dataset.asyncPhase).toBe('idle')
+    expect(screen.queryByTestId('unit-async-skeleton')).toBeNull()
+
+    // Cross 120ms -> skeleton appears
+    act(() => {
+      vi.advanceTimersByTime(70)
+    })
+    expect(screen.getByTestId('unit-async').dataset.asyncPhase).toBe('skeleton')
+    expect(screen.getByTestId('unit-async-skeleton')).toBeTruthy()
+
+    // Settle after dwell -> enters handoff with both exiting skeleton and live content overlapped
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
+    rerender(renderStage(false, true))
+    expect(screen.getByTestId('unit-async').dataset.asyncPhase).toBe('handoff')
+    expect(screen.getByTestId('unit-async-skeleton-exiting')).toBeTruthy()
+    expect(screen.getByTestId('unit-async-live')).toBeTruthy()
+
+    // Handoff settles to ready
+    act(() => {
+      vi.advanceTimersByTime(240)
+    })
+    expect(screen.getByTestId('unit-async').dataset.asyncPhase).toBe('ready')
+    expect(screen.queryByTestId('unit-async-skeleton-exiting')).toBeNull()
+
+    // SWR refresh (loading=true, hasData=true) preserves live content and never flashes skeleton
+    rerender(renderStage(true, true))
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    expect(screen.getByTestId('unit-async').dataset.asyncPhase).toBe('ready')
+    expect(screen.getByTestId('unit-async').dataset.refreshing).toBe('true')
+    expect(screen.getByTestId('unit-async-refresh-bar')).toBeTruthy()
+    expect(screen.getByTestId('unit-async-live')).toBeTruthy()
+    expect(screen.queryByTestId('unit-async-skeleton')).toBeNull()
+  })
+
+  it('handles MediaImage cached instant fast-path, container-scoped placeholderColor, and decode() gate', async () => {
+    clearKnownDecodedImageCache()
+    const decodeSpy = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', {
+      configurable: true,
+      value: decodeSpy,
+    })
+
+    const { rerender } = render(
+      <MediaImage
+        src="https://cdn.example.invalid/work-1.png"
+        alt="Artwork"
+        placeholderColor="#00ff44"
+        testId="unit-media"
+      />,
+    )
+    const box = screen.getByTestId('unit-media')
+    expect(box.style.getPropertyValue('--dkf-media-placeholder-bg')).not.toBe('')
+    expect(document.documentElement.style.getPropertyValue('--dkf-bg')).toBe('')
+
+    const img = box.querySelector('img')!
+    fireEvent.load(img)
+    await waitFor(() => {
+      expect(box.dataset.state).toBe('loaded')
+    })
+    expect(decodeSpy).toHaveBeenCalled()
+
+    // Remounting same decoded src reveals synchronously with data-reveal="instant"
+    rerender(
+      <MediaImage
+        key="remount"
+        src="https://cdn.example.invalid/work-1.png"
+        alt="Artwork"
+        testId="unit-media"
+      />,
+    )
+    const remounted = screen.getByTestId('unit-media')
+    expect(remounted.dataset.state).toBe('loaded')
+    expect(remounted.dataset.reveal).toBe('instant')
+  })
+
+  it('dedupes createLazyPreloadable, retries after failure, and warms on useIntentPreload hover/focus', async () => {
+    let calls = 0
+    const lazyMod = createLazyPreloadable(async () => {
+      calls += 1
+      if (calls === 1) throw new Error('transient network drop')
+      return { default: () => <span>Loaded</span> }
+    })
+
+    await expect(lazyMod.preload()).rejects.toThrow('transient network drop')
+    expect(lazyMod.getStatus()).toBe('error')
+
+    // Second call retries cleanly after error cache reset and deduplicates concurrent callers
+    const [r1, r2] = await Promise.all([lazyMod.preload(), lazyMod.preload()])
+    expect(r1).toBeUndefined()
+    expect(r2).toBeUndefined()
+    expect(calls).toBe(2)
+    expect(lazyMod.isLoaded()).toBe(true)
+
+    const onWarm = vi.fn().mockResolvedValue(undefined)
+    function IntentProbe() {
+      const intent = useIntentPreload(onWarm)
+      return (
+        <button type="button" data-testid="unit-intent-btn" {...intent.handlers}>
+          {intent.status}
+        </button>
+      )
+    }
+
+    render(<IntentProbe />)
+    const btn = screen.getByTestId('unit-intent-btn')
+    fireEvent.pointerEnter(btn)
+    await waitFor(() => expect(btn.textContent).toBe('ready'))
+    fireEvent.focus(btn)
+    expect(onWarm).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders InfiniteFeedFooter states, 5-variant EmptyState with onClearFilters, and isolates crashes in SectionErrorBoundary', () => {
+    const onRetry = vi.fn()
+    const onClear = vi.fn()
+    const { rerender } = render(
+      <div>
+        <InfiniteFeedFooter status="error" autoLoad={false} onLoadMore={() => {}} onRetry={onRetry} testId="unit-feed-footer" />
+        <EmptyState variant="search" title="无匹配" onClearFilters={onClear} testId="unit-empty" />
+      </div>,
+    )
+    fireEvent.click(screen.getByTestId('unit-feed-footer-retry'))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('unit-empty-clear-filters'))
+    expect(onClear).toHaveBeenCalledTimes(1)
+
+    rerender(<InfiniteFeedFooter status="end" autoLoad={false} onLoadMore={() => {}} testId="unit-feed-footer" />)
+    expect(screen.getByTestId('unit-feed-footer').dataset.feedStatus).toBe('end')
+
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onChunk = vi.fn().mockReturnValue(false)
+    let mode: 'healthy' | 'runtime' | 'chunk' = 'runtime'
+
+    function Boom() {
+      if (mode === 'runtime') throw new Error('SecretInternalStackLine')
+      if (mode === 'chunk') throw new TypeError('Failed to fetch dynamically imported module: /a.js')
+      return <span data-testid="unit-recovered">Healthy</span>
+    }
+
+    const { rerender: rerenderErr } = render(
+      <SectionErrorBoundary
+        compact
+        testId="unit-eb"
+        onChunkError={onChunk}
+        onReset={() => {
+          mode = 'healthy'
+        }}
+      >
+        <Boom />
+      </SectionErrorBoundary>,
+    )
+    const fallback = screen.getByTestId('unit-eb')
+    expect(fallback.textContent).not.toContain('SecretInternalStackLine')
+    fireEvent.click(screen.getByTestId('unit-eb-retry'))
+    expect(screen.getByTestId('unit-recovered')).toBeTruthy()
+
+    mode = 'chunk'
+    rerenderErr(
+      <SectionErrorBoundary compact testId="unit-eb" onChunkError={onChunk} resetKeys={[mode]}>
+        <Boom />
+      </SectionErrorBoundary>,
+    )
+    expect(onChunk).toHaveBeenCalledTimes(1)
+    consoleSpy.mockRestore()
   })
 })

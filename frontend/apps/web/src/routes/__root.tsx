@@ -2,17 +2,27 @@ import { AppShellProvider, CommunityAppShell, useAppShell } from '@dokidoki/app-
 import {
   Button,
   LIGHT_CANVAS_HEX,
+  RefreshCw,
   StatusStage,
+  getCriticalBootCss,
   getThemeBootInlineScript,
   type DesignSystemLinkRenderer,
 } from '@dokidoki/design-system'
-import { createWebHostPorts } from '@dokidoki/host-ports'
+import { createWebHostPorts, isDynamicImportChunkError } from '@dokidoki/host-ports'
 import { negotiateAcceptLanguage, resolveTextDirection, type SupportedLocale } from '@dokidoki/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { HeadContent, Outlet, Scripts, createRootRoute, useRouter } from '@tanstack/react-router'
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRoute,
+  useRouter,
+  useRouterState,
+  type ErrorComponentProps,
+} from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader } from '@tanstack/react-start/server'
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import appCss from '../styles.css?url'
 
 const getBootstrapRequestContext = createServerFn({ method: 'GET' }).handler(async () => {
@@ -43,6 +53,7 @@ export const Route = createRootRoute({
     links: [{ rel: 'stylesheet', href: appCss }],
   }),
   notFoundComponent: RootNotFound,
+  errorComponent: RootErrorBoundary,
   component: RootComponent,
 })
 
@@ -67,9 +78,75 @@ function RootNotFound() {
   )
 }
 
+function RootErrorBoundary({ error, reset }: ErrorComponentProps) {
+  const { ports, t, networkStatus } = useAppShell()
+  const router = useRouter()
+  const isChunkSkew = isDynamicImportChunkError(error)
+  const isOffline = networkStatus === 'offline' || !ports.navigation.isOnline()
+
+  useEffect(() => {
+    if (!isChunkSkew || isOffline || typeof window === 'undefined') return
+    ports.navigation.attemptVersionSkewReload(window.location.href)
+  }, [isChunkSkew, isOffline, ports.navigation])
+
+  const handleManualRecovery = () => {
+    if (isChunkSkew && typeof window !== 'undefined') {
+      ports.navigation.clearVersionSkewReloadGuard()
+      const reloaded = ports.navigation.attemptVersionSkewReload(window.location.href)
+      if (reloaded) return
+    }
+    reset()
+    void router.invalidate()
+  }
+
+  return (
+    <CommunityAppShell>
+      <div style={{ paddingTop: '28px' }}>
+        <StatusStage
+          code={isOffline ? 'offline' : 500}
+          testId="root-error-stage"
+          title={
+            isOffline
+              ? t('status.offline.title')
+              : isChunkSkew
+                ? t('error.versionSkewTitle')
+                : t('status.500.title')
+          }
+          description={
+            isOffline
+              ? t('status.offline.desc')
+              : isChunkSkew
+                ? t('error.versionSkewDesc')
+                : t('status.500.desc')
+          }
+          action={
+            <Button
+              variant="primary"
+              shape="capsule"
+              leadingIcon={<RefreshCw size={15} />}
+              testId="root-error-retry-btn"
+              onClick={handleManualRecovery}
+            >
+              {isChunkSkew ? t('error.reloadApp') : t('common.retry')}
+            </Button>
+          }
+          secondaryAction={
+            <Button variant="secondary" shape="capsule" href="/">
+              {t('status.backHome')}
+            </Button>
+          }
+        />
+      </div>
+    </CommunityAppShell>
+  )
+}
+
 function RootComponent() {
   const { locale, dir } = Route.useLoaderData()
   const router = useRouter()
+  const isRoutePending = useRouterState({
+    select: s => s.isLoading || s.status === 'pending',
+  })
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -113,7 +190,12 @@ function RootComponent() {
   return (
     <RootDocument locale={locale} dir={dir}>
       <QueryClientProvider client={queryClient}>
-        <AppShellProvider ports={ports} initialLocale={locale} renderLink={renderRouterLink}>
+        <AppShellProvider
+          ports={ports}
+          initialLocale={locale}
+          renderLink={renderRouterLink}
+          routeLoading={isRoutePending}
+        >
           <Outlet />
         </AppShellProvider>
       </QueryClientProvider>
@@ -129,8 +211,11 @@ function RootDocument({
   return (
     <html lang={locale} dir={dir} suppressHydrationWarning>
       <head>
+        <style href="dkf-critical" precedence="dkf-critical" data-dkf-critical="true">
+          {getCriticalBootCss()}
+        </style>
         <HeadContent />
-        <script dangerouslySetInnerHTML={{ __html: getThemeBootInlineScript() }} />
+        <script data-dkf-boot="true" dangerouslySetInnerHTML={{ __html: getThemeBootInlineScript() }} />
       </head>
       <body>
         {children}

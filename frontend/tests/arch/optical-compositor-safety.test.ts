@@ -143,6 +143,9 @@ const BORDERLESS_BLOCK_SELECTOR_PREFIXES = [
   '.dkf-input-shell',
   '.dkf-hold-btn',
   '.dkf-cover-scope',
+  '.dkf-boot-veil',
+  '.dkf-async-stage',
+  '.dkf-feed-footer',
 ]
 
 /**
@@ -499,6 +502,7 @@ const EXITING_OVERLAY_SELECTORS = [
   '.dkf-hover-card',
   '.dkf-lightbox-popup',
   '.dkf-toast-card',
+  '.dkf-boot-veil',
 ]
 
 /**
@@ -540,6 +544,7 @@ const FAST_EXIT_OVERLAY_SELECTORS = [
   '.dkf-drawer-popup',
   '.dkf-hover-card',
   '.dkf-toast-card',
+  '.dkf-boot-veil',
 ]
 
 /**
@@ -879,6 +884,79 @@ export function findTwoToneTrayAndTactileCraftViolations(cssFiles: readonly File
   return violations
 }
 
+/**
+ * Enforces first-frame zero-FOUC boot defense and GPU-composited shimmer invariants:
+ * 1. `__root.tsx` injects both `getCriticalBootCss()` (`data-dkf-critical="true"`) and
+ *    `getThemeBootInlineScript()` (`data-dkf-boot="true"`) inside `<head>`.
+ * 2. `boot-script.ts` locks light `#ffffff`, dark `#141416`, `color-scheme`, and bare `<svg>`
+ *    bounding in critical CSS, and precompiles full palette `<style data-dkf-palette="true">`
+ *    without mutating `documentElement.style` (`d.style.setProperty('--dkf-...')`).
+ * 3. `.dkf-skeleton::after` drives shimmer via GPU-composited `dkf-shimmer-sweep` (`translate3d`)
+ *    and degrades to `dkf-reduced-pulse` under both `:root[data-reduced-motion='true']` and
+ *    `@media (prefers-reduced-motion: reduce)`.
+ */
+export function findFirstFrameBootAndShimmerSafetyViolations(
+  rootFile: FileSnapshot,
+  bootScriptFile: FileSnapshot,
+  cssFiles: readonly FileSnapshot[],
+): string[] {
+  const violations: string[] = []
+  const rootSrc = rootFile.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+  const bootSrc = bootScriptFile.content.replace(/\/\*[\s\S]*?\*\//g, '')
+
+  if (!/getCriticalBootCss\s*\(/.test(rootSrc) || !/data-dkf-critical\s*=\s*['"]true['"]/.test(rootSrc)) {
+    violations.push(`${rootFile.relPath}: <head> must inject getCriticalBootCss() with data-dkf-critical="true"`)
+  }
+  if (!/getThemeBootInlineScript\s*\(/.test(rootSrc) || !/data-dkf-boot\s*=\s*['"]true['"]/.test(rootSrc)) {
+    violations.push(`${rootFile.relPath}: <head> must inject getThemeBootInlineScript() with data-dkf-boot="true"`)
+  }
+
+  if (
+    !/#ffffff/i.test(bootSrc) ||
+    !/#141416/i.test(bootSrc) ||
+    !/color-scheme/.test(bootSrc) ||
+    !/:where\(\s*svg:not\(\[width\]\):not\(\[height\]\)\s*\)/.test(bootSrc)
+  ) {
+    violations.push(
+      `${bootScriptFile.relPath}: getCriticalBootCss() must lock #ffffff/#141416 canvas, color-scheme, and unmeasured bare <svg> dimensions`,
+    )
+  }
+
+  if (!/data-dkf-palette/.test(bootSrc)) {
+    violations.push(`${bootScriptFile.relPath}: boot script must precompile <style data-dkf-palette="true"> before first paint`)
+  }
+  if (/d\.style\.setProperty\s*\(\s*['"]--dkf-/.test(bootSrc)) {
+    violations.push(
+      `${bootScriptFile.relPath}: boot script must not mutate documentElement inline style (--dkf-*); emit stylesheet rules via style[data-dkf-palette="true"]`,
+    )
+  }
+
+  const displayCss = cssFiles.find(f => f.relPath.endsWith('arsenal-nav-overlays-display.css'))
+  const coreCss = cssFiles.find(f => f.relPath.endsWith('base-tokens-and-core.css'))
+  if (!displayCss || !coreCss) {
+    violations.push('missing core/display CSS files while checking shimmer compositor & reduced-motion dual track')
+    return violations
+  }
+
+  const displayClean = stripCssComments(displayCss.content)
+  const coreClean = stripCssComments(coreCss.content)
+
+  if (!/@keyframes\s+dkf-shimmer-sweep\s*\{[\s\S]*?translate3d\s*\(/.test(displayClean)) {
+    violations.push(`${displayCss.relPath}: skeleton shimmer must animate via GPU-composited translate3d keyframes (dkf-shimmer-sweep)`)
+  }
+  if (!/\.dkf-skeleton::after\s*\{[^}]*dkf-shimmer-sweep/.test(displayClean)) {
+    violations.push(`${displayCss.relPath}: .dkf-skeleton::after must consume dkf-shimmer-sweep`)
+  }
+  if (!/:root\[data-reduced-motion='true'\]\s*\.dkf-skeleton::after[\s\S]*?dkf-reduced-pulse/.test(coreClean)) {
+    violations.push(`${coreCss.relPath}: manual :root[data-reduced-motion='true'] must degrade .dkf-skeleton::after to dkf-reduced-pulse`)
+  }
+  if (!/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)[\s\S]*?\.dkf-skeleton::after[\s\S]*?dkf-reduced-pulse/.test(coreClean)) {
+    violations.push(`${coreCss.relPath}: @media (prefers-reduced-motion: reduce) must degrade .dkf-skeleton::after to dkf-reduced-pulse`)
+  }
+
+  return violations
+}
+
 describe('architecture guard: optical purity, borderless blocks & GPU compositor safety', () => {
   const cssFiles = [
     ...collectFiles(path.join(frontendRoot, 'packages'), /\.css$/),
@@ -999,6 +1077,20 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
     expect(findTwoToneTrayAndTactileCraftViolations(cssFiles)).toEqual([])
   })
 
+  it('enforces first-frame zero-FOUC critical CSS, stylesheet palette precompilation, and GPU-composited dual-track skeleton shimmer', () => {
+    const rootRel = 'apps/web/src/routes/__root.tsx'
+    const bootRel = 'packages/design-system/src/tokens/boot-script.ts'
+    const rootFile: FileSnapshot = {
+      relPath: rootRel,
+      content: fs.readFileSync(path.join(frontendRoot, rootRel), 'utf8'),
+    }
+    const bootFile: FileSnapshot = {
+      relPath: bootRel,
+      content: fs.readFileSync(path.join(frontendRoot, bootRel), 'utf8'),
+    }
+    expect(findFirstFrameBootAndShimmerSafetyViolations(rootFile, bootFile, cssFiles)).toEqual([])
+  })
+
   it('isolates /dev hub and /dev/components playground into lazy chunks outside the home route import graph', () => {
     const homeRoute = fs.readFileSync(
       path.join(frontendRoot, 'apps', 'web', 'src', 'routes', 'index.tsx'),
@@ -1013,8 +1105,8 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
       'utf8',
     )
     expect(homeRoute).not.toMatch(/dev-components|ComponentPlayground|dev-hub|DeveloperHub/)
-    expect(devHubRoute).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(/)
-    expect(devComponentsRoute).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(/)
+    expect(devHubRoute).toMatch(/(?:lazy|createLazyPreloadable)\(\s*\(\)\s*=>\s*import\(/)
+    expect(devComponentsRoute).toMatch(/(?:lazy|createLazyPreloadable)\(\s*\(\)\s*=>\s*import\(/)
   })
 
   it('negative control: blocks backdrop morph, 999px spring collapse, 1px block borders, raw colors, and debug jargon', () => {
@@ -1230,5 +1322,19 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
         },
       ]),
     ).toHaveLength(8)
+
+    expect(
+      findFirstFrameBootAndShimmerSafetyViolations(
+        { relPath: 'apps/web/src/routes/__root.tsx', content: 'export function Root() { return <html /> }' },
+        {
+          relPath: 'packages/design-system/src/tokens/boot-script.ts',
+          content: `export function getThemeBootInlineScript() { return "d.style.setProperty('--dkf-accent', '#fff')" }`,
+        },
+        [
+          { relPath: 'packages/design-system/src/styles/arsenal-nav-overlays-display.css', content: '.dkf-skeleton { background-position: 0 0; }' },
+          { relPath: 'packages/design-system/src/styles/base-tokens-and-core.css', content: ':root {}' },
+        ],
+      ),
+    ).toHaveLength(9)
   })
 })

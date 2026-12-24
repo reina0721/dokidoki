@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_RESILIENT_JSON_BYTES,
   StorageBinaryForbiddenError,
@@ -6,8 +6,14 @@ import {
   createWebHostPorts,
   createWebNavigationPort,
   createWebStoragePort,
+  isDynamicImportChunkError,
   type UploadResumeStub,
 } from '../index.ts'
+
+afterEach(() => {
+  window.sessionStorage.clear()
+  window.localStorage.clear()
+})
 
 describe('host-ports web adapters', () => {
   it('enforces the 64 KiB JSON cap and physically blocks Blob/File/ArrayBuffer values', async () => {
@@ -73,5 +79,66 @@ describe('host-ports web adapters', () => {
       }),
     ])
     expect(order).toEqual(['a-start', 'a-end', 'b-start', 'b-end'])
+  })
+
+  it('supports synchronous peekJSON, connectivity subscriptions, and online-gated 30s deduplicated version-skew reload', async () => {
+    const storage = createWebStoragePort('dokidoki:peek:')
+    expect(storage.peekJSON?.('missing')).toBeNull()
+    await storage.setJSON('visual', { themeType: 'dark', paletteId: 'blue' })
+    expect(storage.peekJSON?.<{ themeType: string; paletteId: string }>('visual')).toEqual({
+      themeType: 'dark',
+      paletteId: 'blue',
+    })
+
+    // Cross-engine chunk error detection
+    expect(isDynamicImportChunkError(new TypeError('Failed to fetch dynamically imported module: /x.js'))).toBe(true)
+    expect(isDynamicImportChunkError(new Error('Importing a module script failed.'))).toBe(true)
+    expect(isDynamicImportChunkError(new Error('error loading dynamically imported module'))).toBe(true)
+    expect(isDynamicImportChunkError(new Error('Regular validation failure'))).toBe(false)
+
+    let currentMs = 100_000
+    let online = false
+    const reloadedTargets: Array<string | undefined> = []
+    const nav = createWebNavigationPort({
+      now: () => currentMs,
+      isOnlineProbe: () => online,
+      onReload: href => reloadedTargets.push(href),
+    })
+
+    // Never reload while offline
+    expect(nav.isOnline()).toBe(false)
+    expect(nav.attemptVersionSkewReload('/dev/components')).toBe(false)
+    expect(reloadedTargets).toEqual([])
+
+    // First reload while online succeeds; second within 30s is blocked by loop breaker
+    online = true
+    expect(nav.attemptVersionSkewReload('/dev/components')).toBe(true)
+    expect(reloadedTargets).toEqual(['/dev/components'])
+
+    currentMs += 10_000
+    expect(nav.attemptVersionSkewReload('/dev/components')).toBe(false)
+    expect(reloadedTargets).toHaveLength(1)
+
+    // Manual retry guard reset or cooldown expiry allows reload again
+    nav.clearVersionSkewReloadGuard()
+    expect(nav.attemptVersionSkewReload('/dev')).toBe(true)
+    expect(reloadedTargets).toEqual(['/dev/components', '/dev'])
+
+    // vite:preloadError observer triggers onExhausted when loop guard blocks a second reload
+    const exhausted = vi.fn()
+    const stopPreload = nav.installPreloadErrorObserver(exhausted)
+    const ev = new Event('vite:preloadError', { cancelable: true })
+    window.dispatchEvent(ev)
+    expect(ev.defaultPrevented).toBe(true)
+    expect(exhausted).toHaveBeenCalledTimes(1)
+    stopPreload()
+
+    // Connectivity listener forwards online / offline events cleanly
+    const states: boolean[] = []
+    const unsub = nav.subscribeConnectivity(s => states.push(s))
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+    unsub()
+    expect(states).toEqual([false, true])
   })
 })

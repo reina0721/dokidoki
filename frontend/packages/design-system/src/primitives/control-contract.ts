@@ -156,6 +156,18 @@ export interface DesignSystemMessages {
   readonly discardChangesConfirm: string
   readonly keepEditing: string
   readonly holdToConfirmHint: string
+  readonly stageBooting: string
+  readonly stageRefreshing: string
+  readonly feedLoadMore: string
+  readonly feedLoadingMore: string
+  readonly feedLoadMoreError: string
+  readonly feedReachedEnd: string
+  readonly emptyClearFilters: string
+  readonly errorSectionTitle: string
+  readonly errorSectionDesc: string
+  readonly errorVersionSkewTitle: string
+  readonly errorVersionSkewDesc: string
+  readonly errorReloadApp: string
 }
 
 export const DEFAULT_DESIGN_SYSTEM_MESSAGES: DesignSystemMessages = {
@@ -222,6 +234,18 @@ export const DEFAULT_DESIGN_SYSTEM_MESSAGES: DesignSystemMessages = {
   discardChangesConfirm: '放弃并关闭',
   keepEditing: '继续编辑',
   holdToConfirmHint: '按住按钮直至进度条填满以确认操作',
+  stageBooting: '正在准备创作舞台⋯⋯',
+  stageRefreshing: '正在同步最新内容⋯⋯',
+  feedLoadMore: '加载更多作品',
+  feedLoadingMore: '正在探索下一批创作⋯⋯',
+  feedLoadMoreError: '下一页加载遇到了一点波折，已保留当前已刷出的作品',
+  feedReachedEnd: '已经逛到这片星空的尽头啦 ✦ 不妨换个分区继续探索',
+  emptyClearFilters: '清空全部筛选',
+  errorSectionTitle: '该区块暂时出了点小状况',
+  errorSectionDesc: '外层导航与其他内容仍可正常使用，点击下方按钮即可原位重新加载',
+  errorVersionSkewTitle: '检测到舞台已发布新版本',
+  errorVersionSkewDesc: '页面资源已完成更新，轻点刷新即可平滑续接当前浏览位置',
+  errorReloadApp: '立即刷新继续',
 }
 
 const DesignSystemMessagesContext = createContext<DesignSystemMessages>(

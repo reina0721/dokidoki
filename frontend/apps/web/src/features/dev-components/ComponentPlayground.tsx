@@ -29,6 +29,7 @@ import { FeedbackSection } from './sections/FeedbackSection.tsx'
 import { FormsSection } from './sections/FormsSection.tsx'
 import { NavigationSection } from './sections/NavigationSection.tsx'
 import { OverlaysSection } from './sections/OverlaysSection.tsx'
+import { ResilienceAndLoadingSection } from './sections/ResilienceAndLoadingSection.tsx'
 import { SelectionSection } from './sections/SelectionSection.tsx'
 import {
   CREATOR_OPTIONS,
@@ -97,6 +98,7 @@ export default function ComponentPlayground() {
       [
         { id: 'actions', label: '动作与品牌' },
         { id: 'choreography', label: '空间与编排' },
+        { id: 'temporal', label: '加载与韧性' },
         { id: 'forms', label: '表单与时间' },
         { id: 'selection', label: '选择与滑条' },
         { id: 'navigation', label: '导航与分页' },
@@ -348,6 +350,11 @@ export default function ComponentPlayground() {
 
         <ActionsSection globalDisabled={globalDisabled} stressMode={stressMode} />
         <ChoreographySection globalDisabled={globalDisabled} stressMode={stressMode} />
+        <ResilienceAndLoadingSection
+          globalDisabled={globalDisabled}
+          stressMode={stressMode}
+          viewMode={viewMode}
+        />
         <FormsSection globalDisabled={globalDisabled} stressMode={stressMode} />
         <SelectionSection globalDisabled={globalDisabled} stressMode={stressMode} />
         <NavigationSection

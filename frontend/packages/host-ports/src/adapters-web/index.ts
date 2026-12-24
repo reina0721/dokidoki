@@ -72,6 +72,17 @@ export function createWebStoragePort(namespace = 'dokidoki:web:'): ResilientStor
 
   return {
     maxPayloadBytes: MAX_RESILIENT_JSON_BYTES,
+    peekJSON<T>(key: string): T | null {
+      const fullKey = `${namespace}${key}`
+      const backend = getStorageBackend()
+      const raw = backend ? backend.getItem(fullKey) : (memoryFallback.get(fullKey) ?? null)
+      if (!raw) return null
+      try {
+        return JSON.parse(raw) as T
+      } catch {
+        return null
+      }
+    },
     async getJSON<T>(key: string): Promise<T | null> {
       const fullKey = `${namespace}${key}`
       const backend = getStorageBackend()
@@ -243,8 +254,94 @@ export function createWebAuthPort(options: CreateWebAuthPortOptions = {}): AuthS
   }
 }
 
-export function createWebNavigationPort(): NavigationPort {
+const VERSION_SKEW_RELOAD_STORAGE_KEY = 'dokidoki:web:version-skew-reload:v1'
+const VERSION_SKEW_COOLDOWN_MS = 30_000
+
+export interface CreateWebNavigationPortOptions {
+  /** Override reload transport for deterministic unit testing. */
+  readonly onReload?: (targetHref?: string) => void
+  /** Override clock source for deterministic cooldown testing. */
+  readonly now?: () => number
+  /** Override online probe for deterministic offline testing. */
+  readonly isOnlineProbe?: () => boolean
+}
+
+function getSessionStorageBackend(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage
+    }
+  } catch {
+    // Restricted WebView or private browsing mode
+  }
+  return null
+}
+
+export function createWebNavigationPort(options: CreateWebNavigationPortOptions = {}): NavigationPort {
   let bypassUntil = 0
+  let memoryLastReloadAt = 0
+  const getNow = options.now ?? (() => Date.now())
+
+  const readLastReloadAt = (): number => {
+    const store = getSessionStorageBackend()
+    if (store) {
+      const raw = store.getItem(VERSION_SKEW_RELOAD_STORAGE_KEY)
+      const parsed = raw ? Number(raw) : 0
+      if (Number.isFinite(parsed) && parsed > 0) return parsed
+    }
+    return memoryLastReloadAt
+  }
+
+  const writeLastReloadAt = (ts: number): void => {
+    memoryLastReloadAt = ts
+    const store = getSessionStorageBackend()
+    if (store) {
+      try {
+        if (ts <= 0) {
+          store.removeItem(VERSION_SKEW_RELOAD_STORAGE_KEY)
+        } else {
+          store.setItem(VERSION_SKEW_RELOAD_STORAGE_KEY, String(ts))
+        }
+      } catch {
+        // Ignore quota / privacy errors; memory fallback remains active
+      }
+    }
+  }
+
+  const isOnline = (): boolean => {
+    if (options.isOnlineProbe) return options.isOnlineProbe()
+    if (typeof navigator === 'undefined') return true
+    return navigator.onLine !== false
+  }
+
+  const attemptVersionSkewReload = (targetHref?: string): boolean => {
+    if (typeof window === 'undefined') return false
+    // Never destroy a live SPA session by forcing a full-page reload while offline
+    if (!isOnline()) return false
+
+    const now = getNow()
+    const lastReloadAt = readLastReloadAt()
+    if (lastReloadAt > 0 && now - lastReloadAt < VERSION_SKEW_COOLDOWN_MS) {
+      return false
+    }
+
+    writeLastReloadAt(now)
+    if (options.onReload) {
+      options.onReload(targetHref)
+      return true
+    }
+
+    try {
+      if (targetHref && targetHref !== window.location.href) {
+        window.location.assign(targetHref)
+      } else {
+        window.location.reload()
+      }
+    } catch {
+      return false
+    }
+    return true
+  }
 
   return {
     openExternal(url: string): void {
@@ -253,22 +350,53 @@ export function createWebNavigationPort(): NavigationPort {
       if (opened) opened.opener = null
     },
     shouldBypassViewTransition(): boolean {
-      return Date.now() <= bypassUntil
+      return getNow() <= bypassUntil
     },
     markPopStateNavigation(windowMs = 350): void {
-      bypassUntil = Math.max(bypassUntil, Date.now() + windowMs)
+      bypassUntil = Math.max(bypassUntil, getNow() + windowMs)
     },
     markNativeBackGestureHandled(windowMs = 450): void {
-      bypassUntil = Math.max(bypassUntil, Date.now() + windowMs)
+      bypassUntil = Math.max(bypassUntil, getNow() + windowMs)
     },
     installHistoryPopObserver(): () => void {
       if (typeof window === 'undefined') return () => {}
       const onPopState = () => {
-        bypassUntil = Math.max(bypassUntil, Date.now() + 350)
+        bypassUntil = Math.max(bypassUntil, getNow() + 350)
       }
       window.addEventListener('popstate', onPopState)
       return () => {
         window.removeEventListener('popstate', onPopState)
+      }
+    },
+    isOnline,
+    subscribeConnectivity(listener: (online: boolean) => void): () => void {
+      if (typeof window === 'undefined') return () => {}
+      const onOnline = () => listener(true)
+      const onOffline = () => listener(false)
+      window.addEventListener('online', onOnline)
+      window.addEventListener('offline', onOffline)
+      return () => {
+        window.removeEventListener('online', onOnline)
+        window.removeEventListener('offline', onOffline)
+      }
+    },
+    attemptVersionSkewReload,
+    clearVersionSkewReloadGuard(): void {
+      writeLastReloadAt(0)
+    },
+    installPreloadErrorObserver(onExhausted?: (error: unknown) => void): () => void {
+      if (typeof window === 'undefined') return () => {}
+      const onPreloadError = (event: Event) => {
+        event.preventDefault()
+        const payload = (event as CustomEvent & { readonly payload?: unknown }).payload ?? event
+        const reloaded = attemptVersionSkewReload(window.location.href)
+        if (!reloaded) {
+          onExhausted?.(payload)
+        }
+      }
+      window.addEventListener('vite:preloadError', onPreloadError)
+      return () => {
+        window.removeEventListener('vite:preloadError', onPreloadError)
       }
     },
   }

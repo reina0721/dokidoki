@@ -3,8 +3,11 @@ import {
   AnimatedStateIcon,
   Autocomplete,
   Avatar,
+  Badge,
   BrandLogo,
   Button,
+  CheckCircle2,
+  CollapsibleRegion,
   Compass,
   DropdownMenu,
   Flame,
@@ -15,21 +18,33 @@ import {
   Layers,
   LogIn,
   LogOut,
+  Popover,
+  ProgressBar,
+  ProgressRing,
+  RefreshCw,
+  RollingNumber,
   Search,
   Settings,
   SoftIconButton,
+  StageBootVeil,
   Tooltip,
   Upload,
+  Wifi,
+  WifiOff,
+  X,
   renderDesignSystemLink,
   resolveTransitionOriginFromEvent,
   useDesignSystemLinkRenderer,
+  useIntentPreload,
   type AutocompleteSuggestionGroup,
   type MenuEntry,
+  type StageBootVeilProps,
 } from '@dokidoki/design-system'
 import { SUPPORTED_LOCALES, type SupportedLocale, type TranslationKey } from '@dokidoki/i18n'
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -38,7 +53,6 @@ import {
   type ReactNode,
 } from 'react'
 import { RECENT_SEARCH_STORAGE_KEY, useAppShell } from '../intents-and-slots/index.tsx'
-import { TopRouteProgressBar } from './TopRouteProgressBar.tsx'
 
 export type ShellNavDestinationId = 'discover' | 'following' | 'partitions' | 'library' | 'studio'
 export type ShellLayoutMode = 'standard' | 'wide' | 'immersive' | 'viewport-locked'
@@ -76,6 +90,8 @@ export interface CommunityAppShellProps {
   readonly onSearchSubmit?: (query: string) => void
   readonly layout?: ShellLayoutMode
   readonly routeLoading?: boolean
+  /** Optional opt-in Stage Boot Veil config for heavy CSR workbenches (omitted on standard SSR pages). */
+  readonly bootVeil?: Pick<StageBootVeilProps, 'ready' | 'label' | 'progress' | 'minDwellMs'>
   readonly bottomSlot?: ReactNode
   readonly children: ReactNode
 }
@@ -99,6 +115,7 @@ export function CommunityAppShell({
   onSearchSubmit,
   layout = 'standard',
   routeLoading = false,
+  bootVeil,
   bottomSlot,
   children,
 }: CommunityAppShellProps) {
@@ -113,6 +130,14 @@ export function CommunityAppShell({
     toggleDarkMode,
     appearanceOpen,
     openSettingsCenter,
+    preloadSettingsCenter,
+    setLocalRouteLoading,
+    networkStatus,
+    versionSkewExhausted,
+    clearVersionSkewNotice,
+    backgroundTasks,
+    removeBackgroundTask,
+    clearCompletedBackgroundTasks,
     registerSearchInput,
     searchShortcutPulse,
     session,
@@ -120,6 +145,16 @@ export function CommunityAppShell({
     signOut,
     confirm,
   } = useAppShell()
+
+  const shellSourceId = useId()
+  const settingsPreload = useIntentPreload(preloadSettingsCenter)
+
+  useEffect(() => {
+    setLocalRouteLoading(shellSourceId, routeLoading)
+    return () => {
+      setLocalRouteLoading(shellSourceId, false)
+    }
+  }, [routeLoading, setLocalRouteLoading, shellSourceId])
 
   const linkRenderer = useDesignSystemLinkRenderer()
   const bottomSlotRef = useRef<HTMLElement | null>(null)
@@ -335,14 +370,45 @@ export function CommunityAppShell({
     [chromeMetrics],
   )
 
+  const runningTasksCount = useMemo(
+    () => backgroundTasks.filter(task => task.status === 'running').length,
+    [backgroundTasks],
+  )
+  const completedTasksCount = useMemo(
+    () => backgroundTasks.filter(task => task.status === 'completed').length,
+    [backgroundTasks],
+  )
+  const aggregateTaskProgress = useMemo<number | null>(() => {
+    const running = backgroundTasks.filter(task => task.status === 'running')
+    if (running.length === 0) return backgroundTasks.length > 0 ? 100 : null
+    const determinate = running.filter(
+      (task): task is typeof task & { readonly progress: number } => typeof task.progress === 'number',
+    )
+    if (determinate.length === 0) return null
+    const avg = determinate.reduce((acc, item) => acc + item.progress, 0) / determinate.length
+    return Math.round(Math.max(0, Math.min(100, avg)))
+  }, [backgroundTasks])
+
+  const showConnectivityBanner = networkStatus !== 'online' || versionSkewExhausted
+
   return (
     <div
       className="dkf-shell"
       style={shellHostStyle}
       data-layout={layout}
+      data-network-status={networkStatus}
       data-has-bottom-slot={hasBottomSlot ? 'true' : undefined}
     >
-      <TopRouteProgressBar active={routeLoading} />
+      {bootVeil ? (
+        <StageBootVeil
+          scope="viewport"
+          ready={bootVeil.ready}
+          label={bootVeil.label}
+          progress={bootVeil.progress}
+          minDwellMs={bootVeil.minDwellMs}
+          testId="shell-stage-boot-veil"
+        />
+      ) : null}
 
       <header className="dkf-shell-topbar">
         <AcrylicSurface
@@ -392,6 +458,121 @@ export function CommunityAppShell({
           </div>
 
           <div className="dkf-shell-actions">
+            {backgroundTasks.length > 0 ? (
+              <Popover
+                align="end"
+                testId="shell-bg-tasks-popover"
+                trigger={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    shape="capsule"
+                    aria-label={t('tasks.trayLabel')}
+                    testId="shell-bg-tasks-trigger"
+                    className="dkf-shell-tasks-pill"
+                  >
+                    <ProgressRing
+                      value={runningTasksCount > 0 ? aggregateTaskProgress : 100}
+                      size={16}
+                      thickness={2.4}
+                      tone={
+                        backgroundTasks.some(item => item.status === 'error')
+                          ? 'danger'
+                          : runningTasksCount === 0
+                            ? 'success'
+                            : 'accent'
+                      }
+                      ariaLabel={t('tasks.trayLabel')}
+                    />
+                    <span className="dkf-tabular">
+                      <RollingNumber value={runningTasksCount > 0 ? runningTasksCount : backgroundTasks.length} />
+                    </span>
+                  </Button>
+                }
+              >
+                <div className="dkf-shell-tasks-tray" data-testid="shell-bg-tasks-tray">
+                  <div className="dkf-shell-tasks-tray__head">
+                    <span className="dkf-shell-tasks-tray__title">{t('tasks.trayLabel')}</span>
+                    <div className="dkf-shell-tasks-tray__head-actions">
+                      {runningTasksCount > 0 ? (
+                        <Badge tone="soft">{t('tasks.runningCount', { count: runningTasksCount })}</Badge>
+                      ) : null}
+                      {completedTasksCount > 0 ? (
+                        <Button
+                          size="sm"
+                          variant="tertiary"
+                          testId="shell-bg-tasks-clear"
+                          onClick={clearCompletedBackgroundTasks}
+                        >
+                          {t('tasks.clearCompleted')}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="dkf-shell-tasks-tray__list">
+                    {backgroundTasks.map(task => (
+                      <div
+                        key={task.id}
+                        data-testid={`shell-bg-task-${task.id}`}
+                        className="dkf-shell-task-row"
+                      >
+                        <div className="dkf-shell-task-row__top">
+                          <span className="dkf-shell-task-row__title">{task.title}</span>
+                          <div className="dkf-shell-task-row__actions">
+                            {task.status === 'error' && task.onRetry ? (
+                              <SoftIconButton
+                                size="xs"
+                                label={t('common.retry')}
+                                onClick={task.onRetry}
+                                data-testid={`shell-bg-task-retry-${task.id}`}
+                              >
+                                <RefreshCw size={13} />
+                              </SoftIconButton>
+                            ) : null}
+                            <SoftIconButton
+                              size="xs"
+                              label={t('common.close')}
+                              onClick={() => {
+                                task.onCancel?.()
+                                removeBackgroundTask(task.id)
+                              }}
+                              data-testid={`shell-bg-task-remove-${task.id}`}
+                            >
+                              <X size={13} />
+                            </SoftIconButton>
+                          </div>
+                        </div>
+                        {task.detail ? (
+                          <span className="dkf-shell-task-row__detail">{task.detail}</span>
+                        ) : null}
+                        <ProgressBar
+                          value={task.status === 'completed' ? 100 : task.progress}
+                          height={4}
+                          tone={
+                            task.status === 'completed'
+                              ? 'success'
+                              : task.status === 'error'
+                                ? 'danger'
+                                : 'accent'
+                          }
+                          ariaLabel={task.title}
+                        />
+                        <span className="dkf-shell-task-row__status dkf-tabular">
+                          {task.status === 'completed'
+                            ? t('tasks.completed')
+                            : task.status === 'error'
+                              ? t('tasks.failed')
+                              : typeof task.progress === 'number'
+                                ? `${Math.round(task.progress)}%`
+                                : t('common.loading')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </Popover>
+            ) : null}
+
             <DropdownMenu
               align="end"
               testId="locale-menu"
@@ -408,6 +589,7 @@ export function CommunityAppShell({
               active={appearanceOpen}
               className="dkf-settings-gear-trigger"
               onClick={() => openSettingsCenter('appearance')}
+              {...settingsPreload.handlers}
               data-testid="open-appearance-btn"
             >
               <Settings size={18} />
@@ -461,6 +643,71 @@ export function CommunityAppShell({
             )}
           </div>
         </AcrylicSurface>
+
+        <div className="dkf-shell-status-strip-wrap">
+          <CollapsibleRegion open={showConnectivityBanner} testId="shell-connectivity-region">
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="shell-connectivity-banner"
+              data-banner-kind={
+                networkStatus === 'offline'
+                  ? 'offline'
+                  : versionSkewExhausted
+                    ? 'version-skew'
+                    : 'reconnected'
+              }
+              className={[
+                'dkf-shell-status-strip',
+                networkStatus === 'offline'
+                  ? 'dkf-shell-status-strip--offline'
+                  : versionSkewExhausted
+                    ? 'dkf-shell-status-strip--skew'
+                    : 'dkf-shell-status-strip--reconnected',
+              ].join(' ')}
+            >
+              <span className="dkf-shell-status-strip__msg">
+                {networkStatus === 'offline' ? (
+                  <>
+                    <WifiOff size={14} aria-hidden="true" />
+                    <span>{t('network.offlineBanner')}</span>
+                  </>
+                ) : versionSkewExhausted ? (
+                  <>
+                    <RefreshCw size={14} aria-hidden="true" />
+                    <span>{t('error.versionSkewDesc')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Wifi size={14} aria-hidden="true" />
+                    <span>{t('network.reconnectedBanner')}</span>
+                  </>
+                )}
+              </span>
+              {versionSkewExhausted && networkStatus !== 'offline' ? (
+                <div className="dkf-shell-status-strip__actions">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    shape="capsule"
+                    testId="shell-version-skew-reload-btn"
+                    onClick={() => {
+                      ports.navigation.clearVersionSkewReloadGuard()
+                      clearVersionSkewNotice()
+                      ports.navigation.attemptVersionSkewReload(
+                        typeof window !== 'undefined' ? window.location.href : undefined,
+                      )
+                    }}
+                  >
+                    {t('error.reloadApp')}
+                  </Button>
+                </div>
+              ) : networkStatus === 'reconnected' ? (
+                <CheckCircle2 size={15} aria-hidden="true" className="dkf-shell-status-strip__check" />
+              ) : null}
+            </div>
+          </CollapsibleRegion>
+        </div>
       </header>
 
       {layout !== 'immersive' ? (
@@ -495,6 +742,7 @@ export function CommunityAppShell({
                   onTinted={visualPrefs.coloredDock}
                   className="dkf-settings-gear-trigger"
                   onClick={() => openSettingsCenter('appearance')}
+                  {...settingsPreload.handlers}
                   data-testid="dock-appearance-btn"
                 >
                   <Settings size={18} />

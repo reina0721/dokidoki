@@ -24,6 +24,57 @@ export interface NavigationPort {
   markPopStateNavigation(windowMs?: number): void
   markNativeBackGestureHandled(windowMs?: number): void
   installHistoryPopObserver(): () => void
+  /** Returns current host connectivity status (`true` when online or running in SSR). */
+  isOnline(): boolean
+  /** Subscribes to live host connectivity transitions (`online` / `offline`). */
+  subscribeConnectivity(listener: (online: boolean) => void): () => void
+  /**
+   * Attempts a single deduplicated reload (30s cooldown guard) when a post-deploy dynamic
+   * chunk mismatch occurs while online. Returns `true` if a reload was initiated, or `false`
+   * when offline or when the reload loop breaker tripped so UI can present a manual fallback.
+   */
+  attemptVersionSkewReload(targetHref?: string): boolean
+  /** Clears the version-skew reload cooldown guard (e.g. before a manual user retry). */
+  clearVersionSkewReloadGuard(): void
+  /**
+   * Listens for bundler dynamic preload errors (e.g. `vite:preloadError`), delegating to
+   * `attemptVersionSkewReload` and invoking `onExhausted` if offline or loop-guarded.
+   */
+  installPreloadErrorObserver(onExhausted?: (error: unknown) => void): () => void
+}
+
+const CHUNK_ERROR_PATTERNS: readonly RegExp[] = [
+  /failed to fetch dynamically imported module/i,
+  /importing a module script failed/i,
+  /error loading dynamically imported module/i,
+  /loading css chunk .* failed/i,
+  /loading chunk .* failed/i,
+  /unable to preload css/i,
+  /chunkloaderror/i,
+]
+
+/**
+ * Pure cross-engine classifier for post-deploy version-skew chunk load failures across
+ * Vite (`vite:preloadError`), Chromium, WebKit/Safari, and Firefox.
+ */
+export function isDynamicImportChunkError(error: unknown): boolean {
+  if (!error) return false
+  if (typeof error === 'string') {
+    return CHUNK_ERROR_PATTERNS.some(pattern => pattern.test(error))
+  }
+  if (typeof error === 'object') {
+    const candidate = error as { readonly name?: unknown; readonly message?: unknown; readonly payload?: unknown }
+    if (typeof candidate.name === 'string' && /chunkloaderror/i.test(candidate.name)) {
+      return true
+    }
+    if (typeof candidate.message === 'string' && CHUNK_ERROR_PATTERNS.some(p => p.test(candidate.message as string))) {
+      return true
+    }
+    if (candidate.payload && candidate.payload !== error) {
+      return isDynamicImportChunkError(candidate.payload)
+    }
+  }
+  return false
 }
 
 /**
@@ -79,6 +130,11 @@ export interface UploadResumeStub {
 
 export interface ResilientStoragePort {
   readonly maxPayloadBytes: number
+  /**
+   * Optional synchronous cache peek (Web `localStorage` / memory mirror) used during
+   * post-hydration layout commit to converge visual preferences before first browser paint.
+   */
+  peekJSON?<T>(key: string): T | null
   getJSON<T>(key: string): Promise<T | null>
   setJSON(key: string, value: unknown): Promise<void>
   remove(key: string): Promise<void>

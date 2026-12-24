@@ -27,6 +27,20 @@ export interface AppShellSession {
   readonly displayName?: string
 }
 
+export type ShellNetworkStatus = 'online' | 'offline' | 'reconnected'
+export type ShellBackgroundTaskStatus = 'running' | 'paused' | 'completed' | 'error'
+
+export interface ShellBackgroundTask {
+  readonly id: string
+  readonly title: string
+  readonly detail?: string
+  /** Progress `[0..100]`, or `null` for calm indeterminate wave. */
+  readonly progress: number | null
+  readonly status: ShellBackgroundTaskStatus
+  readonly onRetry?: () => void
+  readonly onCancel?: () => void
+}
+
 export interface AppShellContextValue {
   readonly ports: HostPorts
   readonly locale: SupportedLocale
@@ -53,6 +67,18 @@ export interface AppShellContextValue {
   readonly settingsTab: SettingsTabId
   readonly setSettingsTab: (tab: SettingsTabId) => void
   readonly openSettingsCenter: (tab?: SettingsTabId) => void
+  readonly preloadSettingsCenter: () => Promise<void>
+  readonly routeLoading: boolean
+  readonly setLocalRouteLoading: (sourceId: string, loading: boolean) => void
+  readonly networkStatus: ShellNetworkStatus
+  readonly simulatedOffline: boolean | null
+  readonly setSimulatedOffline: (offline: boolean | null) => void
+  readonly versionSkewExhausted: boolean
+  readonly clearVersionSkewNotice: () => void
+  readonly backgroundTasks: readonly ShellBackgroundTask[]
+  readonly upsertBackgroundTask: (task: ShellBackgroundTask) => void
+  readonly removeBackgroundTask: (id: string) => void
+  readonly clearCompletedBackgroundTasks: () => void
   readonly registerSearchInput: (el: HTMLInputElement | null) => void
   readonly focusGlobalSearch: () => void
   readonly searchShortcutPulse: number

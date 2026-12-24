@@ -58,12 +58,15 @@ export * from './primitives/overlays/Menu.tsx'
 export * from './primitives/overlays/Tooltip.tsx'
 export * from './primitives/overlays/HoverCard.tsx'
 
-// Family 6: ToastStack, InlineAlert, Progress, Skeleton & Empty/Error States
+// Family 6: ToastStack, InlineAlert, Progress, Skeleton, StageBootVeil, InfiniteFeed, ErrorBoundary & StatusStage
 export * from './primitives/feedback/Toast.tsx'
 export * from './primitives/feedback/InlineAlert.tsx'
 export * from './primitives/feedback/Progress.tsx'
 export * from './primitives/feedback/Skeleton.tsx'
+export * from './primitives/feedback/StageBootVeil.tsx'
+export * from './primitives/feedback/InfiniteFeedFooter.tsx'
 export * from './primitives/feedback/EmptyState.tsx'
+export * from './primitives/feedback/ErrorBoundary.tsx'
 export * from './primitives/feedback/StatusStage.tsx'
 
 // Family 7: Community, Cropper, Brand & Media Display Primitives
@@ -92,6 +95,7 @@ export * from './primitives/choreography/CollapsibleRegion.tsx'
 export * from './primitives/choreography/FluidCollection.tsx'
 export * from './primitives/choreography/SharedStageElement.tsx'
 export * from './primitives/choreography/RollingNumber.tsx'
+export * from './primitives/choreography/AsyncStage.tsx'
 
 // Re-exported Lucide icons (encapsulated behind @dokidoki/design-system)
 export {
@@ -165,6 +169,7 @@ export {
   User,
   UserPlus,
   Volume2,
+  Wifi,
   WifiOff,
   X,
   Zap,

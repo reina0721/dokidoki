@@ -16,6 +16,7 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
       'section-feedback',
       'section-display',
       'section-choreography',
+      'section-temporal',
     ]) {
       await expect(page.getByTestId(sectionId)).toBeVisible()
     }
@@ -1320,5 +1321,184 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
     await page.keyboard.press('Escape')
 
     expect(errors).toEqual([])
+  })
+
+  test('verifies temporal handoff (0px skeleton parity, fast-load suppression, SWR keep-alive), dual-track shimmer reduced-motion, cached MediaImage instant reveal, Intent Preload, StageBootVeil, InfiniteFeed retry, fault isolation, offline strip, and cross-route background tasks', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/dev/components', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('dev-components-stage')).toHaveAttribute('data-hydrated', 'true')
+
+    const temporalSection = page.getByTestId('section-temporal')
+    await temporalSection.scrollIntoViewIfNeeded()
+    await expect(temporalSection).toBeVisible()
+
+    // 1. Measure live card grid geometry, then hold skeleton and verify <= 1px height/width shift
+    const liveRectBefore = await page
+      .getByTestId('temporal-live-grid')
+      .evaluate(el => {
+        const r = el.getBoundingClientRect()
+        return { w: r.width, h: r.height }
+      })
+
+    // 60ms fast load must NEVER flash skeleton phase
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="temporal-async-stage"]')
+      const phases: string[] = []
+      ;(window as unknown as { __dkfFastPhases?: string[] }).__dkfFastPhases = phases
+      if (!el) return
+      const mo = new MutationObserver(() => {
+        const p = el.getAttribute('data-async-phase')
+        if (p) phases.push(p)
+      })
+      mo.observe(el, { attributes: true, attributeFilter: ['data-async-phase'] })
+      setTimeout(() => mo.disconnect(), 260)
+    })
+    await page.getByTestId('temporal-fast-load-btn').click()
+    await expect(page.getByTestId('temporal-async-stage')).toHaveAttribute('data-async-phase', 'ready')
+    await page.waitForTimeout(140)
+    const fastPhases = await page.evaluate(
+      () => (window as unknown as { __dkfFastPhases?: string[] }).__dkfFastPhases ?? [],
+    )
+    expect(fastPhases).not.toContain('skeleton')
+
+    // Hold skeleton -> verify <= 1px geometry parity with live grid
+    await page.getByTestId('temporal-hold-skeleton-btn').click()
+    await expect(page.getByTestId('temporal-async-stage')).toHaveAttribute('data-async-phase', 'skeleton')
+    const skelRect = await page.getByTestId('temporal-skeleton-grid').evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return { w: r.width, h: r.height }
+    })
+    expect(Math.abs(skelRect.w - liveRectBefore.w)).toBeLessThanOrEqual(1.5)
+    expect(Math.abs(skelRect.h - liveRectBefore.h)).toBeLessThanOrEqual(1.5)
+
+    // Cold load handoff -> settles back to ready cleanly
+    await page.getByTestId('temporal-cold-load-btn').click()
+    await expect(page.getByTestId('temporal-async-stage')).toHaveAttribute('data-async-phase', 'ready', {
+      timeout: 5000,
+    })
+
+    // SWR keep-alive refresh keeps live cards mounted and NEVER reverts to skeleton
+    await page.getByTestId('temporal-swr-refresh-btn').click()
+    await expect(page.getByTestId('temporal-live-grid')).toBeVisible()
+    await expect(page.getByTestId('temporal-async-stage')).not.toHaveAttribute('data-async-phase', 'skeleton')
+    await expect(page.getByTestId('temporal-async-stage')).toHaveAttribute('data-refreshing', 'true')
+    await expect(page.getByTestId('temporal-async-stage')).not.toHaveAttribute('data-refreshing', 'true', {
+      timeout: 4000,
+    })
+
+    // 2. Multi-genre skeleton switcher + reduced-motion dual-track shimmer degradation
+    const thumbSkel = page.getByTestId('temporal-family-thumb-0').locator('.dkf-skeleton').first()
+    const normalAnim = await thumbSkel.evaluate(el => getComputedStyle(el, '::after').animationName)
+    expect(normalAnim).toContain('dkf-shimmer-sweep')
+
+    await page.getByTestId('open-appearance-btn').click()
+    await page.getByTestId('toggle-reduced-motion-switch').scrollIntoViewIfNeeded()
+    await page.getByTestId('toggle-reduced-motion-switch').click()
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.reducedMotion)).toBe('true')
+    await page.keyboard.press('Escape')
+
+    const reducedAnim = await thumbSkel.evaluate(el => getComputedStyle(el, '::after').animationName)
+    expect(reducedAnim).toContain('dkf-reduced-pulse')
+    expect(reducedAnim).not.toContain('dkf-shimmer-sweep')
+
+    // Restore reduced-motion off
+    await page.getByTestId('open-appearance-btn').click()
+    await page.getByTestId('toggle-reduced-motion-switch').scrollIntoViewIfNeeded()
+    await page.getByTestId('toggle-reduced-motion-switch').click()
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.reducedMotion ?? ''))
+      .not.toBe('true')
+    await page.keyboard.press('Escape')
+
+    for (const [segId, targetId] of [
+      ['spotlight', 'temporal-family-spotlight'],
+      ['theater', 'temporal-family-theater'],
+      ['creator', 'temporal-family-creator'],
+      ['comments', 'temporal-family-comments'],
+      ['form', 'temporal-family-form'],
+    ] as const) {
+      await page.getByTestId(`temporal-skeleton-genre-seg-${segId}`).click()
+      await expect(page.getByTestId(targetId)).toBeVisible()
+    }
+
+    // 3. Opt-in StageBootVeil mounts, unveils cleanly, and underlying button works immediately
+    await page.getByTestId('temporal-trigger-veil-btn').click()
+    await expect(page.getByTestId('temporal-demo-boot-veil')).toBeVisible()
+    await expect(page.getByTestId('temporal-demo-boot-veil')).toBeHidden({ timeout: 4000 })
+    await page.getByTestId('temporal-veil-inner-btn').click()
+    await expect(page.getByTestId('toast-stack-region')).toContainText('立即响应')
+
+    // 4. Cached MediaImage remount hits instant reveal without white flash + container-scoped tint keeps white canvas
+    const progMedia = page.getByTestId('temporal-progressive-media')
+    await progMedia.scrollIntoViewIfNeeded()
+    await expect(progMedia).toHaveAttribute('data-state', 'loaded')
+    const mediaTintAudit = await progMedia.evaluate(el => ({
+      tint: el.style.getPropertyValue('--dkf-media-placeholder-bg').trim(),
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+    }))
+    expect(mediaTintAudit.tint.length).toBeGreaterThan(0)
+    expect(mediaTintAudit.bodyBg).toBe('rgb(255, 255, 255)')
+
+    await page.getByTestId('temporal-media-remount-cached-btn').click()
+    await expect(progMedia).toHaveAttribute('data-state', 'loaded')
+    await expect(progMedia).toHaveAttribute('data-reveal', 'instant')
+    const remountOpacity = await progMedia.locator('img').evaluate(el => getComputedStyle(el).opacity)
+    expect(remountOpacity).toBe('1')
+
+    // Intent Preload warms cleanly on hover
+    await page.getByTestId('temporal-intent-preload-trigger').hover()
+    await expect(page.getByTestId('temporal-intent-preload-status')).toContainText('已预热 (1)')
+
+    // 5. InfiniteFeedFooter preserves previous 3 items on next-page failure and retries cleanly to end coda
+    await page.getByTestId('temporal-feed-fail-switch').click()
+    await page.getByTestId('temporal-infinite-footer-load-more').click()
+    await expect(page.getByTestId('temporal-infinite-footer-retry')).toBeVisible({ timeout: 3000 })
+    expect(await page.getByTestId('temporal-infinite-feed-items').locator('.dkf-pg-diag-chip').count()).toBe(3)
+    await page.getByTestId('temporal-infinite-footer-retry').click()
+    await expect(page.getByTestId('temporal-infinite-footer')).toHaveAttribute('data-feed-status', 'end', {
+      timeout: 3000,
+    })
+    expect(await page.getByTestId('temporal-infinite-feed-items').locator('.dkf-pg-diag-chip').count()).toBe(6)
+
+    // 6. 5-variant EmptyState & SectionErrorBoundary fault isolation (TopBar + Dock remain alive)
+    await expect(page.getByTestId('temporal-empty-preview-clear-filters')).toBeVisible()
+    await page.getByTestId('temporal-empty-variant-seg-restricted').click()
+    await expect(page.getByTestId('temporal-empty-preview')).toHaveAttribute('data-variant', 'restricted')
+    await page.getByTestId('temporal-empty-variant-seg-unavailable').click()
+    await expect(page.getByTestId('temporal-empty-preview')).toHaveAttribute('data-variant', 'unavailable')
+
+    await page.getByTestId('temporal-trigger-crash-btn').click()
+    await expect(page.getByTestId('temporal-section-error-boundary')).toBeVisible()
+    await expect(page.getByTestId('shell-topbar')).toBeVisible()
+    await expect(page.getByTestId('shell-desktop-dock')).toBeVisible()
+    await page.getByTestId('temporal-section-error-boundary-retry').click()
+    await expect(page.getByTestId('temporal-healthy-widget')).toBeVisible()
+
+    await page.getByTestId('temporal-trigger-chunk-btn').click()
+    await expect(page.getByTestId('temporal-section-error-boundary')).toBeVisible()
+    await page.getByTestId('temporal-section-error-boundary-retry').click()
+    await expect(page.getByTestId('temporal-healthy-widget')).toBeVisible()
+
+    // 7. Non-blocking offline/reconnected strip + cross-route persistent TopBar background task pill
+    await page.getByTestId('temporal-toggle-offline-btn').click()
+    await expect(page.getByTestId('shell-connectivity-region')).toHaveAttribute('data-open', 'true')
+    await expect(page.getByTestId('shell-connectivity-banner')).toHaveAttribute('data-banner-kind', 'offline')
+    await page.getByTestId('temporal-toggle-offline-btn').click()
+    await expect(page.getByTestId('shell-connectivity-banner')).toHaveAttribute('data-banner-kind', 'reconnected')
+
+    await page.getByTestId('temporal-spawn-bg-task-btn').click()
+    const taskPill = page.getByTestId('shell-bg-tasks-trigger')
+    await expect(taskPill).toBeVisible()
+    await taskPill.click()
+    await expect(page.getByTestId('shell-bg-tasks-popover')).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // Navigate via SPA to /dev and confirm background task pill persists intact across routes
+    await page.getByTestId('playground-goto-dev-hub').scrollIntoViewIfNeeded()
+    await page.getByTestId('playground-goto-dev-hub').click()
+    await expect(page.getByTestId('dev-hub-stage')).toBeVisible()
+    await expect(page.getByTestId('shell-bg-tasks-trigger')).toBeVisible()
   })
 })

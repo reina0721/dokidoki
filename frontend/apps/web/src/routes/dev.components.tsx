@@ -1,7 +1,12 @@
-import { Skeleton, SkeletonThumbCard } from '@dokidoki/design-system'
+import { CommunityAppShell } from '@dokidoki/app-shell'
+import {
+  SkeletonSpotlightStage,
+  SkeletonThumbCard,
+  createLazyPreloadable,
+} from '@dokidoki/design-system'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { Suspense, lazy } from 'react'
+import { Suspense } from 'react'
 
 const getDevComponentsGate = createServerFn({ method: 'GET' }).handler(async () => {
   const enabled =
@@ -12,7 +17,7 @@ const getDevComponentsGate = createServerFn({ method: 'GET' }).handler(async () 
   return { enabled }
 })
 
-const LazyComponentPlayground = lazy(
+const LazyComponentPlayground = createLazyPreloadable(
   () => import('../features/dev-components/ComponentPlayground.tsx'),
 )
 
@@ -21,6 +26,9 @@ export const Route = createFileRoute('/dev/components')({
     const { enabled } = await getDevComponentsGate()
     if (!enabled) {
       throw notFound()
+    }
+    if (typeof window !== 'undefined') {
+      void LazyComponentPlayground.preload()
     }
     return { enabled }
   },
@@ -34,14 +42,16 @@ function DevComponentsRoute() {
   return (
     <Suspense
       fallback={
-        <div style={{ maxWidth: '1360px', margin: '0 auto', padding: '88px 24px', display: 'grid', gap: '20px' }}>
-          <Skeleton height={56} radius="var(--dkf-radius-lg)" />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '20px' }}>
-            <SkeletonThumbCard />
-            <SkeletonThumbCard />
-            <SkeletonThumbCard />
+        <CommunityAppShell routeLoading>
+          <div className="dkf-pg">
+            <SkeletonSpotlightStage />
+            <div className="dkf-video-grid">
+              <SkeletonThumbCard waveIndex={0} />
+              <SkeletonThumbCard waveIndex={1} />
+              <SkeletonThumbCard waveIndex={2} />
+            </div>
           </div>
-        </div>
+        </CommunityAppShell>
       }
     >
       <LazyComponentPlayground />
