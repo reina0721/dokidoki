@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { isElementRtl, type ControlSize } from '../control-contract.ts'
+import { isElementRtl, LabelReserve, type ControlSize } from '../control-contract.ts'
 
 export interface PillSwitcherOption<T extends string = string> {
   readonly id: T
@@ -24,7 +24,7 @@ export interface PillSwitcherProps<T extends string = string> {
   readonly value: T
   readonly onValueChange: (next: T) => void
   readonly ariaLabel: string
-  readonly size?: Exclude<ControlSize, 'lg'>
+  readonly size?: ControlSize
   readonly tone?: 'soft' | 'chip'
   readonly wrap?: boolean
   readonly disabled?: boolean
@@ -161,7 +161,7 @@ export function PillSwitcher<T extends string = string>({
       data-sliding={thumb.sliding ? 'true' : undefined}
       className={[
         'dkf-pill-switcher',
-        size === 'sm' ? 'dkf-pill-switcher--sm' : null,
+        size === 'sm' ? 'dkf-pill-switcher--sm' : size === 'lg' ? 'dkf-pill-switcher--lg' : null,
         tone === 'chip' ? 'dkf-pill-switcher--chip' : null,
         wrap ? 'dkf-pill-switcher--wrap' : null,
       ]
@@ -208,12 +208,7 @@ export function PillSwitcher<T extends string = string>({
             }}
           >
             {option.icon}
-            <span className="dkf-label-reserve">
-              <span className="dkf-label-reserve__text">{option.label}</span>
-              <span aria-hidden="true" className="dkf-label-reserve__sizer">
-                {option.label}
-              </span>
-            </span>
+            <LabelReserve>{option.label}</LabelReserve>
             {option.badge !== undefined ? (
               <span className="dkf-pill-switcher__badge dkf-tabular">{option.badge}</span>
             ) : null}

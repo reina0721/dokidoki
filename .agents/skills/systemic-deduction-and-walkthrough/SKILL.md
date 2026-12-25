@@ -6,6 +6,7 @@ description: >-
   services to apply reverse-purpose deduction, subtle anomaly hunting, historical
   design-intent preservation across full impact chains, imperfect-information
   detail unfolding, and proactive end-to-end capability walkthroughs.
+disable-slash-command: true
 ---
 
 # 逆向目的推演、全维细节拆解与实跑主动巡检

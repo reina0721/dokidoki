@@ -42,6 +42,7 @@ test('governance validates controlled locations, SKILL.md frontmatter, ADR/Plan 
     'description: >-',
     '  Use when testing skill frontmatter validation in dokidoki:',
     '  supports colons, quotes, and multiline folded scalars.',
+    'disable-slash-command: true',
     '---',
     '',
     '# Sample',
@@ -59,6 +60,38 @@ test('governance validates controlled locations, SKILL.md frontmatter, ADR/Plan 
   assert.deepEqual(
     checkGov(root, '.agents/skills/dokidoki-sample/SKILL.md', '---\nname: [unclosed\ndescription: broken yaml syntax here\n---\n').map(i => i.reason),
     ['invalid-skill-frontmatter']
+  );
+
+  // 2b. Custom subagent (.agents/agents/*) and .agents/hooks/ compatibility positive & negative controls.
+  const validAgent = [
+    '---',
+    'name: spi-arch-auditor',
+    'description: >-',
+    '  Read-only backend architecture and SPI boundary auditor for dokidoki.',
+    'tools:',
+    '  - read_file',
+    '  - run_command',
+    '  - send_message',
+    'subagent: true',
+    '---',
+    '',
+    '# Auditor',
+    '',
+  ].join('\n');
+  assert.deepEqual(checkGov(root, '.agents/agents/spi-arch-auditor.md', validAgent), []);
+  assert.deepEqual(checkGov(root, '.agents/agents/spi-arch-auditor/agent.md', validAgent), []);
+  assert.deepEqual(
+    checkGov(root, '.agents/agents/wrong-name.md', validAgent).map(i => i.reason),
+    ['agent-name-mismatch']
+  );
+  assert.deepEqual(
+    checkGov(root, '.agents/agents/spi-arch-auditor.md', '---\nname: spi-arch-auditor\ndescription: short\nsubagent: "yes"\n---\n').map(i => i.reason),
+    ['invalid-agent-frontmatter']
+  );
+  assert.deepEqual(checkGov(root, '.agents/hooks/README.md', '# Lifecycle Hooks\n\n## 脚本\n\nx\n'), []);
+  assert.deepEqual(
+    checkGov(root, '.agents/hooks/stray-notes.md', '# Stray\n').map(i => i.reason),
+    ['ungoverned-doc-location']
   );
 
   // 3. Dated Plan skeleton positive & negative controls (including quadruple-backtick nested code fences).

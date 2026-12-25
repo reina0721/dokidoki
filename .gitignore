@@ -1,5 +1,6 @@
 # Local workspace & agent artifacts
 /.references/
+/tmp/
 /AGENTS.md
 /.agents/worktrees/
 /.agents/scratch/

@@ -14,6 +14,8 @@ import {
   Drawer,
   DropdownMenu,
   EmptyState,
+  FluidCollection,
+  FluidItem,
   HoldButton,
   InfiniteFeedFooter,
   LIGHT_CANVAS_HEX,
@@ -32,10 +34,13 @@ import {
   SkeletonSpotlightStage,
   Slider,
   StageBootVeil,
+  StageTransition,
   Switch,
   THEME_PREF_WEB_STORAGE_FULL_KEY,
   TabBar,
+  TagInput,
   ThumbCard,
+  ToastStack,
   applyDerivedThemeToElement,
   clearKnownDecodedImageCache,
   createLazyPreloadable,
@@ -45,6 +50,7 @@ import {
   useIntentPreload,
   useOptimisticToggle,
   useSpinDelay,
+  useToastQueue,
 } from '../../index.ts'
 
 afterEach(() => {
@@ -367,7 +373,7 @@ describe('choreography primitives, async timing physics, scoped cover atmosphere
       </div>,
     )
 
-    const tabB = screen.getByTestId('tab-item-b')
+    const tabB = screen.getByTestId('rtl-tabs-b')
     expect(tabB.querySelector('.dkf-label-reserve__sizer')?.textContent).toBe('B')
     // In RTL, ArrowLeft advances forward (b -> c) and ArrowRight goes backward (b -> a)
     fireEvent.keyDown(tabB, { key: 'ArrowLeft' })
@@ -971,5 +977,158 @@ describe('choreography primitives, async timing physics, scoped cover atmosphere
     const customIco = screen.getByTestId('unit-ico-custom')
     expect(customIco.dataset.customMotion).toBe('pendulum')
     expect(customIco.style.getPropertyValue('--dkf-icon-rotate')).toBe('-20deg')
+  })
+
+  it('guards HoldButton settle/disable races, TagInput maxTags focus reset, CollapsibleRegion wrapper freeze, StageTransition 0ms mount, FluidCollection bypass, and ToastStack plain/synced queues', async () => {
+    vi.useFakeTimers()
+    const onHold = vi.fn()
+    const { rerender: rerenderHold } = render(
+      <HoldButton holdDurationMs={400} disabled={false} onHoldComplete={onHold} testId="race-hold">
+        Hold
+      </HoldButton>,
+    )
+    const holdBtn = screen.getByTestId('race-hold')
+    // Start hold then disable mid-hold -> must abort and never fire onHoldComplete
+    fireEvent.pointerDown(holdBtn, { button: 0, pointerId: 1 })
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    rerenderHold(
+      <HoldButton holdDurationMs={400} disabled={true} onHoldComplete={onHold} testId="race-hold">
+        Hold
+      </HoldButton>,
+    )
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(onHold).not.toHaveBeenCalled()
+
+    // Re-enable, complete hold, immediately re-hold within 650ms settle window -> phase stays holding without stray idle reset
+    rerenderHold(
+      <HoldButton holdDurationMs={400} disabled={false} onHoldComplete={onHold} testId="race-hold">
+        Hold
+      </HoldButton>,
+    )
+    fireEvent.pointerDown(holdBtn, { button: 0, pointerId: 2 })
+    act(() => {
+      vi.advanceTimersByTime(420)
+    })
+    expect(onHold).toHaveBeenCalledTimes(1)
+    fireEvent.pointerUp(holdBtn, { pointerId: 2 })
+    fireEvent.pointerDown(holdBtn, { button: 0, pointerId: 3 })
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(holdBtn.dataset.holdPhase).toBe('holding')
+    fireEvent.pointerUp(holdBtn, { pointerId: 3 })
+
+    // CollapsibleRegion preserves previous text even when closing with a non-null empty wrapper element
+    const { rerender: rerenderCol } = render(
+      <CollapsibleRegion open={true} testId="wrap-collapse">
+        <span>Keep me while collapsing</span>
+      </CollapsibleRegion>,
+    )
+    rerenderCol(
+      <CollapsibleRegion open={false} testId="wrap-collapse">
+        <span />
+      </CollapsibleRegion>,
+    )
+    expect(screen.getByTestId('wrap-collapse').textContent).toContain('Keep me while collapsing')
+
+    // StageTransition renders silently at 0ms on initial mount then animates on key change
+    const { rerender: rerenderStage } = render(
+      <StageTransition stageKey="k1">
+        <div data-testid="st-body">First</div>
+      </StageTransition>,
+    )
+    expect(screen.getByTestId('st-body').parentElement?.dataset.initial).toBe('true')
+    rerenderStage(
+      <StageTransition stageKey="k2">
+        <div data-testid="st-body">Second</div>
+      </StageTransition>,
+    )
+    expect(screen.getByTestId('st-body').parentElement?.dataset.initial).toBeUndefined()
+
+    // FluidCollection respects runtime shouldBypassViewTransition
+    render(
+      <DesignSystemProvider runtime={{ shouldBypassViewTransition: () => true }}>
+        <FluidCollection scopeId="bypass-test">
+          <FluidItem itemKey="a" index={0}>
+            <div data-testid="fluid-bypass-item">Bypassed</div>
+          </FluidItem>
+        </FluidCollection>
+      </DesignSystemProvider>,
+    )
+    expect(screen.getByTestId('fluid-bypass-item').textContent).toBe('Bypassed')
+
+    // TagInput clears focused when reaching maxTags so deleting a tag later does not pop up ghost suggestions
+    function TagMaxHarness() {
+      const [tags, setTags] = useState<string[]>(['one'])
+      return (
+        <TagInput
+          tags={tags}
+          onTagsChange={setTags}
+          maxTags={2}
+          suggestions={['two', 'three']}
+          testId="max-tag-input"
+        />
+      )
+    }
+    render(<TagMaxHarness />)
+    const entry = screen.getByTestId('max-tag-input-entry')
+    fireEvent.focus(entry)
+    fireEvent.change(entry, { target: { value: 'two' } })
+    fireEvent.keyDown(entry, { key: 'Enter' })
+    // Let Base UI exit transition settle while at maxTags=2
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
+    // Now at maxTags=2, input unmounts; removing a tag must NOT pop up suggestions while unfocused
+    const removeBtns = screen.getByTestId('max-tag-input').querySelectorAll('.dkf-tag__remove')
+    fireEvent.click(removeBtns[0]!)
+    const suggestionsEl = screen.queryByTestId('max-tag-input-suggestions')
+    expect(suggestionsEl === null || suggestionsEl.hasAttribute('data-closed')).toBe(true)
+
+    // ToastStack supports plain ToastItem[] and useToastQueue syncs updateToast / promiseToast
+    vi.useRealTimers()
+    const onDismiss = vi.fn()
+    render(
+      <ToastStack
+        items={[
+          {
+            id: 'plain-1',
+            message: 'Plain array toast',
+            tone: 'success',
+            durationMs: 0,
+            phase: 'open',
+          },
+        ]}
+        onDismiss={onDismiss}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('Plain array toast')).toBeTruthy())
+
+    function SyncToastHarness() {
+      const q = useToastQueue()
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="sync-toast-trigger"
+            onClick={() => {
+              const id = q.pushToast('initial', 'info', { durationMs: 0 })
+              q.updateToast(id, 'updated-msg', 'success', { durationMs: 0 })
+            }}
+          >
+            go
+          </button>
+          <span data-testid="sync-toast-count">{q.items.map(i => `${i.tone}:${i.message}`).join(',')}</span>
+          <ToastStack manager={q.manager} />
+        </div>
+      )
+    }
+    render(<SyncToastHarness />)
+    fireEvent.click(screen.getByTestId('sync-toast-trigger'))
+    expect(screen.getByTestId('sync-toast-count').textContent).toBe('success:updated-msg')
   })
 })

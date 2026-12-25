@@ -30,6 +30,8 @@ export interface AsyncStageProps {
   readonly delayMs?: number
   /** Minimum skeleton dwell (ms) once revealed. Default `260ms`. */
   readonly minDwellMs?: number
+  /** Optional explicit handoff overlap duration (ms); defaults to CSS reveal duration (`240ms` optical / `480ms` stagger / `160ms` none). */
+  readonly handoffMs?: number
   /** Optional accessible label announced during SWR in-place refresh. */
   readonly refreshLabel?: string
   readonly className?: string
@@ -56,6 +58,7 @@ export function AsyncStage({
   revealMotion = 'optical',
   delayMs = 120,
   minDwellMs = 260,
+  handoffMs,
   refreshLabel,
   className,
   testId,
@@ -63,6 +66,8 @@ export function AsyncStage({
 }: AsyncStageProps) {
   const messages = useDesignSystemMessages()
   const hasError = Boolean(error)
+  const resolvedHandoffMs =
+    handoffMs ?? (revealMotion === 'stagger' ? 480 : revealMotion === 'optical' ? 240 : 160)
   const { phase, refreshing, handingOff } = useAsyncStageState({
     loading,
     hasData,
@@ -70,6 +75,7 @@ export function AsyncStage({
     hasError,
     delayMs,
     minDwellMs,
+    handoffMs: resolvedHandoffMs,
   })
 
   return (

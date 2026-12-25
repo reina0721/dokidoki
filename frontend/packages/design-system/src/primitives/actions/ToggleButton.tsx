@@ -1,12 +1,18 @@
 import { Toggle as BaseToggle } from '@base-ui/react/toggle'
 import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group'
-import { createContext, useContext, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  type ComponentPropsWithRef,
+  type ReactNode,
+} from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import type { ControlSize } from '../control-contract.ts'
+import { LabelReserve, resolveTestId, type ControlSize } from '../control-contract.ts'
 
-const ToggleGroupSizeContext = createContext<ControlSize>('sm')
+const ToggleGroupSizeContext = createContext<ControlSize>('md')
 
-export interface ToggleButtonProps {
+export interface ToggleButtonProps
+  extends Omit<ComponentPropsWithRef<'button'>, 'value' | 'defaultValue' | 'children'> {
   readonly value?: string
   readonly pressed?: boolean
   readonly defaultPressed?: boolean
@@ -30,20 +36,23 @@ export function ToggleButton({
   className,
   testId,
   children,
+  ...rest
 }: ToggleButtonProps) {
   const groupSize = useContext(ToggleGroupSizeContext)
   const resolvedSize = size ?? groupSize
+  const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
 
   return (
     <BaseToggle
+      {...rest}
       {...rippleProps({ disabled, tone: 'tinted' })}
       value={value}
       pressed={pressed}
       defaultPressed={defaultPressed}
       onPressedChange={next => onPressedChange?.(next)}
       disabled={disabled}
-      aria-label={ariaLabel}
-      data-testid={testId}
+      aria-label={ariaLabel ?? rest['aria-label']}
+      data-testid={resolvedTestId}
       className={[
         'dkf-toggle-btn',
         resolvedSize === 'sm'
@@ -56,16 +65,7 @@ export function ToggleButton({
         .filter(Boolean)
         .join(' ')}
     >
-      {typeof children === 'string' || typeof children === 'number' ? (
-        <span className="dkf-label-reserve">
-          <span className="dkf-label-reserve__text">{children}</span>
-          <span aria-hidden="true" className="dkf-label-reserve__sizer">
-            {children}
-          </span>
-        </span>
-      ) : (
-        children
-      )}
+      <LabelReserve>{children}</LabelReserve>
     </BaseToggle>
   )
 }
@@ -86,7 +86,7 @@ export function ToggleGroup({
   value,
   onValueChange,
   multiple = true,
-  size = 'sm',
+  size = 'md',
   disabled = false,
   ariaLabel,
   className,

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useId, type CSSProperties } from 'react'
 
 export type CoverSceneId =
   | 'sakura-train'
@@ -44,9 +44,12 @@ export interface CoverSceneArtProps {
  * consumer routes remain 100% free of raw color literals while presenting rich artwork.
  */
 export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
+  const uid = useId()
   const svgClassName = ['dkf-cover-scene-art', className].filter(Boolean).join(' ')
   switch (scene) {
-    case 'sakura-train':
+    case 'sakura-train': {
+      const skyId = `${uid}-sakura-sky`
+      const seaId = `${uid}-sakura-sea`
       return (
         <svg
           viewBox="0 0 320 180"
@@ -55,17 +58,17 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="dkf-sc-sakura-sky" x1="0" y1="0" x2="0.2" y2="1">
+            <linearGradient id={skyId} x1="0" y1="0" x2="0.2" y2="1">
               <stop offset="0%" stopColor="#6989d8" />
               <stop offset="52%" stopColor="#d98fb8" />
               <stop offset="100%" stopColor="#ffd1c9" />
             </linearGradient>
-            <linearGradient id="dkf-sc-sakura-sea" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient id={seaId} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#5278b8" />
               <stop offset="100%" stopColor="#8ca6d9" />
             </linearGradient>
           </defs>
-          <rect width="320" height="180" fill="url(#dkf-sc-sakura-sky)" />
+          <rect width="320" height="180" fill={`url(#${skyId})`} />
           <circle cx="242" cy="64" r="24" fill="#fff6ea" opacity="0.92" />
           <circle cx="242" cy="64" r="36" fill="#fff6ea" opacity="0.2" />
           <path
@@ -73,7 +76,7 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
             fill="#fff3f2"
             opacity="0.76"
           />
-          <rect y="122" width="320" height="58" fill="url(#dkf-sc-sakura-sea)" />
+          <rect y="122" width="320" height="58" fill={`url(#${seaId})`} />
           <rect x="208" y="130" width="66" height="2.5" rx="1.2" fill="#ffe9dc" opacity="0.72" />
           <rect x="218" y="138" width="46" height="2" rx="1" fill="#ffe9dc" opacity="0.54" />
           <rect y="138" width="320" height="10" fill="#3a3d56" />
@@ -107,8 +110,11 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           ))}
         </svg>
       )
+    }
 
-    case 'starlight-live':
+    case 'starlight-live': {
+      const bgId = `${uid}-live-bg`
+      const glowId = `${uid}-live-glow`
       return (
         <svg
           viewBox="0 0 320 180"
@@ -117,18 +123,18 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="dkf-sc-live-bg" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={bgId} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#1b1c3a" />
               <stop offset="55%" stopColor="#3b2c6e" />
               <stop offset="100%" stopColor="#8a3f7d" />
             </linearGradient>
-            <radialGradient id="dkf-sc-live-glow" cx="50%" cy="42%" r="48%">
+            <radialGradient id={glowId} cx="50%" cy="42%" r="48%">
               <stop offset="0%" stopColor="#ff88b7" stopOpacity="0.68" />
               <stop offset="100%" stopColor="#ff88b7" stopOpacity="0" />
             </radialGradient>
           </defs>
-          <rect width="320" height="180" fill="url(#dkf-sc-live-bg)" />
-          <rect width="320" height="180" fill="url(#dkf-sc-live-glow)" />
+          <rect width="320" height="180" fill={`url(#${bgId})`} />
+          <rect width="320" height="180" fill={`url(#${glowId})`} />
           <polygon points="62,0 116,180 156,180 86,0" fill="#7ec8ff" opacity="0.16" />
           <polygon points="258,0 164,180 204,180 234,0" fill="#ff94c2" opacity="0.18" />
           {[32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 272].map((x, idx) => {
@@ -158,8 +164,10 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           <ellipse cx="160" cy="158" rx="136" ry="18" fill="#121228" opacity="0.72" />
         </svg>
       )
+    }
 
-    case 'atelier-clouds':
+    case 'atelier-clouds': {
+      const skyId = `${uid}-sky-clear`
       return (
         <svg
           viewBox="0 0 320 180"
@@ -168,13 +176,13 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="dkf-sc-sky-clear" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={skyId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#48a5f5" />
               <stop offset="62%" stopColor="#8ed0ff" />
               <stop offset="100%" stopColor="#dff5ff" />
             </linearGradient>
           </defs>
-          <rect width="320" height="180" fill="url(#dkf-sc-sky-clear)" />
+          <rect width="320" height="180" fill={`url(#${skyId})`} />
           <g fill="#ffffff" opacity="0.95">
             <circle cx="88" cy="108" r="28" />
             <circle cx="122" cy="96" r="36" />
@@ -191,8 +199,10 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           <path d="M137 106 L154 94 L168 103 L177 96 L185 106 L185 111 L137 111 Z" fill="#6b93d6" />
         </svg>
       )
+    }
 
-    case 'cyber-rain':
+    case 'cyber-rain': {
+      const cyberId = `${uid}-cyber`
       return (
         <svg
           viewBox="0 0 320 180"
@@ -201,13 +211,13 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="dkf-sc-cyber" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={cyberId} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#122138" />
               <stop offset="58%" stopColor="#1e3658" />
               <stop offset="100%" stopColor="#26546e" />
             </linearGradient>
           </defs>
-          <rect width="320" height="180" fill="url(#dkf-sc-cyber)" />
+          <rect width="320" height="180" fill={`url(#${cyberId})`} />
           <rect x="22" y="42" width="52" height="104" rx="3" fill="#182a45" />
           <rect x="84" y="26" width="64" height="120" rx="3" fill="#15253d" />
           <rect x="164" y="48" width="58" height="98" rx="3" fill="#192d4a" />
@@ -233,8 +243,10 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           ))}
         </svg>
       )
+    }
 
-    case 'summer-sea':
+    case 'summer-sea': {
+      const summerId = `${uid}-summer`
       return (
         <svg
           viewBox="0 0 320 180"
@@ -243,13 +255,13 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="dkf-sc-summer" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={summerId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#2c92e6" />
               <stop offset="68%" stopColor="#82d4fa" />
               <stop offset="100%" stopColor="#d9f6ff" />
             </linearGradient>
           </defs>
-          <rect width="320" height="180" fill="url(#dkf-sc-summer)" />
+          <rect width="320" height="180" fill={`url(#${summerId})`} />
           <circle cx="72" cy="48" r="18" fill="#fff9db" opacity="0.92" />
           <rect y="118" width="320" height="62" fill="#1f7bc9" />
           <path d="M0 124 Q80 118 160 124 T320 122 L320 132 L0 132 Z" fill="#52b4f2" opacity="0.7" />
@@ -261,8 +273,10 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           <rect x="100" y="115" width="26" height="4" rx="2" fill="#ffe29a" />
         </svg>
       )
+    }
 
-    case 'cafe-sketch':
+    case 'cafe-sketch': {
+      const cafeId = `${uid}-cafe`
       return (
         <svg
           viewBox="0 0 320 180"
@@ -271,12 +285,12 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="dkf-sc-cafe" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={cafeId} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#fde9d9" />
               <stop offset="100%" stopColor="#f6cdd4" />
             </linearGradient>
           </defs>
-          <rect width="320" height="180" fill="url(#dkf-sc-cafe)" />
+          <rect width="320" height="180" fill={`url(#${cafeId})`} />
           <polygon points="0,0 176,0 248,180 0,180" fill="#fffaf4" opacity="0.45" />
           <g transform="rotate(-5 148 96)">
             <rect x="64" y="42" width="164" height="106" rx="8" fill="#d69c72" />
@@ -292,8 +306,10 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           <path d="M257 72 Q264 64 271 72" stroke="#ffffff" strokeWidth="2.2" fill="none" strokeLinecap="round" />
         </svg>
       )
+    }
 
-    case 'chiptune-night':
+    case 'chiptune-night': {
+      const chipId = `${uid}-chip`
       return (
         <svg
           viewBox="0 0 320 180"
@@ -302,12 +318,12 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="dkf-sc-chip" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={chipId} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#261c4a" />
               <stop offset="100%" stopColor="#4c2c7a" />
             </linearGradient>
           </defs>
-          <rect width="320" height="180" fill="url(#dkf-sc-chip)" />
+          <rect width="320" height="180" fill={`url(#${chipId})`} />
           <path
             d="M0 132 L320 132 M0 148 L320 148 M0 166 L320 166 M60 132 L20 180 M124 132 L106 180 M196 132 L214 180 M260 132 L300 180"
             stroke="#c58aff"
@@ -326,8 +342,10 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           ))}
         </svg>
       )
+    }
 
-    case 'kinetic-poster':
+    case 'kinetic-poster': {
+      const posterId = `${uid}-poster`
       return (
         <svg
           viewBox="0 0 320 180"
@@ -336,17 +354,18 @@ export function CoverSceneArt({ scene, className, style }: CoverSceneArtProps) {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="dkf-sc-poster" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={posterId} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#eef4ff" />
               <stop offset="100%" stopColor="#fdebf2" />
             </linearGradient>
           </defs>
-          <rect width="320" height="180" fill="url(#dkf-sc-poster)" />
+          <rect width="320" height="180" fill={`url(#${posterId})`} />
           <circle cx="94" cy="92" r="52" fill="#f06e8e" opacity="0.86" />
           <circle cx="152" cy="92" r="52" fill="#4f9cf0" opacity="0.72" />
           <rect x="196" y="44" width="76" height="94" rx="18" fill="#ffb84d" opacity="0.84" />
           <rect x="44" y="132" width="232" height="10" rx="5" fill="#ffffff" opacity="0.82" />
         </svg>
       )
+    }
   }
 }

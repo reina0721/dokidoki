@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useState } from 'react'
 import { MorphSwap } from '../choreography/MorphSwap.tsx'
 
 export type AnimatedStateIconKind = 'play-pause' | 'sun-moon' | 'heart' | 'bookmark' | 'volume'
@@ -8,6 +8,13 @@ export interface AnimatedStateIconProps {
   readonly active: boolean
   readonly size?: number
   readonly testId?: string
+}
+
+interface TransitionSnapshot {
+  readonly prevActive: boolean
+  readonly seq: number
+  readonly mode: 'idle' | 'activate' | 'deactivate'
+  readonly parity: 'odd' | 'even' | undefined
 }
 
 /**
@@ -23,41 +30,38 @@ export function AnimatedStateIcon({
   size = 18,
   testId,
 }: AnimatedStateIconProps) {
-  const rootRef = useRef<HTMLSpanElement>(null)
-  const glyphRef = useRef<HTMLSpanElement>(null)
-  const prevActiveRef = useRef(active)
-  const seqRef = useRef(0)
+  const [transition, setTransition] = useState<TransitionSnapshot>(() => ({
+    prevActive: active,
+    seq: 0,
+    mode: 'idle',
+    parity: undefined,
+  }))
 
-  useLayoutEffect(() => {
-    if (prevActiveRef.current === active) return
-    prevActiveRef.current = active
-    seqRef.current += 1
-    const mode = active ? 'activate' : 'deactivate'
-    const parity = seqRef.current % 2 === 1 ? 'odd' : 'even'
-    if (rootRef.current) {
-      rootRef.current.dataset.transition = mode
-      rootRef.current.dataset.animParity = parity
-    }
-    if (glyphRef.current) {
-      glyphRef.current.dataset.animMode = mode
-      glyphRef.current.dataset.animParity = parity
-    }
-  }, [active])
+  if (transition.prevActive !== active) {
+    const nextSeq = transition.seq + 1
+    setTransition({
+      prevActive: active,
+      seq: nextSeq,
+      mode: active ? 'activate' : 'deactivate',
+      parity: nextSeq % 2 === 1 ? 'odd' : 'even',
+    })
+  }
 
   return (
     <span
-      ref={rootRef}
       aria-hidden="true"
       data-testid={testId}
       data-kind={kind}
       data-active={active ? 'true' : 'false'}
-      data-transition="idle"
+      data-transition={transition.mode}
+      data-anim-parity={transition.parity}
       className="dkf-anim-icon"
       style={{ width: `${size}px`, height: `${size}px` }}
     >
       <span
-        ref={glyphRef}
         className="dkf-anim-icon__glyph"
+        data-anim-mode={transition.mode !== 'idle' ? transition.mode : undefined}
+        data-anim-parity={transition.parity}
         style={{
           display: 'inline-flex',
           alignItems: 'center',

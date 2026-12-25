@@ -41,6 +41,9 @@ var (
 		".cjs": true,
 	}
 	allowedRepoScripts = map[string]bool{
+		".agents/hooks/post-tool-use.mjs":                true,
+		".agents/hooks/pre-tool-use.mjs":                 true,
+		".agents/hooks/session-start.mjs":                true,
 		"backend/tools/go":                               true,
 		"backend/tools/doccheck/archive.mjs":             true,
 		"backend/tools/doccheck/check.mjs":               true,
@@ -103,7 +106,7 @@ func TestToolingAndCommandLiveness(t *testing.T) {
 			relDir, relErr := filepath.Rel(repoRoot, p)
 			if relErr == nil {
 				slashDir := filepath.ToSlash(relDir)
-				if slashDir == ".agents/worktrees" || slashDir == ".agents/scratch" {
+				if slashDir == ".agents/worktrees" || slashDir == ".agents/scratch" || slashDir == ".references" || slashDir == "tmp" {
 					return filepath.SkipDir
 				}
 			}
@@ -322,7 +325,7 @@ func collectGovernedCommandDocs(t *testing.T, repoRoot, backendRoot string, hasR
 			rel, relErr := filepath.Rel(repoRoot, p)
 			if relErr == nil {
 				slash := filepath.ToSlash(rel)
-				if slash == ".agents/worktrees" || slash == ".agents/scratch" || strings.HasPrefix(slash, "backend/docs/changelog") || slash == "console/sdk/generated" || slash == "console/tests" {
+				if slash == ".agents/worktrees" || slash == ".agents/scratch" || slash == ".references" || slash == "tmp" || strings.HasPrefix(slash, "backend/docs/changelog") || slash == "console/sdk/generated" || slash == "console/tests" {
 					return filepath.SkipDir
 				}
 				if slash == "frontend" {

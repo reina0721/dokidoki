@@ -2,7 +2,12 @@ import { Select as BaseSelect } from '@base-ui/react/select'
 import { Check, ChevronDown } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { useFieldControl, useValidationShake, type ControlSize } from '../control-contract.ts'
+import {
+  useDesignSystemMessages,
+  useFieldControl,
+  useValidationShake,
+  type ControlSize,
+} from '../control-contract.ts'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
 
 export interface SelectOption<T extends string = string> {
@@ -31,6 +36,7 @@ export interface SelectProps<T extends string = string> {
   readonly invalid?: boolean
   readonly shakeTrigger?: number
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
@@ -46,19 +52,23 @@ export function Select<T extends string = string>({
   groups,
   value,
   onValueChange,
-  placeholder = 'Select…',
+  placeholder,
   size = 'md',
   fullWidth = false,
   invalid: propInvalid,
   shakeTrigger = 0,
   disabled: propDisabled,
+  required: propRequired,
   ariaLabel,
   testId,
 }: SelectProps<T>) {
+  const messages = useDesignSystemMessages()
+  const resolvedPlaceholder = placeholder ?? messages.selectPlaceholder
   const fieldCtrl = useFieldControl({
     id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
   const { shakeParity } = useValidationShake(shakeTrigger)
 
@@ -109,6 +119,7 @@ export function Select<T extends string = string>({
       id={fieldCtrl.id}
       value={value}
       disabled={fieldCtrl.disabled}
+      required={fieldCtrl.required || undefined}
       onValueChange={next => {
         if (next !== null) onValueChange(next as T)
       }}
@@ -118,6 +129,7 @@ export function Select<T extends string = string>({
         ref={el => fieldCtrl.bindFocusTarget(el)}
         aria-label={ariaLabel}
         aria-invalid={fieldCtrl.invalid || undefined}
+        aria-required={fieldCtrl.required || undefined}
         aria-describedby={fieldCtrl.ariaDescribedBy}
         data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         data-dkf-shake={shakeParity}
@@ -138,7 +150,7 @@ export function Select<T extends string = string>({
           }}
         >
           {selected?.icon}
-          <span>{selected ? selected.label : placeholder}</span>
+          <span>{selected ? selected.label : resolvedPlaceholder}</span>
         </span>
         <BaseSelect.Icon className="dkf-select-trigger__chevron">
           <ChevronDown size={15} />

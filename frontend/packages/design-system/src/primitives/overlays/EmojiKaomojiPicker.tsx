@@ -118,12 +118,13 @@ export function EmojiKaomojiPicker({
   side = 'auto',
   align = 'start',
   tabLabels,
-  ariaLabel = 'Emoji and Kaomoji categories',
+  ariaLabel,
   open: controlledOpen,
   onOpenChange,
   testId = 'kaomoji-picker',
 }: EmojiKaomojiPickerProps) {
   const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.kaomojiCategoriesLabel
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isOpen = controlledOpen ?? uncontrolledOpen
   const setOpen = (next: boolean) => {
@@ -159,7 +160,7 @@ export function EmojiKaomojiPicker({
       <div className="dkf-kaomoji-picker">
         <div className="dkf-kaomoji-picker__tabs">
           <TabBar
-            ariaLabel={ariaLabel}
+            ariaLabel={resolvedAriaLabel}
             value={tab}
             onValueChange={(id, dir) => {
               setSlideDir(dir)

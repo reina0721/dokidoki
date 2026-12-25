@@ -13,7 +13,11 @@ import {
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages } from '../control-contract.ts'
+import {
+  useDesignSystemMessages,
+  usePointerDragCapture,
+  useRetainedOverlayValue,
+} from '../control-contract.ts'
 
 export interface LightboxItem {
   readonly id: string
@@ -76,9 +80,14 @@ export function Lightbox({
   testId = 'lightbox',
 }: LightboxProps) {
   const messages = useDesignSystemMessages()
-  const safeCount = Math.max(1, items.length)
-  const clampedIdx = clamp(activeIndex, 0, safeCount - 1)
-  const current = items[clampedIdx]
+  const { value: frozenMedia, clearRetained: clearFrozenMedia } = useRetainedOverlayValue(open, {
+    items,
+    activeIndex,
+  })
+  const displayedItems = frozenMedia.items
+  const safeCount = Math.max(1, displayedItems.length)
+  const clampedIdx = clamp(frozenMedia.activeIndex, 0, safeCount - 1)
+  const current = displayedItems[clampedIdx]
 
   const popupRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -247,10 +256,18 @@ export function Lightbox({
     zoomAtFocalPoint(tfRef.current.scale + delta, e.clientX, e.clientY, true)
   }
 
+  const dragCapture = usePointerDragCapture(() => {
+    pointersRef.current.clear()
+    if (gestureRef.current.mode === 'swipe' || gestureRef.current.mode === 'pull-dismiss') {
+      resetView(true)
+    }
+    gestureRef.current.mode = 'idle'
+  })
+
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     if ((e.target as HTMLElement | null)?.closest('button')) return
-    e.currentTarget.setPointerCapture?.(e.pointerId)
+    dragCapture.acquire(e.currentTarget, e.pointerId)
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const now = performance.now()
 
@@ -356,8 +373,11 @@ export function Lightbox({
   }
 
   const handlePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    dragCapture.release(e.currentTarget, e.pointerId)
+    if (!pointersRef.current.has(e.pointerId)) return
     pointersRef.current.delete(e.pointerId)
     const g = gestureRef.current
+    const isAborted = e.type === 'pointercancel' || e.type === 'lostpointercapture'
     if (g.mode === 'pinch') {
       setZoomPct(Math.round(tfRef.current.scale * 100))
       if (tfRef.current.scale <= 1.02) resetView(true)
@@ -365,9 +385,9 @@ export function Lightbox({
       const dx = e.clientX - g.startX
       const flickNext = dx < -68 || (g.vx < -0.42 && dx < -24)
       const flickPrev = dx > 68 || (g.vx > 0.42 && dx > 24)
-      if (e.type !== 'pointercancel' && flickNext) {
+      if (!isAborted && flickNext) {
         goNext()
-      } else if (e.type !== 'pointercancel' && flickPrev) {
+      } else if (!isAborted && flickPrev) {
         goPrev()
       } else {
         resetView(true)
@@ -375,7 +395,7 @@ export function Lightbox({
     } else if (g.mode === 'pull-dismiss') {
       const pullY = Math.max(0, e.clientY - g.startY)
       const shouldDismiss =
-        e.type !== 'pointercancel' && (pullY > 110 || (g.vy > 0.5 && pullY > 40))
+        !isAborted && (pullY > 110 || (g.vy > 0.5 && pullY > 40))
       if (shouldDismiss) {
         if (popupRef.current) {
           // Keep the dimmed backdrop alpha frozen during [data-ending-style]; only release inline transition:none
@@ -435,6 +455,7 @@ export function Lightbox({
       onOpenChangeComplete={nextOpen => {
         if (!nextOpen) {
           resetView(false)
+          clearFrozenMedia()
         }
         onOpenChangeComplete?.(nextOpen)
       }}
@@ -544,6 +565,7 @@ export function Lightbox({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             onDoubleClick={handleDoubleClick}
           >
             {safeCount > 1 ? (
@@ -589,7 +611,7 @@ export function Lightbox({
 
             {safeCount > 1 ? (
               <div className="dkf-lightbox__filmstrip" data-testid={`${testId}-filmstrip`}>
-                {items.map((item, idx) => {
+                {displayedItems.map((item, idx) => {
                   const active = idx === clampedIdx
                   return (
                     <button

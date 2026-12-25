@@ -5,6 +5,7 @@ import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { useDesignSystemMessages, useFieldControl, useValidationShake } from '../control-contract.ts'
 
 export interface FileDropzoneProps {
+  readonly id?: string
   readonly accept?: string
   readonly multiple?: boolean
   readonly maxSizeBytes?: number
@@ -17,6 +18,7 @@ export interface FileDropzoneProps {
   readonly invalid?: boolean
   readonly shakeTrigger?: number
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly testId?: string
   readonly onFilesSelected?: (files: File[]) => void
   readonly onValidationError?: (reason: string) => void
@@ -34,6 +36,7 @@ interface LocalPickedItem {
  *   and standard `xs` SoftIconButton preview actions.
  */
 export function FileDropzone({
+  id: propId,
   accept = 'image/*',
   multiple = false,
   maxSizeBytes,
@@ -46,6 +49,7 @@ export function FileDropzone({
   invalid: propInvalid,
   shakeTrigger = 0,
   disabled: propDisabled,
+  required: propRequired,
   testId = 'file-dropzone',
   onFilesSelected,
   onValidationError,
@@ -54,9 +58,12 @@ export function FileDropzone({
   const messages = useDesignSystemMessages()
   const [sizeError, setSizeError] = useState<string | null>(null)
   const fieldCtrl = useFieldControl({
+    id: propId,
     invalid: propInvalid || Boolean(sizeError),
     disabled: propDisabled,
+    required: propRequired,
   })
+  const { bindFocusTarget } = fieldCtrl
   const { shakeParity, triggerShake } = useValidationShake(shakeTrigger)
   const hostRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -69,8 +76,8 @@ export function FileDropzone({
   const isDisabled = fieldCtrl.disabled
 
   useEffect(() => {
-    fieldCtrl.bindFocusTarget(isPicked ? rechooseBtnRef.current : hostRef.current)
-  }, [fieldCtrl, isPicked])
+    bindFocusTarget(isPicked ? rechooseBtnRef.current : hostRef.current)
+  }, [bindFocusTarget, isPicked])
 
   useEffect(() => {
     return () => {
@@ -140,7 +147,7 @@ export function FileDropzone({
   }
 
   const displayItems: readonly LocalPickedItem[] = hasControlled
-    ? [{ name: controlledName ?? 'Selected file', previewUrl: controlledPreview ?? null }]
+    ? [{ name: controlledName ?? messages.selectedFileLabel, previewUrl: controlledPreview ?? null }]
     : localItems
 
   return (
@@ -151,6 +158,7 @@ export function FileDropzone({
       role={isPicked ? undefined : 'button'}
       tabIndex={isPicked || isDisabled ? undefined : 0}
       aria-invalid={fieldCtrl.invalid || undefined}
+      aria-required={fieldCtrl.required || undefined}
       aria-describedby={fieldCtrl.ariaDescribedBy}
       data-testid={testId}
       data-dragover={dragover ? 'true' : undefined}
@@ -186,6 +194,7 @@ export function FileDropzone({
         accept={accept}
         multiple={multiple}
         disabled={isDisabled}
+        required={fieldCtrl.required || undefined}
         onChange={e => acceptFiles(e.target.files)}
       />
 
@@ -224,7 +233,7 @@ export function FileDropzone({
               <span style={{ overflow: 'clip', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {displayItems.length > 1
                   ? `${displayItems[0]?.name} (+${displayItems.length - 1})`
-                  : (displayItems[0]?.name ?? 'Selected file')}
+                  : (displayItems[0]?.name ?? messages.selectedFileLabel)}
               </span>
             </span>
             <span style={{ display: 'inline-flex', gap: '2px', flexShrink: 0 }}>

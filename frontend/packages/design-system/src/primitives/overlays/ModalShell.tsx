@@ -2,7 +2,12 @@ import { AlertDialog as BaseAlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { AlertTriangle, Check, Info, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { useVisualViewportOffset } from '../control-contract.ts'
+import {
+  useRetainedOverlayValue,
+  useVisualViewportOffset,
+} from '../control-contract.ts'
+
+export { useRetainedOverlayValue }
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
 
 export type BlockingModalSeverity = 'info' | 'success' | 'warning' | 'danger'
@@ -138,40 +143,6 @@ export function useAxialNudge(open: boolean) {
     isNudging: isActive,
     nudgeParity: parity,
     triggerNudge: trigger,
-  }
-}
-
-function shallowEqualRecord<T extends Record<string, unknown>>(a: T, b: T): boolean {
-  const keys = Object.keys(a) as Array<keyof T>
-  if (keys.length !== Object.keys(b).length) return false
-  for (const key of keys) {
-    if (!Object.is(a[key], b[key])) return false
-  }
-  return true
-}
-
-/**
- * Retains the last open presentation snapshot while an overlay plays its `[data-ending-style]`
- * exit transition (`open === false`), preventing template fallback flashes or root swaps mid-exit.
- * Invoke `clearRetained()` from `onOpenChangeComplete(false)` to release memory once unmounted.
- */
-export function useRetainedOverlayValue<T extends Record<string, unknown>>(
-  open: boolean,
-  live: T,
-): { readonly value: T; readonly clearRetained: () => void } {
-  const [retained, setRetained] = useState<T | null>(() => (open ? live : null))
-
-  if (open && (!retained || !shallowEqualRecord(retained, live))) {
-    setRetained(live)
-  }
-
-  const clearRetained = useCallback(() => {
-    setRetained(null)
-  }, [])
-
-  return {
-    value: open ? live : (retained ?? live),
-    clearRetained,
   }
 }
 

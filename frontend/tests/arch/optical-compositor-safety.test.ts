@@ -376,10 +376,10 @@ export function findCompositeRippleSurfaceViolations(
   for (const file of primitiveTsxFiles) {
     const cleaned = file.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     const hasRipple = /\brippleProps\s*\(/.test(cleaned)
-    const hasCardStage = /className\s*=\s*["'][^"']*dkf-(?:palette|scheme|check)-card__stage/.test(cleaned)
+    const hasCardStage = /className\s*=\s*["'][^"']*(?:dkf-(?:palette|scheme|check)-card__stage|dkf-thumb-card__cover)/.test(cleaned)
     if (hasRipple && hasCardStage && !/data-dkf-ripple-surface/.test(cleaned)) {
       violations.push(
-        `${file.relPath}: composite stage card with rippleProps must declare data-dkf-ripple-surface on its visual __stage`,
+        `${file.relPath}: composite stage card with rippleProps must declare data-dkf-ripple-surface on its visual __stage/__cover`,
       )
     }
 
@@ -760,6 +760,11 @@ export function findExitLifecycleViolations(tsxFiles: readonly FileSnapshot[]): 
   const lightbox = byPath.get('packages/design-system/src/primitives/display/Lightbox.tsx')
   if (lightbox) {
     const stripped = lightbox.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    if (!/\buseRetainedOverlayValue\s*\(\s*open\b/.test(stripped)) {
+      violations.push(
+        `${lightbox.relPath}: Lightbox must freeze items/activeIndex while closing via useRetainedOverlayValue(open, ...)`,
+      )
+    }
     const dismissBlocks = [
       ...stripped.matchAll(/if\s*\(\s*shouldDismiss\s*\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g),
     ]
@@ -859,14 +864,14 @@ export function findTwoToneTrayAndTactileCraftViolations(cssFiles: readonly File
   }
 
   const hasSolidShadowCollapse =
-    /\.dkf-btn--filled:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(core) &&
-    /\.dkf-btn--filled\.dkf-btn--sev-success:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
-    /\.dkf-btn--filled\.dkf-btn--sev-warning:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
-    /\.dkf-btn--filled\.dkf-btn--sev-danger:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
+    /\.dkf-btn--filled:not\(:disabled\):not\(\[data-loading='true'\]\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(core) &&
+    /\.dkf-btn--filled\.dkf-btn--sev-success:not\(:disabled\):not\(\[data-loading='true'\]\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
+    /\.dkf-btn--filled\.dkf-btn--sev-warning:not\(:disabled\):not\(\[data-loading='true'\]\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
+    /\.dkf-btn--filled\.dkf-btn--sev-danger:not\(:disabled\):not\(\[data-loading='true'\]\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs) &&
     /\.dkf-fab:not\(:disabled\):is\(\[data-dkf-pressed='true'\],\s*:active\)\s*\{[^}]*box-shadow\s*:\s*none\b/.test(inputs)
   if (!hasSolidShadowCollapse) {
     violations.push(
-      'solid primary, semantic (success/warning/danger), and Fab buttons must collapse box-shadow: none on active press',
+      'solid primary, semantic (success/warning/danger), and Fab buttons must collapse box-shadow: none on active press (guarded against data-loading)',
     )
   }
 
@@ -880,7 +885,93 @@ export function findTwoToneTrayAndTactileCraftViolations(cssFiles: readonly File
   if (!/\.dkf-thumb-card:hover:has\([\s\S]*?\.dkf-thumb-card__meta-interactive:hover/.test(core)) {
     violations.push(`${coreCss.relPath}: ThumbCard must implement :has(.dkf-thumb-card__meta-interactive:hover) focus deference`)
   }
+  if (!/\.dkf-thumb-card:focus-within:has\([\s\S]*?\.dkf-thumb-card__meta-interactive:focus-within/.test(core)) {
+    violations.push(`${coreCss.relPath}: ThumbCard must implement keyboard :focus-within:has(.dkf-thumb-card__meta-interactive:focus-within) focus deference`)
+  }
 
+  return violations
+}
+
+/**
+ * Enforces `theme.css` late-cascade import order, un-swallowable `:focus-visible` outlines,
+ * and dual-track reduced-motion symmetry (including MorphSwap outgoing hide & top-center Toast):
+ * 1. `theme.css` MUST import `interactions-and-reduced-motion.css` LAST after all base/arsenal sheets.
+ * 2. `interactions-and-reduced-motion.css` MUST style `:focus-visible` via `outline:` (never `outline: none`
+ *    + `box-shadow` which gets overwritten by later semantic/selected `box-shadow` states).
+ * 3. Both `:root[data-reduced-motion='true']` and `@media (prefers-reduced-motion: reduce)` MUST live in
+ *    `interactions-and-reduced-motion.css` and cover `.dkf-morph-swap__layer--out` plus top-center Toast.
+ */
+export function findThemeCascadeAndFocusSafetyViolations(cssFiles: readonly FileSnapshot[]): string[] {
+  const violations: string[] = []
+  const themeCss = cssFiles.find(f => f.relPath.endsWith('styles/theme.css'))
+  const lateCss = cssFiles.find(f => f.relPath.endsWith('interactions-and-reduced-motion.css'))
+  if (!themeCss) {
+    return ['missing packages/design-system/src/styles/theme.css']
+  }
+  const imports = [...stripCssComments(themeCss.content).matchAll(/@import\s+['"]([^'"]+)['"]/g)].map(m => m[1] ?? '')
+  if (imports.at(-1) !== './interactions-and-reduced-motion.css') {
+    violations.push(
+      `${themeCss.relPath}: must import ./interactions-and-reduced-motion.css LAST so late focus rings and prefers-reduced-motion rules are never overridden`,
+    )
+  }
+  if (!lateCss) {
+    violations.push('missing packages/design-system/src/styles/interactions-and-reduced-motion.css')
+    return violations
+  }
+
+  const lateClean = stripCssComments(lateCss.content)
+  if (!/\.dkf-btn:focus-visible[\s\S]*?outline\s*:\s*2px\s+solid\s+var\(--dkf-accent-ring\)/.test(lateClean)) {
+    violations.push(`${lateCss.relPath}: .dkf-btn:focus-visible must use non-swallowable outline: 2px solid var(--dkf-accent-ring)`)
+  }
+  if (!/:root\[data-reduced-motion='true'\]\s*\.dkf-morph-swap__layer--out\s*\{[^}]*opacity\s*:\s*0/.test(lateClean)) {
+    violations.push(`${lateCss.relPath}: manual reduced-motion must hide .dkf-morph-swap__layer--out to prevent ghosting`)
+  }
+  if (!/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)[\s\S]*?\.dkf-morph-swap__layer--out\s*\{[^}]*opacity\s*:\s*0/.test(lateClean)) {
+    violations.push(`${lateCss.relPath}: @media (prefers-reduced-motion: reduce) must hide .dkf-morph-swap__layer--out to prevent ghosting`)
+  }
+  if (!/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)[\s\S]*?\.dkf-rolling-num__digit/.test(lateClean)) {
+    violations.push(`${lateCss.relPath}: @media (prefers-reduced-motion: reduce) must suppress .dkf-rolling-num__digit animations`)
+  }
+
+  const displayCss = cssFiles.find(f => f.relPath.endsWith('arsenal-nav-overlays-display.css'))
+  if (displayCss) {
+    const displayClean = stripCssComments(displayCss.content)
+    const emptyBaseIdx = displayClean.indexOf('.dkf-empty-state {')
+    const emptyCompactIdx = displayClean.indexOf('.dkf-empty-state--compact {')
+    if (emptyBaseIdx !== -1 && emptyCompactIdx !== -1 && emptyCompactIdx < emptyBaseIdx) {
+      violations.push(
+        `${displayCss.relPath}: .dkf-empty-state--compact must be declared after .dkf-empty-state so compact padding/gap overrides win`,
+      )
+    }
+  }
+
+  return violations
+}
+
+/**
+ * Enforces 1:1 parity between `packages/design-system/README.md` documented primitive families
+ * (`src/primitives/<dir>/`) and actual directories present on disk.
+ */
+export function findDesignSystemReadmeParityViolations(
+  readmeContent: string,
+  primitiveDirs: readonly string[],
+): string[] {
+  const violations: string[] = []
+  const documented = new Set<string>()
+  for (const match of readmeContent.matchAll(/`src\/primitives\/([a-z0-9-]+)\/`/g)) {
+    if (match[1]) documented.add(match[1])
+  }
+  const disk = new Set(primitiveDirs)
+  for (const dir of disk) {
+    if (!documented.has(dir)) {
+      violations.push(`packages/design-system/README.md: missing primitive family directory src/primitives/${dir}/`)
+    }
+  }
+  for (const dir of documented) {
+    if (!disk.has(dir)) {
+      violations.push(`packages/design-system/README.md: documents non-existent primitive directory src/primitives/${dir}/`)
+    }
+  }
   return violations
 }
 
@@ -939,14 +1030,16 @@ export function findFirstFrameBootAndShimmerSafetyViolations(
   }
 
   const displayCss = cssFiles.find(f => f.relPath.endsWith('arsenal-nav-overlays-display.css'))
-  const coreCss = cssFiles.find(f => f.relPath.endsWith('base-tokens-and-core.css'))
-  if (!displayCss || !coreCss) {
-    violations.push('missing core/display CSS files while checking shimmer compositor & reduced-motion dual track')
+  const reducedCss =
+    cssFiles.find(f => f.relPath.endsWith('interactions-and-reduced-motion.css')) ??
+    cssFiles.find(f => f.relPath.endsWith('base-tokens-and-core.css'))
+  if (!displayCss || !reducedCss) {
+    violations.push('missing display/reduced-motion CSS files while checking shimmer compositor & reduced-motion dual track')
     return violations
   }
 
   const displayClean = stripCssComments(displayCss.content)
-  const coreClean = stripCssComments(coreCss.content)
+  const reducedClean = stripCssComments(reducedCss.content)
 
   if (!/@keyframes\s+dkf-shimmer-sweep\s*\{[\s\S]*?translate3d\s*\(/.test(displayClean)) {
     violations.push(`${displayCss.relPath}: skeleton shimmer must animate via GPU-composited translate3d keyframes (dkf-shimmer-sweep)`)
@@ -954,11 +1047,11 @@ export function findFirstFrameBootAndShimmerSafetyViolations(
   if (!/\.dkf-skeleton::after\s*\{[^}]*dkf-shimmer-sweep/.test(displayClean)) {
     violations.push(`${displayCss.relPath}: .dkf-skeleton::after must consume dkf-shimmer-sweep`)
   }
-  if (!/:root\[data-reduced-motion='true'\]\s*\.dkf-skeleton::after[\s\S]*?dkf-reduced-pulse/.test(coreClean)) {
-    violations.push(`${coreCss.relPath}: manual :root[data-reduced-motion='true'] must degrade .dkf-skeleton::after to dkf-reduced-pulse`)
+  if (!/:root\[data-reduced-motion='true'\]\s*\.dkf-skeleton::after[\s\S]*?dkf-reduced-pulse/.test(reducedClean)) {
+    violations.push(`${reducedCss.relPath}: manual :root[data-reduced-motion='true'] must degrade .dkf-skeleton::after to dkf-reduced-pulse`)
   }
-  if (!/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)[\s\S]*?\.dkf-skeleton::after[\s\S]*?dkf-reduced-pulse/.test(coreClean)) {
-    violations.push(`${coreCss.relPath}: @media (prefers-reduced-motion: reduce) must degrade .dkf-skeleton::after to dkf-reduced-pulse`)
+  if (!/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)[\s\S]*?\.dkf-skeleton::after[\s\S]*?dkf-reduced-pulse/.test(reducedClean)) {
+    violations.push(`${reducedCss.relPath}: @media (prefers-reduced-motion: reduce) must degrade .dkf-skeleton::after to dkf-reduced-pulse`)
   }
 
   return violations
@@ -1084,6 +1177,21 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
     expect(findTwoToneTrayAndTactileCraftViolations(cssFiles)).toEqual([])
   })
 
+  it('enforces late-cascade theme.css ordering, non-swallowable :focus-visible outlines, and dual-track reduced-motion parity', () => {
+    expect(findThemeCascadeAndFocusSafetyViolations(cssFiles)).toEqual([])
+  })
+
+  it('keeps packages/design-system/README.md primitive family directories 1:1 synced with src/primitives/ on disk', () => {
+    const readmePath = path.join(frontendRoot, 'packages', 'design-system', 'README.md')
+    const primitivesRoot = path.join(frontendRoot, 'packages', 'design-system', 'src', 'primitives')
+    const readmeContent = fs.readFileSync(readmePath, 'utf8')
+    const diskDirs = fs
+      .readdirSync(primitivesRoot, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => entry.name)
+    expect(findDesignSystemReadmeParityViolations(readmeContent, diskDirs)).toEqual([])
+  })
+
   it('enforces first-frame zero-FOUC critical CSS, stylesheet palette precompilation, and GPU-composited dual-track skeleton shimmer', () => {
     const rootRel = 'apps/web/src/routes/__root.tsx'
     const bootRel = 'packages/design-system/src/tokens/boot-script.ts'
@@ -1194,7 +1302,7 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
         `,
       },
     ]
-    expect(findCompositeRippleSurfaceViolations(badCompositePrimitives, badCss)).toHaveLength(6)
+    expect(findCompositeRippleSurfaceViolations(badCompositePrimitives, badCss)).toHaveLength(7)
 
     const badConsumer: FileSnapshot[] = [
       { relPath: 'packages/app-shell/src/bad.tsx', content: 'const style = { color: "#f06e8e" }' },
@@ -1253,7 +1361,7 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
         content: `export function SettingsCenterModal() { useEffect(() => { if (!appearanceOpen) { setQuery('') } }, [appearanceOpen]); return <Dialog /> }`,
       },
     ]
-    expect(findExitLifecycleViolations(badExitFiles)).toHaveLength(10)
+    expect(findExitLifecycleViolations(badExitFiles)).toHaveLength(11)
 
     expect(
       findEndingFastExitCurveViolations([
@@ -1328,7 +1436,31 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
           content: `.dkf-fab:active { transform: scale(0.97); }`,
         },
       ]),
-    ).toHaveLength(8)
+    ).toHaveLength(9)
+
+    expect(
+      findThemeCascadeAndFocusSafetyViolations([
+        {
+          relPath: 'packages/design-system/src/styles/theme.css',
+          content: `@import "./interactions-and-reduced-motion.css"; @import "./arsenal-nav-overlays-display.css";`,
+        },
+        {
+          relPath: 'packages/design-system/src/styles/interactions-and-reduced-motion.css',
+          content: `.dkf-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dkf-accent-ring); }`,
+        },
+        {
+          relPath: 'packages/design-system/src/styles/arsenal-nav-overlays-display.css',
+          content: `.dkf-empty-state--compact { padding: 20px; } .dkf-empty-state { padding: 32px; }`,
+        },
+      ]),
+    ).toHaveLength(6)
+
+    expect(
+      findDesignSystemReadmeParityViolations(
+        '- `src/primitives/actions/`\n- `src/primitives/ghost/`',
+        ['actions', 'choreography'],
+      ),
+    ).toHaveLength(2)
 
     expect(
       findFirstFrameBootAndShimmerSafetyViolations(

@@ -357,6 +357,11 @@ export function AnimatedIcon({
     ...(motionVars?.origin !== undefined ? { ['--dkf-icon-origin' as string]: motionVars.origin } : null),
   }
 
+  const triggerSelfPulse = () => {
+    seqRef.current += 1
+    setPulseParity(seqRef.current % 2 === 1 ? 'odd' : 'even')
+  }
+
   return (
     <span
       ref={rootRef}
@@ -370,6 +375,7 @@ export function AnimatedIcon({
       data-custom-motion={customMotion}
       className={['dkf-ico', className].filter(Boolean).join(' ')}
       style={customStyle}
+      onClick={trigger === 'click' ? triggerSelfPulse : undefined}
     >
       {name === 'custom' ? children : renderIntrinsicSvg(name, size, active)}
     </span>

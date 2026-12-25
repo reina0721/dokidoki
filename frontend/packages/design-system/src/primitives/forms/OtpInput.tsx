@@ -1,40 +1,56 @@
 import { OTPField as BaseOTPField } from '@base-ui/react/otp-field'
 import { useEffect, useState } from 'react'
 import { Button } from '../actions/Button.tsx'
-import { useDesignSystemMessages, useFieldControl, type ControlSize } from '../control-contract.ts'
+import {
+  useDesignSystemMessages,
+  useFieldControl,
+  useValidationShake,
+  type ControlSize,
+} from '../control-contract.ts'
 
 export interface OtpInputProps {
+  readonly id?: string
   readonly value: string
   readonly onValueChange: (next: string) => void
   readonly onValueComplete?: (code: string) => void
   readonly length?: number
+  readonly size?: ControlSize
   readonly invalid?: boolean
   readonly shakeTrigger?: number
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
 
 /**
  * 6-digit / N-digit borderless recessed verification code grid powered by `@base-ui/react/otp-field`,
- * integrated with `<Field>` (`label` click focuses slot 0, `error` highlights all slots with 2px coral stripe).
+ * aligned to the `32 / 38 / 44px` control grid and integrated with `<Field>`
+ * (`label` click focuses slot 0, `error` highlights all slots with 2px coral stripe).
  */
 export function OtpInput({
+  id: propId,
   value,
   onValueChange,
   onValueComplete,
   length = 6,
+  size = 'md',
   invalid: propInvalid,
   shakeTrigger = 0,
   disabled: propDisabled,
-  ariaLabel = 'Verification code',
+  required: propRequired,
+  ariaLabel,
   testId = 'otp-input',
 }: OtpInputProps) {
+  const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.verificationCodeLabel
   const fieldCtrl = useFieldControl({
+    id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
-  const shakeParity = shakeTrigger > 0 ? (shakeTrigger % 2 === 1 ? 'odd' : 'even') : undefined
+  const { shakeParity } = useValidationShake(shakeTrigger)
 
   return (
     <BaseOTPField.Root
@@ -42,13 +58,19 @@ export function OtpInput({
       value={value}
       disabled={fieldCtrl.disabled}
       validationType="numeric"
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
+      aria-required={fieldCtrl.required || undefined}
       aria-describedby={fieldCtrl.ariaDescribedBy}
       data-testid={testId}
       data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       data-disabled={fieldCtrl.disabled ? 'true' : undefined}
       data-dkf-shake={shakeParity}
-      className="dkf-otp-group"
+      className={[
+        'dkf-otp-group',
+        size === 'sm' ? 'dkf-otp-group--sm' : size === 'lg' ? 'dkf-otp-group--lg' : null,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       onValueChange={next => onValueChange(next)}
       onValueComplete={done => onValueComplete?.(done)}
     >
@@ -57,7 +79,8 @@ export function OtpInput({
           <BaseOTPField.Input
             ref={idx === 0 ? el => fieldCtrl.bindFocusTarget(el) : undefined}
             id={idx === 0 ? fieldCtrl.id : undefined}
-            aria-label={`${ariaLabel} ${idx + 1}`}
+            required={fieldCtrl.required || undefined}
+            aria-label={idx === 0 ? undefined : `${resolvedAriaLabel} ${idx + 1}`}
             aria-invalid={fieldCtrl.invalid || undefined}
             data-testid={`${testId}-slot-${idx}`}
             className="dkf-otp-slot"
@@ -88,7 +111,7 @@ export function CountdownCodeButton({
   cooldownSeconds = 60,
   sendLabel,
   resendLabel,
-  size = 'sm',
+  size,
   inline = false,
   disabled = false,
   testId = 'countdown-code-btn',
@@ -97,6 +120,8 @@ export function CountdownCodeButton({
   const messages = useDesignSystemMessages()
   const resolvedSend = sendLabel ?? messages.sendCode
   const resolvedResend = resendLabel ?? messages.resendCode
+  const resolvedSize: ControlSize = size ?? (inline ? 'sm' : 'md')
+  const useInlineCompact = inline && size === undefined
   const [remaining, setRemaining] = useState(0)
   const [hasSentOnce, setHasSentOnce] = useState(false)
 
@@ -117,13 +142,13 @@ export function CountdownCodeButton({
 
   return (
     <Button
-      size={size}
+      size={resolvedSize}
       shape={inline ? 'rounded' : 'capsule'}
       variant="secondary"
       disabled={disabled || remaining > 0}
       testId={testId}
       className="dkf-tabular"
-      style={inline ? { minHeight: '28px', padding: '0 10px', fontSize: '12px' } : undefined}
+      style={useInlineCompact ? { minHeight: '28px', padding: '0 10px', fontSize: '12px' } : undefined}
       onAsyncClick={handleSend}
     >
       {remaining > 0

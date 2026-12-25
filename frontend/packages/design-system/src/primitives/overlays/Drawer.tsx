@@ -153,7 +153,7 @@ export function Drawer({
             ) : null}
 
             <div className="dkf-dialog-popup__header">
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <BaseDrawer.Title style={{ margin: 0, fontSize: '17px', fontWeight: 750 }}>
                   {title}
                 </BaseDrawer.Title>

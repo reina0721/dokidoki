@@ -23,14 +23,16 @@ export function CollapsibleRegion({
 }: CollapsibleRegionProps) {
   const hasContent = children !== null && children !== undefined && children !== false
   const [rendered, setRendered] = useState(open)
-  const [frozenNode, setFrozenNode] = useState<ReactNode>(() => (hasContent ? children : null))
+  const [frozenNode, setFrozenNode] = useState<ReactNode>(() => (open && hasContent ? children : null))
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
-    if (hasContent) {
-      setFrozenNode(children)
-    }
-  }, [children, hasContent])
+  // Synchronously freeze the latest open child content on frame 0; never overwrite while closing
+  if (open && hasContent && frozenNode !== children) {
+    setFrozenNode(children)
+  }
+  if (open && !rendered) {
+    setRendered(true)
+  }
 
   useEffect(() => {
     if (timerRef.current !== null) {
@@ -38,7 +40,6 @@ export function CollapsibleRegion({
       timerRef.current = null
     }
     if (open) {
-      setRendered(true)
       return undefined
     }
     if (!rendered) return undefined

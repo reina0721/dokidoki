@@ -1,5 +1,5 @@
 import { CheckCircle2 } from 'lucide-react'
-import type { MouseEvent, Ref } from 'react'
+import { useId, type MouseEvent, type Ref } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
 
 export interface ThemeSchemeCardProps {
@@ -70,11 +70,12 @@ export function ThemeSchemeCard({
 }
 
 function SchemePreviewHalf({ x, width, dark }: { readonly x: number; readonly width: number; readonly dark: boolean }) {
+  const uid = useId()
   const bg = dark ? '#16171b' : '#ffffff'
   const bar = dark ? '#24262c' : '#f4f5f7'
   const card = dark ? '#22242a' : '#f7f8fa'
   const line = dark ? '#454954' : '#dfe2e7'
-  const clipId = `clip-${x}-${width}-${dark ? 'd' : 'l'}`
+  const clipId = `${uid}-clip-${x}-${width}-${dark ? 'd' : 'l'}`
 
   return (
     <g>

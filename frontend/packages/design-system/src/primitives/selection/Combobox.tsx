@@ -1,14 +1,17 @@
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox'
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import {
   useDesignSystemMessages,
   useFieldControl,
+  useImeGuard,
+  useRetainedOverlayValue,
   useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
+import { InputShell } from '../forms/InputShell.tsx'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
 
 export interface ComboboxOption<T extends string = string> {
@@ -38,6 +41,7 @@ interface ComboboxBaseProps<T extends string = string> {
   readonly shakeTrigger?: number
   readonly loading?: boolean
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly inputValue?: string
   readonly onInputValueChange?: (query: string) => void
   readonly ariaLabel?: string
@@ -87,20 +91,25 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
     shakeTrigger = 0,
     loading = false,
     disabled: propDisabled,
+    required: propRequired,
     inputValue,
     onInputValueChange,
-    ariaLabel = 'Combobox',
+    ariaLabel,
     testId = 'combobox',
   } = props
 
   const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.comboboxLabel
   const fieldCtrl = useFieldControl({
     id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
   const { shakeParity } = useValidationShake(shakeTrigger)
+  const ime = useImeGuard()
   const anchorRef = useRef<HTMLDivElement>(null)
+  const [popupOpen, setPopupOpen] = useState(false)
 
   const flatOptions = useMemo<readonly ComboboxOption<T>[]>(() => {
     if (groups && groups.length > 0) {
@@ -134,17 +143,16 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
 
   const itemToStringLabel = (itemValue: T) => optionByValue.get(itemValue)?.label ?? String(itemValue)
 
-  const containerClass = [
-    'dkf-input-shell',
-    'dkf-combobox',
-    props.multiple ? 'dkf-combobox--multiple' : null,
-    size === 'sm' ? 'dkf-combobox--sm' : size === 'lg' ? 'dkf-combobox--lg' : null,
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const { value: frozenPopup, clearRetained: clearFrozenPopup } = useRetainedOverlayValue(popupOpen, {
+    baseItems,
+    groups,
+    loading,
+    emptyText,
+    optionByValue,
+  })
 
-  const renderOptionNode = (val: T) => {
-    const item = optionByValue.get(val)
+  const renderFrozenOptionNode = (val: T) => {
+    const item = frozenPopup.optionByValue.get(val)
     if (!item) return null
     return (
       <BaseCombobox.Item
@@ -186,29 +194,29 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
           className="dkf-acrylic dkf-acrylic--radius-md dkf-select-popup"
         >
           <ScrollArea maxHeight={256}>
-            {loading ? (
+            {frozenPopup.loading ? (
               <div className="dkf-combobox__empty" data-testid={`${testId}-loading`}>
                 <Loader2 size={15} style={{ animation: 'dkf-spin 0.75s linear infinite', display: 'inline-block', marginInlineEnd: '6px', verticalAlign: '-2px' }} />
                 <span>{messages.loading}</span>
               </div>
             ) : (
               <BaseCombobox.Empty className="dkf-combobox__empty">
-                {emptyText ?? messages.noMatches}
+                {frozenPopup.emptyText ?? messages.noMatches}
               </BaseCombobox.Empty>
             )}
             <BaseCombobox.List>
-              {groups && groups.length > 0
+              {frozenPopup.groups && frozenPopup.groups.length > 0
                 ? (group: { value: string; items: readonly T[] }) => (
                     <BaseCombobox.Group key={group.value} items={group.items}>
                       <BaseCombobox.GroupLabel className="dkf-option-group-label">
                         {group.value}
                       </BaseCombobox.GroupLabel>
                       <BaseCombobox.Collection>
-                        {(val: T) => renderOptionNode(val)}
+                        {(val: T) => renderFrozenOptionNode(val)}
                       </BaseCombobox.Collection>
                     </BaseCombobox.Group>
                   )
-                : (val: T) => renderOptionNode(val)}
+                : (val: T) => renderFrozenOptionNode(val)}
             </BaseCombobox.List>
           </ScrollArea>
           <BaseCombobox.Status className="dkf-sr-only" />
@@ -221,23 +229,30 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
     return (
       <BaseCombobox.Root
         multiple
-        items={baseItems as any}
+        items={frozenPopup.baseItems as any}
         value={[...props.value]}
         disabled={fieldCtrl.disabled}
+        required={fieldCtrl.required || undefined}
         autoHighlight
         filter={onInputValueChange ? null : (filterFn as any)}
         inputValue={inputValue}
         onInputValueChange={onInputValueChange ? next => onInputValueChange(next) : undefined}
+        onOpenChange={next => setPopupOpen(next)}
+        onOpenChangeComplete={next => {
+          if (!next) clearFrozenPopup()
+        }}
         itemToStringLabel={itemToStringLabel}
         onValueChange={next => props.onValueChange(next as T[])}
       >
-        <div
+        <InputShell
           ref={anchorRef}
-          data-testid={testId}
-          data-invalid={fieldCtrl.invalid ? 'true' : undefined}
-          data-disabled={fieldCtrl.disabled ? 'true' : undefined}
-          data-dkf-shake={shakeParity}
-          className={containerClass}
+          baseClass="dkf-combobox"
+          size={size}
+          invalid={fieldCtrl.invalid}
+          disabled={fieldCtrl.disabled}
+          shakeParity={shakeParity}
+          testId={testId}
+          className="dkf-combobox--multiple"
         >
           <Search size={15} style={{ color: 'var(--dkf-icon-color)', flexShrink: 0 }} />
           <BaseCombobox.Chips className="dkf-combobox__chips">
@@ -263,23 +278,29 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
             <BaseCombobox.Input
               ref={el => fieldCtrl.bindFocusTarget(el)}
               id={fieldCtrl.id}
-              aria-label={ariaLabel}
+              aria-label={resolvedAriaLabel}
               aria-invalid={fieldCtrl.invalid || undefined}
+              aria-required={fieldCtrl.required || undefined}
               aria-describedby={fieldCtrl.ariaDescribedBy}
               placeholder={props.value.length === 0 ? (placeholder ?? messages.searchPlaceholder) : ''}
               data-testid={`${testId}-input`}
               className="dkf-combobox__chip-input"
+              onCompositionEnd={ime.onCompositionEnd}
+              onKeyDown={e => {
+                if (ime.isImeEvent(e) && (e.key === 'Enter' || e.key === 'Escape')) {
+                  e.stopPropagation()
+                }
+              }}
             />
           </BaseCombobox.Chips>
           <BaseCombobox.Trigger
             render={
-              <SoftIconButton size="xs" label={ariaLabel} tabIndex={-1}>
+              <SoftIconButton size="xs" label={resolvedAriaLabel} tabIndex={-1}>
                 <ChevronDown size={15} />
               </SoftIconButton>
             }
           />
-          <span className="dkf-field__stripe" aria-hidden="true" />
-        </div>
+        </InputShell>
         {popupContent}
       </BaseCombobox.Root>
     )
@@ -287,34 +308,47 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
 
   return (
     <BaseCombobox.Root
-      items={baseItems as any}
+      items={frozenPopup.baseItems as any}
       value={props.value}
       disabled={fieldCtrl.disabled}
+      required={fieldCtrl.required || undefined}
       autoHighlight
       filter={onInputValueChange ? null : (filterFn as any)}
       inputValue={inputValue}
       onInputValueChange={onInputValueChange ? next => onInputValueChange(next) : undefined}
+      onOpenChange={next => setPopupOpen(next)}
+      onOpenChangeComplete={next => {
+        if (!next) clearFrozenPopup()
+      }}
       itemToStringLabel={itemToStringLabel}
       onValueChange={next => props.onValueChange((next as T | null) ?? null)}
     >
-      <div
+      <InputShell
         ref={anchorRef}
-        data-testid={testId}
-        data-invalid={fieldCtrl.invalid ? 'true' : undefined}
-        data-disabled={fieldCtrl.disabled ? 'true' : undefined}
-        data-dkf-shake={shakeParity}
-        className={containerClass}
+        baseClass="dkf-combobox"
+        size={size}
+        invalid={fieldCtrl.invalid}
+        disabled={fieldCtrl.disabled}
+        shakeParity={shakeParity}
+        testId={testId}
       >
         <Search size={15} style={{ color: 'var(--dkf-icon-color)', flexShrink: 0 }} />
         <BaseCombobox.Input
           ref={el => fieldCtrl.bindFocusTarget(el)}
           id={fieldCtrl.id}
-          aria-label={ariaLabel}
+          aria-label={resolvedAriaLabel}
           aria-invalid={fieldCtrl.invalid || undefined}
+          aria-required={fieldCtrl.required || undefined}
           aria-describedby={fieldCtrl.ariaDescribedBy}
           placeholder={placeholder ?? messages.searchPlaceholder}
           data-testid={`${testId}-input`}
           className="dkf-field__input"
+          onCompositionEnd={ime.onCompositionEnd}
+          onKeyDown={e => {
+            if (ime.isImeEvent(e) && (e.key === 'Enter' || e.key === 'Escape')) {
+              e.stopPropagation()
+            }
+          }}
         />
         {loading ? (
           <Loader2
@@ -340,7 +374,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
           render={
             <SoftIconButton
               size="xs"
-              label={ariaLabel}
+              label={resolvedAriaLabel}
               tabIndex={-1}
               className="dkf-select-trigger__chevron"
             >
@@ -348,8 +382,7 @@ export function Combobox<T extends string = string>(props: ComboboxProps<T>) {
             </SoftIconButton>
           }
         />
-        <span className="dkf-field__stripe" aria-hidden="true" />
-      </div>
+      </InputShell>
       {popupContent}
     </BaseCombobox.Root>
   )

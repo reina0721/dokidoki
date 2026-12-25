@@ -12,6 +12,7 @@ import {
   resolveTestId,
   useDesignSystemMessages,
   useFieldControl,
+  useImeGuard,
   useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
@@ -72,6 +73,7 @@ export function TextField({
   disabled: propDisabled,
   required: propRequired,
   className,
+  onCompositionEnd,
   onKeyDown,
   ...rest
 }: TextFieldProps) {
@@ -84,7 +86,7 @@ export function TextField({
     ariaDescribedBy: rest['aria-describedby'],
   })
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const compositionEndedAtRef = useRef(-1000)
+  const ime = useImeGuard()
   const [passwordVisible, setPasswordVisible] = useState(false)
   const { shakeParity, triggerShake } = useValidationShake(shakeTrigger)
 
@@ -98,9 +100,7 @@ export function TextField({
     onKeyDown?.(event)
     if (event.defaultPrevented) return
     if (event.key === 'Enter') {
-      const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
-      const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < 16
-      if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) {
+      if (ime.isImeEvent(event)) {
         return
       }
       if (isInvalid) {
@@ -153,8 +153,9 @@ export function TextField({
         className="dkf-field__input"
         value={value}
         onChange={e => onValueChange(e.target.value)}
-        onCompositionEnd={() => {
-          compositionEndedAtRef.current = performance.now()
+        onCompositionEnd={e => {
+          onCompositionEnd?.(e)
+          ime.onCompositionEnd()
         }}
         onKeyDown={handleKeyDown}
       />

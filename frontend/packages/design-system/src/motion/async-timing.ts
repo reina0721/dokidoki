@@ -146,7 +146,7 @@ export function useAsyncStageState({
   hasError = false,
   delayMs = 120,
   minDwellMs = 260,
-  handoffMs = 220,
+  handoffMs = 240,
 }: UseAsyncStageStateOptions): AsyncStageStateSnapshot {
   const coldLoading = loading && !hasData
   const swrLoading = loading && hasData

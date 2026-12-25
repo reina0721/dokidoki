@@ -1,21 +1,35 @@
 import { Switch as BaseSwitch } from '@base-ui/react/switch'
 import { useCallback, useId, useRef, type MouseEvent, type PointerEvent } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { isElementRtl } from '../control-contract.ts'
+import {
+  isElementRtl,
+  useDesignSystemMessages,
+  useFieldControl,
+  usePointerDragCapture,
+  type ControlSize,
+} from '../control-contract.ts'
 
 export interface SwitchProps {
+  readonly id?: string
   readonly checked: boolean
   readonly onCheckedChange: (checked: boolean) => void
   readonly label?: string
   readonly description?: string
   readonly ariaLabel?: string
-  readonly size?: 'sm' | 'md'
+  readonly size?: ControlSize
+  readonly invalid?: boolean
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly testId?: string
 }
 
 const DRAG_ACTIVATION_PX = 3
-const SWITCH_DRAG_TRAVEL_PX = 14
+
+function getSwitchDragTravelPx(size: ControlSize): number {
+  if (size === 'sm') return 12
+  if (size === 'lg') return 18
+  return 14
+}
 
 /**
  * KIRAKIRA-inspired borderless floating-ball switch:
@@ -25,16 +39,29 @@ const SWITCH_DRAG_TRAVEL_PX = 14
  *   delegated feathered neutral ripple when `label` is provided.
  */
 export function Switch({
+  id: propId,
   checked,
   onCheckedChange,
   label,
   description,
   ariaLabel,
   size = 'md',
-  disabled = false,
+  invalid: propInvalid,
+  disabled: propDisabled,
+  required: propRequired,
   testId,
 }: SwitchProps) {
-  const id = useId()
+  const messages = useDesignSystemMessages()
+  const fallbackId = useId()
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+    required: propRequired,
+  })
+  const isDisabled = fieldCtrl.disabled
+  const resolvedId = fieldCtrl.id ?? fallbackId
+  const dragTravelPx = getSwitchDragTravelPx(size)
   const rootRef = useRef<HTMLSpanElement>(null)
   const suppressClickRef = useRef(false)
   const dragRef = useRef<{
@@ -49,8 +76,6 @@ export function Switch({
     ratio: number
   } | null>(null)
 
-  const scaleFactor = size === 'sm' ? 0.86 : 1
-
   const clearDragVisuals = useCallback(() => {
     const root = rootRef.current
     if (!root) return
@@ -59,9 +84,17 @@ export function Switch({
     root.style.removeProperty('--dkf-switch-drag-x')
   }, [])
 
+  const abortDrag = useCallback(() => {
+    if (!dragRef.current) return
+    dragRef.current = null
+    clearDragVisuals()
+  }, [clearDragVisuals])
+
+  const dragCapture = usePointerDragCapture(abortDrag)
+
   const handlePointerDown = useCallback(
     (event: PointerEvent<HTMLSpanElement>) => {
-      if (disabled || event.button !== 0) return
+      if (isDisabled || event.button !== 0) return
       dragRef.current = {
         pointerId: event.pointerId,
         startX: event.clientX,
@@ -74,7 +107,7 @@ export function Switch({
         ratio: checked ? 1 : 0,
       }
     },
-    [checked, disabled],
+    [checked, isDisabled],
   )
 
   const handlePointerMove = useCallback(
@@ -83,16 +116,12 @@ export function Switch({
       const root = rootRef.current
       if (!session || session.pointerId !== event.pointerId || !root) return
 
-      const rawDelta = (event.clientX - session.startX) / scaleFactor
+      const rawDelta = event.clientX - session.startX
       if (!session.dragging) {
         if (Math.abs(rawDelta) <= DRAG_ACTIVATION_PX) return
         session.dragging = true
         root.dataset.dragging = 'true'
-        try {
-          event.currentTarget.setPointerCapture?.(event.pointerId)
-        } catch {
-          // Ignore synthetic pointer ids in unit tests
-        }
+        dragCapture.acquire(event.currentTarget, event.pointerId)
       }
 
       const now = performance.now()
@@ -101,16 +130,16 @@ export function Switch({
       session.lastX = event.clientX
       session.lastTime = now
 
-      const basePx = session.startChecked ? SWITCH_DRAG_TRAVEL_PX : 0
+      const basePx = session.startChecked ? dragTravelPx : 0
       const directionalDelta = session.rtl ? -rawDelta : rawDelta
-      const clampedPx = Math.max(0, Math.min(SWITCH_DRAG_TRAVEL_PX, basePx + directionalDelta))
-      session.ratio = clampedPx / SWITCH_DRAG_TRAVEL_PX
+      const clampedPx = Math.max(0, Math.min(dragTravelPx, basePx + directionalDelta))
+      session.ratio = clampedPx / dragTravelPx
       const physicalX = session.rtl ? -clampedPx : clampedPx
 
       root.style.setProperty('--dkf-switch-drag-x', `${physicalX.toFixed(1)}px`)
       root.dataset.dragChecked = session.ratio >= 0.5 ? 'true' : 'false'
     },
-    [scaleFactor],
+    [dragCapture, dragTravelPx],
   )
 
   const finishDrag = useCallback(
@@ -121,13 +150,7 @@ export function Switch({
 
       const wasDragging = session.dragging
       clearDragVisuals()
-      try {
-        if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-          event.currentTarget.releasePointerCapture?.(event.pointerId)
-        }
-      } catch {
-        // Safe cleanup for synthetic pointers
-      }
+      dragCapture.release(event.currentTarget, event.pointerId)
 
       if (!wasDragging) return
 
@@ -145,7 +168,7 @@ export function Switch({
         onCheckedChange(nextChecked)
       }
     },
-    [checked, clearDragVisuals, onCheckedChange],
+    [checked, clearDragVisuals, dragCapture, onCheckedChange],
   )
 
   const suppressDraggedClick = useCallback((event: MouseEvent<HTMLElement>) => {
@@ -157,9 +180,14 @@ export function Switch({
 
   const control = (
     <BaseSwitch.Root
-      ref={rootRef}
-      id={label ? id : undefined}
-      aria-label={!label ? (ariaLabel ?? 'Toggle') : undefined}
+      ref={node => {
+        rootRef.current = node
+        fieldCtrl.bindFocusTarget(node)
+      }}
+      id={label || fieldCtrl.id ? resolvedId : undefined}
+      aria-label={!label ? (ariaLabel ?? messages.toggleSwitchLabel) : undefined}
+      aria-invalid={fieldCtrl.invalid || undefined}
+      aria-describedby={fieldCtrl.ariaDescribedBy}
       checked={checked}
       onCheckedChange={next => {
         if (suppressClickRef.current) return
@@ -169,12 +197,19 @@ export function Switch({
       onPointerMove={handlePointerMove}
       onPointerUp={e => finishDrag(e, false)}
       onPointerCancel={e => finishDrag(e, true)}
+      onLostPointerCapture={e => finishDrag(e, true)}
       onClickCapture={suppressDraggedClick}
-      disabled={disabled}
+      disabled={isDisabled}
+      required={fieldCtrl.required || undefined}
+      data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       data-testid={testId}
       data-dkf-ripple-passthrough={label ? 'true' : undefined}
-      className="dkf-switch"
-      style={size === 'sm' ? { transform: 'scale(0.86)', transformOrigin: 'center' } : undefined}
+      className={[
+        'dkf-switch',
+        size === 'sm' ? 'dkf-switch--sm' : size === 'lg' ? 'dkf-switch--lg' : null,
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       <BaseSwitch.Thumb className="dkf-switch__thumb" />
     </BaseSwitch.Root>
@@ -186,10 +221,11 @@ export function Switch({
 
   return (
     <label
-      {...rippleProps({ disabled, tone: 'neutral' })}
+      {...rippleProps({ disabled: isDisabled, tone: 'neutral' })}
       className="dkf-switch-row"
-      htmlFor={id}
-      data-disabled={disabled ? 'true' : undefined}
+      htmlFor={resolvedId}
+      data-disabled={isDisabled ? 'true' : undefined}
+      data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       onClickCapture={suppressDraggedClick}
     >
       <span className="dkf-switch-row__text">

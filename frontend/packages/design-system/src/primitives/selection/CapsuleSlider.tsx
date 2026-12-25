@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -7,7 +8,14 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { useFieldControl, type ControlSize } from '../control-contract.ts'
+import { isReducedMotionPreferred } from '../../motion/ripple.ts'
+import {
+  isElementRtl,
+  useDesignSystemMessages,
+  useFieldControl,
+  usePointerDragCapture,
+  type ControlSize,
+} from '../control-contract.ts'
 
 export interface CapsuleSliderProps {
   readonly id?: string
@@ -21,32 +29,15 @@ export interface CapsuleSliderProps {
   readonly size?: ControlSize
   readonly label?: ReactNode
   readonly formatValue?: (val: number) => string
+  readonly invalid?: boolean
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
-}
-
-function isElementRtl(el: HTMLElement | null): boolean {
-  if (!el) return false
-  if (el.closest('[dir="rtl"]')) return true
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-    return window.getComputedStyle(el).direction === 'rtl'
-  }
-  return false
-}
-
-function isReducedMotionPreferred(): boolean {
-  if (typeof document !== 'undefined' && document.documentElement.dataset.reducedMotion === 'true') {
-    return true
-  }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  }
-  return false
 }
 
 const TOUCH_LONG_PRESS_RESET_MS = 500
@@ -72,11 +63,19 @@ export function CapsuleSlider({
   size = 'md',
   label,
   formatValue = v => `${Math.round(v)}%`,
+  invalid: propInvalid,
   disabled: propDisabled,
+  required: propRequired,
   ariaLabel,
   testId = 'capsule-slider',
 }: CapsuleSliderProps) {
-  const fieldCtrl = useFieldControl({ id: propId, disabled: propDisabled })
+  const messages = useDesignSystemMessages()
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+    required: propRequired,
+  })
   const isDisabled = fieldCtrl.disabled
   const railRef = useRef<HTMLDivElement>(null)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -92,22 +91,27 @@ export function CapsuleSlider({
   const endPct = (1 - (hasBipolar ? Math.max(ratio, originRatio) : ratio)) * 100
   const formatted = formatValue(value)
 
-  const cancelLongPress = () => {
+  const cancelLongPress = useCallback(() => {
     if (longPressTimerRef.current) {
       clearTimeout(longPressTimerRef.current)
       longPressTimerRef.current = null
     }
     longPressStartRef.current = null
-  }
+  }, [])
 
-  const releaseOverscroll = (animated: boolean) => {
+  const releaseOverscroll = useCallback((animated: boolean) => {
     const el = railRef.current
     if (!el) return
     if (!el.dataset.overscrolling && !el.style.transform) return
     delete el.dataset.overscrolling
     el.style.transition = animated ? 'transform 220ms var(--dkf-ease-out-damped)' : 'none'
     el.style.transform = ''
-  }
+  }, [])
+
+  const dragCapture = usePointerDragCapture(() => {
+    cancelLongPress()
+    releaseOverscroll(true)
+  })
 
   const applyOverscroll = (clientX: number, rect: DOMRect) => {
     const el = railRef.current
@@ -149,7 +153,7 @@ export function CapsuleSlider({
       cancelLongPress()
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
     }
-  }, [])
+  }, [cancelLongPress])
 
   const commitRatio = (nextRatio: number) => {
     const clampedRatio = clamp(nextRatio, 0, 1)
@@ -187,7 +191,7 @@ export function CapsuleSlider({
     }
     if (e.button !== 0) return
     e.preventDefault()
-    e.currentTarget.setPointerCapture?.(e.pointerId)
+    dragCapture.acquire(e.currentTarget, e.pointerId)
 
     if (e.pointerType === 'touch' && resetValue !== undefined) {
       longPressStartRef.current = { x: e.clientX, y: e.clientY }
@@ -203,7 +207,7 @@ export function CapsuleSlider({
   }
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (isDisabled || !e.currentTarget.hasPointerCapture?.(e.pointerId)) return
+    if (isDisabled || !dragCapture.isCaptured(e.currentTarget, e.pointerId)) return
     if (longPressStartRef.current) {
       const dist = Math.hypot(
         e.clientX - longPressStartRef.current.x,
@@ -244,13 +248,16 @@ export function CapsuleSlider({
       id={fieldCtrl.id}
       role="slider"
       tabIndex={isDisabled ? -1 : 0}
-      aria-label={ariaLabel ?? (typeof label === 'string' ? label : 'Capsule slider')}
+      aria-label={ariaLabel ?? (typeof label === 'string' ? label : messages.sliderLabel)}
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={value}
       aria-valuetext={formatted}
       aria-disabled={isDisabled || undefined}
+      aria-invalid={fieldCtrl.invalid || undefined}
+      aria-required={fieldCtrl.required || undefined}
       aria-describedby={fieldCtrl.ariaDescribedBy}
+      data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       data-testid={testId}
       data-resetting={resetting ? 'true' : undefined}
       className={[
@@ -263,13 +270,20 @@ export function CapsuleSlider({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={e => {
+        dragCapture.release(e.currentTarget, e.pointerId)
         releaseOverscroll(true)
         if (longPressTimerRef.current) {
           cancelLongPress()
           updateFromClientX(e.clientX, false)
         }
       }}
-      onPointerCancel={() => {
+      onPointerCancel={e => {
+        dragCapture.release(e.currentTarget, e.pointerId)
+        cancelLongPress()
+        releaseOverscroll(true)
+      }}
+      onLostPointerCapture={e => {
+        dragCapture.release(e.currentTarget, e.pointerId)
         cancelLongPress()
         releaseOverscroll(true)
       }}

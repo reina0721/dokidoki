@@ -12,7 +12,7 @@ import {
 import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { RollingNumber } from '../choreography/RollingNumber.tsx'
-import { isElementRtl, useDesignSystemMessages } from '../control-contract.ts'
+import { isElementRtl, useDesignSystemMessages, useImeGuard } from '../control-contract.ts'
 
 function PaginationCellButton({
   disabled,
@@ -128,6 +128,7 @@ export function Pagination({
   testId = 'pagination',
 }: PaginationProps) {
   const messages = useDesignSystemMessages()
+  const ime = useImeGuard()
   const safeTotal = Math.max(1, Math.floor(totalPages))
   const clampedPage = Math.max(1, Math.min(safeTotal, Math.floor(page)))
   const slots = useMemo(
@@ -322,9 +323,11 @@ export function Pagination({
               value={jumpDraft}
               className="dkf-pagination__jump-input"
               onChange={e => setJumpDraft(e.target.value.replace(/[^0-9]/g, ''))}
+              onCompositionEnd={ime.onCompositionEnd}
               onBlur={commitJump}
               onKeyDown={e => {
                 e.stopPropagation()
+                if (ime.isImeEvent(e)) return
                 if (e.key === 'Enter') {
                   e.preventDefault()
                   commitJump()

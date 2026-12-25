@@ -6,6 +6,7 @@ description: >-
   for craft, co-creator full autonomy without bureaucratic permission-seeking, proactive
   live bug hunting and gap filling instead of passive execution, aesthetic empathy
   preserving living signature details, and organic growth of shared studio taste.
+disable-slash-command: true
 ---
 
 # 创作者团队心性、审美共情与主创自治

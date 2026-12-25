@@ -11,7 +11,12 @@ import {
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from '../actions/Button.tsx'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages, useFieldControl } from '../control-contract.ts'
+import {
+  useDesignSystemMessages,
+  useFieldControl,
+  useImeGuard,
+  useValidationShake,
+} from '../control-contract.ts'
 import { Spoiler } from '../display/Spoiler.tsx'
 import { Tag } from '../display/Tag.tsx'
 import { PillSwitcher } from '../navigation/PillSwitcher.tsx'
@@ -34,7 +39,9 @@ export interface RichCommentBoxProps {
   readonly maxLength?: number
   readonly defaultTimecodeSeconds?: number
   readonly invalid?: boolean
+  readonly shakeTrigger?: number
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly testId?: string
 }
 
@@ -109,20 +116,25 @@ export function RichCommentBox({
   onSubmit,
   onTimecodeClick,
   mentionOptions = [],
-  placeholder = '写下你的高能评论、分镜考据或时间点打卡…',
+  placeholder,
   submitLabel,
   maxLength = 500,
   defaultTimecodeSeconds = 135,
   invalid: propInvalid,
+  shakeTrigger = 0,
   disabled: propDisabled,
+  required: propRequired,
   testId = 'rich-comment-box',
 }: RichCommentBoxProps) {
   const messages = useDesignSystemMessages()
+  const ime = useImeGuard()
   const fieldCtrl = useFieldControl({
     id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
+  const { shakeParity } = useValidationShake(shakeTrigger)
   const isDisabled = fieldCtrl.disabled
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -149,7 +161,7 @@ export function RichCommentBox({
     setMode(nextMode)
   }
 
-  const wrapSelection = (before: string, after: string = before, fallbackText = '文本') => {
+  const wrapSelection = (before: string, after: string = before, fallbackText = messages.commentDefaultText) => {
     const el = textareaRef.current
     if (!el) {
       onValueChange(`${value}${before}${fallbackText}${after}`)
@@ -185,18 +197,18 @@ export function RichCommentBox({
   }
 
   const handleEditorKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isDisabled) return
+    if (isDisabled || ime.isImeEvent(e)) return
     if (e.ctrlKey || e.metaKey) {
       const k = e.key.toLowerCase()
       if (k === 'b') {
         e.preventDefault()
-        wrapSelection('**', '**', '重点')
+        wrapSelection('**', '**', messages.commentBoldText)
       } else if (k === 'i') {
         e.preventDefault()
-        wrapSelection('*', '*', '斜体')
+        wrapSelection('*', '*', messages.commentItalicText)
       } else if (e.shiftKey && k === 'x') {
         e.preventDefault()
-        wrapSelection('~~', '~~', '划掉')
+        wrapSelection('~~', '~~', messages.commentStrikeText)
       }
     }
   }
@@ -221,7 +233,7 @@ export function RichCommentBox({
         <PillSwitcher<'write' | 'preview'>
           size="sm"
           tone="soft"
-          ariaLabel="Comment editor mode"
+          ariaLabel={messages.commentModeLabel}
           value={mode}
           onValueChange={handleModeChange}
           disabled={isDisabled}
@@ -240,7 +252,7 @@ export function RichCommentBox({
                 label={messages.bold}
                 disabled={isDisabled}
                 testId={`${testId}-bold`}
-                onClick={() => wrapSelection('**', '**', '重点')}
+                onClick={() => wrapSelection('**', '**', messages.commentBoldText)}
               >
                 <Bold size={14} />
               </SoftIconButton>
@@ -252,7 +264,7 @@ export function RichCommentBox({
                 label={messages.italic}
                 disabled={isDisabled}
                 testId={`${testId}-italic`}
-                onClick={() => wrapSelection('*', '*', '斜体')}
+                onClick={() => wrapSelection('*', '*', messages.commentItalicText)}
               >
                 <Italic size={14} />
               </SoftIconButton>
@@ -264,7 +276,7 @@ export function RichCommentBox({
                 label={messages.strikethrough}
                 disabled={isDisabled}
                 testId={`${testId}-strike`}
-                onClick={() => wrapSelection('~~', '~~', '划掉')}
+                onClick={() => wrapSelection('~~', '~~', messages.commentStrikeText)}
               >
                 <Strikethrough size={14} />
               </SoftIconButton>
@@ -276,7 +288,7 @@ export function RichCommentBox({
                 label={messages.spoiler}
                 disabled={isDisabled}
                 testId={`${testId}-spoiler`}
-                onClick={() => wrapSelection('||', '||', '剧透内容')}
+                onClick={() => wrapSelection('||', '||', messages.commentSpoilerText)}
               >
                 <EyeOff size={14} />
               </SoftIconButton>
@@ -381,12 +393,15 @@ export function RichCommentBox({
             id={fieldCtrl.id}
             value={value}
             onValueChange={onValueChange}
-            placeholder={placeholder}
+            placeholder={placeholder ?? messages.commentPlaceholder}
             maxLength={maxLength}
             minRows={3}
             maxRows={7}
             invalid={fieldCtrl.invalid}
+            shakeTrigger={shakeTrigger}
             disabled={isDisabled}
+            required={fieldCtrl.required}
+            onCompositionEnd={ime.onCompositionEnd}
             onKeyDown={handleEditorKeyDown}
             onSubmitShortcut={() => {
               void handleTriggerSubmit()
@@ -413,6 +428,9 @@ export function RichCommentBox({
         <div
           className="dkf-rich-comment__preview"
           data-testid={`${testId}-preview`}
+          data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+          data-dkf-shake={shakeParity}
+          aria-invalid={fieldCtrl.invalid || undefined}
           style={lockedPreviewMinH ? { minHeight: `${lockedPreviewMinH}px` } : undefined}
         >
           <div className="dkf-rich-comment__preview-body">
@@ -435,6 +453,7 @@ export function RichCommentBox({
               </Button>
             </div>
           ) : null}
+          <span className="dkf-field__stripe" aria-hidden="true" />
         </div>
       )}
     </div>

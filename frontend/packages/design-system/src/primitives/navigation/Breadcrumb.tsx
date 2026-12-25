@@ -1,7 +1,11 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { renderDesignSystemLink, useDesignSystemLinkRenderer } from '../control-contract.ts'
+import {
+  renderDesignSystemLink,
+  useDesignSystemLinkRenderer,
+  useDesignSystemMessages,
+} from '../control-contract.ts'
 
 export interface BreadcrumbItem {
   readonly id?: string
@@ -22,13 +26,14 @@ export interface BreadcrumbProps {
  */
 export function Breadcrumb({
   items,
-  ariaLabel = 'Breadcrumb',
+  ariaLabel,
   testId,
 }: BreadcrumbProps) {
+  const messages = useDesignSystemMessages()
   const linkRenderer = useDesignSystemLinkRenderer()
 
   return (
-    <nav aria-label={ariaLabel} data-testid={testId}>
+    <nav aria-label={ariaLabel ?? messages.breadcrumbLabel} data-testid={testId}>
       <ol className="dkf-breadcrumb" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {items.map((item, idx) => {
           const isLast = idx === items.length - 1

@@ -1,7 +1,12 @@
 import { Slider as BaseSlider } from '@base-ui/react/slider'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { isReducedMotionPreferred } from '../../motion/ripple.ts'
-import { isElementRtl, useFieldControl } from '../control-contract.ts'
+import {
+  isElementRtl,
+  useDesignSystemMessages,
+  useFieldControl,
+  type ControlSize,
+} from '../control-contract.ts'
 
 export type SliderBufferedSegment = readonly [startRatio: number, endRatio: number]
 
@@ -18,11 +23,13 @@ export interface SliderProps<V extends number | readonly [number, number] = numb
    */
   readonly origin?: number
   readonly resetValue?: V
-  readonly size?: 'md' | 'lg'
+  readonly size?: ControlSize
   readonly buffered?: readonly SliderBufferedSegment[]
   readonly tooltip?: false | 'current' | 'cursor'
   readonly formatValue?: (val: number) => string
+  readonly invalid?: boolean
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
@@ -55,11 +62,20 @@ export function Slider<V extends number | readonly [number, number] = number>({
   buffered,
   tooltip = 'current',
   formatValue = v => String(Math.round(v * 100) / 100),
+  invalid: propInvalid,
   disabled: propDisabled,
-  ariaLabel = 'Slider',
+  required: propRequired,
+  ariaLabel,
   testId,
 }: SliderProps<V>) {
-  const fieldCtrl = useFieldControl({ id: propId, disabled: propDisabled })
+  const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.sliderLabel
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+    required: propRequired,
+  })
   const isDisabled = fieldCtrl.disabled
   const controlRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -244,8 +260,14 @@ export function Slider<V extends number | readonly [number, number] = number>({
       disabled={isDisabled}
       thumbAlignment="edge"
       data-testid={testId}
+      data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       data-resetting={resetting ? 'true' : undefined}
-      className={['dkf-slider', size === 'lg' ? 'dkf-slider--lg' : null].filter(Boolean).join(' ')}
+      className={[
+        'dkf-slider',
+        size === 'sm' ? 'dkf-slider--sm' : size === 'lg' ? 'dkf-slider--lg' : null,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       onValueChange={next => {
         if (isRange && Array.isArray(next)) {
           onValueChange([next[0] ?? min, next[1] ?? max] as unknown as V)
@@ -355,20 +377,31 @@ export function Slider<V extends number | readonly [number, number] = number>({
             <>
               <BaseSlider.Thumb
                 index={0}
+                ref={el => fieldCtrl.bindFocusTarget(el?.querySelector('input') ?? el)}
+                aria-invalid={fieldCtrl.invalid || undefined}
+                aria-required={fieldCtrl.required || undefined}
+                aria-describedby={fieldCtrl.ariaDescribedBy}
                 className="dkf-slider__thumb"
-                getAriaLabel={() => `${ariaLabel} start`}
+                getAriaLabel={() => `${resolvedAriaLabel} ${messages.sliderRangeStart}`}
               />
               <BaseSlider.Thumb
                 index={1}
+                aria-invalid={fieldCtrl.invalid || undefined}
+                aria-required={fieldCtrl.required || undefined}
+                aria-describedby={fieldCtrl.ariaDescribedBy}
                 className="dkf-slider__thumb"
-                getAriaLabel={() => `${ariaLabel} end`}
+                getAriaLabel={() => `${resolvedAriaLabel} ${messages.sliderRangeEnd}`}
               />
             </>
           ) : (
             <BaseSlider.Thumb
               index={0}
+              ref={el => fieldCtrl.bindFocusTarget(el?.querySelector('input') ?? el)}
+              aria-invalid={fieldCtrl.invalid || undefined}
+              aria-required={fieldCtrl.required || undefined}
+              aria-describedby={fieldCtrl.ariaDescribedBy}
               className="dkf-slider__thumb"
-              getAriaLabel={() => ariaLabel}
+              getAriaLabel={() => resolvedAriaLabel}
             />
           )}
         </BaseSlider.Track>

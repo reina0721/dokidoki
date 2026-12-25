@@ -151,7 +151,11 @@ export function ThumbCard({
       data-genre={genre}
       className={classes}
     >
-      <div className="dkf-thumb-card__cover">
+      <div
+        className="dkf-thumb-card__cover"
+        data-dkf-ripple-surface=""
+        data-dkf-ripple-layer="overlay"
+      >
         {cover}
         {badge ? <span className="dkf-thumb-card__badge">{badge}</span> : null}
         {cornerMeta ? (

@@ -1,0 +1,39 @@
+{
+  "dokidoki-session-context": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/session-start.mjs || node.exe ./hooks/session-start.mjs",
+        "timeout": 5
+      }
+    ]
+  },
+  "dokidoki-linux-toolchain-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/pre-tool-use.mjs || node.exe ./hooks/pre-tool-use.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "dokidoki-agent-doc-fastcheck": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/post-tool-use.mjs || node.exe ./hooks/post-tool-use.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

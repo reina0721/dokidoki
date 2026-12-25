@@ -7,7 +7,12 @@ import {
   type ReactNode,
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { renderDesignSystemLink, useDesignSystemLinkRenderer } from '../control-contract.ts'
+import {
+  renderDesignSystemLink,
+  useDesignSystemLinkRenderer,
+  useDesignSystemMessages,
+  useImeGuard,
+} from '../control-contract.ts'
 
 export interface TagProps {
   readonly checked?: boolean
@@ -37,22 +42,26 @@ export function Tag({
   checked = false,
   onCheckedChange,
   editable = false,
-  placeholder = 'Tag…',
-  editAriaLabel = 'Edit tag',
+  placeholder,
+  editAriaLabel,
   onEditCommit,
   duplicate = false,
   original = false,
   removable = false,
-  removeLabel = 'Remove tag',
+  removeLabel,
   onRemove,
   href,
   disabled = false,
   testId,
   children,
 }: TagProps) {
+  const messages = useDesignSystemMessages()
+  const resolvedPlaceholder = placeholder ?? messages.tagDefaultPlaceholder
+  const resolvedEditAriaLabel = editAriaLabel ?? messages.editTagLabel
+  const resolvedRemoveLabel = removeLabel ?? messages.removeTag
   const linkRenderer = useDesignSystemLinkRenderer()
   const inputRef = useRef<HTMLInputElement>(null)
-  const compositionEndedAtRef = useRef(-1000)
+  const ime = useImeGuard()
 
   const textValue = typeof children === 'string' || typeof children === 'number' ? String(children) : ''
   const [editing, setEditing] = useState(false)
@@ -89,9 +98,7 @@ export function Tag({
   }
 
   const handleEditKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
-    const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < 16
-    if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) return
+    if (ime.isImeEvent(event)) return
 
     if (event.key === 'Enter') {
       event.preventDefault()
@@ -114,20 +121,18 @@ export function Tag({
       >
         <span className="dkf-tag__edit-wrap">
           <span aria-hidden="true" className="dkf-tag__edit-sizer">
-            {draft || placeholder}
+            {draft || resolvedPlaceholder}
           </span>
           <input
             ref={inputRef}
             type="text"
             value={draft}
-            placeholder={placeholder}
-            aria-label={editAriaLabel}
+            placeholder={resolvedPlaceholder}
+            aria-label={resolvedEditAriaLabel}
             data-testid={testId ? `${testId}-input` : undefined}
             className="dkf-tag__edit-input"
             onChange={e => setDraft(e.target.value)}
-            onCompositionEnd={() => {
-              compositionEndedAtRef.current = performance.now()
-            }}
+            onCompositionEnd={ime.onCompositionEnd}
             onKeyDown={handleEditKeyDown}
             onBlur={commitEdit}
           />
@@ -157,7 +162,7 @@ export function Tag({
     <button
       {...rippleProps({ disabled, centered: true, tone: checked ? 'on-accent' : 'neutral' })}
       type="button"
-      aria-label={removeLabel}
+      aria-label={resolvedRemoveLabel}
       disabled={disabled}
       data-testid={testId ? `${testId}-remove` : undefined}
       className="dkf-tag__remove"
@@ -171,18 +176,24 @@ export function Tag({
   ) : null
 
   if (href) {
+    const disabledLinkStyle = disabled ? { opacity: 0.48, cursor: 'not-allowed' } : undefined
     if (hasRemoveBtn) {
       return (
         <span
           data-interactive="true"
           data-checked={checked ? 'true' : undefined}
           data-duplicate={duplicate ? 'true' : undefined}
+          data-disabled={disabled ? 'true' : undefined}
           data-testid={testId}
           className="dkf-tag"
+          style={disabledLinkStyle}
         >
           {renderDesignSystemLink(linkRenderer, {
             ...mainRipple,
             href,
+            'aria-disabled': disabled || undefined,
+            tabIndex: disabled ? -1 : undefined,
+            onClick: disabled ? e => e.preventDefault() : undefined,
             'data-testid': testId ? `${testId}-action` : undefined,
             className: 'dkf-tag__action',
             children: mainContent,
@@ -194,6 +205,10 @@ export function Tag({
     return renderDesignSystemLink(linkRenderer, {
       ...mainRipple,
       href,
+      'aria-disabled': disabled || undefined,
+      tabIndex: disabled ? -1 : undefined,
+      style: disabledLinkStyle,
+      onClick: disabled ? e => e.preventDefault() : undefined,
       'data-interactive': 'true',
       'data-checked': checked ? 'true' : undefined,
       'data-duplicate': duplicate ? 'true' : undefined,

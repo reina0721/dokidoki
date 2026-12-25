@@ -4,18 +4,24 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentPropsWithRef,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
 import {
+  resolveTestId,
   useDesignSystemMessages,
   type ControlSize,
 } from '../control-contract.ts'
 import type { ButtonSeverity, ButtonVariant } from './Button.tsx'
 
-export interface HoldButtonProps {
+export interface HoldButtonProps
+  extends Omit<
+    ComponentPropsWithRef<'button'>,
+    'children' | 'onClick' | 'onPointerDown' | 'onPointerUp' | 'onPointerCancel' | 'onLostPointerCapture'
+  > {
   /** Invoked once when the user holds until 100% charge completion. */
   readonly onHoldComplete: () => void | Promise<void>
   /** Duration in ms to fill the hold charge bar. Default `850ms`. */
@@ -48,7 +54,7 @@ export function HoldButton({
   variant = 'secondary',
   severity = 'danger',
   shape = 'capsule',
-  size = 'sm',
+  size = 'md',
   leadingIcon,
   holdingLabel,
   completedLabel,
@@ -57,8 +63,14 @@ export function HoldButton({
   className,
   testId,
   children,
+  style,
+  onBlur,
+  onKeyDown,
+  onKeyUp,
+  ...rest
 }: HoldButtonProps) {
   const messages = useDesignSystemMessages()
+  const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
   const hintId = useId()
   const [phase, setPhase] = useState<'idle' | 'holding' | 'completed'>('idle')
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -73,6 +85,13 @@ export function HoldButton({
     }
   }, [])
 
+  const clearSettleTimer = useCallback(() => {
+    if (settleTimerRef.current !== null) {
+      clearTimeout(settleTimerRef.current)
+      settleTimerRef.current = null
+    }
+  }, [])
+
   const cancelHold = useCallback(() => {
     clearHoldTimer()
     if (!holdingRef.current) return
@@ -84,6 +103,7 @@ export function HoldButton({
 
   const startHold = useCallback(() => {
     if (disabled || holdingRef.current) return
+    clearSettleTimer()
     completedRef.current = false
     holdingRef.current = true
     setPhase('holding')
@@ -95,21 +115,27 @@ export function HoldButton({
       completedRef.current = true
       setPhase('completed')
       void onHoldComplete()
-      if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current)
+      clearSettleTimer()
       settleTimerRef.current = setTimeout(() => {
         settleTimerRef.current = null
         completedRef.current = false
         setPhase('idle')
       }, 650)
     }, Math.max(120, holdDurationMs))
-  }, [clearHoldTimer, disabled, holdDurationMs, onHoldComplete])
+  }, [clearHoldTimer, clearSettleTimer, disabled, holdDurationMs, onHoldComplete])
+
+  useEffect(() => {
+    if (disabled) {
+      cancelHold()
+    }
+  }, [cancelHold, disabled])
 
   useEffect(() => {
     return () => {
       clearHoldTimer()
-      if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current)
+      clearSettleTimer()
     }
-  }, [clearHoldTimer])
+  }, [clearHoldTimer, clearSettleTimer])
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (disabled || (e.pointerType === 'mouse' && e.button !== 0)) return
@@ -151,13 +177,16 @@ export function HoldButton({
         ? holdingLabel
         : children
 
+  const describedBy = [rest['aria-describedby'], hintId].filter(Boolean).join(' ')
+
   return (
     <button
+      {...rest}
       {...rippleProps({ disabled, tone: rippleTone })}
       type="button"
       disabled={disabled}
-      aria-describedby={hintId}
-      data-testid={testId}
+      aria-describedby={describedBy}
+      data-testid={resolvedTestId}
       data-hold-phase={phase}
       className={[
         'dkf-btn',
@@ -170,14 +199,23 @@ export function HoldButton({
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ ['--dkf-hold-duration' as string]: `${Math.max(120, holdDurationMs)}ms` }}
+      style={{ ...style, ['--dkf-hold-duration' as string]: `${Math.max(120, holdDurationMs)}ms` }}
       onPointerDown={handlePointerDown}
       onPointerUp={cancelHold}
       onPointerCancel={cancelHold}
       onLostPointerCapture={cancelHold}
-      onBlur={cancelHold}
-      onKeyDown={handleKeyDown}
-      onKeyUp={handleKeyUp}
+      onBlur={e => {
+        cancelHold()
+        onBlur?.(e)
+      }}
+      onKeyDown={e => {
+        onKeyDown?.(e)
+        if (!e.defaultPrevented) handleKeyDown(e)
+      }}
+      onKeyUp={e => {
+        onKeyUp?.(e)
+        handleKeyUp(e)
+      }}
       onClick={e => {
         // Activation happens exclusively on full hold completion, never on stray short clicks
         e.preventDefault()

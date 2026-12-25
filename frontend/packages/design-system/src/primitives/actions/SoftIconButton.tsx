@@ -45,7 +45,7 @@ export function SoftIconButton({
   const rippleAttrs = rippleProps({
     disabled: Boolean(disabled),
     centered: true,
-    tone: onTinted ? 'on-accent' : active ? 'tinted' : 'neutral',
+    tone: onTinted ? 'on-accent' : severity === 'danger' ? 'danger' : active ? 'tinted' : 'neutral',
   })
 
   return (

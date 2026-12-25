@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../actions/Button.tsx'
+import { useDesignSystemMessages } from '../control-contract.ts'
 import { BlockingAlertShell, useRetainedOverlayValue } from './ModalShell.tsx'
 
 export type AlertDialogSeverity = 'info' | 'warning' | 'danger'
@@ -51,18 +52,21 @@ export function AlertDialog({
   severity = 'danger',
   title,
   description,
-  cancelLabel = 'Cancel',
-  confirmLabel = 'Confirm',
+  cancelLabel,
+  confirmLabel,
   onConfirm,
   testId = 'alert-dialog',
 }: AlertDialogProps) {
+  const messages = useDesignSystemMessages()
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const resolvedCancelLabel = cancelLabel ?? messages.cancel
+  const resolvedConfirmLabel = confirmLabel ?? messages.confirm
   const { value: display, clearRetained } = useRetainedOverlayValue(open, {
     severity,
     title,
     description,
-    cancelLabel,
-    confirmLabel,
+    cancelLabel: resolvedCancelLabel,
+    confirmLabel: resolvedConfirmLabel,
   })
 
   const buttonSeverity =

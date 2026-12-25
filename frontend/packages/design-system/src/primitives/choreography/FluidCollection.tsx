@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { isReducedMotionPreferred } from '../../motion/ripple.ts'
+import { useViewTransitionBypass } from '../control-contract.ts'
 
 export type FluidTransitionKind = 'dkf-fluid-reorder' | 'dkf-fluid-layout' | 'dkf-fluid-mutate'
 
@@ -75,6 +76,7 @@ export function FluidCollection({
   disabled = false,
   children,
 }: FluidCollectionProps) {
+  const bypassViewTransition = useViewTransitionBypass()
   const autoId = useId()
   const scopeToken = sanitizeTransitionSegment(scopeId ?? autoId)
 
@@ -82,9 +84,9 @@ export function FluidCollection({
     () => ({
       scopeToken,
       maxAnimatedItems: Math.max(0, maxAnimatedItems),
-      enabled: !disabled,
+      enabled: !disabled && !bypassViewTransition,
     }),
-    [disabled, maxAnimatedItems, scopeToken],
+    [bypassViewTransition, disabled, maxAnimatedItems, scopeToken],
   )
 
   return <FluidCollectionContext.Provider value={ctx}>{children}</FluidCollectionContext.Provider>
@@ -103,8 +105,9 @@ export interface FluidItemProps {
  * never trigger spurious snapshot flashes.
  */
 export function FluidItem({ itemKey, index = 0, children }: FluidItemProps) {
+  const bypassViewTransition = useViewTransitionBypass()
   const ctx = useContext(FluidCollectionContext)
-  if (!ctx || !ctx.enabled || index >= ctx.maxAnimatedItems) {
+  if (bypassViewTransition || !ctx || !ctx.enabled || index >= ctx.maxAnimatedItems) {
     return <>{children}</>
   }
 

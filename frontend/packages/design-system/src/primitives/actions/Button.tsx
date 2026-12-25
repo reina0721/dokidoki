@@ -217,6 +217,9 @@ export function Button({
       return (
         <a
           ref={setHostNode}
+          id={rest.id}
+          title={rest.title}
+          aria-label={rest['aria-label']}
           aria-disabled={true}
           aria-busy={isBusy || undefined}
           data-disabled="true"
@@ -235,10 +238,16 @@ export function Button({
     return renderDesignSystemLink(linkRenderer, {
       ...rippleAttrs,
       ref: setHostNode,
+      id: rest.id,
+      title: rest.title,
       href,
       target,
       rel,
       tabIndex: rest.tabIndex,
+      'aria-label': rest['aria-label'],
+      'aria-current': rest['aria-current'],
+      'aria-busy': isBusy || undefined,
+      'data-loading': showLoadingBar ? 'true' : undefined,
       'data-testid': resolvedTestId,
       className: classes,
       style: rest.style,

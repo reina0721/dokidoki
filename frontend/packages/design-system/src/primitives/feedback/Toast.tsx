@@ -1,6 +1,6 @@
 import { Toast as BaseToast } from '@base-ui/react/toast'
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '../actions/Button.tsx'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import { useDesignSystemMessages } from '../control-contract.ts'
@@ -62,18 +62,26 @@ function extractManagerTag(list?: readonly ToastItem[]): DkfToastManager | undef
  * Headless-backed Toast queue powered by `@base-ui/react/toast` (`createToastManager`):
  * - Hovering or keyboard-focusing the viewport automatically pauses all countdown timers & progress bars.
  * - Supports variable-height multi-line cards (`--toast-height` / `--toast-offset-y`) with zero overlap,
- *   swipe-to-dismiss, `id` deduplication/upsert, and `promiseToast` async lifecycle transitions.
+ *   swipe-to-dismiss, `id` deduplication/upsert, synchronized `items` snapshots across `updateToast` /
+ *   `promiseToast` / auto-close, and plain controlled `items` arrays in `ToastStack`.
  */
 export function useToastQueue() {
   const [manager] = useState<DkfToastManager>(() => BaseToast.createToastManager<ToastDataPayload>())
   const [items, setItems] = useState<readonly ToastItem[]>(() => attachManagerTag([], manager))
 
-  const dismissToast = useCallback(
+  const removeItemById = useCallback(
     (id: string) => {
-      manager.close(id)
       setItems(prev => attachManagerTag(prev.filter(i => i.id !== id), manager))
     },
     [manager],
+  )
+
+  const dismissToast = useCallback(
+    (id: string) => {
+      manager.close(id)
+      removeItemById(id)
+    },
+    [manager, removeItemById],
   )
 
   const pushToast = useCallback(
@@ -88,6 +96,7 @@ export function useToastQueue() {
           : (durationOrOptions ?? {})
       const durationMs = opts.durationMs ?? (tone === 'loading' ? 0 : 3800)
 
+      let assignedId = opts.id ?? ''
       const id = manager.add({
         id: opts.id,
         title: opts.title,
@@ -95,12 +104,16 @@ export function useToastQueue() {
         type: tone,
         timeout: durationMs,
         priority: tone === 'danger' ? 'high' : 'low',
+        onClose: () => {
+          if (assignedId) removeItemById(assignedId)
+        },
         data: {
           tone,
           durationMs,
           action: opts.action,
         },
       })
+      assignedId = id
 
       setItems(prev => {
         const entry: ToastItem = {
@@ -118,7 +131,7 @@ export function useToastQueue() {
 
       return id
     },
-    [manager],
+    [manager, removeItemById],
   )
 
   const updateToast = useCallback(
@@ -136,6 +149,23 @@ export function useToastQueue() {
           action: options?.action,
         },
       })
+      setItems(prev =>
+        attachManagerTag(
+          prev.map(item =>
+            item.id === id
+              ? {
+                  ...item,
+                  title: options?.title ?? item.title,
+                  message,
+                  tone,
+                  durationMs,
+                  action: options?.action ?? item.action,
+                }
+              : item,
+          ),
+          manager,
+        ),
+      )
     },
     [manager],
   )
@@ -149,29 +179,21 @@ export function useToastQueue() {
         readonly error: string | ((err: unknown) => string)
       },
     ): Promise<V> => {
-      return manager.promise<V, ToastDataPayload>(promise, {
-        loading: {
-          description: messages.loading,
-          type: 'loading',
-          timeout: 0,
-          data: { tone: 'loading', durationMs: 0 } as ToastDataPayload,
+      const id = pushToast(messages.loading, 'loading', { durationMs: 0 })
+      return promise.then(
+        val => {
+          const text = typeof messages.success === 'function' ? messages.success(val) : messages.success
+          updateToast(id, text, 'success', { durationMs: 3600 })
+          return val
         },
-        success: val => ({
-          description: typeof messages.success === 'function' ? messages.success(val) : messages.success,
-          type: 'success',
-          timeout: 3600,
-          data: { tone: 'success', durationMs: 3600 } as ToastDataPayload,
-        }),
-        error: err => ({
-          description: typeof messages.error === 'function' ? messages.error(err) : messages.error,
-          type: 'danger',
-          timeout: 4600,
-          priority: 'high',
-          data: { tone: 'danger', durationMs: 4600 } as ToastDataPayload,
-        }),
-      })
+        err => {
+          const text = typeof messages.error === 'function' ? messages.error(err) : messages.error
+          updateToast(id, text, 'danger', { durationMs: 4600 })
+          throw err
+        },
+      )
     },
-    [manager],
+    [pushToast, updateToast],
   )
 
   return { manager, items, pushToast, dismissToast, updateToast, promiseToast }
@@ -190,17 +212,81 @@ export interface ToastStackProps {
 export function ToastStack({
   manager,
   items,
+  onDismiss,
   closeLabel,
   placement = 'bottom-right',
 }: ToastStackProps) {
   const messages = useDesignSystemMessages()
-  const resolvedManager = manager ?? extractManagerTag(items)
+  const externalManager = manager ?? extractManagerTag(items)
+  const [fallbackManager] = useState<DkfToastManager>(() =>
+    BaseToast.createToastManager<ToastDataPayload>(),
+  )
+  const syncedPlainIdsRef = useRef<Map<string, ToastItem>>(new Map())
+
+  useEffect(() => {
+    if (externalManager) return
+    const nextList = items ?? []
+    const nextById = new Map(nextList.map(item => [item.id, item]))
+    const prevById = syncedPlainIdsRef.current
+
+    for (const prevId of prevById.keys()) {
+      if (!nextById.has(prevId)) {
+        fallbackManager.close(prevId)
+      }
+    }
+
+    for (const item of nextList) {
+      const prev = prevById.get(item.id)
+      if (!prev) {
+        fallbackManager.add({
+          id: item.id,
+          title: item.title,
+          description: item.message,
+          type: item.tone,
+          timeout: item.durationMs,
+          priority: item.tone === 'danger' ? 'high' : 'low',
+          data: {
+            tone: item.tone,
+            durationMs: item.durationMs,
+            action: item.action,
+          },
+        })
+      } else if (
+        prev.message !== item.message ||
+        prev.tone !== item.tone ||
+        prev.title !== item.title ||
+        prev.durationMs !== item.durationMs ||
+        prev.action !== item.action
+      ) {
+        fallbackManager.update(item.id, {
+          title: item.title,
+          description: item.message,
+          type: item.tone,
+          timeout: item.durationMs,
+          priority: item.tone === 'danger' ? 'high' : 'low',
+          data: {
+            tone: item.tone,
+            durationMs: item.durationMs,
+            action: item.action,
+          },
+        })
+      }
+    }
+
+    syncedPlainIdsRef.current = nextById
+  }, [externalManager, fallbackManager, items])
+
+  const resolvedManager = externalManager ?? (items ? fallbackManager : undefined)
   const resolvedClose = closeLabel ?? messages.close
 
   if (resolvedManager) {
     return (
       <BaseToast.Provider limit={3} timeout={3800} toastManager={resolvedManager}>
-        <ToastViewportInner closeLabel={resolvedClose} placement={placement} />
+        <ToastViewportInner
+          closeLabel={resolvedClose}
+          placement={placement}
+          onDismiss={onDismiss}
+        />
       </BaseToast.Provider>
     )
   }
@@ -211,11 +297,14 @@ export function ToastStack({
 function ToastViewportInner({
   closeLabel,
   placement,
+  onDismiss,
 }: {
   readonly closeLabel: string
   readonly placement: ToastPlacement
+  readonly onDismiss?: (id: string) => void
 }) {
   const { toasts, close } = BaseToast.useToastManager<ToastDataPayload>()
+  const prevToastIdsRef = useRef<Set<string>>(new Set())
 
   // Immediately close overflowed (`limited`) toasts once so the DOM never accumulates stale >3 nodes
   useEffect(() => {
@@ -225,6 +314,18 @@ function ToastViewportInner({
       }
     }
   }, [close, toasts])
+
+  useEffect(() => {
+    const nextIds = new Set(toasts.map(t => t.id))
+    if (onDismiss) {
+      for (const prevId of prevToastIdsRef.current) {
+        if (!nextIds.has(prevId)) {
+          onDismiss(prevId)
+        }
+      }
+    }
+    prevToastIdsRef.current = nextIds
+  }, [onDismiss, toasts])
 
   if (toasts.length === 0) return null
 

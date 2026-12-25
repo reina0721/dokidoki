@@ -3,6 +3,7 @@ import { Radio as BaseRadio } from '@base-ui/react/radio'
 import { RadioGroup as BaseRadioGroup } from '@base-ui/react/radio-group'
 import type { ReactNode } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
+import { useFieldControl } from '../control-contract.ts'
 
 export interface RadioOptionItem<T extends string = string> {
   readonly value: T
@@ -13,11 +14,14 @@ export interface RadioOptionItem<T extends string = string> {
 }
 
 export interface RadioGroupProps<T extends string = string> {
+  readonly id?: string
   readonly value: T
   readonly onValueChange: (next: T) => void
   readonly options: readonly RadioOptionItem<T>[]
   readonly variant?: 'vertical' | 'horizontal' | 'cards'
+  readonly invalid?: boolean
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly name?: string
   readonly testId?: string
@@ -28,15 +32,29 @@ export interface RadioGroupProps<T extends string = string> {
  * and soft luminance-separated selection cards with O(1) delegated ripples.
  */
 export function RadioGroup<T extends string = string>({
+  id: propId,
   value,
   onValueChange,
   options,
   variant = 'vertical',
-  disabled = false,
+  invalid: propInvalid,
+  disabled: propDisabled,
+  required: propRequired,
   ariaLabel,
   name,
   testId,
 }: RadioGroupProps<T>) {
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+    required: propRequired,
+  })
+  const isDisabled = fieldCtrl.disabled
+  const focusTargetValue =
+    options.find(opt => opt.value === value && !(isDisabled || opt.disabled))?.value ??
+    options.find(opt => !(isDisabled || opt.disabled))?.value
+
   const groupClass = [
     'dkf-radio-group',
     variant === 'horizontal' ? 'dkf-radio-group--horizontal' : null,
@@ -46,18 +64,24 @@ export function RadioGroup<T extends string = string>({
     .join(' ')
 
   return (
-    <BaseField.Root disabled={disabled} style={{ display: 'contents' }}>
+    <BaseField.Root disabled={isDisabled} invalid={fieldCtrl.invalid} style={{ display: 'contents' }}>
       <BaseRadioGroup
+        id={fieldCtrl.id}
         value={value}
         onValueChange={next => onValueChange(next as T)}
-        disabled={disabled}
+        disabled={isDisabled}
+        required={fieldCtrl.required || undefined}
         name={name}
         aria-label={ariaLabel}
+        aria-invalid={fieldCtrl.invalid || undefined}
+        aria-required={fieldCtrl.required || undefined}
+        aria-describedby={fieldCtrl.ariaDescribedBy}
+        data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         data-testid={testId}
         className={groupClass}
       >
         {options.map(opt => {
-          const itemDisabled = disabled || Boolean(opt.disabled)
+          const itemDisabled = isDisabled || Boolean(opt.disabled)
           const checked = opt.value === value
           const isCard = variant === 'cards'
           return (
@@ -70,6 +94,7 @@ export function RadioGroup<T extends string = string>({
                 data-testid={testId ? `${testId}-${opt.value}` : undefined}
               >
                 <BaseRadio.Root
+                  ref={opt.value === focusTargetValue ? el => fieldCtrl.bindFocusTarget(el) : undefined}
                   value={opt.value}
                   disabled={itemDisabled}
                   data-dkf-ripple-passthrough="true"

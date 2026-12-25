@@ -391,7 +391,7 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
 
     // Switch card layout to List and category to Music
     await page.getByTestId('stage-view-segmented-list').click()
-    await page.getByTestId('tab-item-music').click()
+    await page.getByTestId('home-category-tabs-music').click()
 
     // Press `/` global shortcut to focus TopBar Autocomplete search and submit query
     await page.keyboard.press('/')
@@ -714,9 +714,9 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
     expect(homeAudit.nestedRoleButtons).toBe(0)
 
     // 2. Category switch to otomad and back triggers zero React render-phase or duplicate-key console errors
-    await page.getByTestId('tab-item-otomad').click()
+    await page.getByTestId('home-category-tabs-otomad').click()
     await expect(page).toHaveURL(/cat=otomad/)
-    await page.getByTestId('tab-item-recommended').click()
+    await page.getByTestId('home-category-tabs-recommended').click()
     await expect(page.getByTestId('home-featured-spotlight')).toBeVisible()
 
     // 3. Dark mode toggles <meta name="theme-color"> from #ffffff to #141416 and back cleanly

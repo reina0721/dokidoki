@@ -1,8 +1,9 @@
 import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox'
 import { CheckboxGroup as BaseCheckboxGroup } from '@base-ui/react/checkbox-group'
 import { Field as BaseField } from '@base-ui/react/field'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
+import { DkfFieldContext, useDesignSystemMessages, useFieldControl } from '../control-contract.ts'
 
 function AnimatedCheckGlyph({ indeterminate = false }: { readonly indeterminate?: boolean }) {
   if (indeterminate) {
@@ -35,6 +36,7 @@ function AnimatedCheckGlyph({ indeterminate = false }: { readonly indeterminate?
 }
 
 export interface CheckboxProps {
+  readonly id?: string
   readonly checked?: boolean
   readonly defaultChecked?: boolean
   readonly indeterminate?: boolean
@@ -44,7 +46,9 @@ export interface CheckboxProps {
   readonly label?: ReactNode
   readonly description?: ReactNode
   readonly ariaLabel?: string
+  readonly invalid?: boolean
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly testId?: string
 }
 
@@ -54,6 +58,7 @@ export interface CheckboxProps {
  * - Powered by O(1) delegated ripples on labelled rows with passthrough on the inner checkbox button.
  */
 export function Checkbox({
+  id: propId,
   checked,
   defaultChecked,
   indeterminate,
@@ -63,20 +68,36 @@ export function Checkbox({
   label,
   description,
   ariaLabel,
-  disabled = false,
+  invalid: propInvalid,
+  disabled: propDisabled,
+  required: propRequired,
   testId,
 }: CheckboxProps) {
+  const messages = useDesignSystemMessages()
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+    required: propRequired,
+  })
+  const isDisabled = fieldCtrl.disabled
   const box = (
     <BaseCheckbox.Root
-      aria-label={!label ? (ariaLabel ?? 'Checkbox') : undefined}
+      ref={el => fieldCtrl.bindFocusTarget(el)}
+      id={fieldCtrl.id}
+      aria-label={!label ? (ariaLabel ?? messages.checkboxLabel) : undefined}
+      aria-invalid={fieldCtrl.invalid || undefined}
+      aria-describedby={fieldCtrl.ariaDescribedBy}
       checked={checked}
       defaultChecked={defaultChecked}
       indeterminate={indeterminate}
       onCheckedChange={onCheckedChange ? next => onCheckedChange(next) : undefined}
       value={value}
       parent={parent}
-      disabled={disabled}
+      disabled={isDisabled}
+      required={fieldCtrl.required || undefined}
       data-testid={testId}
+      data-invalid={fieldCtrl.invalid ? 'true' : undefined}
       data-dkf-ripple-passthrough={label ? 'true' : undefined}
       className="dkf-checkbox"
     >
@@ -96,12 +117,13 @@ export function Checkbox({
   }
 
   return (
-    <BaseField.Root disabled={disabled} style={{ display: 'contents' }}>
+    <BaseField.Root disabled={isDisabled} invalid={fieldCtrl.invalid} style={{ display: 'contents' }}>
       <BaseField.Item
-        {...rippleProps({ disabled, tone: 'neutral' })}
-        disabled={disabled}
+        {...rippleProps({ disabled: isDisabled, tone: 'neutral' })}
+        disabled={isDisabled}
         className="dkf-checkbox-row"
-        data-disabled={disabled ? 'true' : undefined}
+        data-disabled={isDisabled ? 'true' : undefined}
+        data-invalid={fieldCtrl.invalid ? 'true' : undefined}
         style={{ gap: 0 }}
       >
         {box}
@@ -131,10 +153,13 @@ export function Checkbox({
 }
 
 export interface CheckboxGroupProps {
+  readonly id?: string
   readonly value: readonly string[]
   readonly onValueChange: (next: string[]) => void
   readonly allValues?: readonly string[]
+  readonly invalid?: boolean
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly className?: string
   readonly testId?: string
@@ -142,28 +167,55 @@ export interface CheckboxGroupProps {
 }
 
 export function CheckboxGroup({
+  id: propId,
   value,
   onValueChange,
   allValues,
-  disabled = false,
+  invalid: propInvalid,
+  disabled: propDisabled,
+  required: propRequired,
   ariaLabel,
   className,
   testId,
   children,
 }: CheckboxGroupProps) {
+  const fieldCtrl = useFieldControl({
+    id: propId,
+    invalid: propInvalid,
+    disabled: propDisabled,
+    required: propRequired,
+  })
+  const { bindFocusTarget } = fieldCtrl
+  const groupRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const firstFocusable =
+      groupRef.current?.querySelector<HTMLElement>('[role="checkbox"]:not([aria-disabled="true"]), button:not(:disabled)') ??
+      null
+    bindFocusTarget(firstFocusable)
+  }, [bindFocusTarget, value])
+
   return (
-    <BaseCheckboxGroup
-      value={[...value]}
-      allValues={allValues ? [...allValues] : undefined}
-      onValueChange={next => onValueChange(next)}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      data-testid={testId}
-      className={className}
-      style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}
-    >
-      {children}
-    </BaseCheckboxGroup>
+    <DkfFieldContext.Provider value={null}>
+      <BaseCheckboxGroup
+        ref={groupRef}
+        id={fieldCtrl.id}
+        value={[...value]}
+        allValues={allValues ? [...allValues] : undefined}
+        onValueChange={next => onValueChange(next)}
+        disabled={fieldCtrl.disabled}
+        aria-label={ariaLabel}
+        aria-invalid={fieldCtrl.invalid || undefined}
+        aria-required={fieldCtrl.required || undefined}
+        aria-describedby={fieldCtrl.ariaDescribedBy}
+        data-invalid={fieldCtrl.invalid ? 'true' : undefined}
+        data-testid={testId}
+        className={className}
+        style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}
+      >
+        {children}
+      </BaseCheckboxGroup>
+    </DkfFieldContext.Provider>
   )
 }
 
@@ -192,21 +244,18 @@ export function CheckCard({
   disabled = false,
   testId,
 }: CheckCardProps) {
+  const messages = useDesignSystemMessages()
   return (
-    <button
-      {...rippleProps({ disabled, tone: 'tinted', layer: 'overlay' })}
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={ariaLabel ?? (typeof title === 'string' ? title : 'Selectable media card')}
+    <BaseCheckbox.Root
+      nativeButton
+      render={<button {...rippleProps({ disabled, tone: 'tinted', layer: 'overlay' })} type="button" />}
+      checked={checked}
+      onCheckedChange={next => onCheckedChange(next)}
+      aria-label={ariaLabel ?? (typeof title === 'string' ? title : messages.selectableCardLabel)}
       disabled={disabled}
-      data-checked={checked ? 'true' : 'false'}
       data-testid={testId}
       className="dkf-check-card"
       style={disabled ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-      onClick={() => {
-        if (!disabled) onCheckedChange(!checked)
-      }}
     >
       <div
         data-dkf-ripple-surface=""
@@ -245,6 +294,6 @@ export function CheckCard({
           ) : null}
         </div>
       ) : null}
-    </button>
+    </BaseCheckbox.Root>
   )
 }

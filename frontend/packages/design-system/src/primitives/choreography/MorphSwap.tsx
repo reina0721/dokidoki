@@ -8,7 +8,7 @@ export interface MorphSwapProps {
   readonly children: ReactNode
 }
 
-interface OutgoingSnapshot {
+interface LayerSnapshot {
   readonly key: string
   readonly node: ReactNode
 }
@@ -18,36 +18,44 @@ const MORPH_DURATION_MS = 175
 /**
  * In-place optical micro-blur cross-morph container (`grid-area: 1 / 1`, zero layout jump):
  * - Initial mount renders cleanly at `0ms` with no ambient entrance.
- * - State changes stack outgoing and incoming layers briefly (`opacity` + `scale(0.88 <-> 1)` +
- *   transient `blur(1.5px) -> none`), leaving `filter: none` at rest so no GPU layer lingers.
- * - Under `reducedMotion`, CSS degrades smoothly to a calm `110ms` opacity crossfade.
+ * - State changes synchronously freeze the outgoing snapshot on frame 0 before paint and stack
+ *   outgoing/incoming layers briefly (`opacity` + `scale(0.88 <-> 1)` + transient `blur(1.5px) -> none`),
+ *   leaving `filter: none` at rest so no GPU layer lingers.
+ * - Under `reducedMotion`, CSS hides the outgoing layer immediately with a calm `110ms` transition.
  */
 export function MorphSwap({ stateKey, className, testId, children }: MorphSwapProps) {
   const keyStr = String(stateKey)
-  const prevRef = useRef<{ key: string; node: ReactNode }>({ key: keyStr, node: children })
-  const [outgoing, setOutgoing] = useState<OutgoingSnapshot | null>(null)
+  const [committed, setCommitted] = useState<LayerSnapshot>(() => ({ key: keyStr, node: children }))
+  const [outgoing, setOutgoing] = useState<LayerSnapshot | null>(null)
   const [animating, setAnimating] = useState(false)
+  const [morphSeq, setMorphSeq] = useState(0)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
-    if (prevRef.current.key !== keyStr) {
-      setOutgoing({ key: prevRef.current.key, node: prevRef.current.node })
-      setAnimating(true)
-      if (timerRef.current !== null) clearTimeout(timerRef.current)
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null
-        setOutgoing(null)
-        setAnimating(false)
-      }, MORPH_DURATION_MS)
-    }
-    prevRef.current = { key: keyStr, node: children }
-  }, [children, keyStr])
+  // Synchronously capture outgoing snapshot during render so frame 0 commits with zero flash
+  if (committed.key !== keyStr) {
+    setOutgoing(committed)
+    setCommitted({ key: keyStr, node: children })
+    setAnimating(true)
+    setMorphSeq(s => s + 1)
+  } else if (committed.node !== children) {
+    setCommitted({ key: keyStr, node: children })
+  }
 
   useEffect(() => {
+    if (morphSeq === 0) return undefined
+    if (timerRef.current !== null) clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null
+      setOutgoing(null)
+      setAnimating(false)
+    }, MORPH_DURATION_MS)
     return () => {
-      if (timerRef.current !== null) clearTimeout(timerRef.current)
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
     }
-  }, [])
+  }, [morphSeq])
 
   return (
     <span
@@ -58,7 +66,7 @@ export function MorphSwap({ stateKey, className, testId, children }: MorphSwapPr
     >
       {outgoing ? (
         <span
-          key={`out-${outgoing.key}`}
+          key={`out-${outgoing.key}-${morphSeq}`}
           aria-hidden="true"
           className="dkf-morph-swap__layer dkf-morph-swap__layer--out"
         >

@@ -19,6 +19,10 @@ import {
   rgbBytesToHex,
   type HsvColor,
 } from '../../tokens/palette.ts'
+import {
+  useDesignSystemMessages,
+  usePointerDragCapture,
+} from '../control-contract.ts'
 import { NumberField } from '../forms/NumberField.tsx'
 import { TextField } from '../forms/TextField.tsx'
 import { Segmented } from '../navigation/Segmented.tsx'
@@ -68,6 +72,7 @@ export function ColorPicker({
   hexPlaceholder = 'F06E8E',
   testId = 'dkf-color-picker',
 }: ColorPickerProps) {
+  const messages = useDesignSystemMessages()
   const parsed = parseHexWithAlpha(value)
   const [model, setModel] = useState<ColorPickerModel>(defaultModel)
   const [hsv, setHsv] = useState<HsvColor>(() => hexToHsv(parsed.hex))
@@ -83,6 +88,9 @@ export function ColorPicker({
     enableAlpha ? formatHexWithAlpha(parsed.hex, parsed.alpha) : parsed.hex,
   )
   const internalEmitRef = useRef<string>(latestOutRef.current)
+  const dragCapture = usePointerDragCapture(() => {
+    onValueCommit?.(latestOutRef.current)
+  })
 
   useEffect(() => {
     const incoming = enableAlpha ? formatHexWithAlpha(parsed.hex, parsed.alpha) : parsed.hex
@@ -218,7 +226,7 @@ export function ColorPicker({
         ref={planeRef}
         role="slider"
         tabIndex={0}
-        aria-label="Color saturation and brightness"
+        aria-label={messages.colorPlaneLabel}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(hsv.s * 100)}
@@ -228,14 +236,26 @@ export function ColorPicker({
         style={{ backgroundColor: pureHueHex }}
         onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
           event.preventDefault()
-          event.currentTarget.setPointerCapture?.(event.pointerId)
+          dragCapture.acquire(event.currentTarget, event.pointerId)
           updateFromPlaneEvent(event.clientX, event.clientY, false)
         }}
         onPointerMove={(event: ReactPointerEvent<HTMLDivElement>) => {
-          if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) return
+          if (!dragCapture.isCaptured(event.currentTarget, event.pointerId)) return
           updateFromPlaneEvent(event.clientX, event.clientY, false)
         }}
-        onPointerUp={() => onValueCommit?.(latestOutRef.current)}
+        onPointerUp={(event: ReactPointerEvent<HTMLDivElement>) => {
+          dragCapture.release(event.currentTarget, event.pointerId)
+          onValueCommit?.(latestOutRef.current)
+        }}
+        onPointerCancel={(event: ReactPointerEvent<HTMLDivElement>) => {
+          dragCapture.release(event.currentTarget, event.pointerId)
+          onValueCommit?.(latestOutRef.current)
+        }}
+        onLostPointerCapture={(event: ReactPointerEvent<HTMLDivElement>) => {
+          if (!dragCapture.isCaptured(event.currentTarget, event.pointerId)) return
+          dragCapture.release(event.currentTarget, event.pointerId)
+          onValueCommit?.(latestOutRef.current)
+        }}
         onKeyDown={handlePlaneKeyDown}
       >
         <span className="dkf-color-picker__plane-surface" aria-hidden="true">
@@ -257,7 +277,7 @@ export function ColorPicker({
         ref={hueRef}
         role="slider"
         tabIndex={0}
-        aria-label="Color hue"
+        aria-label={messages.colorHueLabel}
         aria-valuemin={0}
         aria-valuemax={360}
         aria-valuenow={Math.round(hsv.h)}
@@ -265,14 +285,26 @@ export function ColorPicker({
         className="dkf-color-picker__hue-rail"
         onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
           event.preventDefault()
-          event.currentTarget.setPointerCapture?.(event.pointerId)
+          dragCapture.acquire(event.currentTarget, event.pointerId)
           updateFromHueEvent(event.clientX, false)
         }}
         onPointerMove={(event: ReactPointerEvent<HTMLDivElement>) => {
-          if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) return
+          if (!dragCapture.isCaptured(event.currentTarget, event.pointerId)) return
           updateFromHueEvent(event.clientX, false)
         }}
-        onPointerUp={() => onValueCommit?.(latestOutRef.current)}
+        onPointerUp={(event: ReactPointerEvent<HTMLDivElement>) => {
+          dragCapture.release(event.currentTarget, event.pointerId)
+          onValueCommit?.(latestOutRef.current)
+        }}
+        onPointerCancel={(event: ReactPointerEvent<HTMLDivElement>) => {
+          dragCapture.release(event.currentTarget, event.pointerId)
+          onValueCommit?.(latestOutRef.current)
+        }}
+        onLostPointerCapture={(event: ReactPointerEvent<HTMLDivElement>) => {
+          if (!dragCapture.isCaptured(event.currentTarget, event.pointerId)) return
+          dragCapture.release(event.currentTarget, event.pointerId)
+          onValueCommit?.(latestOutRef.current)
+        }}
         onKeyDown={handleHueKeyDown}
       >
         <div
@@ -288,7 +320,7 @@ export function ColorPicker({
           ref={alphaRef}
           role="slider"
           tabIndex={0}
-          aria-label="Color opacity"
+          aria-label={messages.colorOpacityLabel}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(alpha * 100)}
@@ -296,14 +328,26 @@ export function ColorPicker({
           className="dkf-color-picker__alpha-rail"
           onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
             event.preventDefault()
-            event.currentTarget.setPointerCapture?.(event.pointerId)
+            dragCapture.acquire(event.currentTarget, event.pointerId)
             updateFromAlphaEvent(event.clientX, false)
           }}
           onPointerMove={(event: ReactPointerEvent<HTMLDivElement>) => {
-            if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) return
+            if (!dragCapture.isCaptured(event.currentTarget, event.pointerId)) return
             updateFromAlphaEvent(event.clientX, false)
           }}
-          onPointerUp={() => onValueCommit?.(latestOutRef.current)}
+          onPointerUp={(event: ReactPointerEvent<HTMLDivElement>) => {
+            dragCapture.release(event.currentTarget, event.pointerId)
+            onValueCommit?.(latestOutRef.current)
+          }}
+          onPointerCancel={(event: ReactPointerEvent<HTMLDivElement>) => {
+            dragCapture.release(event.currentTarget, event.pointerId)
+            onValueCommit?.(latestOutRef.current)
+          }}
+          onLostPointerCapture={(event: ReactPointerEvent<HTMLDivElement>) => {
+            if (!dragCapture.isCaptured(event.currentTarget, event.pointerId)) return
+            dragCapture.release(event.currentTarget, event.pointerId)
+            onValueCommit?.(latestOutRef.current)
+          }}
           onKeyDown={handleAlphaKeyDown}
         >
           <div
@@ -327,7 +371,7 @@ export function ColorPicker({
             variant="surface"
             size="sm"
             fullWidth
-            ariaLabel="Color space model"
+            ariaLabel={messages.colorModelLabel}
             value={model}
             onValueChange={setModel}
             testId="color-picker-model"
@@ -344,7 +388,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="R"
-                ariaLabel="Red channel"
+                ariaLabel={messages.colorRedLabel}
                 min={0}
                 max={255}
                 value={activeRgb.r}
@@ -358,7 +402,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="G"
-                ariaLabel="Green channel"
+                ariaLabel={messages.colorGreenLabel}
                 min={0}
                 max={255}
                 value={activeRgb.g}
@@ -372,7 +416,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="B"
-                ariaLabel="Blue channel"
+                ariaLabel={messages.colorBlueLabel}
                 min={0}
                 max={255}
                 value={activeRgb.b}
@@ -389,7 +433,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="H"
-                ariaLabel="Hue degrees"
+                ariaLabel={messages.colorHueDegLabel}
                 min={0}
                 max={360}
                 value={Math.round(activeHsl.h)}
@@ -403,7 +447,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="S"
-                ariaLabel="HSL Saturation"
+                ariaLabel={messages.colorSaturationLabel}
                 min={0}
                 max={100}
                 value={Math.round(activeHsl.s * 100)}
@@ -417,7 +461,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="L"
-                ariaLabel="Lightness"
+                ariaLabel={messages.colorLightnessLabel}
                 min={0}
                 max={100}
                 value={Math.round(activeHsl.l * 100)}
@@ -434,7 +478,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="H"
-                ariaLabel="Hue degrees"
+                ariaLabel={messages.colorHueDegLabel}
                 min={0}
                 max={360}
                 value={Math.round(hsv.h)}
@@ -448,7 +492,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="S"
-                ariaLabel="Saturation"
+                ariaLabel={messages.colorSaturationLabel}
                 min={0}
                 max={100}
                 value={Math.round(hsv.s * 100)}
@@ -462,7 +506,7 @@ export function ColorPicker({
                 compact
                 size="sm"
                 prefix="B"
-                ariaLabel="Brightness"
+                ariaLabel={messages.colorBrightnessLabel}
                 min={0}
                 max={100}
                 value={Math.round(hsv.v * 100)}
@@ -514,7 +558,7 @@ export function ColorPicker({
             maxLength={maxHexChars}
             suffix={enableAlpha ? `${Math.round(alpha * 100)}%` : undefined}
             placeholder={hexPlaceholder}
-            aria-label="HEX color"
+            aria-label={messages.colorHexLabel}
             data-testid="color-picker-hex-input"
             onSubmitEnter={commitHexDraft}
             onBlur={commitHexDraft}

@@ -25,18 +25,16 @@ export function Badge({
     .filter(Boolean)
     .join(' ')
 
-  const text =
-    children !== undefined
-      ? children
-      : count !== undefined
-        ? count > max
-          ? `${max}+`
-          : String(count)
-        : null
+  const content =
+    children !== undefined ? (
+      children
+    ) : count !== undefined ? (
+      <RollingNumber value={count} formatted={count > max ? `${max}+` : String(count)} />
+    ) : null
 
   return (
     <span data-testid={testId} className={classes}>
-      {text}
+      {content}
     </span>
   )
 }

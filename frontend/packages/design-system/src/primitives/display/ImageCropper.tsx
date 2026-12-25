@@ -11,7 +11,10 @@ import {
 } from 'react'
 import { Button } from '../actions/Button.tsx'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
-import { useDesignSystemMessages } from '../control-contract.ts'
+import {
+  useDesignSystemMessages,
+  usePointerDragCapture,
+} from '../control-contract.ts'
 import { Segmented } from '../navigation/Segmented.tsx'
 import { Slider } from '../selection/Slider.tsx'
 
@@ -143,6 +146,10 @@ export function ImageCropper({
     commitRect(defaultRectForPreset(next, stageAspect))
   }
 
+  const dragCapture = usePointerDragCapture(() => {
+    dragRef.current = null
+  })
+
   const startDrag = (dir: HandleDirection) => (e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     e.preventDefault()
@@ -151,7 +158,7 @@ export function ImageCropper({
     if (!stage) return
     const box = stage.getBoundingClientRect()
     if (box.width <= 0 || box.height <= 0) return
-    e.currentTarget.setPointerCapture?.(e.pointerId)
+    dragCapture.acquire(e.currentTarget, e.pointerId)
     dragRef.current = {
       dir,
       startX: e.clientX,
@@ -214,7 +221,12 @@ export function ImageCropper({
     })
   }
 
-  const endDrag = () => {
+  const endDrag = (e?: ReactPointerEvent<HTMLElement>) => {
+    if (e) {
+      dragCapture.release(e.currentTarget, e.pointerId)
+    } else {
+      dragCapture.release()
+    }
     dragRef.current = null
   }
 
@@ -326,7 +338,7 @@ export function ImageCropper({
           }}
         >
           {src ? (
-            <img ref={imgRef} src={src} alt="Crop source" className="dkf-cropper__img" />
+            <img ref={imgRef} src={src} alt={messages.cropSourceAlt} className="dkf-cropper__img" />
           ) : (
             children
           )}
@@ -335,7 +347,7 @@ export function ImageCropper({
         <div
           role="application"
           tabIndex={0}
-          aria-label="Crop selection box"
+          aria-label={messages.cropBoxLabel}
           data-testid={`${testId}-box`}
           data-circular={circularMask && preset === '1:1' ? 'true' : undefined}
           className="dkf-cropper__box"
@@ -349,6 +361,7 @@ export function ImageCropper({
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
+          onLostPointerCapture={endDrag}
           onKeyDown={handleBoxKeyDown}
         >
           <span aria-hidden="true" className="dkf-cropper__grid-v1" />
@@ -366,6 +379,7 @@ export function ImageCropper({
               onPointerMove={handlePointerMove}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
+              onLostPointerCapture={endDrag}
             />
           ))}
         </div>
@@ -376,15 +390,15 @@ export function ImageCropper({
           <Segmented
             variant="soft"
             size="sm"
-            ariaLabel="Crop aspect ratio"
+            ariaLabel={messages.cropAspectLabel}
             value={preset}
             onValueChange={handleSelectPreset}
             testId={`${testId}-aspect`}
             options={[
-              { id: '1:1', label: '1:1 头像' },
-              { id: '16:9', label: '16:9 封面' },
-              { id: '3:1', label: '3:1 头图' },
-              { id: 'free', label: '自由' },
+              { id: '1:1', label: messages.cropAspectAvatar },
+              { id: '16:9', label: messages.cropAspectCover },
+              { id: '3:1', label: messages.cropAspectBanner },
+              { id: 'free', label: messages.cropAspectFree },
             ]}
           />
 
@@ -396,7 +410,7 @@ export function ImageCropper({
               step={5}
               resetValue={100}
               formatValue={v => `${v}%`}
-              ariaLabel="Crop zoom"
+              ariaLabel={messages.cropZoomLabel}
               testId={`${testId}-zoom`}
               onValueChange={setZoom}
             />

@@ -57,17 +57,32 @@ export function Avatar({
   const fontSize = Math.max(10, Math.round(px * 0.36))
   const seedColors = illustrationSeed ? SEED_PALETTE[illustrationSeed] : null
 
+  const isClickable = Boolean(onClick)
+
   return (
     <span
-      data-interactive={interactive || Boolean(onClick) ? 'true' : undefined}
+      role={isClickable ? 'button' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
+      aria-label={isClickable && alt ? alt : undefined}
+      data-interactive={interactive || isClickable ? 'true' : undefined}
       data-testid={testId}
       className="dkf-avatar-wrap"
       style={{
         width: `${px}px`,
         height: `${px}px`,
-        cursor: interactive || onClick ? 'pointer' : undefined,
+        cursor: interactive || isClickable ? 'pointer' : undefined,
       }}
       onClick={onClick}
+      onKeyDown={
+        isClickable
+          ? e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onClick?.()
+              }
+            }
+          : undefined
+      }
     >
       <BaseAvatar.Root
         className="dkf-avatar"

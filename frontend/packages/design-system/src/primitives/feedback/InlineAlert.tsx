@@ -1,6 +1,7 @@
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Sparkles, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
+import { useDesignSystemMessages } from '../control-contract.ts'
 
 export type InlineAlertTone = 'accent' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -22,10 +23,12 @@ export function InlineAlert({
   title,
   action,
   onDismiss,
-  dismissLabel = 'Dismiss',
+  dismissLabel,
   testId,
   children,
 }: InlineAlertProps) {
+  const messages = useDesignSystemMessages()
+  const resolvedDismissLabel = dismissLabel ?? messages.close
   const classes = [
     'dkf-inline-alert',
     tone !== 'accent' ? `dkf-inline-alert--${tone}` : null,
@@ -66,7 +69,7 @@ export function InlineAlert({
       {onDismiss ? (
         <SoftIconButton
           size="xs"
-          label={dismissLabel}
+          label={resolvedDismissLabel}
           onClick={onDismiss}
         >
           <X size={14} />

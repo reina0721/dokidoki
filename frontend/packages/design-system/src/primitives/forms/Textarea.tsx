@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { resolveTestId, useFieldControl, useValidationShake } from '../control-contract.ts'
+import { resolveTestId, useFieldControl, useImeGuard, useValidationShake } from '../control-contract.ts'
 
 export interface TextareaProps extends Omit<ComponentPropsWithRef<'textarea'>, 'onChange' | 'ref'> {
   readonly ref?: Ref<HTMLTextAreaElement>
@@ -48,6 +48,7 @@ export function Textarea({
   disabled: propDisabled,
   required: propRequired,
   className,
+  onCompositionEnd,
   onKeyDown,
   ...rest
 }: TextareaProps) {
@@ -60,7 +61,7 @@ export function Textarea({
   })
   const { shakeParity, triggerShake } = useValidationShake(shakeTrigger)
   const ref = useRef<HTMLTextAreaElement | null>(null)
-  const compositionEndedAtRef = useRef(-1000)
+  const ime = useImeGuard()
   const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
 
   useLayoutEffect(() => {
@@ -78,9 +79,7 @@ export function Textarea({
     onKeyDown?.(event)
     if (event.defaultPrevented) return
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && onSubmitShortcut) {
-      const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
-      const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < 16
-      if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) return
+      if (ime.isImeEvent(event)) return
       event.preventDefault()
       if (fieldCtrl.invalid) {
         triggerShake()
@@ -118,8 +117,9 @@ export function Textarea({
         data-testid={resolvedTestId}
         className="dkf-textarea__input"
         onChange={e => onValueChange(e.target.value)}
-        onCompositionEnd={() => {
-          compositionEndedAtRef.current = performance.now()
+        onCompositionEnd={e => {
+          onCompositionEnd?.(e)
+          ime.onCompositionEnd()
         }}
         onKeyDown={handleKeyDown}
       />

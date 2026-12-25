@@ -1,16 +1,18 @@
 import { Autocomplete as BaseAutocomplete } from '@base-ui/react/autocomplete'
 import { Loader2, Search, X } from 'lucide-react'
-import { useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
 import { SoftIconButton } from '../actions/SoftIconButton.tsx'
 import {
   useDesignSystemMessages,
   useFieldControl,
+  useImeGuard,
+  useRetainedOverlayValue,
   useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
 import { Kbd } from '../display/Kbd.tsx'
-import { InputClearButton } from '../forms/InputShell.tsx'
+import { InputClearButton, InputShell } from '../forms/InputShell.tsx'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
 
 export interface AutocompleteSuggestion {
@@ -50,6 +52,7 @@ export interface AutocompleteProps {
   readonly shakeTrigger?: number
   readonly loading?: boolean
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
@@ -84,6 +87,7 @@ export function Autocomplete({
   shakeTrigger = 0,
   loading = false,
   disabled: propDisabled,
+  required: propRequired,
   ariaLabel,
   testId = 'autocomplete',
 }: AutocompleteProps) {
@@ -92,11 +96,13 @@ export function Autocomplete({
     id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
   const { shakeParity } = useValidationShake(shakeTrigger)
   const anchorRef = useRef<HTMLDivElement>(null)
   const localInputRef = useRef<HTMLInputElement | null>(null)
-  const compositionEndedAtRef = useRef(-1000)
+  const ime = useImeGuard()
+  const [popupOpen, setPopupOpen] = useState(false)
 
   const flatSuggestions = useMemo<readonly AutocompleteSuggestion[]>(() => {
     if (groups && groups.length > 0) {
@@ -125,13 +131,17 @@ export function Autocomplete({
     return flatSuggestions
   }, [flatSuggestions, groups])
 
-  const hasAnySuggestions = flatSuggestions.length > 0
+  const { value: frozenPopup, clearRetained: clearFrozenPopup } = useRetainedOverlayValue(popupOpen, {
+    baseItems,
+    groups,
+    loading,
+    emptyText,
+    groupHeaderActions,
+  })
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' && onSubmit) {
-      const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
-      const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < 16
-      if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) {
+      if (ime.isImeEvent(event)) {
         return
       }
       if (!event.defaultPrevented) {
@@ -147,11 +157,6 @@ export function Autocomplete({
       value={item}
       data-testid={`${testId}-item-${item.id}`}
       className="dkf-option-item"
-      onClick={() => {
-        onValueChange(item.value)
-        onSelectSuggestion?.(item)
-        onSubmit?.(item.value)
-      }}
     >
       <span className="dkf-option-item__lead" style={{ gap: '9px', flex: 1 }}>
         {item.leading ? <span style={{ flexShrink: 0, display: 'inline-flex', color: 'var(--dkf-icon-color)' }}>{item.leading}</span> : null}
@@ -184,9 +189,10 @@ export function Autocomplete({
 
   return (
     <BaseAutocomplete.Root
-      items={baseItems as any}
+      items={frozenPopup.baseItems as any}
       value={value}
       disabled={fieldCtrl.disabled}
+      required={fieldCtrl.required || undefined}
       openOnInputClick
       itemToStringValue={(item: AutocompleteSuggestion) => item.value}
       filter={(item: AutocompleteSuggestion, query: string) => {
@@ -198,20 +204,27 @@ export function Autocomplete({
           (item.subtitle?.toLowerCase().includes(q) ?? false)
         )
       }}
-      onValueChange={next => onValueChange(next)}
+      onOpenChange={next => setPopupOpen(next)}
+      onOpenChangeComplete={next => {
+        if (!next) clearFrozenPopup()
+      }}
+      onValueChange={(next, eventDetails) => {
+        onValueChange(next)
+        if (eventDetails?.reason === 'item-press') {
+          const matched = flatSuggestions.find(s => s.value === next)
+          if (matched) {
+            onSelectSuggestion?.(matched)
+          }
+          onSubmit?.(next)
+        }
+      }}
     >
-      <div
+      <InputShell
         ref={anchorRef}
-        data-invalid={fieldCtrl.invalid ? 'true' : undefined}
-        data-disabled={fieldCtrl.disabled ? 'true' : undefined}
-        data-dkf-shake={shakeParity}
-        className={[
-          'dkf-input-shell',
-          'dkf-field',
-          size === 'sm' ? 'dkf-field--sm' : size === 'lg' ? 'dkf-field--lg' : null,
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        size={size}
+        invalid={fieldCtrl.invalid}
+        disabled={fieldCtrl.disabled}
+        shakeParity={shakeParity}
       >
         <span className="dkf-field__icon" aria-hidden="true">
           {leadingIcon ?? <Search size={15} />}
@@ -223,15 +236,15 @@ export function Autocomplete({
             assignRef(externalInputRef, node)
           }}
           id={fieldCtrl.id}
+          required={fieldCtrl.required || undefined}
           aria-label={ariaLabel ?? placeholder ?? messages.searchPlaceholder}
           aria-invalid={fieldCtrl.invalid || undefined}
+          aria-required={fieldCtrl.required || undefined}
           aria-describedby={fieldCtrl.ariaDescribedBy}
           placeholder={placeholder ?? messages.searchPlaceholder}
           data-testid={testId}
           className="dkf-field__input"
-          onCompositionEnd={() => {
-            compositionEndedAtRef.current = performance.now()
-          }}
+          onCompositionEnd={ime.onCompositionEnd}
           onKeyDown={handleKeyDown}
         />
         {loading ? (
@@ -252,52 +265,62 @@ export function Autocomplete({
         ) : shortcutHint ? (
           <Kbd>{shortcutHint}</Kbd>
         ) : null}
-        <span className="dkf-field__stripe" aria-hidden="true" />
-      </div>
+      </InputShell>
 
-      {hasAnySuggestions || emptyText ? (
-        <BaseAutocomplete.Portal>
-          <BaseAutocomplete.Positioner
-            anchor={anchorRef}
-            side="bottom"
-            align="start"
-            sideOffset={6}
-            collisionPadding={16}
-            style={{ zIndex: 'var(--dkf-z-popover)' }}
+      <BaseAutocomplete.Portal>
+        <BaseAutocomplete.Positioner
+          anchor={anchorRef}
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          collisionPadding={16}
+          style={{ zIndex: 'var(--dkf-z-popover)' }}
+        >
+          <BaseAutocomplete.Popup
+            data-testid={`${testId}-popup`}
+            className="dkf-acrylic dkf-acrylic--radius-md dkf-select-popup"
           >
-            <BaseAutocomplete.Popup
-              data-testid={`${testId}-popup`}
-              className="dkf-acrylic dkf-acrylic--radius-md dkf-select-popup"
-            >
-              <ScrollArea maxHeight={280}>
-                {!loading && emptyText ? (
-                  <BaseAutocomplete.Empty className="dkf-combobox__empty">
-                    {emptyText}
-                  </BaseAutocomplete.Empty>
-                ) : null}
-                <BaseAutocomplete.List>
-                  {groups && groups.some(g => g.items.length > 0)
-                    ? (group: { value: string; items: readonly AutocompleteSuggestion[] }) => (
-                        <BaseAutocomplete.Group key={group.value} items={group.items}>
-                          <div className="dkf-option-group-header">
-                            <BaseAutocomplete.GroupLabel className="dkf-option-group-label">
-                              {group.value}
-                            </BaseAutocomplete.GroupLabel>
-                            {groupHeaderActions.get(group.value)}
-                          </div>
-                          <BaseAutocomplete.Collection>
-                            {(item: AutocompleteSuggestion) => renderItem(item)}
-                          </BaseAutocomplete.Collection>
-                        </BaseAutocomplete.Group>
-                      )
-                    : (item: AutocompleteSuggestion) => renderItem(item)}
-                </BaseAutocomplete.List>
-              </ScrollArea>
-              <BaseAutocomplete.Status className="dkf-sr-only" />
-            </BaseAutocomplete.Popup>
-          </BaseAutocomplete.Positioner>
-        </BaseAutocomplete.Portal>
-      ) : null}
+            <ScrollArea maxHeight={280}>
+              {frozenPopup.loading ? (
+                <div className="dkf-combobox__empty" data-testid={`${testId}-loading`}>
+                  <Loader2
+                    size={15}
+                    style={{
+                      animation: 'dkf-spin 0.75s linear infinite',
+                      display: 'inline-block',
+                      marginInlineEnd: '6px',
+                      verticalAlign: '-2px',
+                    }}
+                  />
+                  <span>{messages.loading}</span>
+                </div>
+              ) : (
+                <BaseAutocomplete.Empty className="dkf-combobox__empty">
+                  {frozenPopup.emptyText ?? messages.noMatches}
+                </BaseAutocomplete.Empty>
+              )}
+              <BaseAutocomplete.List>
+                {frozenPopup.groups && frozenPopup.groups.some(g => g.items.length > 0)
+                  ? (group: { value: string; items: readonly AutocompleteSuggestion[] }) => (
+                      <BaseAutocomplete.Group key={group.value} items={group.items}>
+                        <div className="dkf-option-group-header">
+                          <BaseAutocomplete.GroupLabel className="dkf-option-group-label">
+                            {group.value}
+                          </BaseAutocomplete.GroupLabel>
+                          {frozenPopup.groupHeaderActions.get(group.value)}
+                        </div>
+                        <BaseAutocomplete.Collection>
+                          {(item: AutocompleteSuggestion) => renderItem(item)}
+                        </BaseAutocomplete.Collection>
+                      </BaseAutocomplete.Group>
+                    )
+                  : (item: AutocompleteSuggestion) => renderItem(item)}
+              </BaseAutocomplete.List>
+            </ScrollArea>
+            <BaseAutocomplete.Status className="dkf-sr-only" />
+          </BaseAutocomplete.Popup>
+        </BaseAutocomplete.Positioner>
+      </BaseAutocomplete.Portal>
     </BaseAutocomplete.Root>
   )
 }

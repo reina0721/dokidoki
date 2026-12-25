@@ -1,7 +1,7 @@
 import { ArrowUp } from 'lucide-react'
 import { useRef, type KeyboardEvent } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { isElementRtl, type ControlSize } from '../control-contract.ts'
+import { isElementRtl, useDesignSystemMessages, type ControlSize } from '../control-contract.ts'
 
 export type SortDirection = 'asc' | 'desc'
 
@@ -27,7 +27,7 @@ export interface SortControlProps<T extends string = string> {
  * KIRAKIRA-Cerasus `Sort.vue`-inspired borderless sort bar:
  * - Aligned to `32px (sm) / 38px (md)` toolbar height grid.
  * - Active sort pill displays a 3px left accent indicator; clicking flips `desc` ↔ `asc` with 180° arrow rotation.
- * - Supports roving keyboard `ArrowLeft / ArrowRight` navigation.
+ * - Supports roving keyboard `ArrowLeft / ArrowRight / Home / End` navigation.
  */
 export function SortControl<T extends string = string>({
   options,
@@ -36,9 +36,10 @@ export function SortControl<T extends string = string>({
   onSortChange,
   size = 'sm',
   disabled = false,
-  ariaLabel = 'Sort order',
+  ariaLabel,
   testId,
 }: SortControlProps<T>) {
+  const messages = useDesignSystemMessages()
   const groupRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
@@ -62,6 +63,20 @@ export function SortControl<T extends string = string>({
         onSortChange(prev.id, prev.defaultOrder ?? 'desc')
         itemRefs.current[prev.id]?.focus()
       }
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      const first = options[0]
+      if (first) {
+        onSortChange(first.id, first.defaultOrder ?? 'desc')
+        itemRefs.current[first.id]?.focus()
+      }
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      const last = options[options.length - 1]
+      if (last) {
+        onSortChange(last.id, last.defaultOrder ?? 'desc')
+        itemRefs.current[last.id]?.focus()
+      }
     }
   }
 
@@ -69,7 +84,7 @@ export function SortControl<T extends string = string>({
     <div
       ref={groupRef}
       role="group"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? messages.sortOrderLabel}
       data-testid={testId}
       className={['dkf-sort-control', size === 'md' ? 'dkf-sort-control--md' : null]
         .filter(Boolean)

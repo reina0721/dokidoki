@@ -12,11 +12,14 @@ import { rippleProps } from '../../motion/ripple.ts'
 import {
   useDesignSystemMessages,
   useFieldControl,
+  useImeGuard,
+  useRetainedOverlayValue,
   useValidationShake,
   type ControlSize,
 } from '../control-contract.ts'
 import { Tag } from '../display/Tag.tsx'
 import { ScrollArea } from '../navigation/ScrollArea.tsx'
+import { InputShell } from './InputShell.tsx'
 
 export interface TagInputProps {
   readonly id?: string
@@ -30,6 +33,7 @@ export interface TagInputProps {
   readonly invalid?: boolean
   readonly shakeTrigger?: number
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly removeTagLabel?: string
   readonly ariaLabel?: string
   readonly testId?: string
@@ -58,15 +62,18 @@ export function TagInput({
   invalid: propInvalid,
   shakeTrigger = 0,
   disabled: propDisabled,
+  required: propRequired,
   removeTagLabel,
-  ariaLabel = 'Tag input',
+  ariaLabel,
   testId = 'tag-input',
 }: TagInputProps) {
   const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.tagInputLabel
   const fieldCtrl = useFieldControl({
     id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
   const isDisabled = fieldCtrl.disabled
   const { shakeParity, triggerShake } = useValidationShake(shakeTrigger)
@@ -80,9 +87,15 @@ export function TagInput({
 
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const compositionEndedAtRef = useRef(-1000)
+  const ime = useImeGuard()
   const duplicateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const freshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (tags.length >= maxTags) {
+      setFocused(false)
+    }
+  }, [maxTags, tags.length])
 
   useEffect(() => {
     return () => {
@@ -151,19 +164,11 @@ export function TagInput({
   }
 
   const showSuggestions = focused && !suggestionsDismissed && !isDisabled && filteredSuggestions.length > 0
-  const [retainedSuggestions, setRetainedSuggestions] = useState<readonly string[]>([])
-  const suggestionsMatch =
-    retainedSuggestions.length === filteredSuggestions.length &&
-    retainedSuggestions.every((item, idx) => item === filteredSuggestions[idx])
-  if (showSuggestions && !suggestionsMatch) {
-    setRetainedSuggestions(filteredSuggestions)
-  }
-  const renderedSuggestions = showSuggestions ? filteredSuggestions : retainedSuggestions
+  const { value: renderedSuggestions, clearRetained: clearRetainedSuggestions } =
+    useRetainedOverlayValue(showSuggestions, filteredSuggestions)
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
-    const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < 16
-    if (nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme) return
+    if (ime.isImeEvent(event)) return
 
     if (showSuggestions) {
       if (event.key === 'ArrowDown') {
@@ -202,19 +207,14 @@ export function TagInput({
 
   return (
     <div className="dkf-tag-input-wrap">
-      <div
+      <InputShell
         ref={anchorRef}
-        data-testid={testId}
-        data-invalid={fieldCtrl.invalid ? 'true' : undefined}
-        data-disabled={isDisabled ? 'true' : undefined}
-        data-dkf-shake={shakeParity}
-        className={[
-          'dkf-input-shell',
-          'dkf-tag-input',
-          size === 'sm' ? 'dkf-tag-input--sm' : size === 'lg' ? 'dkf-tag-input--lg' : null,
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        baseClass="dkf-tag-input"
+        size={size}
+        invalid={fieldCtrl.invalid}
+        disabled={isDisabled}
+        shakeParity={shakeParity}
+        testId={testId}
         onClick={e => {
           if (!isDisabled && e.target === e.currentTarget) {
             inputRef.current?.focus()
@@ -259,9 +259,11 @@ export function TagInput({
             type="text"
             value={draft}
             disabled={isDisabled}
+            required={fieldCtrl.required && tags.length === 0 ? true : undefined}
             placeholder={tags.length === 0 ? (placeholder ?? messages.tagPlaceholder) : ''}
-            aria-label={ariaLabel}
+            aria-label={resolvedAriaLabel}
             aria-invalid={fieldCtrl.invalid || undefined}
+            aria-required={fieldCtrl.required || undefined}
             aria-describedby={fieldCtrl.ariaDescribedBy}
             data-testid={`${testId}-entry`}
             className="dkf-tag-input__entry"
@@ -274,9 +276,7 @@ export function TagInput({
               setSuggestionsDismissed(false)
             }}
             onPaste={handlePaste}
-            onCompositionEnd={() => {
-              compositionEndedAtRef.current = performance.now()
-            }}
+            onCompositionEnd={ime.onCompositionEnd}
             onKeyDown={handleKeyDown}
             onBlur={() => {
               setFocused(false)
@@ -284,8 +284,7 @@ export function TagInput({
             }}
           />
         ) : null}
-        <span className="dkf-field__stripe" aria-hidden="true" />
-      </div>
+      </InputShell>
 
       <BasePopover.Root
         open={showSuggestions}
@@ -294,7 +293,7 @@ export function TagInput({
           if (!next) setSuggestionsDismissed(true)
         }}
         onOpenChangeComplete={next => {
-          if (!next) setRetainedSuggestions([])
+          if (!next) clearRetainedSuggestions()
         }}
       >
         <BasePopover.Portal>

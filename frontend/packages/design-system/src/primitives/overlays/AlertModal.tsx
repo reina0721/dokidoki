@@ -63,7 +63,7 @@ export function AlertModal({
   onOpenChangeComplete,
   severity = 'info',
   dismissible,
-  title = 'DokiDoki 提示您',
+  title,
   description,
   acknowledgeLabel,
   footerStart,
@@ -72,11 +72,12 @@ export function AlertModal({
   const messages = useDesignSystemMessages()
   const ackRef = useRef<HTMLButtonElement>(null)
   const resolvedDismissible = dismissible ?? (severity === 'info' || severity === 'success')
+  const resolvedTitle = title ?? messages.alertTitle
 
   const { value: display, clearRetained } = useRetainedOverlayValue(open, {
     severity,
     dismissible: resolvedDismissible,
-    title,
+    title: resolvedTitle,
     description,
     acknowledgeLabel,
     footerStart,

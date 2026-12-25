@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { isElementRtl } from '../control-contract.ts'
+import { isElementRtl, LabelReserve } from '../control-contract.ts'
 
 export interface TabBarItem<T extends string = string> {
   readonly id: T
@@ -73,8 +73,12 @@ export function TabBar<T extends string = string>({
       setOverflowState('none')
       return
     }
-    const hasLeft = rail.scrollLeft > 3
-    const hasRight = rail.scrollLeft < maxScroll - 3
+    const rtl = isElementRtl(rail)
+    const offset = Math.abs(rail.scrollLeft)
+    const hasStart = offset > 3
+    const hasEnd = offset < maxScroll - 3
+    const hasLeft = rtl ? hasEnd : hasStart
+    const hasRight = rtl ? hasStart : hasEnd
     setOverflowState(
       hasLeft && hasRight ? 'both' : hasLeft ? 'left' : hasRight ? 'right' : 'none',
     )
@@ -130,18 +134,40 @@ export function TabBar<T extends string = string>({
     const rail = railRef.current
     const activeEl = itemRefs.current[value]
     if (!rail || !activeEl || rail.scrollWidth <= rail.clientWidth + 2) return
-    const targetScroll = activeEl.offsetLeft - (rail.clientWidth - activeEl.offsetWidth) / 2
+    const rtl = isElementRtl(rail)
+    const maxScroll = rail.scrollWidth - rail.clientWidth
     if (typeof rail.scrollTo === 'function') {
-      rail.scrollTo({ left: Math.max(0, targetScroll), behavior: 'smooth' })
+      if (rtl) {
+        const distFromRight = rail.scrollWidth - (activeEl.offsetLeft + activeEl.offsetWidth)
+        const desiredDist = Math.max(
+          0,
+          Math.min(maxScroll, distFromRight - (rail.clientWidth - activeEl.offsetWidth) / 2),
+        )
+        rail.scrollTo({ left: -desiredDist, behavior: 'smooth' })
+      } else {
+        const targetScroll = activeEl.offsetLeft - (rail.clientWidth - activeEl.offsetWidth) / 2
+        rail.scrollTo({ left: Math.max(0, Math.min(maxScroll, targetScroll)), behavior: 'smooth' })
+      }
     }
   }, [orientation, value])
 
   useEffect(() => {
-    if (!railRef.current || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => measure())
-    ro.observe(railRef.current)
-    return () => ro.disconnect()
-  }, [measure])
+    if (!railRef.current) return
+    let active = true
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null
+    ro?.observe(railRef.current)
+    for (const el of Object.values(itemRefs.current)) {
+      if (el) ro?.observe(el)
+    }
+    void document.fonts?.ready?.then(() => {
+      if (active) measure()
+    })
+    return () => {
+      active = false
+      ro?.disconnect()
+    }
+  }, [items, measure])
 
   const handleSelect = (nextId: T) => {
     if (nextId === value) return
@@ -215,17 +241,12 @@ export function TabBar<T extends string = string>({
             disabled={item.disabled}
             aria-selected={selected}
             aria-controls={getPanelId ? getPanelId(item.id) : undefined}
-            data-testid={`tab-item-${item.id}`}
+            data-testid={testId ? `${testId}-${item.id}` : `tab-item-${item.id}`}
             className="dkf-tab-item"
             onClick={() => handleSelect(item.id)}
           >
             {item.icon}
-            <span className="dkf-label-reserve">
-              <span className="dkf-label-reserve__text">{item.label}</span>
-              <span aria-hidden="true" className="dkf-label-reserve__sizer">
-                {item.label}
-              </span>
-            </span>
+            <LabelReserve>{item.label}</LabelReserve>
             {item.badge !== undefined ? <span className="dkf-tab-item__badge">{item.badge}</span> : null}
           </button>
         )

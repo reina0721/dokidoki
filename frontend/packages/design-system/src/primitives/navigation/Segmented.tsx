@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { isElementRtl, type ControlSize } from '../control-contract.ts'
+import { isElementRtl, LabelReserve, type ControlSize } from '../control-contract.ts'
 
 export type SegmentedVariant = 'recessed' | 'surface' | 'soft' | 'glass'
 
@@ -580,7 +580,7 @@ export function Segmented<T extends string = string>({
           >
             <span className="dkf-segmented__item-inner">
               {option.icon}
-              {option.label ? <span>{option.label}</span> : null}
+              {option.label ? <LabelReserve>{option.label}</LabelReserve> : null}
             </span>
           </button>
         )
@@ -604,7 +604,7 @@ export function Segmented<T extends string = string>({
               >
                 <span className="dkf-segmented__item-inner">
                   {option.icon}
-                  {option.label ? <span>{option.label}</span> : null}
+                  {option.label ? <LabelReserve>{option.label}</LabelReserve> : null}
                 </span>
               </span>
             )

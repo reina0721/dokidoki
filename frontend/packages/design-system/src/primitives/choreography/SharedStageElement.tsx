@@ -1,6 +1,5 @@
-import { ViewTransition, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react'
-import { isReducedMotionPreferred } from '../../motion/ripple.ts'
-import { useDesignSystemRuntime } from '../control-contract.ts'
+import { ViewTransition, useEffect, useId, useLayoutEffect, type ReactNode } from 'react'
+import { useViewTransitionBypass } from '../control-contract.ts'
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 const activeSharedElementOwners = new Map<string, string>()
@@ -18,47 +17,50 @@ export interface SharedStageElementProps {
 
 /**
  * Cross-route & card-to-detail shared-element transition primitive powered by React 19.3 `<ViewTransition>`:
- * - Enforces runtime key uniqueness atomically via `useLayoutEffect` ownership before paint so two
- *   simultaneously mounted nodes NEVER commit duplicate `<ViewTransition name="...">` tags.
+ * - Claims unique ownership synchronously on initial render (with layout-effect unmount cleanup) so
+ *   React 19 `startTransition` first commits pair immediately while duplicate mounted keys yield safely.
  * - Automatically bypasses synthetic ViewTransition snapshots during browser `popstate` / back-swipe
- *   gestures via `DesignSystemProvider`'s `runtime.shouldBypassViewTransition()` hook.
+ *   gestures or reduced-motion via `useViewTransitionBypass()`.
  */
 export function SharedStageElement({
   sharedKey,
   disabled = false,
   children,
 }: SharedStageElementProps) {
-  const runtime = useDesignSystemRuntime()
+  const bypassViewTransition = useViewTransitionBypass()
   const ownerId = useId()
   const safeName = sanitizeSharedKey(sharedKey)
-  const [ownsName, setOwnsName] = useState(false)
+
+  let ownsName = false
+  if (!disabled && !bypassViewTransition) {
+    const existing = activeSharedElementOwners.get(safeName)
+    if (!existing || existing === ownerId) {
+      if (typeof window !== 'undefined') {
+        activeSharedElementOwners.set(safeName, ownerId)
+      }
+      ownsName = true
+    }
+  }
 
   useIsomorphicLayoutEffect(() => {
-    if (disabled) {
-      setOwnsName(false)
+    if (disabled || bypassViewTransition) {
+      if (activeSharedElementOwners.get(safeName) === ownerId) {
+        activeSharedElementOwners.delete(safeName)
+      }
       return undefined
     }
     const existing = activeSharedElementOwners.get(safeName)
     if (!existing || existing === ownerId) {
       activeSharedElementOwners.set(safeName, ownerId)
-      setOwnsName(true)
-    } else {
-      setOwnsName(false)
     }
     return () => {
       if (activeSharedElementOwners.get(safeName) === ownerId) {
         activeSharedElementOwners.delete(safeName)
       }
     }
-  }, [disabled, ownerId, safeName])
+  }, [bypassViewTransition, disabled, ownerId, safeName])
 
-  const bypassed =
-    disabled ||
-    !ownsName ||
-    Boolean(runtime.shouldBypassViewTransition?.()) ||
-    (typeof document !== 'undefined' && isReducedMotionPreferred(document))
-
-  if (bypassed) {
+  if (disabled || bypassViewTransition || !ownsName) {
     return <>{children}</>
   }
 

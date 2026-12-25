@@ -5,6 +5,7 @@ import { useDesignSystemMessages, type ControlSize } from '../control-contract.t
 
 export interface InputShellProps {
   readonly ref?: Ref<HTMLDivElement>
+  readonly baseClass?: string
   readonly size?: ControlSize
   readonly invalid?: boolean
   readonly disabled?: boolean
@@ -22,6 +23,7 @@ export interface InputShellProps {
  */
 export function InputShell({
   ref,
+  baseClass = 'dkf-field',
   size = 'md',
   invalid = false,
   disabled = false,
@@ -41,8 +43,8 @@ export function InputShell({
       onClick={onClick}
       className={[
         'dkf-input-shell',
-        'dkf-field',
-        size === 'sm' ? 'dkf-field--sm' : size === 'lg' ? 'dkf-field--lg' : null,
+        baseClass,
+        size === 'sm' ? `${baseClass}--sm` : size === 'lg' ? `${baseClass}--lg` : null,
         className,
       ]
         .filter(Boolean)

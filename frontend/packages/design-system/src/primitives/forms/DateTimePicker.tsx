@@ -117,6 +117,7 @@ export interface TimecodePickerProps {
   readonly invalid?: boolean
   readonly shakeTrigger?: number
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
@@ -137,6 +138,7 @@ export function TimecodePicker({
   invalid: propInvalid,
   shakeTrigger = 0,
   disabled: propDisabled,
+  required: propRequired,
   ariaLabel,
   testId = 'timecode-picker',
 }: TimecodePickerProps) {
@@ -145,6 +147,7 @@ export function TimecodePicker({
     id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
   const { shakeParity } = useValidationShake(shakeTrigger)
   const [open, setOpen] = useState(false)
@@ -197,8 +200,9 @@ export function TimecodePicker({
           id={fieldCtrl.id}
           type="button"
           disabled={fieldCtrl.disabled}
-          aria-label={ariaLabel ?? (mode === 'clock' ? 'Clock time' : 'Media timecode')}
+          aria-label={ariaLabel ?? (mode === 'clock' ? messages.clockTimeLabel : messages.mediaTimecodeLabel)}
           aria-invalid={fieldCtrl.invalid || undefined}
+          aria-required={fieldCtrl.required || undefined}
           aria-describedby={fieldCtrl.ariaDescribedBy}
           data-invalid={fieldCtrl.invalid ? 'true' : undefined}
           data-dkf-shake={shakeParity}
@@ -291,6 +295,7 @@ export interface DatePickerProps {
   readonly invalid?: boolean
   readonly shakeTrigger?: number
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly ariaLabel?: string
   readonly testId?: string
 }
@@ -352,14 +357,17 @@ export function DatePicker({
   invalid: propInvalid,
   shakeTrigger = 0,
   disabled: propDisabled,
-  ariaLabel = 'Date picker',
+  required: propRequired,
+  ariaLabel,
   testId = 'date-picker',
 }: DatePickerProps) {
   const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.datePickerLabel
   const fieldCtrl = useFieldControl({
     id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
   const { shakeParity } = useValidationShake(shakeTrigger)
   const [open, setOpen] = useState(false)
@@ -449,8 +457,9 @@ export function DatePicker({
           id={fieldCtrl.id}
           type="button"
           disabled={fieldCtrl.disabled}
-          aria-label={ariaLabel}
+          aria-label={resolvedAriaLabel}
           aria-invalid={fieldCtrl.invalid || undefined}
+          aria-required={fieldCtrl.required || undefined}
           aria-describedby={fieldCtrl.ariaDescribedBy}
           data-invalid={fieldCtrl.invalid ? 'true' : undefined}
           data-dkf-shake={shakeParity}
@@ -498,13 +507,13 @@ export function DatePicker({
           <Segmented
             variant="surface"
             size="sm"
-            ariaLabel="Date picker mode"
+            ariaLabel={messages.datePickerModeLabel}
             value={pickerView}
             onValueChange={setPickerView}
             testId={`${testId}-view-mode`}
             options={[
-              { id: 'calendar', label: '日历' },
-              { id: 'wheel', label: '滚轮' },
+              { id: 'calendar', label: messages.calendarView },
+              { id: 'wheel', label: messages.wheelView },
             ]}
           />
         </div>

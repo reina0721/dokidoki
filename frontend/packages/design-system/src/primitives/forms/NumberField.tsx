@@ -20,6 +20,7 @@ export interface NumberFieldProps {
   readonly invalid?: boolean
   readonly shakeTrigger?: number
   readonly disabled?: boolean
+  readonly required?: boolean
   readonly prefix?: string
   readonly ariaLabel?: string
   readonly decrementLabel?: string
@@ -45,18 +46,21 @@ export function NumberField({
   invalid: propInvalid,
   shakeTrigger = 0,
   disabled: propDisabled,
+  required: propRequired,
   prefix,
-  ariaLabel = 'Number input',
+  ariaLabel,
   decrementLabel,
   incrementLabel,
   compact = false,
   testId = 'number-field',
 }: NumberFieldProps) {
   const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.numberInputLabel
   const fieldCtrl = useFieldControl({
     id: propId,
     invalid: propInvalid,
     disabled: propDisabled,
+    required: propRequired,
   })
   const { shakeParity } = useValidationShake(shakeTrigger)
   const stepBtnSize = size === 'lg' ? 'sm' : 'xs'
@@ -103,6 +107,7 @@ export function NumberField({
       max={max}
       step={step}
       disabled={fieldCtrl.disabled}
+      required={fieldCtrl.required || undefined}
       data-testid={testId}
     >
       <BaseNumberField.Group
@@ -151,8 +156,9 @@ export function NumberField({
             inputElRef.current = el
             fieldCtrl.bindFocusTarget(el)
           }}
-          aria-label={ariaLabel}
+          aria-label={resolvedAriaLabel}
           aria-invalid={fieldCtrl.invalid || undefined}
+          aria-required={fieldCtrl.required || undefined}
           aria-describedby={fieldCtrl.ariaDescribedBy}
           className="dkf-number-field__input"
           onKeyDown={e => {

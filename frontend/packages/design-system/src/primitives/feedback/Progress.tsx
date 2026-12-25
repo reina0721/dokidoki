@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useDesignSystemMessages } from '../control-contract.ts'
 
 export type ProgressTone = 'accent' | 'success' | 'warning' | 'danger'
 
@@ -27,9 +28,11 @@ export function ProgressBar({
   height = 4,
   tone = 'accent',
   showValueLabel = false,
-  ariaLabel = 'Progress',
+  ariaLabel,
   testId = 'progress-bar',
 }: ProgressBarProps) {
+  const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.progressLabel
   const safeMax = Math.max(1, max)
   const indeterminate = value === undefined || value === null || Number.isNaN(value)
   const clamped = indeterminate ? 0 : clamp(value, 0, safeMax)
@@ -46,7 +49,7 @@ export function ProgressBar({
     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%' }}>
       <div
         role="progressbar"
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
         aria-valuemin={0}
         aria-valuemax={safeMax}
         aria-valuenow={indeterminate ? undefined : Math.round(clamped)}
@@ -120,10 +123,12 @@ export function ProgressRing({
   thickness = 4,
   tone = 'accent',
   showTrack = true,
-  ariaLabel = 'Progress',
+  ariaLabel,
   testId = 'progress-ring',
   children,
 }: ProgressRingProps) {
+  const messages = useDesignSystemMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.progressLabel
   const safeSize = Math.max(16, size)
   const safeThickness = Math.max(1.5, Math.min(safeSize / 2.4, thickness))
   const safeMax = Math.max(1, max)
@@ -138,7 +143,7 @@ export function ProgressRing({
   return (
     <div
       role="progressbar"
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
       aria-valuemin={0}
       aria-valuemax={safeMax}
       aria-valuenow={indeterminate ? undefined : Math.round(clamped)}

@@ -4,7 +4,7 @@ import path from 'node:path';
 const colocatedDocRe = /^(?:README(?:_en)?\.md|AGENTS\.md|(?:console|frontend|dev-scaffold(?:\/win)?)\/README\.md|(?:console|frontend)\/AGENTS\.md|console\/(?:domains|platform|ui|sdk)\/[a-z0-9-]+\/README\.md|frontend\/(?:packages\/(?:[a-z0-9-]+|domains\/[a-z0-9-]+)|apps\/[a-z0-9-]+)\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/extensions\/(?:(?:system|platform|integrations)\/[a-z0-9-]+|domains\/[a-z0-9-]+\/[a-z0-9-]+)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
 const domainLeafReadmeRe = /^backend\/extensions\/domains\/[a-z0-9-]+\/[a-z0-9-]+\/README\.md$/;
 const backendDocRe = /^(?:backend|console|frontend)\/docs\/(?:README\.md|(?:architecture|specs|guides|plans|changelog)\/[a-z0-9][a-z0-9-]*\.md|changelog\/(?:adr|upgrades|postmortem)\/[a-z0-9][a-z0-9-]*\.md)$/;
-const agentAssetRe = /^\.agents\/(?:templates\/AGENTS\.md|skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:SKILL\.md|(?:references|templates)\/[a-z0-9][a-z0-9-]*\.md))$/;
+const agentAssetRe = /^\.agents\/(?:templates\/AGENTS\.md|hooks\/README\.md|agents\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.md|\/agent\.md)|skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:SKILL\.md|(?:references|templates)\/[a-z0-9][a-z0-9-]*\.md))$/;
 
 const entryFacadeRe = /^(?:README(?:_en)?\.md|(?:backend|frontend|console|dev-scaffold)\/README\.md)$/;
 const datedPlanRe = /^backend\/docs\/plans\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/;
@@ -128,6 +128,30 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
       issues.push({ from: relPath, line: 1, reason: 'invalid-skill-frontmatter' });
     } else if (name !== dirName) {
       issues.push({ from: relPath, line: 2, reason: 'skill-name-mismatch', fragment: name });
+    }
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const m = legacyScriptRefRe.exec(lines[i]);
+      if (m) {
+        issues.push({ from: relPath, line: i + 1, reason: 'legacy-script-reference', fragment: m[0] });
+      }
+    }
+    return issues;
+  }
+
+  // 3b. Custom subagent markdown (.agents/agents/<name>.md or .agents/agents/<name>/agent.md) frontmatter & legacy script check.
+  const customAgentMatch = /^\.agents\/agents\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.md|\/agent\.md)$/.exec(relPath);
+  if (customAgentMatch) {
+    const expectedName = customAgentMatch[1];
+    const fm = parseFrontmatter(text, options.parseYaml);
+    const name = fm && typeof fm.name === 'string' ? fm.name.trim() : '';
+    const desc = fm && typeof fm.description === 'string' ? fm.description.trim() : '';
+    const validSubagentFlag = !fm || fm.subagent === undefined || typeof fm.subagent === 'boolean';
+    const validMainAgentFlag = !fm || fm.mainAgent === undefined || typeof fm.mainAgent === 'boolean';
+    if (!name || desc.length < 20 || !validSubagentFlag || !validMainAgentFlag) {
+      issues.push({ from: relPath, line: 1, reason: 'invalid-agent-frontmatter' });
+    } else if (name !== expectedName) {
+      issues.push({ from: relPath, line: 2, reason: 'agent-name-mismatch', fragment: name });
     }
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {

@@ -190,8 +190,8 @@ export function SkeletonSpotlightStage({
           <Skeleton width={68} height={14} waveIndex={waveIndex} />
         </div>
         <div className="dkf-skel-row" style={{ marginTop: '4px' }}>
-          <Skeleton width={116} height={36} radius="var(--dkf-radius-pill)" waveIndex={waveIndex} />
-          <Skeleton width={92} height={36} radius="var(--dkf-radius-pill)" waveIndex={waveIndex} />
+          <Skeleton width={116} height={38} radius="var(--dkf-radius-pill)" waveIndex={waveIndex} />
+          <Skeleton width={92} height={38} radius="var(--dkf-radius-pill)" waveIndex={waveIndex} />
         </div>
       </div>
     </div>
@@ -276,8 +276,8 @@ export function SkeletonCreatorHero({
               <Skeleton width="74%" height={13} waveIndex={waveIndex} />
             </div>
             <div className="dkf-skel-row">
-              <Skeleton width={92} height={36} radius="var(--dkf-radius-pill)" waveIndex={waveIndex} />
-              <Skeleton width={36} height={36} circle waveIndex={waveIndex} />
+              <Skeleton width={92} height={38} radius="var(--dkf-radius-pill)" waveIndex={waveIndex} />
+              <Skeleton width={38} height={38} circle waveIndex={waveIndex} />
             </div>
           </div>
           <div className="dkf-skel-row">

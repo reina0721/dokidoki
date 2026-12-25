@@ -8,12 +8,16 @@ import {
   useMemo,
   useRef,
   useState,
+  type AriaAttributes,
   type CSSProperties,
   type MouseEventHandler,
   type ReactNode,
   type Ref,
 } from 'react'
-import { ensureDocumentRippleDelegation } from '../motion/ripple.ts'
+import {
+  ensureDocumentRippleDelegation,
+  isReducedMotionPreferred,
+} from '../motion/ripple.ts'
 
 export type ControlSize = 'sm' | 'md' | 'lg'
 
@@ -32,16 +36,21 @@ export function DirectionProvider({ direction, children }: DirectionProviderProp
 }
 
 export interface DesignSystemLinkRenderProps {
+  readonly id?: string
+  readonly title?: string
   readonly href: string
   readonly target?: string
   readonly rel?: string
   readonly className?: string
   readonly style?: CSSProperties
   readonly onClick?: MouseEventHandler<HTMLAnchorElement>
+  readonly 'aria-label'?: string
   readonly 'aria-disabled'?: boolean
-  readonly 'aria-current'?: 'page' | 'step' | 'location' | 'date' | 'time' | boolean
+  readonly 'aria-busy'?: boolean
+  readonly 'aria-current'?: AriaAttributes['aria-current']
   readonly tabIndex?: number
   readonly 'data-testid'?: string
+  readonly 'data-loading'?: string
   readonly 'data-dkf-ripple'?: string
   readonly 'data-dkf-ripple-host'?: string
   readonly 'data-dkf-ripple-tone'?: string
@@ -168,6 +177,58 @@ export interface DesignSystemMessages {
   readonly errorVersionSkewTitle: string
   readonly errorVersionSkewDesc: string
   readonly errorReloadApp: string
+  readonly alertTitle: string
+  readonly calendarView: string
+  readonly wheelView: string
+  readonly datePickerLabel: string
+  readonly datePickerModeLabel: string
+  readonly clockTimeLabel: string
+  readonly mediaTimecodeLabel: string
+  readonly commentPlaceholder: string
+  readonly commentModeLabel: string
+  readonly commentDefaultText: string
+  readonly commentBoldText: string
+  readonly commentItalicText: string
+  readonly commentStrikeText: string
+  readonly commentSpoilerText: string
+  readonly selectPlaceholder: string
+  readonly comboboxLabel: string
+  readonly checkboxLabel: string
+  readonly selectableCardLabel: string
+  readonly toggleSwitchLabel: string
+  readonly sliderLabel: string
+  readonly sliderRangeStart: string
+  readonly sliderRangeEnd: string
+  readonly verificationCodeLabel: string
+  readonly tagInputLabel: string
+  readonly numberInputLabel: string
+  readonly selectedFileLabel: string
+  readonly breadcrumbLabel: string
+  readonly sortOrderLabel: string
+  readonly kaomojiCategoriesLabel: string
+  readonly progressLabel: string
+  readonly tagDefaultPlaceholder: string
+  readonly editTagLabel: string
+  readonly colorPlaneLabel: string
+  readonly colorHueLabel: string
+  readonly colorOpacityLabel: string
+  readonly colorModelLabel: string
+  readonly colorRedLabel: string
+  readonly colorGreenLabel: string
+  readonly colorBlueLabel: string
+  readonly colorHueDegLabel: string
+  readonly colorSaturationLabel: string
+  readonly colorLightnessLabel: string
+  readonly colorBrightnessLabel: string
+  readonly colorHexLabel: string
+  readonly cropSourceAlt: string
+  readonly cropBoxLabel: string
+  readonly cropAspectLabel: string
+  readonly cropZoomLabel: string
+  readonly cropAspectAvatar: string
+  readonly cropAspectCover: string
+  readonly cropAspectBanner: string
+  readonly cropAspectFree: string
 }
 
 export const DEFAULT_DESIGN_SYSTEM_MESSAGES: DesignSystemMessages = {
@@ -246,6 +307,58 @@ export const DEFAULT_DESIGN_SYSTEM_MESSAGES: DesignSystemMessages = {
   errorVersionSkewTitle: '检测到舞台已发布新版本',
   errorVersionSkewDesc: '页面资源已完成更新，轻点刷新即可平滑续接当前浏览位置',
   errorReloadApp: '立即刷新继续',
+  alertTitle: 'DokiDoki 提示您',
+  calendarView: '日历',
+  wheelView: '滚轮',
+  datePickerLabel: '日期选择器',
+  datePickerModeLabel: '日期选择模式',
+  clockTimeLabel: '时钟时间',
+  mediaTimecodeLabel: '媒体时间码',
+  commentPlaceholder: '写下你的高能评论、分镜考据或时间点打卡⋯⋯',
+  commentModeLabel: '评论编辑模式',
+  commentDefaultText: '文本',
+  commentBoldText: '重点',
+  commentItalicText: '斜体',
+  commentStrikeText: '划掉',
+  commentSpoilerText: '剧透内容',
+  selectPlaceholder: '请选择⋯⋯',
+  comboboxLabel: '组合选择器',
+  checkboxLabel: '复选框',
+  selectableCardLabel: '可选卡片',
+  toggleSwitchLabel: '切换开关',
+  sliderLabel: '滑动调节',
+  sliderRangeStart: '范围起点',
+  sliderRangeEnd: '范围终点',
+  verificationCodeLabel: '验证码',
+  tagInputLabel: '标签输入',
+  numberInputLabel: '数值输入',
+  selectedFileLabel: '已选文件',
+  breadcrumbLabel: '面包屑导航',
+  sortOrderLabel: '排序方式',
+  kaomojiCategoriesLabel: '颜文字与表情分类',
+  progressLabel: '进度',
+  tagDefaultPlaceholder: '标签⋯⋯',
+  editTagLabel: '编辑标签',
+  colorPlaneLabel: '饱和度与明度平面',
+  colorHueLabel: '色相',
+  colorOpacityLabel: '不透明度',
+  colorModelLabel: '色彩空间模式',
+  colorRedLabel: '红色通道',
+  colorGreenLabel: '绿色通道',
+  colorBlueLabel: '蓝色通道',
+  colorHueDegLabel: '色相角度',
+  colorSaturationLabel: '饱和度',
+  colorLightnessLabel: '亮度',
+  colorBrightnessLabel: '明度',
+  colorHexLabel: 'HEX 色值',
+  cropSourceAlt: '待裁剪图片',
+  cropBoxLabel: '裁剪选区',
+  cropAspectLabel: '裁剪比例',
+  cropZoomLabel: '画面缩放',
+  cropAspectAvatar: '1:1 头像',
+  cropAspectCover: '16:9 封面',
+  cropAspectBanner: '3:1 头图',
+  cropAspectFree: '自由',
 }
 
 const DesignSystemMessagesContext = createContext<DesignSystemMessages>(
@@ -481,4 +594,195 @@ export function resolveTestId(
   const raw = restProps?.['data-testid']
   if (typeof raw === 'string' && raw.length > 0) return raw
   return fallback
+}
+
+/**
+ * Zero-CLS bold label width reservation shared by `ToggleButton`, `PillSwitcher`,
+ * and `Segmented`: overlays visible text over an `aria-hidden` bold sizer in a `1 / 1`
+ * inline-grid cell so font-weight transitions never cause horizontal layout shift.
+ */
+export function LabelReserve({
+  children,
+  className,
+}: {
+  readonly children: ReactNode
+  readonly className?: string
+}) {
+  return createElement(
+    'span',
+    { className: className ? `dkf-label-reserve ${className}` : 'dkf-label-reserve' },
+    createElement('span', { className: 'dkf-label-reserve__text' }, children),
+    createElement('span', { 'aria-hidden': 'true', className: 'dkf-label-reserve__sizer' }, children),
+  )
+}
+
+export interface ImeGuardHandle {
+  readonly onCompositionEnd: () => void
+  readonly isImeEvent: (event: {
+    readonly nativeEvent: Event
+    readonly keyCode?: number
+  }) => boolean
+}
+
+/**
+ * Shared CJK IME composition guard consumed across all text-input primitives.
+ * Protects `Enter` / `Escape` / formatting shortcuts against premature firing while
+ * composing (`isComposing`, legacy `keyCode === 229`, and a 16ms Safari/WebKit tail window).
+ */
+export function useImeGuard(tailWindowMs = 16): ImeGuardHandle {
+  const compositionEndedAtRef = useRef(-1000)
+
+  const onCompositionEnd = useCallback(() => {
+    compositionEndedAtRef.current = performance.now()
+  }, [])
+
+  const isImeEvent = useCallback(
+    (event: { readonly nativeEvent: Event; readonly keyCode?: number }) => {
+      const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
+      const recentlyEndedIme = performance.now() - compositionEndedAtRef.current < tailWindowMs
+      return Boolean(nativeEvent.isComposing || event.keyCode === 229 || recentlyEndedIme)
+    },
+    [tailWindowMs],
+  )
+
+  return useMemo(() => ({ onCompositionEnd, isImeEvent }), [onCompositionEnd, isImeEvent])
+}
+
+function shallowEqualOverlayValue<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i += 1) {
+      if (!Object.is(a[i], b[i])) return false
+    }
+    return true
+  }
+  const recA = a as Record<string, unknown>
+  const recB = b as Record<string, unknown>
+  const keysA = Object.keys(recA)
+  if (keysA.length !== Object.keys(recB).length) return false
+  for (const key of keysA) {
+    if (!Object.is(recA[key], recB[key])) return false
+  }
+  return true
+}
+
+/**
+ * Retains the last open presentation snapshot (record, array, or primitive) while an overlay
+ * or transient surface plays its `[data-ending-style]` exit transition (`open === false`),
+ * preventing template fallback flashes or root swaps mid-exit.
+ * Invoke `clearRetained()` from `onOpenChangeComplete(false)` to release memory once unmounted.
+ */
+export function useRetainedOverlayValue<T>(
+  open: boolean,
+  live: T,
+): { readonly value: T; readonly clearRetained: () => void } {
+  const [retained, setRetained] = useState<T | null>(() => (open ? live : null))
+
+  if (open && (retained === null || !shallowEqualOverlayValue(retained, live))) {
+    setRetained(live)
+  }
+
+  const clearRetained = useCallback(() => {
+    setRetained(null)
+  }, [])
+
+  return {
+    value: open ? live : (retained ?? live),
+    clearRetained,
+  }
+}
+
+/**
+ * Shared render-time guard for React 19 `<ViewTransition>` primitives (`SharedStageElement`,
+ * `FluidCollection`, `FluidItem`): returns `true` when browser back-swipe/popstate bypass is
+ * active or reduced-motion is preferred.
+ */
+export function useViewTransitionBypass(): boolean {
+  const runtime = useDesignSystemRuntime()
+  return (
+    Boolean(runtime.shouldBypassViewTransition?.()) ||
+    (typeof document !== 'undefined' && isReducedMotionPreferred(document))
+  )
+}
+
+export interface PointerDragCaptureHandle {
+  readonly acquire: (el: HTMLElement | null, pointerId: number) => void
+  readonly release: (el?: HTMLElement | null, pointerId?: number) => void
+  readonly isCaptured: (el: HTMLElement | null, pointerId: number) => boolean
+  readonly hasActiveCapture: () => boolean
+}
+
+/**
+ * Shared pointer-capture lifecycle hook for direct-drag controls (`Switch`, `CapsuleSlider`,
+ * `ColorPicker`, `ImageCropper`, `Lightbox`):
+ * - Wraps `setPointerCapture` / `releasePointerCapture` safely for synthetic test events.
+ * - Listens to `window.blur` and unmount so switching tabs or losing OS focus never leaves
+ *   a stuck drag session or stale transform behind.
+ */
+export function usePointerDragCapture(onAbort?: () => void): PointerDragCaptureHandle {
+  const capturesRef = useRef(new Map<number, HTMLElement>())
+  const onAbortRef = useRef(onAbort)
+  onAbortRef.current = onAbort
+
+  const release = useCallback((el?: HTMLElement | null, pointerId?: number) => {
+    if (pointerId !== undefined) {
+      const target = el ?? capturesRef.current.get(pointerId) ?? null
+      capturesRef.current.delete(pointerId)
+      try {
+        if (target?.hasPointerCapture?.(pointerId)) {
+          target.releasePointerCapture?.(pointerId)
+        }
+      } catch {
+        // Safe cleanup for synthetic or already-released pointer ids
+      }
+      return
+    }
+    for (const [id, target] of capturesRef.current) {
+      try {
+        if (target.hasPointerCapture?.(id)) {
+          target.releasePointerCapture?.(id)
+        }
+      } catch {
+        // Safe cleanup for synthetic pointers
+      }
+    }
+    capturesRef.current.clear()
+  }, [])
+
+  const acquire = useCallback((el: HTMLElement | null, pointerId: number) => {
+    if (!el) return
+    capturesRef.current.set(pointerId, el)
+    try {
+      el.setPointerCapture?.(pointerId)
+    } catch {
+      // Ignore synthetic pointer ids in unit tests
+    }
+  }, [])
+
+  const isCaptured = useCallback((el: HTMLElement | null, pointerId: number) => {
+    return Boolean(capturesRef.current.has(pointerId) || el?.hasPointerCapture?.(pointerId))
+  }, [])
+
+  const hasActiveCapture = useCallback(() => capturesRef.current.size > 0, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handleWindowBlur = () => {
+      if (capturesRef.current.size === 0) return
+      release()
+      onAbortRef.current?.()
+    }
+    window.addEventListener('blur', handleWindowBlur)
+    return () => {
+      window.removeEventListener('blur', handleWindowBlur)
+      release()
+    }
+  }, [release])
+
+  return useMemo(
+    () => ({ acquire, release, isCaptured, hasActiveCapture }),
+    [acquire, hasActiveCapture, isCaptured, release],
+  )
 }
