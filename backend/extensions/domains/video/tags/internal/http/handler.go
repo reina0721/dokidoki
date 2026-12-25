@@ -92,6 +92,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		// Tag wiki & details
 		{Method: http.MethodGet, Path: "/api/v1/tags/{tagId}/wiki", Handle: h.Guard.Optional(h.getWiki)},
 		{Method: http.MethodPatch, Path: "/api/v1/tags/{tagId}/wiki", Handle: h.Guard.RequireActiveSession(h.updateWiki)},
+		{Method: http.MethodGet, Path: "/api/v1/tags/{tagId}/wiki/revisions", Handle: http.HandlerFunc(h.listWikiRevisions)},
 
 		// User tag subscriptions
 		{Method: http.MethodPut, Path: "/api/v1/tags/{tagId}/subscription", Handle: h.Guard.RequireActiveSession(h.subscribe)},

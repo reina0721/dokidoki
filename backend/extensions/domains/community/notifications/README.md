@@ -25,7 +25,9 @@
 | `GET /api/v1/me/push-subscriptions/device` | `RequireSession` | 只读 · `Cache-Control: no-store` | 列出当前账号已注册的 iOS（APNs）、Android（FCM）与桌面客户端（`desktop`）设备推送令牌 |
 | `POST /api/v1/me/push-subscriptions/device` | `RequireSession`（Cookie 写校验 `Origin`） | 按 `token` 幂等覆盖 | 注册或刷新 iOS / Android / Desktop 设备推送令牌（上游返回 `404`/`410` 永久失效时自动清退僵尸设备） |
 | `DELETE /api/v1/me/push-subscriptions/device` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等（不存在返回 `404`） | 按查询串或请求体中的 `deviceId` 或 `token` 注销移动端推送设备 |
+| `GET /api/v1/admin/notifications/system` | `RequirePermission`（`admin.notifications.send`） | 只读 · `Cache-Control: no-store` | 分页查询已发送的系统通知与全站广播历史台账 |
 | `POST /api/v1/admin/notifications/system` | `RequirePermission`（`admin.notifications.send`） | 非幂等 · `admission.Guarded` 限流 · 审计 `notifications.system.send` | 管理端向指定 `uid`/账号列表（最多 `1000` 人）或全站广播高优系统通知 |
+| `DELETE /api/v1/admin/notifications/system/{broadcastId}` | `RequirePermission`（`admin.notifications.send`） | 幂等 · 审计 `notifications.system.recall` | 撤回指定系统通知或全站广播并同步删除接收人收件箱记录与扣减未读数 |
 
 ## 能力详解与调用示例
 

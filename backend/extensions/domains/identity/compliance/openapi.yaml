@@ -224,6 +224,113 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/users/{uid}/compliance:
+    get:
+      operationId: complianceAdminGetUserCompliance
+      tags: [identity, compliance, admin]
+      summary: Read masked real-name KYC status and Youth Mode configuration for a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: User compliance snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ComplianceAdminUserData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/compliance/realname:
+    delete:
+      operationId: complianceAdminUnbindRealname
+      tags: [identity, compliance, admin]
+      summary: Emergency-unbind real-name verification from a user account (High-Sec Bearer required)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Real-name verification unbound
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/compliance/youth-mode/reset-pin:
+    post:
+      operationId: complianceAdminResetYouthModePin
+      tags: [identity, compliance, admin]
+      summary: Disable Youth Mode and clear a forgotten guardian PIN for a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Youth Mode guardian PIN reset and disabled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ComplianceYouthModeData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     ComplianceVerifyRealnameRequest:
@@ -263,6 +370,20 @@ components:
         verifiedAt:
           type: string
           format: date-time
+    ComplianceAdminUserData:
+      type: object
+      required: [accountId, uid, realname, youthMode]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        realname:
+          $ref: '#/components/schemas/ComplianceRealnameVerificationData'
+        youthMode:
+          $ref: '#/components/schemas/ComplianceYouthModeData'
     ComplianceUpdateYouthModeRequest:
       type: object
       required: [enabled]

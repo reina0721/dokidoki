@@ -17,6 +17,7 @@ import {
 
 export const HIGHSEC_COOKIE_NAME = 'dk_console_hs'
 export const PREFS_COOKIE_NAME = 'dk_console_prefs'
+export const BACKEND_SESSION_COOKIE_NAME = 'dokidoki_session'
 export const MAX_AUTH_JSON_BODY_BYTES = 64 * 1024
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -33,6 +34,8 @@ export interface SealedHighSecPayload {
   token: string
   nonce: string
   expiresAt: string
+  /** Optional SHA-256 fingerprint of the active `dokidoki_session` cookie binding High-Sec to one session */
+  sessionFingerprint?: string
 }
 
 export interface UpstreamResponse {
@@ -82,7 +85,22 @@ function tryUseRuntimeConfig(event?: H3Event): RuntimeConfigLike | undefined {
 }
 
 const derivedAesKeyCache = new Map<string, Buffer>()
+const DEV_HIGHSEC_SECRET_GLOBAL_KEY = '__dokidokiConsoleDevHighSecSecret__'
 let ephemeralProcessSecret: string | null = null
+
+function getGlobalDevHighSecSecret(): string | null {
+  const val = (globalThis as Record<string, unknown>)[DEV_HIGHSEC_SECRET_GLOBAL_KEY]
+  return typeof val === 'string' && val.length >= 32 ? val : null
+}
+
+function setGlobalDevHighSecSecret(secret: string | null): void {
+  const store = globalThis as Record<string, unknown>
+  if (secret === null) {
+    delete store[DEV_HIGHSEC_SECRET_GLOBAL_KEY]
+  } else {
+    store[DEV_HIGHSEC_SECRET_GLOBAL_KEY] = secret
+  }
+}
 
 let cachedTrustedProxyKey: string | null = null
 let cachedTrustedProxyList: net.BlockList | null = null
@@ -126,7 +144,8 @@ export function resolveHighSecSecret(configuredSecret?: string | null): string {
     )
   }
   if (!ephemeralProcessSecret) {
-    ephemeralProcessSecret = crypto.randomBytes(32).toString('base64url')
+    ephemeralProcessSecret = getGlobalDevHighSecSecret() ?? crypto.randomBytes(32).toString('base64url')
+    setGlobalDevHighSecSecret(ephemeralProcessSecret)
   }
   return ephemeralProcessSecret
 }
@@ -165,8 +184,32 @@ export function deriveAesKey(secret?: string | null): Buffer {
 export function resetHighSecSecretStateForTest(): void {
   derivedAesKeyCache.clear()
   ephemeralProcessSecret = null
+  setGlobalDevHighSecSecret(null)
   cachedTrustedProxyKey = null
   cachedTrustedProxyList = null
+}
+
+export function computeAuthSessionFingerprint(event: H3Event): string | null {
+  const raw = getCookie(event, BACKEND_SESSION_COOKIE_NAME)?.trim()
+  if (!raw) return null
+  return crypto.createHash('sha256').update(raw).digest('base64url')
+}
+
+export function isHighSecSessionBindingValid(
+  event: H3Event,
+  sealed: SealedHighSecPayload,
+): boolean {
+  if (!sealed.sessionFingerprint) {
+    return true
+  }
+  const current = computeAuthSessionFingerprint(event)
+  if (!current || current.length !== sealed.sessionFingerprint.length) {
+    return false
+  }
+  return crypto.timingSafeEqual(
+    Buffer.from(current, 'utf8'),
+    Buffer.from(sealed.sessionFingerprint, 'utf8'),
+  )
 }
 
 export function sealHighSecCookie(payload: SealedHighSecPayload, secret?: string | null): string {

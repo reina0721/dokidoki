@@ -4,6 +4,7 @@
   "accounts.rate_limited": "帳號請求過於頻繁，請稍後再試。",
   "accounts.invitation_unavailable": "邀請碼無效或已被使用。",
   "accounts.email_taken": "此電子郵件地址已被註冊。",
+  "accounts.username_taken": "此使用者名稱已被佔用。",
   "accounts.verification_failed": "驗證碼無效或已過期。",
   "accounts.invalid_credentials": "電子郵件或密碼錯誤。",
   "accounts.account_banned": "此帳號已被停權，無法登入。",

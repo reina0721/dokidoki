@@ -328,6 +328,80 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/users/{uid}/passkeys:
+    get:
+      operationId: passkeysAdminListUserPasskeys
+      tags: [identity, passkeys, admin]
+      summary: List all registered WebAuthn passkeys for a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: User passkey list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyListData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/passkeys/{credentialId}:
+    delete:
+      operationId: passkeysAdminDeleteUserPasskey
+      tags: [identity, passkeys, admin]
+      summary: Emergency-unbind a specific WebAuthn passkey from a user account (High-Sec Bearer required)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: credentialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Passkey removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     PasskeyBeginCeremonyData:

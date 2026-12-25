@@ -81,6 +81,43 @@ func (s *Store) CreateInvitation(ctx context.Context, uid int64, token, code str
 	return api.Invitation(invite), issueError(err)
 }
 
+// AdminBatchCreateInvitations mints a batch of invitation codes in a single local transaction,
+// bypassing personal account-age and cooldown restrictions for authorized administrators.
+func (s *Store) AdminBatchCreateInvitations(ctx context.Context, creatorAccountID string, creatorUID int64, codes []string, now int64) ([]api.Invitation, error) {
+	if s.Store == nil {
+		return nil, errors.New("invitation store unavailable")
+	}
+	created := make([]api.Invitation, 0, len(codes))
+	err := s.Store.WithinTx(ctx, func(tx context.Context) error {
+		created = created[:0]
+		col := s.Store.Collection(invitations)
+		for _, code := range codes {
+			id, err := entropy.UUIDv7(nil)
+			if err != nil {
+				return err
+			}
+			invite := Invitation{
+				InvitationID: id,
+				CreatorUID:   creatorUID,
+				CreatorUUID:  creatorAccountID,
+				Code:         code,
+				Generated:    now,
+				Edited:       now,
+				Created:      now,
+			}
+			if err := col.InsertOne(tx, invite); err != nil {
+				return err
+			}
+			created = append(created, api.Invitation(invite))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, issueError(err)
+	}
+	return created, nil
+}
+
 func issueError(err error) (classified error) {
 	if err == nil {
 		return nil

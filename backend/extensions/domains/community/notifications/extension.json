@@ -334,7 +334,9 @@
             "GET /api/v1/me/push-subscriptions/device",
             "POST /api/v1/me/push-subscriptions/device",
             "DELETE /api/v1/me/push-subscriptions/device",
-            "POST /api/v1/admin/notifications/system"
+            "GET /api/v1/admin/notifications/system",
+            "POST /api/v1/admin/notifications/system",
+            "DELETE /api/v1/admin/notifications/system/{broadcastId}"
           ],
           "to": "in.Routes"
         }

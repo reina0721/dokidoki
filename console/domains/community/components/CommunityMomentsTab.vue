@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminAssetPreview, reportApiErrorToast, useUrlTableState, type AdminPreviewItem } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
@@ -40,30 +40,41 @@ const canModerate = computed(() => can({ allOf: ['admin.moments.moderate'] }))
 
 const { state: tableState } = useUrlTableState({
   pageSize: 20,
-  filters: {},
+  filters: {
+    status: 'pending' as 'all' | 'pending' | 'published' | 'rejected' | '',
+  },
 })
 const page = toRef(tableState, 'page')
 const pageSize = toRef(tableState, 'pageSize')
+const filterStatus = toRef(tableState.filters, 'status')
 const search = toRef(tableState, 'q')
 
 const pendingQ = useQuery({
-  queryKey: ['community', 'moments', 'pending', page, pageSize],
+  queryKey: ['community', 'moments', filterStatus, search, page, pageSize],
   placeholderData: keepPreviousData,
-  queryFn: ({ signal }) => api.listPendingMoments({ page: page.value, pageSize: pageSize.value }, signal),
+  queryFn: ({ signal }) => api.listAdminMoments({
+    status: filterStatus.value || 'all',
+    q: search.value.trim() || undefined,
+    page: page.value,
+    pageSize: pageSize.value,
+  }, signal),
 })
 
-const filteredRows = computed<readonly MomentsMoment[]>(() => {
-  const items = pendingQ.data.value?.items ?? []
-  const q = search.value.trim().toLowerCase()
-  if (!q) return items
-  return items.filter(m =>
-    m.momentId.toLowerCase().includes(q)
-    || String(m.authorUid).includes(q)
-    || (m.title?.toLowerCase().includes(q) ?? false)
-    || (m.body?.toLowerCase().includes(q) ?? false)
-    || m.topics.some(topic => topic.toLowerCase().includes(q)),
-  )
-})
+const filteredRows = computed<readonly MomentsMoment[]>(() => pendingQ.data.value?.items ?? [])
+
+const statusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  { value: 'pending', label: t('community.status.pending') },
+  { value: 'published', label: t('community.status.published') },
+  { value: 'rejected', label: t('community.status.rejected') },
+])
+
+function statusTone(status: string): 'warning' | 'success' | 'danger' | 'neutral' {
+  if (status === 'published') return 'success'
+  if (status === 'rejected') return 'danger'
+  if (status === 'pending') return 'warning'
+  return 'neutral'
+}
 
 const pageMeta = computed(() => {
   const d = pendingQ.data.value
@@ -82,11 +93,33 @@ const columns = computed<DkTableColumn<MomentsMoment>[]>(() => [
   { key: 'authorUid', label: t('community.common.author'), width: '110px' },
   { key: 'kind', label: t('community.moments.colKind'), width: '96px' },
   { key: 'content', label: t('community.moments.colContent'), minWidth: '240px' },
-  { key: 'media', label: t('community.moments.colMedia'), width: '90px', align: 'right' },
+  { key: 'media', label: t('community.moments.colMedia'), width: '80px', align: 'right' },
+  { key: 'status', label: t('community.common.status'), width: '105px' },
   { key: 'ageRating', label: t('community.common.ageRating'), width: '100px' },
   { key: 'createdAt', label: t('community.common.createdAt'), width: '160px' },
   { key: 'actions', label: t('community.common.actions'), width: '160px', align: 'right' },
 ])
+
+const momentPreviewAssets = computed<AdminPreviewItem[]>(() => {
+  const m = activeMoment.value
+  if (!m) return []
+  const items: AdminPreviewItem[] = []
+  m.media.forEach((media, idx) => {
+    if (media.imageKey) {
+      items.push({
+        key: media.imageKey,
+        label: `#${idx + 1} (${media.kind})`,
+      })
+    }
+    if (media.motionVideoKey) {
+      items.push({
+        key: media.motionVideoKey,
+        label: `#${idx + 1} motion`,
+      })
+    }
+  })
+  return items
+})
 
 // --- Review Drawer ---
 const drawerOpen = ref(false)
@@ -213,13 +246,20 @@ async function confirmDelete() {
         <DkFilterBar
           v-model:search="search"
           :search-placeholder="t('community.moments.searchPlaceholder')"
-          :show-reset="Boolean(search)"
+          :show-reset="Boolean(search || filterStatus !== 'pending')"
           :loading="pendingQ.isFetching.value"
           :reset-label="t('community.common.reset')"
           :refresh-label="t('community.common.refresh')"
-          @reset="search = ''"
+          @reset="() => { search = ''; filterStatus = 'pending'; page = 1 }"
           @refresh="pendingQ.refetch()"
-        />
+        >
+          <DkSelect
+            v-model="filterStatus"
+            :label="t('community.common.status')"
+            :options="statusOptions"
+            @update:model-value="page = 1"
+          />
+        </DkFilterBar>
       </template>
 
       <template #cell-authorUid="{ row }">
@@ -237,6 +277,10 @@ async function confirmDelete() {
 
       <template #cell-media="{ row }">
         <DkText variant="body" tabular>{{ row.media.length }}</DkText>
+      </template>
+
+      <template #cell-status="{ row }">
+        <DkBadge :tone="statusTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
       </template>
 
       <template #cell-ageRating="{ row }">
@@ -284,7 +328,7 @@ async function confirmDelete() {
               <DkBadge tone="info" size="sm">{{ te(null, activeMoment.kind) }}</DkBadge>
             </template>
             <template #value-status>
-              <DkBadge tone="warning" size="sm">{{ te(null, activeMoment.status) }}</DkBadge>
+              <DkBadge :tone="statusTone(activeMoment.status)" size="sm">{{ te(null, activeMoment.status) }}</DkBadge>
             </template>
           </DkKeyValue>
         </DkSection>
@@ -293,8 +337,12 @@ async function confirmDelete() {
           <DkText as="p" variant="body" class="dk-prose-pre">{{ activeMoment.body || '—' }}</DkText>
         </DkSection>
 
+        <DkSection v-if="momentPreviewAssets.length > 0" :title="t('community.moments.mediaHeading')">
+          <AdminAssetPreview :assets="momentPreviewAssets" :thumb-width="140" :thumb-height="104" />
+        </DkSection>
+
         <DkSection v-if="canModerate" :title="t('community.common.moderationDecision')">
-          <DkStack gap="md">
+          <DkStack v-if="activeMoment.status === 'pending'" gap="md">
             <DkGrid min-item-width="170px" gap="md">
               <DkSelect
                 v-model="reviewForm.ageRating"
@@ -320,7 +368,7 @@ async function confirmDelete() {
             <DkButton variant="text" icon="trash" :disabled="submitting" @click="openDelete(activeMoment)">
               {{ t('community.common.delete') }}
             </DkButton>
-            <DkStack direction="row" align="center" gap="sm" wrap>
+            <DkStack v-if="activeMoment.status === 'pending'" direction="row" align="center" gap="sm" wrap>
               <DkButton variant="danger" icon="x" :loading="submitting" @click="rejectActive">
                 {{ t('community.common.reject') }}
               </DkButton>

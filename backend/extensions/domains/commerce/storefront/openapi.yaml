@@ -142,6 +142,293 @@ paths:
         "404":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/vip/subscriptions/{uid}:
+    get:
+      operationId: storefrontAdminGetUserVIP
+      tags: [commerce, storefront, vip, admin]
+      summary: Inspect a target user's VIP subscription, playback policy, and recent coupons (admin.commerce.vip.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Target user VIP entitlement and coupon summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontAdminUserVIPData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/vip/subscriptions/{uid}/grant:
+    post:
+      operationId: storefrontAdminGrantUserVIP
+      tags: [commerce, storefront, vip, admin]
+      summary: Grant, extend, or revoke a target user's VIP subscription (RequireBearerOnly + admin.commerce.vip.write)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontAdminGrantVIPRequest'
+      responses:
+        "200":
+          description: Updated VIP subscription record
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontVIPSubscriptionData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/paid-offerings:
+    get:
+      operationId: storefrontAdminListPaidOfferings
+      tags: [commerce, storefront, paid-content, admin]
+      summary: List all creators' paid columns, courses, and PPVs across all statuses for moderation (admin.commerce.mall.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: creatorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [paid_column, video_course, ppv]
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [draft, published, archived]
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated paid offerings across all creators
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontPaidOfferingData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/paid-offerings/{offeringId}/takedown:
+    post:
+      operationId: storefrontAdminTakedownPaidOffering
+      tags: [commerce, storefront, paid-content, admin]
+      summary: Force-archive a violating paid offering while preserving existing buyer access (admin.commerce.mall.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontAdminTakedownRequest'
+      responses:
+        "200":
+          description: Archived paid offering
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontPaidOfferingData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/showcase/products:
+    get:
+      operationId: storefrontAdminListShowcaseProducts
+      tags: [commerce, storefront, showcase, admin]
+      summary: List all creators' merch and digital goods showcase listings across all statuses (admin.commerce.mall.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: creatorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [physical_merch, digital_good]
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, "true", "false"]
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated showcase products across all creators
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontShowcaseProductData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/showcase/products/{productId}/takedown:
+    post:
+      operationId: storefrontAdminTakedownShowcaseProduct
+      tags: [commerce, storefront, showcase, admin]
+      summary: Force-deactivate a violating creator showcase product listing (admin.commerce.mall.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontAdminTakedownRequest'
+      responses:
+        "200":
+          description: Deactivated showcase product
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseProductData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/vip:
     get:
       operationId: storefrontGetMyVIP
@@ -2449,3 +2736,47 @@ components:
         expiresAt:
           type: integer
           format: int64
+
+    StorefrontAdminUserVIPData:
+      type: object
+      required: [user, accountId, hasSubscription, isEffectiveVip, playbackPolicy, coupons]
+      properties:
+        user:
+          $ref: '#/components/schemas/StorefrontCreatorSummaryData'
+        accountId:
+          type: string
+        hasSubscription:
+          type: boolean
+        isEffectiveVip:
+          type: boolean
+        subscription:
+          $ref: '#/components/schemas/StorefrontVIPSubscriptionData'
+        playbackPolicy:
+          $ref: '#/components/schemas/StorefrontPlaybackPolicyData'
+        coupons:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontDiscountCouponData'
+
+    StorefrontAdminGrantVIPRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [grant, extend, revoke]
+        planId:
+          type: string
+        days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+        reason:
+          type: string
+
+    StorefrontAdminTakedownRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string

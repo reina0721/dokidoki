@@ -83,8 +83,15 @@ func Register(routes transport.Routes, s Actions, guard Guard, cookies CookiePol
 		{"PATCH", "/api/v1/me/email", "", guard.RequireSession(e.changeEmail)},
 		{"PATCH", "/api/v1/me/password", "", guard.RequireSession(e.changePassword)},
 		{"POST", "/api/v1/auth/password-reset", "", e.passwordReset()},
+		{"POST", "/api/v1/admin/users", "admin.accounts.moderate", guard.RequireBearerOnly("admin.accounts.moderate", e.adminCreateUser)},
+		{"GET", "/api/v1/admin/users/{uid}/restriction", "admin.users.read", guard.RequirePermission("admin.users.read", e.adminGetRestriction)},
 		{"PUT", "/api/v1/admin/users/{uid}/restriction", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.setRestriction)},
 		{"DELETE", "/api/v1/admin/users/{uid}/restriction", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.clearRestriction)},
+		{"POST", "/api/v1/admin/users/{uid}/password-reset", "admin.accounts.moderate", guard.RequireBearerOnly("admin.accounts.moderate", e.adminResetPassword)},
+		{"GET", "/api/v1/admin/users/{uid}/sessions", "admin.users.read", guard.RequirePermission("admin.users.read", e.adminListSessions)},
+		{"DELETE", "/api/v1/admin/users/{uid}/sessions/{sessionId}", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.adminRevokeSession)},
+		{"DELETE", "/api/v1/admin/users/{uid}/sessions", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.adminRevokeAllSessions)},
+		{"DELETE", "/api/v1/admin/users/{uid}/deactivation", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.adminCancelDeactivation)},
 	} {
 		id := r.method + " " + r.path
 		if err := routes.AddRoute(transport.Route{

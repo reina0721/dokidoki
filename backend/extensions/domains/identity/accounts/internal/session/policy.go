@@ -100,6 +100,14 @@ func (s *Accounts) GetEntranceQuiz(ctx context.Context) ([]PublicQuizQuestion, e
 	return out, nil
 }
 
+func (s *Accounts) GetAdminEntranceQuiz(ctx context.Context) ([]api.QuizQuestion, error) {
+	ps, ok := s.Store.(api.RegistrationPolicyStore)
+	if !ok {
+		return nil, ErrPolicyStoreAbsent
+	}
+	return ps.ListQuizQuestions(ctx, false)
+}
+
 func shuffleQuestions(items []PublicQuizQuestion) {
 	for i := len(items) - 1; i > 0; i-- {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))

@@ -72,6 +72,14 @@ func (g *testGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Re
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.current()) }
 }
 
+func (g *testGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.current()) }
+}
+
+func (g *testGuard) RequireBearerOnly(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.current()) }
+}
+
 type testCookies struct {
 	mu     sync.Mutex
 	tokens []string

@@ -57,6 +57,155 @@ export interface ProbeSnapshot {
   checkedAt: string
 }
 
+export type SubsystemStatusSummary = Schema['SiteOperationsStatusSummary']
+
+export function useSubsystemStatusQuery() {
+  const client = useApiClient()
+  return useQuery<SubsystemStatusSummary | null>({
+    queryKey: ['overview', 'subsystem-status'],
+    staleTime: 15_000,
+    queryFn: ({ signal }) =>
+      client
+        .requestData<SubsystemStatusSummary>('/api/v1/status', { signal })
+        .catch(() => null),
+  })
+}
+
+export interface PendingInboxItem {
+  id: string
+  labelKey: string
+  to: string
+  icon: string
+  count: number
+  urgent: boolean
+}
+
+export function usePendingActionInboxQuery() {
+  const client = useApiClient()
+  const { can } = usePermission()
+
+  return useQuery<PendingInboxItem[]>({
+    queryKey: ['overview', 'pending-inbox'],
+    staleTime: 20_000,
+    queryFn: async ({ signal }) => {
+      const specs: Array<{
+        id: string
+        labelKey: string
+        to: string
+        icon: string
+        perm: { allOf?: string[]; anyOf?: string[] }
+        fetchCount: () => Promise<number>
+      }> = [
+        {
+          id: 'videos',
+          labelKey: 'overview.inbox.pendingVideos',
+          to: '/video/pending',
+          icon: 'video',
+          perm: { allOf: ['admin.videos.moderate'] },
+          fetchCount: () =>
+            client
+              .requestList('/api/v1/admin/videos/pending', { query: { page: 1, pageSize: 1 }, signal })
+              .then(r => r.total)
+              .catch(() => 0),
+        },
+        {
+          id: 'moderation',
+          labelKey: 'overview.inbox.openModerationCases',
+          to: '/moderation/workbench',
+          icon: 'shield-check',
+          perm: { allOf: ['admin.moderation.cases.review'] },
+          fetchCount: () =>
+            client
+              .requestList('/api/v1/admin/moderation/cases', { query: { status: 'open', page: 1, pageSize: 1 }, signal })
+              .then(r => r.total)
+              .catch(() => 0),
+        },
+        {
+          id: 'appeals',
+          labelKey: 'overview.inbox.pendingAppeals',
+          to: '/moderation/appeals-jury',
+          icon: 'scale',
+          perm: { allOf: ['admin.moderation.appeals.review'] },
+          fetchCount: () =>
+            client
+              .requestList('/api/v1/admin/appeals', { query: { status: 'pending', page: 1, pageSize: 1 }, signal })
+              .then(r => r.total)
+              .catch(() => 0),
+        },
+        {
+          id: 'tickets',
+          labelKey: 'overview.inbox.openTickets',
+          to: '/site/operations?tab=tickets',
+          icon: 'message-square',
+          perm: { allOf: ['admin.support.manage'] },
+          fetchCount: () =>
+            client
+              .requestList('/api/v1/admin/support-tickets', { query: { status: 'open', page: 1, pageSize: 1 }, signal })
+              .then(r => r.total)
+              .catch(() => 0),
+        },
+        {
+          id: 'campaigns',
+          labelKey: 'overview.inbox.pendingCampaigns',
+          to: '/commerce/promotions',
+          icon: 'zap',
+          perm: { allOf: ['admin.commerce.promotions.write'] },
+          fetchCount: () =>
+            client
+              .requestList('/api/v1/admin/promotions/campaigns', { query: { status: 'pending_review', page: 1, pageSize: 1 }, signal })
+              .then(r => r.total)
+              .catch(() => 0),
+        },
+        {
+          id: 'copyright',
+          labelKey: 'overview.inbox.pendingCopyright',
+          to: '/moderation/copyright',
+          icon: 'file-text',
+          perm: { anyOf: ['admin.copyright.moderate', 'admin.videos.moderate'] },
+          fetchCount: () =>
+            client
+              .requestList('/api/v1/admin/copyright/claims', { query: { status: 'pending', page: 1, pageSize: 1 }, signal })
+              .then(r => r.total)
+              .catch(() => 0),
+        },
+        {
+          id: 'sreJobs',
+          labelKey: 'overview.inbox.failedJobs',
+          to: '/site/operations?tab=cli',
+          icon: 'alert-triangle',
+          perm: { allOf: ['admin.operations.manage'] },
+          fetchCount: () =>
+            client
+              .requestData<Schema['SiteSystemJobsListData']>('/api/v1/admin/system/jobs', {
+                query: { state: 'manual', page: 1, pageSize: 1 },
+                signal,
+              })
+              .then(r =>
+                (r.queues ?? []).reduce((acc, q) => acc + (q.failed ?? 0) + (q.manual ?? 0), 0),
+              )
+              .catch(() => 0),
+        },
+      ]
+
+      const allowed = specs.filter(s => can(s.perm))
+      const results = await Promise.all(
+        allowed.map(async (spec) => {
+          const count = await spec.fetchCount()
+          return {
+            id: spec.id,
+            labelKey: spec.labelKey,
+            to: spec.to,
+            icon: spec.icon,
+            count,
+            urgent: count > 0,
+          }
+        }),
+      )
+      return results.toSorted((a, b) => b.count - a.count)
+    },
+  })
+}
+
 export function useServiceProbesQuery() {
   const client = useApiClient()
   return useQuery<ProbeSnapshot>({
@@ -81,6 +230,7 @@ export function useServiceProbesQuery() {
 
       const bffPromise = client
         .requestRaw<{ status?: string; backendReachable?: boolean }>('/_console/healthz', {
+          query: { upstream: '1' },
           signal,
           noDedup: true,
         })

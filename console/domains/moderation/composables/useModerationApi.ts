@@ -15,17 +15,24 @@ import type {
   ModerationCaseDetail,
   ModerationCaseSort,
   ModerationCaseStatus,
+  ModerationCommunityNote,
+  ModerationCommunityNoteStatus,
   ModerationCreateJuryCaseRequest,
   ModerationCreateSensitiveWordRequest,
   ModerationDrawQASamplesRequest,
   ModerationImportSensitiveWordsRequest,
   ModerationImportSensitiveWordsResult,
+  ModerationJuryCaseAdmin,
   ModerationJuryCasePublic,
+  ModerationJuryCaseStatus,
+  ModerationOverrideCommunityNoteRequest,
+  ModerationOverrideJuryCaseRequest,
   ModerationQASample,
   ModerationQASamplesList,
   ModerationQASamplesPage,
   ModerationQASampleStatus,
   ModerationQAVerdict,
+  ModerationReopenCaseRequest,
   ModerationResolveAppealRequest,
   ModerationResolveCaseRequest,
   ModerationReviewQASampleRequest,
@@ -35,17 +42,23 @@ import type {
   ModerationSetCapabilityRestrictionRequest,
   ModerationSetCapabilityRestrictionResult,
   ModerationUpdateSensitiveWordRequest,
+  ModerationUserGovernanceSummary,
   RiskActorKind,
+  RiskControlCreateQuarantinedActorRequest,
   RiskControlIncident,
+  RiskControlIncidentSummary,
   RiskControlQuarantinedActor,
   RiskControlRollbackIncidentResult,
   RiskIncidentKind,
   RiskIncidentStatus,
   SensitiveWordTier,
   SourceReplacementStatus,
+  StudioCollisionAlert,
+  StudioCollisionAlertStatus,
   StudioDMCAClaim,
   StudioResolveDMCAClaimRequest,
   StudioSourceReplacement,
+  StudioUpdateCollisionAlertRequest,
 } from './moderationTypes.ts'
 
 export const moderationKeys = {
@@ -55,11 +68,16 @@ export const moderationKeys = {
   qaSamples: (params?: Record<string, unknown>) => ['moderation', 'qa-samples', params ?? {}] as const,
   sensitiveWords: (params?: Record<string, unknown>) => ['moderation', 'sensitive-words', params ?? {}] as const,
   appeals: (params?: Record<string, unknown>) => ['moderation', 'appeals', params ?? {}] as const,
+  juryCases: (params?: Record<string, unknown>) => ['moderation', 'jury-cases', params ?? {}] as const,
+  communityNotes: (params?: Record<string, unknown>) => ['moderation', 'community-notes', params ?? {}] as const,
+  userGovernance: (uid: number, accountId?: string) => ['moderation', 'user-governance', uid, accountId ?? ''] as const,
   userRestrictions: (uid: number, includeExpired: boolean, accountId?: string) =>
     ['moderation', 'user-restrictions', uid, includeExpired, accountId ?? ''] as const,
+  riskSummary: ['moderation', 'risk-summary'] as const,
   riskIncidents: (params?: Record<string, unknown>) => ['moderation', 'risk-incidents', params ?? {}] as const,
   quarantined: (params?: Record<string, unknown>) => ['moderation', 'risk-quarantined', params ?? {}] as const,
   copyrightClaims: (params?: Record<string, unknown>) => ['moderation', 'copyright-claims', params ?? {}] as const,
+  copyrightAlerts: (params?: Record<string, unknown>) => ['moderation', 'copyright-alerts', params ?? {}] as const,
   sourceReplacements: (params?: Record<string, unknown>) =>
     ['moderation', 'source-replacements', params ?? {}] as const,
 }
@@ -72,6 +90,7 @@ export interface ListCasesParams {
   status?: 'all' | ModerationCaseStatus | ''
   targetType?: string
   minPriority?: number | string
+  q?: string
   sort?: ModerationCaseSort | ''
   page?: number
   pageSize?: number
@@ -91,6 +110,7 @@ export function useModerationCasesQuery(params: MaybeRefOrGetter<ListCasesParams
         status: p.status && p.status !== 'all' ? p.status : undefined,
         targetType: p.targetType?.trim() || undefined,
         minPriority: parsedMin !== undefined && Number.isFinite(parsedMin) && parsedMin >= 0 ? parsedMin : undefined,
+        q: p.q?.trim() || undefined,
         sort: p.sort || 'priority',
         page: p.page ?? 1,
         pageSize: p.pageSize ?? 20,
@@ -154,6 +174,22 @@ export function useResolveModerationCaseMutation() {
       client.requestData<ModerationCase>(
         `/api/v1/admin/moderation/cases/${encodeURIComponent(caseId)}/resolve`,
         { method: 'POST', body: payload },
+      ),
+    onSuccess: (_data, vars) => {
+      void qc.invalidateQueries({ queryKey: ['moderation', 'cases'] })
+      void qc.invalidateQueries({ queryKey: moderationKeys.caseDetail(vars.caseId) })
+    },
+  })
+}
+
+export function useReopenModerationCaseMutation() {
+  const client = useApiClient()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ caseId, payload }: { caseId: string; payload?: ModerationReopenCaseRequest }) =>
+      client.requestData<ModerationCase>(
+        `/api/v1/admin/moderation/cases/${encodeURIComponent(caseId)}/reopen`,
+        { method: 'POST', body: payload ?? {} },
       ),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ['moderation', 'cases'] })
@@ -399,14 +435,118 @@ export function useResolveAppealMutation() {
   })
 }
 
+export interface ListJuryCasesParams {
+  status?: 'all' | ModerationJuryCaseStatus | ''
+  page?: number
+  pageSize?: number
+}
+
+export function useJuryCasesQuery(params: MaybeRefOrGetter<ListJuryCasesParams>, enabled: MaybeRefOrGetter<boolean> = true) {
+  return usePagedQuery<ModerationJuryCaseAdmin>({
+    enabled,
+    queryKey: () => moderationKeys.juryCases(toValue(params) as Record<string, unknown>),
+    path: '/api/v1/admin/jury/cases',
+    query: () => {
+      const p = toValue(params)
+      return {
+        status: p.status && p.status !== 'all' ? p.status : undefined,
+        page: p.page ?? 1,
+        pageSize: p.pageSize ?? 20,
+      }
+    },
+  })
+}
+
 export function useCreateJuryCaseMutation() {
   const client = useApiClient()
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: (payload: ModerationCreateJuryCaseRequest) =>
       client.requestData<ModerationJuryCasePublic>('/api/v1/admin/jury/cases', {
         method: 'POST',
         body: payload,
       }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['moderation', 'jury-cases'] })
+    },
+  })
+}
+
+export function useOverrideJuryCaseMutation() {
+  const client = useApiClient()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ juryCaseId, payload }: { juryCaseId: string; payload: ModerationOverrideJuryCaseRequest }) =>
+      client.requestData<ModerationJuryCaseAdmin>(
+        `/api/v1/admin/jury/cases/${encodeURIComponent(juryCaseId)}/override`,
+        { method: 'POST', body: payload },
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['moderation', 'jury-cases'] })
+    },
+  })
+}
+
+export interface ListCommunityNotesParams {
+  status?: 'all' | ModerationCommunityNoteStatus | ''
+  q?: string
+  page?: number
+  pageSize?: number
+}
+
+export function useCommunityNotesQuery(params: MaybeRefOrGetter<ListCommunityNotesParams>, enabled: MaybeRefOrGetter<boolean> = true) {
+  return usePagedQuery<ModerationCommunityNote>({
+    enabled,
+    queryKey: () => moderationKeys.communityNotes(toValue(params) as Record<string, unknown>),
+    path: '/api/v1/admin/community-notes',
+    query: () => {
+      const p = toValue(params)
+      return {
+        status: p.status && p.status !== 'all' ? p.status : undefined,
+        q: p.q?.trim() || undefined,
+        page: p.page ?? 1,
+        pageSize: p.pageSize ?? 20,
+      }
+    },
+  })
+}
+
+export function useOverrideCommunityNoteMutation() {
+  const client = useApiClient()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ noteId, payload }: { noteId: string; payload: ModerationOverrideCommunityNoteRequest }) =>
+      client.requestData<ModerationCommunityNote>(
+        `/api/v1/admin/community-notes/${encodeURIComponent(noteId)}`,
+        { method: 'PATCH', body: payload },
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['moderation', 'community-notes'] })
+    },
+  })
+}
+
+export function useUserGovernanceQuery(
+  uid: MaybeRefOrGetter<number | null | undefined>,
+  accountId?: MaybeRefOrGetter<string | undefined>,
+) {
+  const client = useApiClient()
+  return useQuery<ModerationUserGovernanceSummary>({
+    queryKey: () => moderationKeys.userGovernance(Number(toValue(uid) ?? 0), toValue(accountId)),
+    enabled: () => {
+      const v = Number(toValue(uid) ?? 0)
+      return Number.isFinite(v) && v > 0
+    },
+    queryFn: ({ signal }) => {
+      const targetUid = Number(toValue(uid))
+      return client.requestData<ModerationUserGovernanceSummary>(
+        `/api/v1/admin/users/${encodeURIComponent(String(targetUid))}/governance`,
+        {
+          query: { accountId: toValue(accountId)?.trim() || undefined },
+          signal,
+        },
+      )
+    },
   })
 }
 
@@ -454,6 +594,7 @@ export function useSetUserCapabilityRestrictionMutation() {
       ),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ['moderation', 'user-restrictions', vars.uid] })
+      void qc.invalidateQueries({ queryKey: ['moderation', 'user-governance', vars.uid] })
     },
   })
 }
@@ -480,24 +621,38 @@ export function useRevokeUserCapabilityRestrictionMutation() {
       ),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ['moderation', 'user-restrictions', vars.uid] })
+      void qc.invalidateQueries({ queryKey: ['moderation', 'user-governance', vars.uid] })
     },
   })
 }
 
 export function useAdjustUserCreditScoreMutation() {
   const client = useApiClient()
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ uid, payload }: { uid: number; payload: ModerationAdjustCreditScoreRequest }) =>
       client.requestData<ModerationAdjustCreditScoreResult>(
         `/api/v1/admin/users/${encodeURIComponent(String(uid))}/credit-score/adjust`,
         { method: 'POST', body: payload },
       ),
+    onSuccess: (_data, vars) => {
+      void qc.invalidateQueries({ queryKey: ['moderation', 'user-governance', vars.uid] })
+    },
   })
 }
 
 // =============================================================================
-// 4. Risk Control & Quarantine (5 endpoints)
+// 4. Risk Control & Quarantine (7 endpoints)
 // =============================================================================
+
+export function useRiskSummaryQuery(enabled: MaybeRefOrGetter<boolean> = true) {
+  const client = useApiClient()
+  return useQuery<RiskControlIncidentSummary>({
+    queryKey: moderationKeys.riskSummary,
+    enabled: () => Boolean(toValue(enabled)),
+    queryFn: ({ signal }) => client.requestData<RiskControlIncidentSummary>('/api/v1/admin/risk/summary', { signal }),
+  })
+}
 
 export interface ListRiskIncidentsParams {
   status?: 'all' | RiskIncidentStatus | ''
@@ -534,6 +689,7 @@ export function useDismissRiskIncidentMutation() {
       ),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['moderation', 'risk-incidents'] })
+      void qc.invalidateQueries({ queryKey: moderationKeys.riskSummary })
     },
   })
 }
@@ -549,6 +705,7 @@ export function useRollbackRiskIncidentMutation() {
       ),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['moderation', 'risk-incidents'] })
+      void qc.invalidateQueries({ queryKey: moderationKeys.riskSummary })
     },
   })
 }
@@ -578,6 +735,22 @@ export function useQuarantinedActorsQuery(
   })
 }
 
+export function useCreateQuarantinedActorMutation() {
+  const client = useApiClient()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: RiskControlCreateQuarantinedActorRequest) =>
+      client.requestData<RiskControlQuarantinedActor>('/api/v1/admin/risk/quarantined', {
+        method: 'POST',
+        body: payload,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['moderation', 'risk-quarantined'] })
+      void qc.invalidateQueries({ queryKey: moderationKeys.riskSummary })
+    },
+  })
+}
+
 export function useReleaseQuarantinedActorMutation() {
   const client = useApiClient()
   const qc = useQueryClient()
@@ -588,6 +761,7 @@ export function useReleaseQuarantinedActorMutation() {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['moderation', 'risk-quarantined'] })
+      void qc.invalidateQueries({ queryKey: moderationKeys.riskSummary })
     },
   })
 }
@@ -629,6 +803,46 @@ export function useResolveCopyrightClaimMutation() {
       ),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['moderation', 'copyright-claims'] })
+    },
+  })
+}
+
+export interface ListCopyrightAlertsParams {
+  status?: 'all' | StudioCollisionAlertStatus | ''
+  page?: number
+  pageSize?: number
+}
+
+export function useCopyrightAlertsQuery(
+  params: MaybeRefOrGetter<ListCopyrightAlertsParams>,
+  enabled?: MaybeRefOrGetter<boolean>,
+) {
+  return usePagedQuery<StudioCollisionAlert>({
+    queryKey: () => moderationKeys.copyrightAlerts(toValue(params) as Record<string, unknown>),
+    path: '/api/v1/admin/copyright/alerts',
+    enabled,
+    query: () => {
+      const p = toValue(params)
+      return {
+        status: p.status && p.status !== 'all' ? p.status : undefined,
+        page: p.page ?? 1,
+        pageSize: p.pageSize ?? 20,
+      }
+    },
+  })
+}
+
+export function useUpdateCopyrightAlertMutation() {
+  const client = useApiClient()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ alertId, payload }: { alertId: string; payload: StudioUpdateCollisionAlertRequest }) =>
+      client.requestData<StudioCollisionAlert>(
+        `/api/v1/admin/copyright/alerts/${encodeURIComponent(alertId)}`,
+        { method: 'PATCH', body: payload },
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['moderation', 'copyright-alerts'] })
     },
   })
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminUserPicker, reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
@@ -12,98 +12,109 @@ import {
   DkFilterBar,
   DkGrid,
   DkIconButton,
+  DkSection,
   DkStack,
   DkSwitch,
   DkText,
+  DkTonalRow,
   DkWorkPage,
   useToast,
   type DkTableColumn,
 } from '~/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { computed, reactive, ref, toRef } from 'vue'
+import { computed, reactive, ref, toRef, watch } from 'vue'
 import { useSiteApi } from '../../composables/useSiteApi.ts'
-import type { RuntimeConfigFeatureFlag } from '../../types/site.ts'
+import type {
+  RuntimeConfigFeatureFlag,
+  RuntimeConfigFeatureFlagEvaluationResult,
+} from '../../types/site.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 const { has } = usePermission()
 const canWrite = computed(() => has('admin.featureflags.write'))
 
-const FLAG_SCAN_PAGE_SIZE = 100
-const FLAG_MAX_SCAN_PAGES = 5
-
 const { state: tableState } = useUrlTableState({
-  pageSize: 100,
+  pageSize: 50,
   filters: {},
 })
 const page = toRef(tableState, 'page')
 const pageSize = toRef(tableState, 'pageSize')
 const searchQuery = toRef(tableState, 'q')
-const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
+
+watch(searchQuery, () => {
+  page.value = 1
+})
 
 const flagsQ = useQuery({
-  queryKey: ['site', 'feature-flags', page, pageSize],
-  enabled: () => !isSearchActive.value,
+  queryKey: ['site', 'feature-flags', page, pageSize, searchQuery],
   placeholderData: keepPreviousData,
-  queryFn: ({ signal }) => api.listFeatureFlags({ page: page.value, pageSize: pageSize.value }, signal),
+  queryFn: ({ signal }) =>
+    api.listFeatureFlags(
+      { q: searchQuery.value.trim() || undefined, page: page.value, pageSize: pageSize.value },
+      signal,
+    ),
 })
 
-const flagsSearchScanQ = useQuery({
-  queryKey: ['site', 'feature-flags-scan'],
-  enabled: () => isSearchActive.value,
-  placeholderData: keepPreviousData,
-  queryFn: async ({ signal }) => {
-    const items: RuntimeConfigFeatureFlag[] = []
-    for (let p = 1; p <= FLAG_MAX_SCAN_PAGES; p += 1) {
-      const res = await api.listFeatureFlags({ page: p, pageSize: FLAG_SCAN_PAGE_SIZE }, signal)
-      items.push(...res.items)
-      if (!res.hasMore || items.length >= res.total) break
-    }
-    return items
-  },
-})
-
-const activeFlagsQuery = computed(() => (isSearchActive.value ? flagsSearchScanQ : flagsQ))
-
-const allMatchedFlags = computed<readonly RuntimeConfigFeatureFlag[]>(() => {
-  const pool = isSearchActive.value ? (flagsSearchScanQ.data.value ?? []) : (flagsQ.data.value?.items ?? [])
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return pool
-  return pool.filter(
-    r =>
-      r.key.toLowerCase().includes(q) ||
-      (r.description ?? '').toLowerCase().includes(q) ||
-      (r.variant ?? '').toLowerCase().includes(q),
-  )
-})
-
-const filteredRows = computed<readonly RuntimeConfigFeatureFlag[]>(() => {
-  if (!isSearchActive.value) return flagsQ.data.value?.items ?? []
-  const start = (page.value - 1) * pageSize.value
-  return allMatchedFlags.value.slice(start, start + pageSize.value)
-})
-
-const tablePageMeta = computed(() => {
-  if (isSearchActive.value) {
-    if (!flagsSearchScanQ.data.value) return null
-    const total = allMatchedFlags.value.length
-    return {
-      page: page.value,
-      pageSize: pageSize.value,
-      total,
-      hasMore: page.value * pageSize.value < total,
-    }
-  }
-  return flagsQ.data.value
+const activeFlagsQuery = flagsQ
+const filteredRows = computed<readonly RuntimeConfigFeatureFlag[]>(() => flagsQ.data.value?.items ?? [])
+const tablePageMeta = computed(() =>
+  flagsQ.data.value
     ? {
       page: flagsQ.data.value.page,
       pageSize: flagsQ.data.value.pageSize,
       total: flagsQ.data.value.total,
       hasMore: flagsQ.data.value.hasMore,
     }
-    : null
-})
+    : null,
+)
+
+const ROLE_PRESETS = ['admin', 'super_admin', 'moderator', 'creator', 'vip'] as const
+const uidHelperTarget = ref<number | null>(null)
+
+function appendRolePreset(role: string) {
+  const existing = parseCsvStrings(form.allowRoles)
+  if (!existing.includes(role)) {
+    form.allowRoles = [...existing, role].join(', ')
+  }
+}
+
+function appendPickedUid(listField: 'allowUids' | 'denyUids') {
+  if (!uidHelperTarget.value) return
+  const existing = parseCsvInts(form[listField])
+  if (!existing.includes(uidHelperTarget.value)) {
+    form[listField] = [...existing, uidHelperTarget.value].join(', ')
+  }
+  uidHelperTarget.value = null
+}
+
+// Live Flag Evaluation Simulator
+const simOpen = ref(false)
+const simKeysText = ref('')
+const simRunning = ref(false)
+const simResults = ref<RuntimeConfigFeatureFlagEvaluationResult[]>([])
+
+function openSimulator() {
+  if (!simKeysText.value.trim()) {
+    simKeysText.value = filteredRows.value.slice(0, 10).map(r => r.key).join(', ')
+  }
+  simOpen.value = true
+}
+
+async function runFlagSimulation() {
+  const keys = parseCsvStrings(simKeysText.value)
+  if (keys.length === 0) return
+  simRunning.value = true
+  try {
+    const res = await api.evaluateFeatureFlags(keys)
+    simResults.value = Object.values(res.flags ?? {})
+  } catch (err) {
+    reportApiErrorToast(err, t('site.featureFlags.simFailed'))
+  } finally {
+    simRunning.value = false
+  }
+}
 
 const columns = computed<DkTableColumn<RuntimeConfigFeatureFlag>[]>(() => [
   { key: 'key', label: t('site.featureFlags.colKey'), minWidth: '180px' },
@@ -208,7 +219,7 @@ async function submitFlag() {
       toast.success(t('site.featureFlags.createSuccess', { key: form.key.trim() }))
     }
     editorOpen.value = false
-    await Promise.all([flagsQ.refetch(), flagsSearchScanQ.refetch()])
+    await flagsQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('site.featureFlags.saveFailed'))
   } finally {
@@ -243,7 +254,7 @@ async function confirmKillSwitch(payload: { reason: string }) {
     )
     killSwitchOpen.value = false
     killSwitchTarget.value = null
-    await Promise.all([flagsQ.refetch(), flagsSearchScanQ.refetch()])
+    await flagsQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('site.featureFlags.killSwitchFailed'))
   } finally {
@@ -270,7 +281,7 @@ async function confirmDelete() {
     toast.success(t('site.featureFlags.deleteSuccess', { key: deleteTarget.value.key }))
     deleteOpen.value = false
     deleteTarget.value = null
-    await Promise.all([flagsQ.refetch(), flagsSearchScanQ.refetch()])
+    await flagsQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('site.featureFlags.deleteFailed'))
   } finally {
@@ -282,6 +293,9 @@ async function confirmDelete() {
 <template>
   <DkWorkPage class="dk-site-page" :title="t('site.featureFlags.title')" :description="t('site.featureFlags.subtitle')">
     <template #actions>
+      <DkButton variant="tonal" size="sm" icon="play" @click="openSimulator">
+        {{ t('site.featureFlags.simButton') }}
+      </DkButton>
       <DkButton v-if="canWrite" variant="filled" size="sm" icon="plus" @click="openCreate">
         {{ t('site.featureFlags.createFlag') }}
       </DkButton>
@@ -405,6 +419,34 @@ async function confirmDelete() {
           :label="t('site.featureFlags.fieldAllowRoles')"
           placeholder="admin, beta_tester"
         />
+        <DkStack direction="row" align="center" gap="xs" wrap>
+          <DkText variant="caption" tone="muted">{{ t('site.featureFlags.rolePresets') }}</DkText>
+          <DkButton
+            v-for="role in ROLE_PRESETS"
+            :key="role"
+            variant="tonal"
+            size="sm"
+            @click="appendRolePreset(role)"
+          >
+            +{{ role }}
+          </DkButton>
+        </DkStack>
+        <DkSection surface="low" padding="sm">
+          <DkStack gap="xs">
+            <AdminUserPicker
+              v-model="uidHelperTarget"
+              :label="t('site.featureFlags.uidPickerLabel')"
+            />
+            <DkStack v-if="uidHelperTarget" direction="row" gap="xs">
+              <DkButton variant="tonal" size="sm" icon="plus" @click="appendPickedUid('allowUids')">
+                {{ t('site.featureFlags.addToAllowUids') }}
+              </DkButton>
+              <DkButton variant="danger" size="sm" icon="plus" @click="appendPickedUid('denyUids')">
+                {{ t('site.featureFlags.addToDenyUids') }}
+              </DkButton>
+            </DkStack>
+          </DkStack>
+        </DkSection>
         <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkField
             v-model="form.allowUids"
@@ -471,5 +513,41 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
+
+    <!-- Live Flag Hit Simulator Dialog -->
+    <DkDialog
+      v-model:open="simOpen"
+      :title="t('site.featureFlags.simTitle')"
+      :description="t('site.featureFlags.simDesc')"
+      size="md"
+    >
+      <DkStack gap="md">
+        <DkField
+          v-model="simKeysText"
+          :label="t('site.featureFlags.simKeysLabel')"
+          placeholder="video.ai_chapters, search.v2"
+          @enter="runFlagSimulation"
+        />
+        <DkStack v-if="simResults.length > 0" gap="xs">
+          <DkTonalRow v-for="item in simResults" :key="item.key">
+            <DkStack gap="xs">
+              <DkText as="code" variant="mono">{{ item.key }}</DkText>
+              <DkText variant="caption" tone="muted">
+                {{ te(null, item.reason) }}<span v-if="item.variant"> · {{ item.variant }}</span>
+              </DkText>
+            </DkStack>
+            <DkBadge :tone="item.killSwitched ? 'danger' : item.enabled ? 'success' : 'neutral'" size="sm">
+              {{ item.enabled ? t('site.common.enabled') : t('site.common.disabled') }}
+            </DkBadge>
+          </DkTonalRow>
+        </DkStack>
+      </DkStack>
+      <template #footer>
+        <DkButton variant="text" @click="simOpen = false">{{ t('site.common.cancel') }}</DkButton>
+        <DkButton variant="filled" icon="play" :loading="simRunning" :disabled="!simKeysText.trim()" @click="runFlagSimulation">
+          {{ t('site.featureFlags.simRun') }}
+        </DkButton>
+      </template>
+    </DkDialog>
   </DkWorkPage>
 </template>

@@ -31,7 +31,7 @@ describe('Wave 5A KIRAKIRA UI & interaction polish', () => {
     expect(withIcon.find('.dk-spinner').exists()).toBe(true)
   })
 
-  it('captures opener focus, locks body scroll while open, and restores focus when DkDrawer closes', async () => {
+  it('captures opener focus, locks body scroll via single-source modal lock without poisoning initialOverflow, and restores focus when DkDrawer closes', async () => {
     const opener = document.createElement('button')
     opener.textContent = 'Inspect Record'
     document.body.appendChild(opener)
@@ -45,11 +45,26 @@ describe('Wave 5A KIRAKIRA UI & interaction polish', () => {
       slots: { default: '<p>Payload</p>' },
     })
     await nextTick()
+    await nextTick()
     expect(document.body.style.overflow).toBe('hidden')
 
     await drawer.setProps({ open: false })
     await nextTick()
+    await nextTick()
+    // Single-source lock guarantees initialOverflow was never poisoned with 'hidden'
     expect(document.body.style.overflow).toBe('')
+
+    // Re-opening and closing a second time also leaves zero lingering scroll or pointer locks
+    await drawer.setProps({ open: true })
+    await nextTick()
+    await nextTick()
+    expect(document.body.style.overflow).toBe('hidden')
+
+    await drawer.setProps({ open: false })
+    await nextTick()
+    await nextTick()
+    expect(document.body.style.overflow).toBe('')
+    expect(document.body.style.pointerEvents).not.toBe('none')
 
     drawer.unmount()
     await nextTick()

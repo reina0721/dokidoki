@@ -186,6 +186,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPut, Path: "/api/v1/moments/{momentId}/like", Handle: h.Guard.RequireActiveSession(h.likeMoment)},
 		{Method: http.MethodDelete, Path: "/api/v1/moments/{momentId}/like", Handle: h.Guard.RequireSession(h.unlikeMoment)},
 		{Method: http.MethodPost, Path: "/api/v1/moments/{momentId}/repost", Handle: h.Guard.RequireActiveSession(h.repostMoment)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/moments", Permission: "admin.moments.moderate", Handle: h.Guard.RequirePermission("admin.moments.moderate", h.adminList)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/moments/pending", Permission: "admin.moments.moderate", Handle: h.Guard.RequirePermission("admin.moments.moderate", h.adminListPending)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/moments/{momentId}/approve", Permission: "admin.moments.moderate", Handle: h.Guard.RequirePermission("admin.moments.moderate", h.adminApprove)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/moments/{momentId}/reject", Permission: "admin.moments.moderate", Handle: h.Guard.RequirePermission("admin.moments.moderate", h.adminReject)},

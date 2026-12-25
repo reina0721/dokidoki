@@ -149,6 +149,14 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodDelete, Path: "/api/v1/remixes/{workKind}/{workId}", Handle: h.Guard.RequireSession(h.deleteRemix)},
 		{Method: http.MethodGet, Path: "/api/v1/remixes/{workKind}/{workId}/lineage", Handle: h.Guard.Optional(h.getRemixLineage)},
 		{Method: http.MethodGet, Path: "/api/v1/remixes/{workKind}/{workId}/tree", Handle: h.Guard.Optional(h.getRemixTree)},
+
+		// 5. Admin moderation endpoints
+		{Method: http.MethodGet, Path: "/api/v1/admin/cocreate/polls", Permission: permCocreateModerate, Handle: h.Guard.RequirePermission(permCocreateModerate, h.adminListPolls)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/cocreate/polls/{pollId}", Permission: permCocreateModerate, Handle: h.Guard.RequirePermission(permCocreateModerate, h.adminDeletePoll)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/cocreate/debates", Permission: permCocreateModerate, Handle: h.Guard.RequirePermission(permCocreateModerate, h.adminListDebates)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/cocreate/debates/{debateId}", Permission: permCocreateModerate, Handle: h.Guard.RequirePermission(permCocreateModerate, h.adminDeleteDebate)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/cocreate/forms", Permission: permCocreateModerate, Handle: h.Guard.RequirePermission(permCocreateModerate, h.adminListForms)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/cocreate/forms/{formId}", Permission: permCocreateModerate, Handle: h.Guard.RequirePermission(permCocreateModerate, h.adminDeleteForm)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "cocreate"

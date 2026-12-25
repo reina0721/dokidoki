@@ -32,8 +32,10 @@
 | `DELETE /api/v1/anthologies/{anthologyId}/subscription` | `RequireActiveSession` | 幂等 | 取消订阅指定文集并原子递减订阅人数 |
 | `GET /api/v1/me/anthology-subscriptions` | `RequireSession` | 只读 | 分页查询当前账号已订阅的文集列表 |
 | `GET /api/v1/users/{uid}/anthologies` | `Optional`（校验双向拉黑） | 只读 | 按作者公开正整数 `uid` 分页查询其创建的文集 |
+| `GET /api/v1/admin/articles` | `RequirePermission` + `admin.articles.moderate` | 只读 | 后台按状态（含草稿/待审/已发布/已驳回/已归档）、作者、标签与关键词检索全量长文 |
 | `GET /api/v1/admin/articles/pending` | `RequirePermission` + `admin.articles.moderate` | 只读 | 后台分页查询待审核长文队列 |
 | `GET /api/v1/admin/articles/pending/{articleId}` | `RequirePermission` + `admin.articles.moderate` | 只读 | 查看待审稿件的正文、净化后的 HTML、目录与内嵌卡片 |
+| `GET /api/v1/admin/articles/{articleId}` | `RequirePermission` + `admin.articles.moderate` | 只读 | 后台按 `articleId` 读取任意状态（含已归档）长文完整正文与渲染预览 |
 | `POST /api/v1/admin/articles/{articleId}/approve` | `RequirePermission` + `admin.articles.moderate` | 非幂等（已发布返回 `409`） | 后台审核通过待审或已驳回长文，可选标记 `youthPoolApproved` 并记录审计事件 |
 | `POST /api/v1/admin/articles/{articleId}/reject` | `RequirePermission` + `admin.articles.moderate` | 非幂等（已发布返回 `409`） | 后台驳回长文，写入 `rejectReason` 并记录审计事件 |
 | `DELETE /api/v1/admin/articles/{articleId}` | `RequirePermission` + `admin.articles.moderate` | 非幂等 | 后台强制归档删除违规长文并记录审计事件 |

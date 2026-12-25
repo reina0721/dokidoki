@@ -48,7 +48,9 @@
 | `GET /api/v1/circles/{circleId}/ranks` | `Optional`（`invite_private` 圈子要求成员身份） | 只读 | 获取本圈生效中的经验值等级头衔阶梯（自定义或全站默认） |
 | `PUT /api/v1/circles/{circleId}/ranks` | `RequireActiveSession` + 圈内 `admin` / `owner` | 幂等 | 自定义本圈 `1–20` 级经验值头衔阶梯 |
 | `GET /api/v1/circles/{circleId}/essence` | `Optional`（`invite_private` 圈子要求成员身份） | 只读 | 检索圈子精华知识库，同时返回可用精华分类与子板块筛选项 |
+| `GET /api/v1/admin/circles` | `RequirePermission` + `admin.circles.moderate` | 只读 | 全站后台按状态（含 `frozen`）、分类与关键词分页检索全量圈子 |
 | `GET /api/v1/admin/circles/pending` | `RequirePermission` + `admin.circles.moderate` | 只读 | 全站后台分页查询待审新建圈子 |
+| `PATCH /api/v1/admin/circles/{circleId}` | `RequirePermission` + `admin.circles.moderate` | 幂等 · 写审计 | 全站后台冻结/解冻违规圈子或执行圈主转让，写入圈内版务日志与系统审计事件 |
 | `POST /api/v1/admin/circles/{circleId}/approve` | `RequirePermission` + `admin.circles.moderate` | 非幂等（已审返回 `409`） | 全站后台批准并激活待审或已驳回圈子，写入系统审计事件 |
 | `POST /api/v1/admin/circles/{circleId}/reject` | `RequirePermission` + `admin.circles.moderate` | 非幂等（已审返回 `409`） | 全站后台驳回待审圈子创建申请，写入系统审计事件 |
 

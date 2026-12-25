@@ -119,9 +119,20 @@ type DecorationsInfo struct {
 }
 
 type LifecycleInfo struct {
-	State                 string
-	MemorializedAt        int64
-	MemorialCommentPolicy string
+	State                   string
+	DeactivationRequestedAt int64
+	ScheduledDeletionAt     int64
+	MemorializedAt          int64
+	MemorialReason          string
+	MemorialCommentPolicy   string
+}
+
+type RestrictionInfo struct {
+	State        string
+	MutedUntil   *int64
+	BannedUntil  *int64
+	Reason       string
+	RestrictedAt int64
 }
 
 type Visitor struct {
@@ -191,6 +202,7 @@ type Profile struct {
 	Badge                  *BadgeInfo
 	Decorations            *DecorationsInfo
 	Lifecycle              *LifecycleInfo
+	Restriction            *RestrictionInfo
 	DisallowSearchIndexing bool
 	DisallowAICrawling     bool
 	TimelineRange          string
@@ -266,6 +278,7 @@ type AdminUsersQuery struct {
 	SortOrder   string
 	UID         *int64
 	Query       string
+	Status      string
 	PendingOnly bool
 	BlockedOnly bool
 }
@@ -278,6 +291,7 @@ type Store interface {
 	GetPublicProfile(ctx context.Context, uid int64, viewerAccountID string) (Profile, error)
 	AdminListUsers(ctx context.Context, q AdminUsersQuery) ([]Profile, int64, error)
 	AdminApproveProfile(ctx context.Context, uid int64, editorID string, now int64) error
+	AdminRejectProfile(ctx context.Context, uid int64, editorID string, now int64) error
 	AdminClearProfile(ctx context.Context, uid int64, editorID string, now int64) error
 
 	GetOnboardingRecommendations(ctx context.Context, viewerAccountID string) (OnboardingRecommendations, error)

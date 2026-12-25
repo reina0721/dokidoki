@@ -14,11 +14,12 @@
 | `PATCH /api/v1/admin/moderation/sensitive-words/{wordId}` | `RequirePermission("admin.moderation.words.manage")` | 幂等局部更新 · `admission.Guarded` 限流 | 按 `wordId` 修改词面、分档、替换符或启用状态并热重载 |
 | `DELETE /api/v1/admin/moderation/sensitive-words/{wordId}` | `RequirePermission("admin.moderation.words.manage")` | 非幂等（重复删除返回 `404`）· `admission.Guarded` 限流 | 删除指定敏感词规则并刷新 `contentfilter` 内存字典 |
 | `POST /api/v1/admin/moderation/sensitive-words/test` | `RequirePermission("admin.moderation.words.manage")` | 只读干跑 · `Cache-Control: no-store` | 在线测试文本变体归一化、命中词表、脱敏预览与最高生效分档 |
-| `GET /api/v1/admin/moderation/cases` | `RequirePermission("admin.moderation.cases.review")` | 只读 · `Cache-Control: no-store` | 按状态、目标类型、最低优先级与排序方式分页查询审核工单队列 |
+| `GET /api/v1/admin/moderation/cases` | `RequirePermission("admin.moderation.cases.review")` | 只读 · `Cache-Control: no-store` | 按状态、目标类型、最低优先级、关键词 `q` 与排序方式分页查询审核工单队列 |
 | `GET /api/v1/admin/moderation/cases/{caseId}` | `RequirePermission("admin.moderation.cases.review")` | 只读 · `Cache-Control: no-store` | 查询工单详情，含冻结快照、合并举报记录与不可变裁决历史 |
 | `POST /api/v1/admin/moderation/cases/{caseId}/claim` | `RequirePermission("admin.moderation.cases.review")` | 同审核员续租幂等 · `Cache-Control: no-store` | 对待审或租约已过期的工单获取独占审核租约锁 |
 | `POST /api/v1/admin/moderation/cases/{caseId}/release` | `RequirePermission("admin.moderation.cases.review")` | 非幂等 · `Cache-Control: no-store` | 释放当前审核员持有的独占租约锁，将工单退回待审队列 |
 | `POST /api/v1/admin/moderation/cases/{caseId}/resolve` | `RequirePermission("admin.moderation.cases.review")` | 非幂等 · `admission.Guarded` 限流 | 裁决单笔工单，联动内容下架、能力限制、扣减信用分与处罚通知 |
+| `POST /api/v1/admin/moderation/cases/{caseId}/reopen` | `RequirePermission("admin.moderation.cases.review")` | 非幂等 · `admission.Guarded` 限流 | 重开已结案或已驳回工单回到 `open` 状态并记录审计与操作日志 |
 | `POST /api/v1/admin/moderation/cases/batch-resolve` | `RequirePermission("admin.moderation.cases.review")` | 非幂等 · `admission.Guarded` 限流 | 批量裁决有界工单列表，逐笔返回成功实体与失败错误码 |
 | `POST /api/v1/admin/moderation/qa-samples/draw` | `RequirePermission("admin.moderation.qa.manage")` | 非幂等 · `Cache-Control: no-store` | 从已结案且未抽检的工单中随机抽取事后质检样本 |
 | `GET /api/v1/admin/moderation/qa-samples` | `RequirePermission("admin.moderation.qa.manage")` | 只读 · `Cache-Control: no-store` | 分页查询质检样本列表及审核员准确率统计指标 |
@@ -31,6 +32,7 @@
 | `GET /api/v1/me/restrictions` | `RequireSession`（禁言或受限账号可查看自身状态） | 只读 · `Cache-Control: no-store` | 查看当前登录账号全部生效中的单项能力限制与到期时间戳 |
 | `GET /api/v1/me/credit-score` | `RequireSession`（Cookie / 会话 Bearer） | 只读（满足清洁周期时顺带结算恢复分） | 查询当前账号社区信用分、区间上下限、等级状态与下次恢复时间 |
 | `GET /api/v1/me/credit-score/ledger` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查询当前账号不可变社区信用分变更流水 |
+| `GET /api/v1/admin/users/{uid}/governance` | `RequirePermission("admin.moderation.users.restrict")` | 只读 · `Cache-Control: no-store` | 聚合查询指定用户当前信用分、近 20 条流水、处罚通知与能力限制 |
 | `POST /api/v1/admin/users/{uid}/credit-score/adjust` | `RequirePermission("admin.moderation.users.restrict")` | 非幂等 · `admission.Guarded` 限流 | 在配置上下限内增减用户信用分、写入流水并可选签发处罚通知 |
 | `GET /api/v1/me/penalties` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查询当前账号收到的正式处罚通知书与申诉截止时间戳 |
 | `POST /api/v1/me/appeals` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等（每张罚单限申诉一次）· `admission.Interaction` 限流 | 在申诉窗口截止前针对生效处罚通知提交陈述与证据附件键 |
@@ -40,12 +42,16 @@
 | `GET /api/v1/governance/transparency/{month}` | `Optional`（匿名公开访问） | 只读 · `Cache-Control: public, max-age=300` | 获取指定 `YYYY-MM` 月份的全站汇总去隐私治理透明度报告 |
 | `POST /api/v1/jury/apply` | `RequireActiveSession`（需满足信用分门槛且无生效处罚） | 幂等激活 · `admission.Interaction` 限流 | 申请加入风纪委员会众包评审团 |
 | `GET /api/v1/me/jury/status` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 查询当前账号风纪委员资格判定、最低信用分要求与历史共识率 |
+| `GET /api/v1/admin/jury/cases` | `RequirePermission("admin.moderation.cases.review")` | 只读 · `Cache-Control: no-store` | 分页查询持久化风纪委员会案件列表与实时投票分布 |
 | `POST /api/v1/admin/jury/cases` | `RequirePermission("admin.moderation.cases.review")` | 非幂等 · `admission.Guarded` 限流 | 将争议评论或弹幕工单脱敏抹除作者标识后移交风纪委员会 |
+| `POST /api/v1/admin/jury/cases/{juryCaseId}/override` | `RequirePermission("admin.moderation.cases.review")` | 非幂等 · `admission.Guarded` 限流 | 管理员手动结算或覆盖风纪案件最终裁决并同步目标内容与原工单 |
 | `GET /api/v1/jury/cases/next` | `RequireActiveSession`（仅限生效风纪委员） | 只读随机派单 · `Cache-Control: no-store` | 抽取一笔排除本人作品、本人举报及已投案件的匿名风纪案件 |
 | `POST /api/v1/jury/cases/{juryCaseId}/vote` | `RequireActiveSession`（仅限生效风纪委员） | 非幂等（每案限投一票）· `admission.Interaction` 限流 | 提交风纪裁决票，达到法定票数与绝对多数比例时自动结案执行 |
 | `POST /api/v1/community-notes` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 为目标作品撰写附带 `http`/`https` 引用来源的社区背景附注 |
 | `GET /api/v1/community-notes/{targetType}/{targetRef}` | `Optional`（仅已登录调用方传 `includePending=true` 时返回待评附注） | 只读 · 公开态 `max-age=60` / 含待评 `no-store` | 获取目标作品已达成共识公开的社区附注（或登录评分者可见的待评附注） |
 | `POST /api/v1/community-notes/{noteId}/rate` | `RequireActiveSession`（作者本人不可自评） | 非幂等（每人每条限评一次）· `admission.Interaction` 限流 | 对社区附注提交有用性评分并实时重算跨视角桥接共识状态 |
+| `GET /api/v1/admin/community-notes` | `RequirePermission("admin.moderation.cases.review")` | 只读 · `Cache-Control: no-store` | 全局分页检索社区附注并按共识状态、目标类型与关键词过滤 |
+| `PATCH /api/v1/admin/community-notes/{noteId}` | `RequirePermission("admin.moderation.cases.review")` | 幂等 · `admission.Guarded` 限流 | 管理员强制覆盖社区附注发布状态并记录审计日志 |
 
 ## 能力详解与调用示例
 

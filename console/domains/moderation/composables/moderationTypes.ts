@@ -21,11 +21,23 @@ export type ModerationResolveAppealRequest = ApiSchemas['ModerationResolveAppeal
 export type ModerationAppealDecision = ModerationResolveAppealRequest['decision']
 export type ModerationCreateJuryCaseRequest = ApiSchemas['ModerationCreateJuryCaseRequest']
 export type ModerationReasonCategory = NonNullable<ModerationCreateJuryCaseRequest['reasonCategory']>
+export type ModerationReopenCaseRequest = ApiSchemas['ModerationReopenCaseRequest']
+export type ModerationCreditScoreStatus = ApiSchemas['ModerationCreditScoreStatus']
+export type ModerationUserGovernanceSummary = ApiSchemas['ModerationUserGovernanceSummary']
+export type ModerationJuryCaseAdmin = ApiSchemas['ModerationJuryCaseAdmin']
+export type ModerationJuryCaseStatus = ModerationJuryCaseAdmin['status']
+export type ModerationJuryVerdict = NonNullable<ModerationJuryCaseAdmin['finalVerdict']>
+export type ModerationOverrideJuryCaseRequest = ApiSchemas['ModerationOverrideJuryCaseRequest']
+export type ModerationCommunityNote = ApiSchemas['ModerationCommunityNote']
+export type ModerationCommunityNoteStatus = ModerationCommunityNote['status']
+export type ModerationOverrideCommunityNoteRequest = ApiSchemas['ModerationOverrideCommunityNoteRequest']
 
 export type RiskControlIncident = ApiSchemas['RiskControlIncident']
+export type RiskControlIncidentSummary = ApiSchemas['RiskControlIncidentSummary']
 export type RiskIncidentStatus = RiskControlIncident['status']
 export type RiskIncidentKind = RiskControlIncident['kind']
 export type RiskControlQuarantinedActor = ApiSchemas['RiskControlQuarantinedActor']
+export type RiskControlCreateQuarantinedActorRequest = ApiSchemas['RiskControlCreateQuarantinedActorRequest']
 export type RiskActorKind = RiskControlQuarantinedActor['actorKind']
 export type RiskControlRollbackIncidentResult = ApiSchemas['RiskControlRollbackIncidentResult']
 
@@ -36,6 +48,10 @@ export type DmcaResolutionStatus = StudioResolveDMCAClaimRequest['status']
 export type StudioPartSource = ApiSchemas['StudioPartSource']
 export type StudioSourceReplacement = ApiSchemas['StudioSourceReplacement']
 export type SourceReplacementStatus = StudioSourceReplacement['status']
+export type StudioCollisionAlert = ApiSchemas['StudioCollisionAlert']
+export type StudioCollisionAlertStatus = StudioCollisionAlert['status']
+export type StudioUpdateCollisionAlertRequest = ApiSchemas['StudioUpdateCollisionAlertRequest']
+export type TranscodeAdminPlaybackData = ApiSchemas['TranscodeAdminPlaybackData']
 
 export const MODERATION_CAPABILITIES: readonly ModerationCapability[] = [
   'danmaku',
@@ -77,12 +93,13 @@ export const MODERATION_REASON_CATEGORIES: readonly ModerationReasonCategory[] =
 ] as const
 
 export const MODERATION_ADMIN_ENDPOINTS = {
-  // 1. Moderation Workbench & QA Samples (9 endpoints)
+  // 1. Moderation Workbench & QA Samples (10 endpoints)
   listCases: 'GET /api/v1/admin/moderation/cases',
   getCaseDetail: 'GET /api/v1/admin/moderation/cases/{caseId}',
   claimCase: 'POST /api/v1/admin/moderation/cases/{caseId}/claim',
   releaseCase: 'POST /api/v1/admin/moderation/cases/{caseId}/release',
   resolveCase: 'POST /api/v1/admin/moderation/cases/{caseId}/resolve',
+  reopenCase: 'POST /api/v1/admin/moderation/cases/{caseId}/reopen',
   batchResolveCases: 'POST /api/v1/admin/moderation/cases/batch-resolve',
   listQaSamples: 'GET /api/v1/admin/moderation/qa-samples',
   drawQaSamples: 'POST /api/v1/admin/moderation/qa-samples/draw',
@@ -96,25 +113,34 @@ export const MODERATION_ADMIN_ENDPOINTS = {
   importSensitiveWords: 'POST /api/v1/admin/moderation/sensitive-words/import',
   testSensitiveWords: 'POST /api/v1/admin/moderation/sensitive-words/test',
 
-  // 3. Appeals, Jury & User Governance (7 endpoints)
+  // 3. Appeals, Jury, Community Notes & User Governance (12 endpoints)
   listAppeals: 'GET /api/v1/admin/appeals',
   resolveAppeal: 'POST /api/v1/admin/appeals/{appealId}/resolve',
+  listJuryCases: 'GET /api/v1/admin/jury/cases',
   createJuryCase: 'POST /api/v1/admin/jury/cases',
+  overrideJuryCase: 'POST /api/v1/admin/jury/cases/{juryCaseId}/override',
+  listCommunityNotes: 'GET /api/v1/admin/community-notes',
+  overrideCommunityNote: 'PATCH /api/v1/admin/community-notes/{noteId}',
+  getUserGovernance: 'GET /api/v1/admin/users/{uid}/governance',
   listUserCapabilityRestrictions: 'GET /api/v1/admin/users/{uid}/capability-restrictions',
   setUserCapabilityRestriction: 'PUT /api/v1/admin/users/{uid}/capability-restrictions',
   revokeUserCapabilityRestriction: 'DELETE /api/v1/admin/users/{uid}/capability-restrictions/{capability}',
   adjustUserCreditScore: 'POST /api/v1/admin/users/{uid}/credit-score/adjust',
 
-  // 4. Risk Control & Quarantine (5 endpoints)
+  // 4. Risk Control & Quarantine (7 endpoints)
+  getRiskSummary: 'GET /api/v1/admin/risk/summary',
   listRiskIncidents: 'GET /api/v1/admin/risk/incidents',
   dismissRiskIncident: 'POST /api/v1/admin/risk/incidents/{incidentId}/dismiss',
   rollbackRiskIncident: 'POST /api/v1/admin/risk/incidents/{incidentId}/rollback',
   listQuarantinedActors: 'GET /api/v1/admin/risk/quarantined',
+  createQuarantinedActor: 'POST /api/v1/admin/risk/quarantined',
   releaseQuarantinedActor: 'DELETE /api/v1/admin/risk/quarantined/{actorKey}',
 
-  // 5. Copyright / DMCA & Studio Source Replacements (5 endpoints)
+  // 5. Copyright / DMCA, Collision Alerts & Studio Source Replacements (7 endpoints)
   listCopyrightClaims: 'GET /api/v1/admin/copyright/claims',
   resolveCopyrightClaim: 'POST /api/v1/admin/copyright/claims/{claimId}/resolve',
+  listCopyrightAlerts: 'GET /api/v1/admin/copyright/alerts',
+  updateCopyrightAlert: 'PATCH /api/v1/admin/copyright/alerts/{alertId}',
   listSourceReplacements: 'GET /api/v1/admin/studio/source-replacements',
   approveSourceReplacement: 'POST /api/v1/admin/studio/source-replacements/{replacementId}/approve',
   rejectSourceReplacement: 'POST /api/v1/admin/studio/source-replacements/{replacementId}/reject',

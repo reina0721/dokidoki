@@ -11,6 +11,7 @@ import {
   assertSameOriginHighSec,
   buildBackendTargetUrl,
   clearSealedHighSecCookie,
+  isHighSecSessionBindingValid,
   proxyBackendStream,
   readSealedHighSec,
   resolveBackendRuntimeConfig,
@@ -69,13 +70,24 @@ export default defineEventHandler(async (event) => {
   const sealed = readSealedHighSec(event, secret)
   const providedNonce = getHeader(event, 'x-dokidoki-elevation-nonce')
 
-  if (!sealed || !providedNonce || providedNonce !== sealed.nonce) {
+  if (!sealed || !isHighSecSessionBindingValid(event, sealed)) {
     clearSealedHighSecCookie(event)
     setResponseStatus(event, 401)
     return {
       error: {
         code: 'auth.bearer_required',
         message: 'High-Security elevation required or expired',
+      },
+    }
+  }
+
+  if (!providedNonce || providedNonce !== sealed.nonce) {
+    // Reject missing or stale nonces strictly without clearing a valid cookie rotated by a sibling tab.
+    setResponseStatus(event, 401)
+    return {
+      error: {
+        code: 'auth.bearer_required',
+        message: 'High-Security elevation nonce mismatch or expired',
       },
     }
   }

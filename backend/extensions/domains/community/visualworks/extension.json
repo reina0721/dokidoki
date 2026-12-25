@@ -278,7 +278,8 @@
             "GET /api/v1/manga-series/{seriesId}/directory",
             "GET /api/v1/admin/visual-works",
             "POST /api/v1/admin/visual-works/{workId}/approve",
-            "POST /api/v1/admin/visual-works/{workId}/reject"
+            "POST /api/v1/admin/visual-works/{workId}/reject",
+            "DELETE /api/v1/admin/visual-works/{workId}"
           ],
           "to": "in.Routes"
         }

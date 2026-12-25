@@ -36,8 +36,17 @@ const initial = computed(() => {
   return (raw.slice(0, 1) || '?').toUpperCase()
 })
 
+function resolveAvatarSrc(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim()
+  if (!trimmed) return null
+  if (/^(https?:\/\/|\/|data:|blob:)/i.test(trimmed)) return trimmed
+  return `/api/v1/admin/media/preview?assetKey=${encodeURIComponent(trimmed)}&variant=thumb`
+}
+
+const resolvedSrc = computed(() => resolveAvatarSrc(props.src))
+
 const showImage = computed(
-  () => Boolean(props.src) && !failed.value && !prefs.dataSaver.value,
+  () => Boolean(resolvedSrc.value) && !failed.value && !prefs.dataSaver.value,
 )
 </script>
 
@@ -50,7 +59,7 @@ const showImage = computed(
     <span class="dk-avatar__initial" aria-hidden="true">{{ initial }}</span>
     <img
       v-if="showImage"
-      :src="src!"
+      :src="resolvedSrc!"
       :alt="alt"
       loading="lazy"
       decoding="async"

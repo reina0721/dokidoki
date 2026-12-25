@@ -40,12 +40,20 @@ var (
 	auditPasskeyLogin        = audit.Define("passkeys.login")
 	auditPasskeyElevate      = audit.Define("passkeys.elevate")
 	auditPasskeyCloneWarning = audit.Define("passkeys.clone_warning")
+	auditPasskeyAdminDelete  = audit.Define("passkeys.admin.delete")
 )
 
 // Guard structurally matches sessionguard.decisions@1.
 type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireBearerOnly(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+}
+
+// GovernanceGuard structurally matches accounts.governance-guard@1.0.0.
+type GovernanceGuard interface {
+	CheckTargetAction(ctx context.Context, actorAccountID string, targetUID int64, action string) (string, error)
 }
 
 // CookiePolicy structurally matches sessionguard.cookies@1.
@@ -68,6 +76,7 @@ type Handlers struct {
 	Audit         audit.Recorder
 	Admission     admission.Policy
 	Clock         clock.Source
+	Governance    GovernanceGuard
 }
 
 // Register contributes all HTTP routes owned by domains.passkeys.
@@ -82,6 +91,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/auth/passkeys/login/finish", Handle: http.HandlerFunc(h.loginFinish)},
 		{Method: http.MethodPost, Path: "/api/v1/auth/passkeys/elevate/begin", Handle: h.Guard.RequireSession(h.elevateBegin)},
 		{Method: http.MethodPost, Path: "/api/v1/auth/passkeys/elevate/finish", Handle: h.Guard.RequireSession(h.elevateFinish)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/users/{uid}/passkeys", Permission: "admin.users.read", Handle: h.Guard.RequirePermission("admin.users.read", h.adminListUserPasskeys)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/users/{uid}/passkeys/{credentialId}", Permission: "admin.accounts.moderate", Handle: h.Guard.RequireBearerOnly("admin.accounts.moderate", h.adminDeleteUserPasskey)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "passkeys"

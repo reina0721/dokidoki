@@ -9,19 +9,31 @@ import {
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
+  DkDrawer,
   DkField,
+  DkFilterBar,
   DkGrid,
   DkIconButton,
+  DkKeyValue,
   DkSection,
+  DkSelect,
   DkStack,
   DkSwitch,
   DkText,
+  DkTonalRow,
   useToast,
+  type DkKeyValueItem,
+  type DkSelectOption,
   type DkTableColumn,
 } from '~/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
-import type { PlaygroundsAirdropAdmin, PlaygroundsFestivalTheme } from '../api/communityApi.ts'
+import type {
+  PlaygroundsAirdropAdmin,
+  PlaygroundsFestivalTheme,
+  PlaygroundsFloorRaffle,
+  PlaygroundsTimeCapsule,
+} from '../api/communityApi.ts'
 import {
   localDateTimeInputToMs,
   msToLocalDateTimeInput,
@@ -29,7 +41,7 @@ import {
   useCommunityApi,
 } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -37,7 +49,7 @@ const api = useCommunityApi()
 const canManage = computed(() => can({ allOf: ['admin.playgrounds.manage'] }))
 
 // ---------------------------------------------------------------------------
-// 1. Passphrase Airdrops CRUD (4 endpoints)
+// 1. Passphrase Airdrops CRUD
 // ---------------------------------------------------------------------------
 
 const airdropsQ = useQuery({
@@ -175,7 +187,7 @@ async function confirmDeleteAirdrop() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Festival Themes CRUD (4 endpoints)
+// 2. Festival Themes CRUD
 // ---------------------------------------------------------------------------
 
 const themesQ = useQuery({
@@ -307,6 +319,124 @@ async function confirmDeleteTheme() {
     themeDeleting.value = false
   }
 }
+
+// ---------------------------------------------------------------------------
+// 3. Comment Floor Raffles Supervision & Draw (GET /api/v1/admin/raffles)
+// ---------------------------------------------------------------------------
+
+const raffleStatus = ref<'all' | 'open' | 'drawn' | 'canceled'>('all')
+const rafflePage = ref(1)
+const raffleStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  { value: 'open', label: t('community.campaigns.raffleStatusOpen') },
+  { value: 'drawn', label: t('community.campaigns.raffleStatusDrawn') },
+  { value: 'canceled', label: t('community.campaigns.raffleStatusCanceled') },
+])
+
+const rafflesQ = useQuery({
+  queryKey: ['community', 'playgrounds', 'raffles', raffleStatus, rafflePage],
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) => api.listAdminRaffles({ status: raffleStatus.value, page: rafflePage.value, pageSize: 20 }, signal),
+})
+
+const raffleColumns = computed<DkTableColumn<PlaygroundsFloorRaffle>[]>(() => [
+  { key: 'title', label: t('community.common.title'), minWidth: '200px' },
+  { key: 'target', label: t('community.campaigns.colRaffleTarget'), width: '160px' },
+  { key: 'drawMode', label: t('community.campaigns.colDrawMode'), width: '140px' },
+  { key: 'status', label: t('community.common.status'), width: '100px' },
+  { key: 'drawAt', label: t('community.campaigns.colDrawAt'), width: '155px' },
+  { key: 'actions', label: t('community.common.actions'), width: '180px', align: 'right' },
+])
+
+const activeRaffle = ref<PlaygroundsFloorRaffle | null>(null)
+const raffleDrawerOpen = ref(false)
+const drawingRaffleId = ref<string | null>(null)
+
+function openRaffleDrawer(item: PlaygroundsFloorRaffle) {
+  activeRaffle.value = item
+  raffleDrawerOpen.value = true
+}
+
+async function triggerRaffleDraw(item: PlaygroundsFloorRaffle) {
+  drawingRaffleId.value = item.raffleId
+  try {
+    const res = await api.drawFloorRaffle(item.raffleId)
+    activeRaffle.value = res
+    toast.success(t('community.campaigns.raffleDrawSuccess', { count: res.result?.winners.length ?? 0 }))
+    await rafflesQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.campaigns.raffleDrawFailed'))
+  } finally {
+    drawingRaffleId.value = null
+  }
+}
+
+const raffleMetaItems = computed<DkKeyValueItem[]>(() => {
+  const r = activeRaffle.value
+  if (!r) return []
+  return [
+    { key: 'creator', label: t('community.common.authorUid'), value: `#${r.creatorUid}`, tabular: true },
+    { key: 'target', label: t('community.campaigns.colRaffleTarget'), value: `${r.targetType}:${r.targetRef}`, mono: true },
+    { key: 'winners', label: t('community.campaigns.colWinnerCount'), value: String(r.winnerCount), tabular: true },
+    { key: 'drawAt', label: t('community.campaigns.colDrawAt'), value: formatDateTime(r.drawAt), tabular: true },
+  ]
+})
+
+// ---------------------------------------------------------------------------
+// 4. Time Capsules Moderation (GET / DELETE /api/v1/admin/time-capsules)
+// ---------------------------------------------------------------------------
+
+const capsuleVisibility = ref<'all' | 'public' | 'private'>('all')
+const capsuleSearch = ref('')
+const capsulePage = ref(1)
+const capsuleVisOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  { value: 'public', label: t('community.campaigns.visPublic') },
+  { value: 'private', label: t('community.campaigns.visPrivate') },
+])
+
+const capsulesQ = useQuery({
+  queryKey: ['community', 'playgrounds', 'time-capsules', capsuleVisibility, capsuleSearch, capsulePage],
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listAdminTimeCapsules(
+      {
+        visibility: capsuleVisibility.value,
+        q: capsuleSearch.value,
+        page: capsulePage.value,
+        pageSize: 20,
+      },
+      signal,
+    ),
+})
+
+const capsuleColumns = computed<DkTableColumn<PlaygroundsTimeCapsule>[]>(() => [
+  { key: 'title', label: t('community.common.title'), minWidth: '210px' },
+  { key: 'authorUid', label: t('community.common.authorUid'), width: '100px' },
+  { key: 'visibility', label: t('community.common.visibility'), width: '110px' },
+  { key: 'unlockAt', label: t('community.campaigns.colUnlockAt'), width: '155px' },
+  { key: 'actions', label: t('community.common.actions'), width: '100px', align: 'right' },
+])
+
+const deleteCapsuleTarget = ref<PlaygroundsTimeCapsule | null>(null)
+const deleteCapsuleOpen = ref(false)
+const capsuleDeleting = ref(false)
+
+async function confirmDeleteCapsule() {
+  if (!deleteCapsuleTarget.value) return
+  capsuleDeleting.value = true
+  try {
+    await api.deleteAdminTimeCapsule(deleteCapsuleTarget.value.capsuleId)
+    toast.success(t('community.campaigns.capsuleDeleteSuccess'))
+    deleteCapsuleOpen.value = false
+    deleteCapsuleTarget.value = null
+    await capsulesQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.campaigns.capsuleDeleteFailed'))
+  } finally {
+    capsuleDeleting.value = false
+  }
+}
 </script>
 
 <template>
@@ -332,7 +462,7 @@ async function confirmDeleteTheme() {
         :failed="airdropsQ.isError.value"
         :loading="airdropsQ.isFetching.value"
         :stale="airdropsQ.isPlaceholderData.value"
-        :max-height="280"
+        :max-height="260"
         :empty-title="t('community.campaigns.emptyAirdrops')"
         :row-action-label="t('community.common.edit')"
         @retry="airdropsQ.refetch()"
@@ -384,7 +514,7 @@ async function confirmDeleteTheme() {
         :failed="themesQ.isError.value"
         :loading="themesQ.isFetching.value"
         :stale="themesQ.isPlaceholderData.value"
-        :max-height="280"
+        :max-height="260"
         :empty-title="t('community.campaigns.emptyThemes')"
         :row-action-label="t('community.common.edit')"
         @retry="themesQ.refetch()"
@@ -422,6 +552,191 @@ async function confirmDeleteTheme() {
         </template>
       </DkDataTable>
     </DkSection>
+
+    <!-- Floor Raffles Supervision Section -->
+    <DkSection
+      :title="t('community.campaigns.rafflesTitle')"
+      :description="t('community.campaigns.rafflesDesc')"
+    >
+      <DkDataTable
+        :rows="rafflesQ.data.value?.items ?? []"
+        :columns="raffleColumns"
+        row-key="raffleId"
+        :failed="rafflesQ.isError.value"
+        :loading="rafflesQ.isFetching.value"
+        :stale="rafflesQ.isPlaceholderData.value"
+        :page="rafflePage"
+        :max-height="280"
+        :page-meta="
+          rafflesQ.data.value
+            ? {
+              page: rafflesQ.data.value.page,
+              pageSize: rafflesQ.data.value.pageSize,
+              total: rafflesQ.data.value.total,
+              hasMore: rafflesQ.data.value.hasMore,
+            }
+            : null
+        "
+        :empty-title="t('community.campaigns.emptyRaffles')"
+        :row-action-label="t('community.common.review')"
+        @retry="rafflesQ.refetch()"
+        @row-click="openRaffleDrawer"
+        @update:page="p => { rafflePage = p }"
+      >
+        <template #toolbar>
+          <DkFilterBar
+            :show-search="false"
+            :show-reset="raffleStatus !== 'all'"
+            :loading="rafflesQ.isFetching.value"
+            :reset-label="t('community.common.reset')"
+            :refresh-label="t('community.common.refresh')"
+            @reset="() => { raffleStatus = 'all'; rafflePage = 1 }"
+            @refresh="rafflesQ.refetch()"
+          >
+            <DkSelect v-model="raffleStatus" :label="t('community.common.status')" :options="raffleStatusOptions" @update:model-value="rafflePage = 1" />
+          </DkFilterBar>
+        </template>
+
+        <template #cell-title="{ row }">
+          <DkCellMeta :primary="row.title" :secondary="row.raffleId" mono-secondary />
+        </template>
+        <template #cell-target="{ row }">
+          <DkText as="code" variant="mono" tone="muted">{{ row.targetType }}:{{ row.targetRef }}</DkText>
+        </template>
+        <template #cell-drawMode="{ row }">
+          <DkBadge tone="info" size="sm">{{ te(null, row.drawMode) }}</DkBadge>
+        </template>
+        <template #cell-status="{ row }">
+          <DkBadge :tone="row.status === 'drawn' ? 'success' : row.status === 'open' ? 'warning' : 'neutral'" size="sm">
+            {{ te(null, row.status) }}
+          </DkBadge>
+        </template>
+        <template #cell-drawAt="{ row }">
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.drawAt) }}</DkText>
+        </template>
+        <template #cell-actions="{ row }">
+          <DkStack direction="row" gap="xs" align="center" justify="end" @click.stop>
+            <DkButton variant="tonal" size="sm" icon="eye" @click="openRaffleDrawer(row)">
+              {{ t('community.common.review') }}
+            </DkButton>
+            <DkButton
+              v-if="canManage && row.status === 'open'"
+              variant="filled"
+              size="sm"
+              icon="play"
+              :loading="drawingRaffleId === row.raffleId"
+              @click="triggerRaffleDraw(row)"
+            >
+              {{ t('community.campaigns.drawNowBtn') }}
+            </DkButton>
+          </DkStack>
+        </template>
+      </DkDataTable>
+    </DkSection>
+
+    <!-- Time Capsules Moderation Section -->
+    <DkSection
+      :title="t('community.campaigns.capsulesTitle')"
+      :description="t('community.campaigns.capsulesDesc')"
+    >
+      <DkDataTable
+        :rows="capsulesQ.data.value?.items ?? []"
+        :columns="capsuleColumns"
+        row-key="capsuleId"
+        :failed="capsulesQ.isError.value"
+        :loading="capsulesQ.isFetching.value"
+        :stale="capsulesQ.isPlaceholderData.value"
+        :page="capsulePage"
+        :max-height="280"
+        :page-meta="
+          capsulesQ.data.value
+            ? {
+              page: capsulesQ.data.value.page,
+              pageSize: capsulesQ.data.value.pageSize,
+              total: capsulesQ.data.value.total,
+              hasMore: capsulesQ.data.value.hasMore,
+            }
+            : null
+        "
+        :empty-title="t('community.campaigns.emptyCapsules')"
+        @retry="capsulesQ.refetch()"
+        @update:page="p => { capsulePage = p }"
+      >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="capsuleSearch"
+            :search-placeholder="t('community.campaigns.capsuleSearchPlaceholder')"
+            :show-reset="Boolean(capsuleSearch || capsuleVisibility !== 'all')"
+            :loading="capsulesQ.isFetching.value"
+            :reset-label="t('community.common.reset')"
+            :refresh-label="t('community.common.refresh')"
+            @reset="() => { capsuleSearch = ''; capsuleVisibility = 'all'; capsulePage = 1 }"
+            @refresh="capsulesQ.refetch()"
+          >
+            <DkSelect v-model="capsuleVisibility" :label="t('community.common.visibility')" :options="capsuleVisOptions" @update:model-value="capsulePage = 1" />
+          </DkFilterBar>
+        </template>
+
+        <template #cell-title="{ row }">
+          <DkCellMeta :primary="row.title" :secondary="row.unlocked && row.content ? row.content : row.capsuleId" :mono-secondary="!row.unlocked" />
+        </template>
+        <template #cell-authorUid="{ row }">
+          <DkText variant="body-strong" tabular>#{{ row.uid }}</DkText>
+        </template>
+        <template #cell-visibility="{ row }">
+          <DkBadge :tone="row.visibility === 'public' ? 'info' : 'neutral'" size="sm">
+            {{ row.visibility === 'public' ? t('community.campaigns.visPublic') : t('community.campaigns.visPrivate') }}
+          </DkBadge>
+        </template>
+        <template #cell-unlockAt="{ row }">
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.unlockAt) }}</DkText>
+        </template>
+        <template #cell-actions="{ row }">
+          <DkIconButton
+            v-if="canManage"
+            icon="trash"
+            :label="t('community.common.delete')"
+            @click.stop="() => { deleteCapsuleTarget = row; deleteCapsuleOpen = true }"
+          />
+        </template>
+      </DkDataTable>
+    </DkSection>
+
+    <!-- Raffle Inspector Drawer -->
+    <DkDrawer
+      v-model:open="raffleDrawerOpen"
+      :title="activeRaffle?.title || t('community.campaigns.rafflesTitle')"
+      :subtitle="activeRaffle?.raffleId"
+      width="md"
+    >
+      <DkStack v-if="activeRaffle" gap="md">
+        <DkSection surface="low">
+          <DkKeyValue :items="raffleMetaItems" />
+        </DkSection>
+        <DkSection v-if="activeRaffle.result" :title="t('community.campaigns.raffleOutcomeTitle')">
+          <DkStack gap="xs">
+            <DkText variant="caption" tone="muted">
+              {{ t('community.campaigns.raffleProofDigest') }}: {{ activeRaffle.result.resultDigest }}
+            </DkText>
+            <DkTonalRow v-for="w in activeRaffle.result.winners" :key="`${w.rank}-${w.uid}`">
+              <DkText variant="body-strong" tabular>#{{ w.rank }} · UID #{{ w.uid }} (Floor {{ w.floor }})</DkText>
+              <DkText as="code" variant="mono" tone="muted">{{ w.proofHash.slice(0, 12) }}</DkText>
+            </DkTonalRow>
+          </DkStack>
+        </DkSection>
+      </DkStack>
+      <template #footer>
+        <DkButton
+          v-if="canManage && activeRaffle && activeRaffle.status === 'open'"
+          variant="filled"
+          icon="play"
+          :loading="drawingRaffleId === activeRaffle.raffleId"
+          @click="triggerRaffleDraw(activeRaffle)"
+        >
+          {{ t('community.campaigns.drawNowBtn') }}
+        </DkButton>
+      </template>
+    </DkDrawer>
 
     <!-- Airdrop Dialog -->
     <DkDialog
@@ -528,6 +843,17 @@ async function confirmDeleteTheme() {
       :cancel-label="t('community.common.cancel')"
       :loading="themeDeleting"
       @confirm="confirmDeleteTheme"
+    />
+
+    <DkConfirmDangerDialog
+      v-model:open="deleteCapsuleOpen"
+      :title="t('community.campaigns.deleteCapsuleTitle')"
+      :impact-summary="deleteCapsuleTarget ? t('community.campaigns.deleteCapsuleImpact', { title: deleteCapsuleTarget.title }) : undefined"
+      :require-reason="false"
+      :confirm-label="t('community.common.delete')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="capsuleDeleting"
+      @confirm="confirmDeleteCapsule"
     />
   </DkStack>
 </template>

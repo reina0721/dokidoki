@@ -138,6 +138,37 @@ func (s *memStore) ListWebhooks(_ context.Context, ownerType, ownerID string) ([
 	}
 	return out, nil
 }
+func (s *memStore) ListAdminWebhooks(_ context.Context, q api.AdminListWebhooksQuery) ([]api.WebhookRecord, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []api.WebhookRecord
+	needle := strings.ToLower(strings.TrimSpace(q.Query))
+	for _, w := range s.webhooks {
+		if q.OwnerType != "" && q.OwnerType != "all" && w.OwnerType != q.OwnerType {
+			continue
+		}
+		if q.Enabled != nil && w.Enabled != *q.Enabled {
+			continue
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(w.Name+" "+w.TargetURL+" "+w.OwnerID), needle) {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out, int64(len(out)), nil
+}
+func (s *memStore) AdminUpdateWebhookEnabled(_ context.Context, id string, enabled bool, now int64) (api.WebhookRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.webhooks[id]
+	if !ok {
+		return api.WebhookRecord{}, api.ErrNotFound
+	}
+	w.Enabled = enabled
+	w.UpdatedAt = now
+	s.webhooks[id] = w
+	return w, nil
+}
 func (s *memStore) GetWebhook(_ context.Context, id string) (api.WebhookRecord, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -272,6 +303,9 @@ func (s *memStore) UpdateBot(_ context.Context, id string, in api.UpdateBotInput
 	if in.Active != nil {
 		b.Active = *in.Active
 	}
+	if in.SigningSecret != nil {
+		b.SigningSecret = *in.SigningSecret
+	}
 	s.bots[id] = b
 	return b, nil
 }
@@ -312,6 +346,34 @@ func (s *memStore) ListSyndicationItems(_ context.Context, scope, scopeRef strin
 		}
 	}
 	return out, nil
+}
+func (s *memStore) ListAdminSyndicationItems(_ context.Context, q api.AdminListFeedItemsQuery) ([]api.SyndicationRecord, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []api.SyndicationRecord
+	needle := strings.ToLower(strings.TrimSpace(q.Query))
+	for _, it := range s.items {
+		if q.Scope != "" && q.Scope != "all" && it.Scope != q.Scope {
+			continue
+		}
+		if q.ScopeRef != "" && it.ScopeRef != q.ScopeRef {
+			continue
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(it.Title+" "+it.Summary+" "+it.ScopeRef), needle) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out, int64(len(out)), nil
+}
+func (s *memStore) DeleteSyndicationItem(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.items[id]; !ok {
+		return api.ErrNotFound
+	}
+	delete(s.items, id)
+	return nil
 }
 func (s *memStore) ExportAccountData(_ context.Context, accountID string) (api.ExportBundle, error) {
 	s.mu.Lock()

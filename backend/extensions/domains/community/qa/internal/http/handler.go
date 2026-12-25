@@ -138,7 +138,10 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPut, Path: "/api/v1/answers/{answerId}/vote", Handle: h.Guard.RequireActiveSession(h.voteAnswer)},
 		{Method: http.MethodDelete, Path: "/api/v1/answers/{answerId}/vote", Handle: h.Guard.RequireSession(h.unvoteAnswer)},
 
-		// Admin answer collapse moderation
+		// Admin Q&A moderation
+		{Method: http.MethodGet, Path: "/api/v1/admin/qa/questions", Permission: permQAModerate, Handle: h.Guard.RequirePermission(permQAModerate, h.adminListQuestions)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/qa/questions/{questionId}", Permission: permQAModerate, Handle: h.Guard.RequirePermission(permQAModerate, h.adminDeleteQuestion)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/qa/answers/{answerId}", Permission: permQAModerate, Handle: h.Guard.RequirePermission(permQAModerate, h.adminDeleteAnswer)},
 		{Method: http.MethodPut, Path: "/api/v1/admin/answers/{answerId}/collapse", Permission: permQAModerate, Handle: h.Guard.RequirePermission(permQAModerate, h.adminCollapseAnswer)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/answers/{answerId}/collapse", Permission: permQAModerate, Handle: h.Guard.RequirePermission(permQAModerate, h.adminUncollapseAnswer)},
 	} {

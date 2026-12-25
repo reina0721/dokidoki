@@ -26,6 +26,7 @@ const (
 
 var (
 	auditWalletAdminCredit    = audit.Define("monetization.wallet.admin_credit")
+	auditWalletAdminDebit     = audit.Define("monetization.wallet.admin_debit")
 	auditRefundDisputeResolve = audit.Define("monetization.refund_dispute.resolve")
 	auditIncentiveTelemetry   = audit.Define("monetization.incentives.telemetry")
 	auditIncentiveRun         = audit.Define("monetization.incentives.run")
@@ -36,6 +37,7 @@ type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireBearerOnly(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
@@ -76,9 +78,13 @@ type Handlers struct {
 // Register contributes all domains.monetization HTTP routes to transport.http.routes@1.
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
-		// Core Wallet, Admin Top-Up, Refund Dispute Resolution & Signed Payment Callback
+		// Core Wallet, Admin Top-Up/Debit, Global Ledger/Orders, Refund Dispute Resolution & Signed Payment Callback
 		{Method: http.MethodGet, Path: "/api/v1/me/commerce/wallet", Handle: h.Guard.RequireSession(h.getMyWallet)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/commerce/wallets/{uid}", Permission: PermWalletWrite, Handle: h.Guard.RequirePermission(PermWalletWrite, h.adminGetWallet)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/commerce/wallets/{uid}/credit", Permission: PermWalletWrite, Handle: h.Guard.RequireBearerOnly(PermWalletWrite, h.adminCreditWallet)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/commerce/wallets/{uid}/debit", Permission: PermWalletWrite, Handle: h.Guard.RequireBearerOnly(PermWalletWrite, h.adminDebitWallet)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/commerce/ledger", Permission: PermWalletWrite, Handle: h.Guard.RequirePermission(PermWalletWrite, h.adminListLedger)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/commerce/orders", Permission: PermWalletWrite, Handle: h.Guard.RequirePermission(PermWalletWrite, h.adminListOrders)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/commerce/refund-disputes", Permission: PermWalletWrite, Handle: h.Guard.RequireBearerOnly(PermWalletWrite, h.adminListRefundDisputes)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute", Permission: PermWalletWrite, Handle: h.Guard.RequireBearerOnly(PermWalletWrite, h.adminResolveRefundDispute)},
 		{Method: http.MethodPost, Path: "/api/v1/commerce/payments/callback", Handle: http.HandlerFunc(h.paymentCallback)},
@@ -105,6 +111,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/admin/monetization/incentives/telemetry", Permission: PermIncentivesWrite, Handle: h.Guard.RequireBearerOnly(PermIncentivesWrite, h.adminIngestTelemetry)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/monetization/incentives/runs", Permission: PermIncentivesWrite, Handle: h.Guard.RequireBearerOnly(PermIncentivesWrite, h.adminTriggerIncentiveRun)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/monetization/incentives/runs", Permission: PermIncentivesRead, Handle: h.Guard.RequireBearerOnly(PermIncentivesRead, h.adminListIncentiveRuns)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/monetization/incentives/runs/{runId}/statements", Permission: PermIncentivesRead, Handle: h.Guard.RequirePermission(PermIncentivesRead, h.adminListRunStatements)},
 		{Method: http.MethodGet, Path: "/api/v1/creator/incentives/statements", Handle: h.Guard.RequireSession(h.listCreatorIncentiveStatements)},
 
 		// §14.1 Item 4: Multi-Creator Co-Authored Work Split Ledger

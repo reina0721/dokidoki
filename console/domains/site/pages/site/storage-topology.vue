@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePermission } from '~/platform/auth'
+import { HighSecSessionBanner, usePermission } from '~/platform/auth'
 import { reportApiErrorToast, useRouteQueryState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
@@ -39,7 +39,7 @@ import SiteDataLifecycleTab from '../../components/SiteDataLifecycleTab.vue'
 import SiteMappingEditor from '../../components/SiteMappingEditor.vue'
 import SiteQuotaGovernanceTab from '../../components/SiteQuotaGovernanceTab.vue'
 import SiteStoragePoolsTab from '../../components/SiteStoragePoolsTab.vue'
-import { useSiteApi } from '../../composables/useSiteApi.ts'
+import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
 import { mappingRows, mappingValues, validMapping, type MappingRow } from '../../types/mapping.ts'
 import {
   STORAGE_BINDING_ROLES,
@@ -586,6 +586,20 @@ function buildEndpointPayload(): StorageEndpointInput {
   }
 }
 
+const editingStoreTarget = computed<StorageStoreSummary | null>(() => {
+  if (!storeEditingExisting.value) return null
+  return topology.value?.stores.find(s => s.id === storeForm.id) ?? null
+})
+const editingStoreInUse = computed(() => (editingStoreTarget.value?.usedBy?.length ?? 0) > 0)
+const editingStoreIsControl = computed(
+  () => storeEditingExisting.value && Boolean(topology.value?.bindings?.config) && storeForm.id === topology.value?.bindings?.config,
+)
+
+function jumpToControlMigration() {
+  storeDrawerOpen.value = false
+  activeTab.value = 'pools'
+}
+
 let probeRevision = 0
 watch([storeForm, storeDrawerOpen], () => {
   probeRevision++
@@ -607,6 +621,7 @@ async function runProbeEndpoint() {
       toast.warning(t('site.topology.probeUnreachable'), res.error)
     }
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('site.topology.probeFailed'))
   } finally {
     probingStore.value = false
@@ -631,6 +646,7 @@ async function saveStore() {
     storeDrawerOpen.value = false
     await topologyQ.refetch()
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('site.topology.storeSaveFailed'))
   } finally {
     savingStore.value = false
@@ -660,6 +676,7 @@ async function confirmDeleteStore(payload: { reason: string }) {
     deleteStoreTarget.value = null
     await topologyQ.refetch()
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('site.topology.storeDeleteFailed'))
   } finally {
     deletingStore.value = false
@@ -844,6 +861,8 @@ const scopeKindOptions = computed<DkSelectOption[]>(() => [
         {{ t('site.common.refresh') }}
       </DkButton>
     </template>
+
+    <HighSecSessionBanner :description="t('site.topology.highSecDesc')" />
 
     <DkGrid cols="auto" min-item-width="210px" gap="md">
       <DkStatCard
@@ -1262,6 +1281,28 @@ const scopeKindOptions = computed<DkSelectOption[]>(() => [
       width="lg"
     >
       <DkStack gap="md">
+        <DkBanner
+          v-if="editingStoreIsControl"
+          tone="warning"
+          icon="shield-alert"
+          :title="t('site.topology.controlStoreTier0Title')"
+        >
+          {{ t('site.topology.controlStoreTier0Desc') }}
+          <template #actions>
+            <DkButton variant="tonal" size="sm" icon="arrow-right-left" @click="jumpToControlMigration">
+              {{ t('site.topology.jumpToControlMigration') }}
+            </DkButton>
+          </template>
+        </DkBanner>
+
+        <DkBanner
+          v-else-if="editingStoreInUse && editingStoreTarget"
+          tone="info"
+          icon="lock"
+        >
+          {{ t('site.topology.storeInUseKindLocked', { bindings: (editingStoreTarget.usedBy ?? []).join(', ') }) }}
+        </DkBanner>
+
         <DkGrid cols="auto" min-item-width="180px" gap="md">
           <DkField
             v-model="storeForm.id"
@@ -1281,6 +1322,7 @@ const scopeKindOptions = computed<DkSelectOption[]>(() => [
           <DkSelect
             :model-value="storeForm.category"
             :label="t('site.topology.fieldKind')"
+            :disabled="editingStoreInUse"
             :options="storeCategoryOptions"
             @update:model-value="v => applyCategorySelection(v as StoreCategoryKey)"
           />

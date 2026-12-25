@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -357,10 +358,28 @@ func (s *Store) ListApplications(ctx context.Context, q api.ListApplicationsQuer
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := datastore.All()
+	clauses := make([]datastore.Filter, 0, 4)
 	if q.Status != "" {
-		filter = datastore.Eq("status", q.Status)
+		clauses = append(clauses, datastore.Eq("status", q.Status))
 	}
+	if q.Tier != "" {
+		clauses = append(clauses, datastore.Eq("tier", q.Tier))
+	}
+	if q.UID > 0 {
+		clauses = append(clauses, datastore.Eq("uid", q.UID))
+	}
+	if kw := strings.TrimSpace(q.Query); kw != "" {
+		orClauses := []datastore.Filter{
+			datastore.Contains("title", kw, true),
+			datastore.Contains("category", kw, true),
+			datastore.Contains("evidenceNote", kw, true),
+		}
+		if uidVal, parseErr := strconv.ParseInt(kw, 10, 64); parseErr == nil && uidVal > 0 {
+			orClauses = append(orClauses, datastore.Eq("uid", uidVal))
+		}
+		clauses = append(clauses, datastore.Or(orClauses...))
+	}
+	filter := datastore.And(clauses...)
 	col := ds.Collection("official-verification-applications")
 	total, err := col.Count(ctx, filter)
 	if err != nil {
@@ -391,6 +410,71 @@ func (s *Store) ListApplications(ctx context.Context, q api.ListApplicationsQuer
 	out := make([]api.Application, 0, len(docs))
 	for _, d := range docs {
 		out = append(out, toAPIApplication(d))
+	}
+	return out, total, nil
+}
+
+// ListVerifications paginates currently active (unexpired) official verification badge holders.
+func (s *Store) ListVerifications(ctx context.Context, q api.ListVerificationsQuery) ([]api.Verification, int64, error) {
+	ds, err := s.store()
+	if err != nil {
+		return nil, 0, err
+	}
+	nowMillis := s.now().UnixMilli()
+	clauses := []datastore.Filter{
+		datastore.Or(
+			datastore.Eq("expiresAt", nil),
+			datastore.Eq("expiresAt", int64(0)),
+			datastore.Gt("expiresAt", nowMillis),
+		),
+	}
+	if q.Tier != "" {
+		clauses = append(clauses, datastore.Eq("tier", q.Tier))
+	}
+	if q.UID > 0 {
+		clauses = append(clauses, datastore.Eq("uid", q.UID))
+	}
+	if kw := strings.TrimSpace(q.Query); kw != "" {
+		orClauses := []datastore.Filter{
+			datastore.Contains("title", kw, true),
+			datastore.Contains("category", kw, true),
+		}
+		if uidVal, parseErr := strconv.ParseInt(kw, 10, 64); parseErr == nil && uidVal > 0 {
+			orClauses = append(orClauses, datastore.Eq("uid", uidVal))
+		}
+		clauses = append(clauses, datastore.Or(orClauses...))
+	}
+	filter := datastore.And(clauses...)
+	col := ds.Collection("official-verifications")
+	total, err := col.Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	skip := int64(page-1) * int64(pageSize)
+	var docs []verificationDoc
+	if err := col.Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("grantedAt"), datastore.Asc("uid")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.Verification, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toAPIVerification(d))
 	}
 	return out, total, nil
 }

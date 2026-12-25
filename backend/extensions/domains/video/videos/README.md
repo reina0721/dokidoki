@@ -36,7 +36,11 @@
 | `GET /api/v1/videos/{videoRef}/parts/{partId}/heatmap` | `Optional`（遵守稿件可见性与解锁令牌） | 只读（15s 热缓存叠加内存增量） | 获取指定分 P 的 100 桶归一化高能曲线（`0.0–1.0`）与至多 5 个局部峰值桶索引 |
 | `POST /api/v1/videos/upload-sessions` | `RequireActiveSession`（强校验上传签名 `Origin`） | 非幂等 · 上传签名限流 | 预留 TUS 1.0.0 断点续传视频流会话，返回 `Location` 响应头与 1 小时有效直传地址 |
 | `POST /api/v1/videos/cover-upload-sessions` | `RequireActiveSession`（强校验上传签名 `Origin`） | 非幂等 · 上传签名限流 | 签发 11 分钟有效的视频封面直传地址与 `assetKey` |
+| `GET /api/v1/admin/videos` | `RequirePermission("admin.videos.moderate")` | 只读 · `Cache-Control: no-store` | 管理端全状态视频目录检索（不受个人拉黑与青少年池过滤影响） |
 | `GET /api/v1/admin/videos/pending` | `RequirePermission("admin.videos.moderate")` | 只读 · `Cache-Control: no-store` | 分页拉取待审核视频队列 |
+| `POST /api/v1/admin/videos/batch-moderate` | `RequirePermission("admin.videos.moderate")` | 非幂等（单批 `1–50` 条）· 记录审计事件 | 管理端批量审批通过或驳回待审视频稿件 |
+| `GET /api/v1/admin/videos/{videoRef}` | `RequirePermission("admin.videos.moderate")` | 只读 · `Cache-Control: no-store` | 按 `videoUuid`、`videoId` 或 `DK1` 短码读取任意状态/可见性的视频权威详情 |
+| `PATCH /api/v1/admin/videos/{videoUuid}` | `RequirePermission("admin.videos.moderate")` | 幂等治理更新 · 记录审计事件 | 管理端软下架/恢复稿件、调整分区、修正年龄分级、可见性与评论策略并同步检索索引 |
 | `POST /api/v1/admin/videos/{videoUuid}/approve` | `RequirePermission("admin.videos.moderate")` | 非幂等 · 记录审计事件 | 审核通过待审稿件，分配自增 `videoId` 与 `DK1` 短码并立即发布或转入 `scheduled` |
 | `POST /api/v1/admin/videos/{videoUuid}/reject` | `RequirePermission("admin.videos.moderate")` | 非幂等 · 记录审计事件 | 驳回待审稿件并写入退回原因（`<= 500` 字符） |
 | `DELETE /api/v1/admin/videos/{videoUuid}` | `RequirePermission("admin.videos.moderate")` | 非幂等 · 记录审计事件 | 管理员强制删除指定视频稿件 |

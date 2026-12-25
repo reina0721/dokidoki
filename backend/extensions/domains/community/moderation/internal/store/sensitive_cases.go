@@ -487,6 +487,14 @@ func (s *ModerationStore) ListCases(ctx context.Context, q api.CaseQuery) ([]api
 	if q.MinPriority > 0 {
 		conds = append(conds, datastore.Gte("priorityScore", q.MinPriority))
 	}
+	if kw := strings.TrimSpace(q.Query); kw != "" {
+		conds = append(conds, datastore.Or(
+			datastore.Contains("caseId", kw, true),
+			datastore.Contains("targetId", kw, true),
+			datastore.Contains("snapshot.title", kw, true),
+			datastore.Contains("snapshot.body", kw, true),
+		))
+	}
 	filter := datastore.And(conds...)
 	sortFields := []datastore.SortField{datastore.Desc("priorityScore"), datastore.Desc("updatedAt")}
 	if q.Sort == "latest" {

@@ -17,6 +17,8 @@
 | `POST /api/v1/auth/passkeys/login/finish` | 公开匿名端点（校验 `admission.Login` `Origin`） | 非幂等 · `admission.Login` 限流 · `Cache-Control: no-store` | 原子核销登录挑战、验证 FIDO2 断言签名与克隆计数器，默认写入 `dokidoki_session` Cookie（原生/桌面端按 `X-Client-Platform` 或 `tokenDelivery: "bearer"` 返回 `30` 分钟 `accessToken` 与 `90` 天轮换 `refreshToken` 且不发 `Set-Cookie`） |
 | `POST /api/v1/auth/passkeys/elevate/begin` | `RequireSession`（需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 针对当前已登录账号名下的已绑定通行密钥签发专用一次性二次提权挑战（`kind = "elevate"`） |
 | `POST /api/v1/auth/passkeys/elevate/finish` | `RequireSession`（需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 原子核销本人二次提权挑战、校验 FIDO2 断言与克隆计数器，签发 `15` 分钟高敏 `bearerToken`（不覆写浏览器 `dokidoki_session` Cookie）并记录 `passkeys.elevate` 审计 |
+| `GET /api/v1/admin/users/{uid}/passkeys` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理员按 UID 查询目标账号名下已绑定的通行密钥摘要元数据 |
+| `DELETE /api/v1/admin/users/{uid}/passkeys/{credentialId}` | `RequireBearerOnly` + `admin.accounts.moderate`（`Bearer-Only` 提权会话） | 非幂等 · 写审计 `passkeys.admin.delete` | 管理员高危应急解绑目标账号的指定通行密钥（校验治理权限层级与防自锁） |
 
 ## 能力详解与调用示例
 

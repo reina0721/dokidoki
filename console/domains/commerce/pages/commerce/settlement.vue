@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { HighSecSessionBanner, useHighSec, usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useRouteQueryState, useUrlTableState } from '~/platform/data'
+import {
+  AdminUserPicker,
+  reportApiErrorToast,
+  useRouteQueryState,
+  useUrlTableState,
+  type PickedAdminUser,
+} from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
@@ -12,10 +18,12 @@ import {
   DkDrawer,
   DkEmptyState,
   DkField,
+  DkFilterBar,
   DkGrid,
   DkIcon,
   DkIconButton,
   DkSection,
+  DkSegmentedControl,
   DkSelect,
   DkStack,
   DkStageTransition,
@@ -26,6 +34,7 @@ import {
   DkTonalRow,
   DkWorkPage,
   useToast,
+  type DkSegmentOption,
   type DkSelectOption,
   type DkTabItem,
   type DkTableColumn,
@@ -41,8 +50,12 @@ import {
   isValidPeriodKey,
   parseMajorAmountToCents,
   type AdminCreditWalletResult,
+  type AdminDebitWalletResult,
+  type AdminPaymentOrder,
   type IncentiveRun,
+  type IncentiveStatement,
   type IngestTelemetryResult,
+  type LedgerEntry,
   type PaymentCallbackOutcome,
   type RefundDisputeOrder,
   type RefundDisputeResolveAction,
@@ -65,9 +78,15 @@ const canIncentivesRead = computed(() =>
 const canIncentivesWrite = computed(() => can({ allOf: ['admin.commerce.incentives.write'] }))
 
 const queryClient = useQueryClient()
-const activeTab = useRouteQueryState('tab', 'refunds', {
-  allowed: ['refunds', 'wallet', 'incentives'] as const,
+type SettlementTabId = 'refunds' | 'wallet' | 'ledger' | 'orders' | 'incentives'
+const activeTab = useRouteQueryState<SettlementTabId>('tab', 'refunds', {
+  allowed: ['refunds', 'wallet', 'ledger', 'orders', 'incentives'] as const,
 })
+
+function generateDebitIdempotencyKey(): string {
+  const rand = Math.random().toString(36).slice(2, 8)
+  return `admin-debit-${Date.now()}-${rand}`
+}
 
 // ============================================================================
 // 1. Refund Disputes (2 RequireBearerOnly Admin Endpoints)
@@ -99,12 +118,12 @@ const refundRows = computed<readonly RefundDisputeOrder[]>(() => refundsQ.data.v
 const openRefundDisputeCount = computed(() => refundsQ.data.value?.total ?? refundRows.value.length)
 
 const refundColumns = computed<DkTableColumn<RefundDisputeOrder>[]>(() => [
-  { key: 'orderId', label: t('commerce.settlement.refunds.colOrderId'), width: '175px' },
-  { key: 'category', label: t('commerce.settlement.refunds.colCategory'), width: '130px' },
-  { key: 'amounts', label: t('commerce.settlement.refunds.colAmounts'), width: '170px', align: 'right' },
-  { key: 'provider', label: t('commerce.settlement.refunds.colProvider'), width: '150px' },
-  { key: 'disputeReason', label: t('commerce.settlement.refunds.colReason'), minWidth: '170px' },
-  { key: 'updatedAt', label: t('commerce.common.updatedAt'), width: '155px' },
+  { key: 'orderId', label: t('commerce.settlement.refunds.colOrderId'), width: '165px' },
+  { key: 'parties', label: t('commerce.settlement.refunds.colParties'), minWidth: '180px' },
+  { key: 'category', label: t('commerce.settlement.refunds.colCategory'), width: '125px' },
+  { key: 'amounts', label: t('commerce.settlement.refunds.colAmounts'), width: '160px', align: 'right' },
+  { key: 'provider', label: t('commerce.settlement.refunds.colProvider'), width: '145px' },
+  { key: 'updatedAt', label: t('commerce.common.updatedAt'), width: '150px' },
   { key: 'actions', label: t('commerce.common.actions'), width: '215px', align: 'right' },
 ])
 
@@ -130,7 +149,6 @@ function promptResolveRefund(order: RefundDisputeOrder, action: RefundDisputeRes
 
 async function confirmResolveRefund(payload: { reason: string }) {
   if (!canWalletWrite.value) return
-  const revision = grantRevision
   const target = resolveRefundTarget.value
   if (!target) return
   resolvingRefund.value = true
@@ -139,7 +157,6 @@ async function confirmResolveRefund(payload: { reason: string }) {
       action: resolveRefundAction.value,
       reason: payload.reason,
     })
-    if (revision !== grantRevision || !highSec.elevated.value) return
     lastRefundResolution.value = res
     toast.success(
       t('commerce.settlement.refunds.resolvedToast', {
@@ -160,11 +177,31 @@ async function confirmResolveRefund(payload: { reason: string }) {
 }
 
 // ============================================================================
-// 2. Manual Wallet Credit (1 High-Sec Admin Endpoint — Keyword "CREDIT")
+// 2. Wallet Inspector, Credit & Debit Reversal
 // ============================================================================
 
+const pickedWalletUid = ref<number | null>(null)
+const pickedWalletUser = ref<PickedAdminUser | null>(null)
+const walletCurrencyFilter = ref('CNY')
+const walletMode = ref<'credit' | 'debit'>('credit')
+
+const walletModeOptions = computed<DkSegmentOption[]>(() => [
+  { value: 'credit', label: t('commerce.settlement.wallet.modeCredit') },
+  { value: 'debit', label: t('commerce.settlement.wallet.modeDebit') },
+])
+
+const walletInspectQ = useQuery({
+  queryKey: ['commerce', 'settlement', 'wallet-inspect', pickedWalletUid, walletCurrencyFilter],
+  enabled: () => canWalletWrite.value && Boolean(pickedWalletUid.value && pickedWalletUid.value > 0),
+  queryFn: ({ signal }) =>
+    api.getAdminUserWallet(
+      pickedWalletUid.value!,
+      { currency: walletCurrencyFilter.value.trim().toUpperCase() || 'CNY', page: 1, pageSize: 10 },
+      signal,
+    ),
+})
+
 const creditForm = reactive({
-  uid: '',
   amountMajor: '',
   currency: 'CNY',
   idempotencyKey: generateCreditIdempotencyKey(),
@@ -174,19 +211,27 @@ const crediting = ref(false)
 const lastCreditReceipt = ref<AdminCreditWalletResult | null>(null)
 const sessionCredits = ref<AdminCreditWalletResult[]>([])
 
-const creditUidNum = computed(() => Number.parseInt(creditForm.uid.trim(), 10))
+const debitForm = reactive({
+  amountMajor: '',
+  currency: 'CNY',
+  referenceOrderId: '',
+  idempotencyKey: generateDebitIdempotencyKey(),
+})
+const debitDialogOpen = ref(false)
+const debiting = ref(false)
+const lastDebitReceipt = ref<AdminDebitWalletResult | null>(null)
+
+const creditUidNum = computed(() => pickedWalletUid.value ?? 0)
 const creditAmountNum = computed(() => parseMajorAmountToCents(creditForm.amountMajor))
 const creditAmountError = computed(() => {
   if (!creditForm.amountMajor.trim()) return undefined
   return creditAmountNum.value === null ? t('commerce.common.invalidMajorAmount') : undefined
 })
-
 const creditPreviewAmount = computed(() =>
   creditAmountNum.value !== null && creditAmountNum.value > 0
     ? formatMoneyCents(creditAmountNum.value, creditForm.currency || 'CNY')
     : '—',
 )
-
 const creditFormValid = computed(
   () =>
     Number.isSafeInteger(creditUidNum.value) &&
@@ -197,8 +242,33 @@ const creditFormValid = computed(
     creditForm.idempotencyKey.trim().length > 0,
 )
 
+const debitAmountNum = computed(() => parseMajorAmountToCents(debitForm.amountMajor))
+const debitAmountError = computed(() => {
+  if (!debitForm.amountMajor.trim()) return undefined
+  return debitAmountNum.value === null ? t('commerce.common.invalidMajorAmount') : undefined
+})
+const debitPreviewAmount = computed(() =>
+  debitAmountNum.value !== null && debitAmountNum.value > 0
+    ? formatMoneyCents(debitAmountNum.value, debitForm.currency || 'CNY')
+    : '—',
+)
+const debitFormValid = computed(
+  () =>
+    Number.isSafeInteger(creditUidNum.value) &&
+    creditUidNum.value > 0 &&
+    debitAmountNum.value !== null &&
+    debitAmountNum.value > 0 &&
+    debitForm.currency.trim().length === 3 &&
+    debitForm.referenceOrderId.trim().length > 0 &&
+    debitForm.idempotencyKey.trim().length > 0,
+)
+
 function regenerateCreditKey() {
   creditForm.idempotencyKey = generateCreditIdempotencyKey()
+}
+
+function regenerateDebitKey() {
+  debitForm.idempotencyKey = generateDebitIdempotencyKey()
 }
 
 function promptCreditWallet() {
@@ -208,7 +278,6 @@ function promptCreditWallet() {
 
 async function confirmCreditWallet(payload: { reason: string }) {
   if (!canWalletWrite.value) return
-  const revision = grantRevision
   if (!creditFormValid.value || creditAmountNum.value === null) return
   crediting.value = true
   try {
@@ -218,7 +287,6 @@ async function confirmCreditWallet(payload: { reason: string }) {
       reason: payload.reason,
       idempotencyKey: creditForm.idempotencyKey.trim(),
     })
-    if (revision !== grantRevision || !highSec.elevated.value) return
     lastCreditReceipt.value = res
     sessionCredits.value = [res, ...sessionCredits.value.slice(0, 19)]
     toast.success(
@@ -230,6 +298,7 @@ async function confirmCreditWallet(payload: { reason: string }) {
     creditDialogOpen.value = false
     creditForm.amountMajor = ''
     creditForm.idempotencyKey = generateCreditIdempotencyKey()
+    await walletInspectQ.refetch()
   } catch (err) {
     if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('commerce.settlement.wallet.creditFailed'))
@@ -238,8 +307,139 @@ async function confirmCreditWallet(payload: { reason: string }) {
   }
 }
 
+function promptDebitWallet() {
+  if (!debitFormValid.value) return
+  debitDialogOpen.value = true
+}
+
+async function confirmDebitWallet(payload: { reason: string }) {
+  if (!canWalletWrite.value) return
+  if (!debitFormValid.value || debitAmountNum.value === null) return
+  debiting.value = true
+  try {
+    const res = await api.debitUserWallet(creditUidNum.value, {
+      amountCents: debitAmountNum.value,
+      currency: debitForm.currency.trim().toUpperCase(),
+      referenceOrderId: debitForm.referenceOrderId.trim(),
+      reason: payload.reason,
+      idempotencyKey: debitForm.idempotencyKey.trim(),
+    })
+    lastDebitReceipt.value = res
+    toast.success(
+      t('commerce.settlement.wallet.debitSuccess', {
+        uid: res.uid,
+        amount: formatMoneyCents(res.amountCents, res.currency),
+      }),
+    )
+    debitDialogOpen.value = false
+    debitForm.amountMajor = ''
+    debitForm.referenceOrderId = ''
+    debitForm.idempotencyKey = generateDebitIdempotencyKey()
+    await walletInspectQ.refetch()
+  } catch (err) {
+    if (err instanceof HighSecCancelledError) return
+    reportApiErrorToast(err, t('commerce.settlement.wallet.debitFailed'))
+  } finally {
+    debiting.value = false
+  }
+}
+
 // ============================================================================
-// 3. Creator Incentives — Telemetry & Settlement Runs (3 High-Sec Endpoints)
+// 3. Global Double-Entry Ledger & Global Orders Inspection
+// ============================================================================
+
+const ledgerPage = ref(1)
+const ledgerPageSize = ref(20)
+const ledgerUid = ref<number | null>(null)
+const ledgerCategory = ref('')
+
+const ledgerQ = useQuery({
+  queryKey: ['commerce', 'settlement', 'ledger', ledgerPage, ledgerPageSize, ledgerUid, ledgerCategory],
+  enabled: () => canWalletWrite.value && activeTab.value === 'ledger',
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listAdminLedger(
+      {
+        uid: ledgerUid.value ?? undefined,
+        category: ledgerCategory.value.trim() || undefined,
+        page: ledgerPage.value,
+        pageSize: ledgerPageSize.value,
+      },
+      signal,
+    ),
+})
+
+const ledgerColumns = computed<DkTableColumn<LedgerEntry>[]>(() => [
+  { key: 'entryId', label: t('commerce.settlement.ledger.colEntry'), width: '175px' },
+  { key: 'accounts', label: t('commerce.settlement.ledger.colAccounts'), minWidth: '240px' },
+  { key: 'category', label: t('commerce.settlement.ledger.colCategory'), width: '150px' },
+  { key: 'amountCents', label: t('commerce.settlement.ledger.colAmount'), width: '140px', align: 'right' },
+  { key: 'createdAt', label: t('commerce.settlement.ledger.colCreatedAt'), width: '160px' },
+])
+
+const ordersPage = ref(1)
+const ordersPageSize = ref(20)
+const ordersStatus = ref('')
+const ordersCategory = ref('')
+const ordersBuyerUid = ref<number | null>(null)
+const ordersRecipientUid = ref<number | null>(null)
+
+const orderStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('commerce.common.allStatuses') },
+  { value: 'pending', label: te(null, 'pending') },
+  { value: 'settled', label: te(null, 'settled') },
+  { value: 'failed', label: te(null, 'failed') },
+  { value: 'refunded', label: te(null, 'refunded') },
+  { value: 'refund_disputed', label: te(null, 'refund_disputed') },
+])
+
+const ordersQ = useQuery({
+  queryKey: [
+    'commerce',
+    'settlement',
+    'orders',
+    ordersPage,
+    ordersPageSize,
+    ordersStatus,
+    ordersCategory,
+    ordersBuyerUid,
+    ordersRecipientUid,
+  ],
+  enabled: () => canWalletWrite.value && activeTab.value === 'orders',
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listAdminOrders(
+      {
+        status: ordersStatus.value || undefined,
+        category: ordersCategory.value.trim() || undefined,
+        buyerUid: ordersBuyerUid.value ?? undefined,
+        recipientUid: ordersRecipientUid.value ?? undefined,
+        page: ordersPage.value,
+        pageSize: ordersPageSize.value,
+      },
+      signal,
+    ),
+})
+
+const ordersColumns = computed<DkTableColumn<AdminPaymentOrder>[]>(() => [
+  { key: 'orderId', label: t('commerce.settlement.orders.colOrder'), width: '170px' },
+  { key: 'parties', label: t('commerce.settlement.orders.colParties'), minWidth: '210px' },
+  { key: 'category', label: t('commerce.settlement.orders.colCategory'), width: '130px' },
+  { key: 'amounts', label: t('commerce.settlement.orders.colAmounts'), width: '160px', align: 'right' },
+  { key: 'status', label: t('commerce.settlement.orders.colStatus'), width: '135px' },
+  { key: 'createdAt', label: t('commerce.settlement.orders.colCreatedAt'), width: '155px' },
+])
+
+function orderStatusTone(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
+  if (status === 'settled') return 'success'
+  if (status === 'refund_disputed') return 'danger'
+  if (status === 'refunded' || status === 'pending') return 'warning'
+  if (status === 'failed') return 'danger'
+  return 'neutral'
+}
+
+// ============================================================================
+// 4. Creator Incentives — Dry-Run, Statements, Telemetry & Settlement Runs
 // ============================================================================
 
 const runsPageQuery = useRouteQueryState('runsPage', '1')
@@ -294,22 +494,79 @@ const runsColumns = computed<DkTableColumn<IncentiveRun>[]>(() => [
 
 const selectedRun = ref<IncentiveRun | null>(null)
 const runDrawerOpen = ref(false)
+const statementsPage = ref(1)
+
+const runStatementsQ = useQuery({
+  queryKey: [
+    'commerce',
+    'settlement',
+    'incentive-statements',
+    () => selectedRun.value?.runId ?? '',
+    statementsPage,
+  ],
+  enabled: () => Boolean(selectedRun.value?.runId) && runDrawerOpen.value && canIncentivesRead.value,
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listIncentiveRunStatements(
+      selectedRun.value!.runId,
+      { page: statementsPage.value, pageSize: 20 },
+      signal,
+    ),
+})
+
+const statementColumns = computed<DkTableColumn<IncentiveStatement>[]>(() => [
+  { key: 'creator', label: t('commerce.settlement.incentives.colCreator'), minWidth: '150px' },
+  { key: 'totalAdjustedScore', label: t('commerce.settlement.incentives.colScore'), width: '105px', align: 'right' },
+  { key: 'works', label: t('commerce.settlement.incentives.colWorksCount'), width: '90px', align: 'right' },
+  { key: 'totalPayoutCents', label: t('commerce.settlement.incentives.colPayout'), width: '130px', align: 'right' },
+])
 
 function openRunDrawer(row: IncentiveRun) {
   selectedRun.value = row
+  statementsPage.value = 1
   runDrawerOpen.value = true
 }
 
-// Trigger Settlement Run (DkConfirmDangerDialog)
+// Dry-run & Trigger Settlement Run
 const runPeriodKey = ref(getPreviousMonthPeriodKey())
 const triggerRunDialogOpen = ref(false)
 const triggeringRun = ref(false)
+const dryRunning = ref(false)
+const dryRunPreview = ref<IncentiveRun | null>(null)
 const lastTriggeredRun = ref<IncentiveRun | null>(null)
 
 const runPeriodValid = computed(() => {
   const trimmed = runPeriodKey.value.trim()
   return trimmed === '' || isValidPeriodKey(trimmed)
 })
+
+async function executeDryRunPreview() {
+  if (!canIncentivesWrite.value) return
+  if (!runPeriodValid.value) {
+    toast.warning(t('commerce.settlement.incentives.invalidPeriod'))
+    return
+  }
+  dryRunning.value = true
+  try {
+    const trimmed = runPeriodKey.value.trim()
+    const res = await api.triggerIncentiveRun({
+      ...(trimmed ? { periodKey: trimmed } : {}),
+      dryRun: true,
+    })
+    dryRunPreview.value = res
+    toast.success(
+      t('commerce.settlement.incentives.dryRunSuccess', {
+        periodKey: res.periodKey,
+        distributed: formatMoneyCents(res.distributedCents, res.currency),
+      }),
+    )
+  } catch (err) {
+    if (err instanceof HighSecCancelledError) return
+    reportApiErrorToast(err, t('commerce.settlement.incentives.dryRunFailed'))
+  } finally {
+    dryRunning.value = false
+  }
+}
 
 function promptTriggerRun() {
   if (!runPeriodValid.value) {
@@ -321,13 +578,12 @@ function promptTriggerRun() {
 
 async function confirmTriggerRun() {
   if (!canIncentivesWrite.value) return
-  const revision = grantRevision
   triggeringRun.value = true
   try {
     const trimmed = runPeriodKey.value.trim()
     const res = await api.triggerIncentiveRun(trimmed ? { periodKey: trimmed } : {})
-    if (revision !== grantRevision || !highSec.elevated.value) return
     lastTriggeredRun.value = res
+    dryRunPreview.value = null
     toast.success(
       t('commerce.settlement.incentives.runSuccess', {
         periodKey: res.periodKey,
@@ -518,7 +774,6 @@ function buildTelemetryItemsPayload(): TelemetryItemRequest[] | null {
 
 async function submitTelemetryBatch() {
   if (!canIncentivesWrite.value) return
-  const revision = grantRevision
   const periodKey = telemetryPeriodKey.value.trim()
   if (!isValidPeriodKey(periodKey)) {
     toast.warning(t('commerce.settlement.incentives.invalidPeriod'))
@@ -534,7 +789,6 @@ async function submitTelemetryBatch() {
       mode: telemetryMode.value,
       items,
     })
-    if (revision !== grantRevision || !highSec.elevated.value) return
     lastTelemetryReceipt.value = res
     toast.success(
       t('commerce.settlement.incentives.telemetrySuccess', {
@@ -550,25 +804,20 @@ async function submitTelemetryBatch() {
   }
 }
 
-let grantRevision = 0
-watch(highSec.elevated, elevated => {
-  if (elevated) return
-  grantRevision++
+watch(highSec.explicitLockCount, () => {
   queryClient.removeQueries({ queryKey: ['commerce', 'settlement'] })
   refundDrawerOpen.value = false
-  resolveRefundDialogOpen.value = false
-  creditDialogOpen.value = false
   runDrawerOpen.value = false
-  triggerRunDialogOpen.value = false
   selectedRefund.value = null
-  resolveRefundTarget.value = null
   lastRefundResolution.value = null
   lastCreditReceipt.value = null
+  lastDebitReceipt.value = null
   sessionCredits.value = []
   selectedRun.value = null
+  dryRunPreview.value = null
   lastTriggeredRun.value = null
   lastTelemetryReceipt.value = null
-}, { flush: 'sync' })
+})
 
 function onHighSecElevated() {
   if (canWalletWrite.value) void refundsQ.refetch()
@@ -584,34 +833,53 @@ async function copyText(text: string) {
   }
 }
 
-function jumpToUser(uid: number) {
-  if (uid > 0) {
+function jumpToUser(uid?: number | null) {
+  if (uid && uid > 0) {
     void navigateEntity({ kind: 'account', uid })
   }
 }
 
-const tabs = computed<DkTabItem[]>(() => [
-  {
-    id: 'refunds',
-    label: t('commerce.settlement.tabRefunds'),
-    icon: 'shield-alert',
-    badge: highSec.elevated.value && refundsQ.isSuccess.value ? openRefundDisputeCount.value : undefined,
+const tabs = computed<DkTabItem[]>(() =>
+  [
+    {
+      id: 'refunds',
+      label: t('commerce.settlement.tabRefunds'),
+      icon: 'shield-alert',
+      badge: highSec.elevated.value && refundsQ.isSuccess.value ? openRefundDisputeCount.value : undefined,
+    },
+    {
+      id: 'wallet',
+      label: t('commerce.settlement.tabWallet'),
+      icon: 'wallet',
+    },
+    {
+      id: 'ledger',
+      label: t('commerce.settlement.tabLedger'),
+      icon: 'file-text',
+    },
+    {
+      id: 'orders',
+      label: t('commerce.settlement.tabOrders'),
+      icon: 'shopping-bag',
+    },
+    {
+      id: 'incentives',
+      label: t('commerce.settlement.tabIncentives'),
+      icon: 'coins',
+      badge: highSec.elevated.value && runsQ.isSuccess.value ? totalRunsCount.value : undefined,
+    },
+  ].filter(tab => (tab.id === 'incentives' ? canIncentivesRead.value : canWalletWrite.value)),
+)
+
+watch(
+  tabs,
+  (list) => {
+    if (list.length && !list.some(tab => tab.id === activeTab.value)) {
+      activeTab.value = list[0]!.id as SettlementTabId
+    }
   },
-  {
-    id: 'wallet',
-    label: t('commerce.settlement.tabWallet'),
-    icon: 'wallet',
-  },
-  {
-    id: 'incentives',
-    label: t('commerce.settlement.tabIncentives'),
-    icon: 'coins',
-    badge: highSec.elevated.value && runsQ.isSuccess.value ? totalRunsCount.value : undefined,
-  },
-].filter(tab => (tab.id === 'incentives' ? canIncentivesRead.value : canWalletWrite.value)))
-watch(tabs, list => {
-  if (list.length && !list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]!.id as 'wallet' | 'refunds' | 'incentives'
-}, { immediate: true })
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -683,7 +951,7 @@ watch(tabs, list => {
         :hint="t('commerce.settlement.kpiSessionCreditsHint')"
         icon="wallet"
         :loading="false"
-        :refreshing="crediting"
+        :refreshing="crediting || debiting"
       />
     </DkGrid>
 
@@ -691,7 +959,7 @@ watch(tabs, list => {
       :model-value="activeTab"
       :items="tabs"
       :label="t('commerce.settlement.title')"
-      @update:model-value="v => { activeTab = v as 'refunds' | 'wallet' | 'incentives' }"
+      @update:model-value="v => { activeTab = v as SettlementTabId }"
     />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
@@ -774,6 +1042,31 @@ watch(tabs, list => {
               <DkText as="code" variant="mono">{{ row.orderId }}</DkText>
             </template>
 
+            <template #cell-parties="{ row }">
+              <DkStack gap="xs">
+                <DkButton
+                  v-if="row.buyer?.uid"
+                  variant="text"
+                  size="sm"
+                  class="dk-tabular"
+                  @click.stop="jumpToUser(row.buyer.uid)"
+                >
+                  {{ row.buyer.nickname || row.buyer.username || `uid:${row.buyer.uid}` }}
+                </DkButton>
+                <DkText v-else variant="caption" tone="muted" truncate>{{ row.buyerAccountId }}</DkText>
+                <DkButton
+                  v-if="row.recipient?.uid"
+                  variant="text"
+                  size="sm"
+                  class="dk-tabular"
+                  @click.stop="jumpToUser(row.recipient.uid)"
+                >
+                  → {{ row.recipient.nickname || row.recipient.username || `uid:${row.recipient.uid}` }}
+                </DkButton>
+                <DkText v-else variant="caption" tone="muted" truncate>→ {{ row.recipientAccountId }}</DkText>
+              </DkStack>
+            </template>
+
             <template #cell-category="{ row }">
               <DkBadge tone="warning" size="sm">{{ te(null, row.category) }}</DkBadge>
             </template>
@@ -795,10 +1088,6 @@ watch(tabs, list => {
                 <DkText>{{ row.refundProvider || '—' }}</DkText>
                 <DkText v-if="row.refundEventId" variant="caption" tone="muted">{{ row.refundEventId }}</DkText>
               </DkStack>
-            </template>
-
-            <template #cell-disputeReason="{ row }">
-              <DkText variant="caption" tone="muted" truncate>{{ row.disputeReason || '—' }}</DkText>
             </template>
 
             <template #cell-updatedAt="{ row }">
@@ -827,71 +1116,205 @@ watch(tabs, list => {
         </template>
       </template>
 
-      <!-- TAB 2: Manual Wallet Credit Adjustment (High-Sec + Keyword CREDIT + Audit Reason) -->
+      <!-- TAB 2: Wallet Inspector + Manual Credit / Debit Reversal -->
       <template v-else-if="canWalletWrite && activeTab === 'wallet'">
-        <DkGrid :cols="2" gap="lg">
-          <DkSection padding="lg" :busy="crediting">
-            <template #header>
-              <DkStack direction="row" align="start" gap="sm">
-                <DkIcon name="wallet" :size="18" />
-                <DkStack gap="xs">
-                  <DkText as="h2" variant="section-title">{{ t('commerce.settlement.wallet.title') }}</DkText>
-                  <DkText as="p" variant="caption" tone="muted">{{ t('commerce.settlement.wallet.subtitle') }}</DkText>
+        <DkSection padding="lg" :busy="walletInspectQ.isFetching.value">
+          <template #header>
+            <DkStack direction="row" align="start" gap="sm">
+              <DkIcon name="wallet" :size="18" />
+              <DkStack gap="xs">
+                <DkText as="h2" variant="section-title">{{ t('commerce.settlement.wallet.inspectTitle') }}</DkText>
+                <DkText as="p" variant="caption" tone="muted">{{ t('commerce.settlement.wallet.inspectSubtitle') }}</DkText>
+              </DkStack>
+            </DkStack>
+          </template>
+
+          <DkGrid :cols="2" gap="md">
+            <AdminUserPicker
+              v-model="pickedWalletUid"
+              :selected-user="pickedWalletUser"
+              :label="t('commerce.settlement.wallet.pickUserLabel')"
+              :placeholder="t('commerce.settlement.wallet.pickUserPlaceholder')"
+              @select="u => { pickedWalletUser = u }"
+            />
+            <DkField
+              v-model="walletCurrencyFilter"
+              :label="t('commerce.common.currency')"
+              placeholder="CNY"
+              :maxlength="3"
+            />
+          </DkGrid>
+
+          <template v-if="walletInspectQ.data.value">
+            <DkGrid cols="auto" min-item-width="180px" gap="sm">
+              <DkStatCard
+                :label="t('commerce.settlement.wallet.balanceAvailable')"
+                :value="formatMoneyCents(walletInspectQ.data.value.wallet.balanceCents, walletInspectQ.data.value.wallet.currency)"
+                icon="wallet"
+                tone="primary"
+              />
+              <DkStatCard
+                :label="t('commerce.settlement.wallet.balanceFrozen')"
+                :value="formatMoneyCents(walletInspectQ.data.value.wallet.frozenCents, walletInspectQ.data.value.wallet.currency)"
+                icon="lock"
+              />
+              <DkStatCard
+                :label="t('commerce.settlement.wallet.earningsAvailable')"
+                :value="formatMoneyCents(walletInspectQ.data.value.wallet.earningsAvailableCents, walletInspectQ.data.value.wallet.currency)"
+                icon="coins"
+                :tone="walletInspectQ.data.value.wallet.earningsWithdrawalFrozen ? 'danger' : 'success'"
+                :hint="
+                  walletInspectQ.data.value.wallet.earningsWithdrawalFrozen
+                    ? t('commerce.settlement.wallet.withdrawalFrozen')
+                    : t('commerce.settlement.wallet.withdrawalNormal')
+                "
+              />
+            </DkGrid>
+
+            <DkStack v-if="walletInspectQ.data.value.entries.length > 0" gap="xs">
+              <DkText as="strong" variant="body-strong">{{ t('commerce.settlement.wallet.recentEntriesTitle') }}</DkText>
+              <DkTonalRow v-for="entry in walletInspectQ.data.value.entries.slice(0, 6)" :key="entry.entryId">
+                <DkStack direction="row" align="center" gap="xs" wrap>
+                  <DkBadge tone="neutral" size="sm">{{ te(null, entry.category) }}</DkBadge>
+                  <DkText as="code" variant="mono">{{ entry.txId }}</DkText>
+                  <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(entry.createdAt) }}</DkText>
                 </DkStack>
+                <DkText as="strong" variant="body-strong" tabular>
+                  {{ formatMoneyCents(entry.amountCents, entry.currency) }}
+                </DkText>
+              </DkTonalRow>
+            </DkStack>
+          </template>
+
+          <DkText v-else variant="caption" tone="muted">
+            {{ t('commerce.settlement.wallet.emptyPickHint') }}
+          </DkText>
+        </DkSection>
+
+        <DkGrid :cols="2" gap="lg">
+          <DkSection padding="lg" :busy="crediting || debiting">
+            <template #header>
+              <DkStack direction="row" align="center" justify="between" gap="sm" wrap>
+                <DkStack gap="xs">
+                  <DkText as="h2" variant="section-title">
+                    {{
+                      walletMode === 'credit'
+                        ? t('commerce.settlement.wallet.title')
+                        : t('commerce.settlement.wallet.debitTitle')
+                    }}
+                  </DkText>
+                  <DkText as="p" variant="caption" tone="muted">
+                    {{
+                      walletMode === 'credit'
+                        ? t('commerce.settlement.wallet.subtitle')
+                        : t('commerce.settlement.wallet.debitSubtitle')
+                    }}
+                  </DkText>
+                </DkStack>
+                <DkSegmentedControl v-model="walletMode" :options="walletModeOptions" />
               </DkStack>
             </template>
 
-            <DkField
-              v-model="creditForm.uid"
-              type="number"
-              :label="t('commerce.settlement.wallet.fieldUid')"
-              placeholder="1001"
-              :required="true"
-            />
-            <DkGrid :cols="2" gap="md">
+            <template v-if="walletMode === 'credit'">
+              <DkGrid :cols="2" gap="md">
+                <DkField
+                  v-model="creditForm.amountMajor"
+                  :label="t('commerce.settlement.wallet.fieldAmountCents')"
+                  placeholder="10.00"
+                  :error="creditAmountError"
+                  :supporting-text="
+                    t('commerce.common.formattedPreview', { value: creditPreviewAmount })
+                  "
+                  :required="true"
+                />
+                <DkField
+                  v-model="creditForm.currency"
+                  :label="t('commerce.common.currency')"
+                  placeholder="CNY"
+                  :maxlength="3"
+                  :required="true"
+                />
+              </DkGrid>
+              <div class="dk-idem-row">
+                <DkField
+                  v-model="creditForm.idempotencyKey"
+                  :label="t('commerce.settlement.wallet.fieldIdempotencyKey')"
+                  :supporting-text="t('commerce.settlement.wallet.idempotencyHint')"
+                  :required="true"
+                />
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="refresh"
+                  @click="regenerateCreditKey"
+                >
+                  {{ t('commerce.settlement.wallet.newKey') }}
+                </DkButton>
+              </div>
+            </template>
+
+            <template v-else>
+              <DkGrid :cols="2" gap="md">
+                <DkField
+                  v-model="debitForm.amountMajor"
+                  :label="t('commerce.settlement.wallet.fieldDebitAmount')"
+                  placeholder="10.00"
+                  :error="debitAmountError"
+                  :supporting-text="
+                    t('commerce.common.formattedPreview', { value: debitPreviewAmount })
+                  "
+                  :required="true"
+                />
+                <DkField
+                  v-model="debitForm.currency"
+                  :label="t('commerce.common.currency')"
+                  placeholder="CNY"
+                  :maxlength="3"
+                  :required="true"
+                />
+              </DkGrid>
               <DkField
-                v-model="creditForm.amountMajor"
-                :label="t('commerce.settlement.wallet.fieldAmountCents')"
-                placeholder="10.00"
-                :error="creditAmountError"
-                :supporting-text="
-                  t('commerce.common.formattedPreview', { value: creditPreviewAmount })
-                "
+                v-model="debitForm.referenceOrderId"
+                :label="t('commerce.settlement.wallet.fieldReferenceOrderId')"
+                :placeholder="t('commerce.settlement.wallet.referenceOrderPlaceholder')"
                 :required="true"
               />
-              <DkField
-                v-model="creditForm.currency"
-                :label="t('commerce.common.currency')"
-                placeholder="CNY"
-                :maxlength="3"
-                :required="true"
-              />
-            </DkGrid>
-            <div class="dk-idem-row">
-              <DkField
-                v-model="creditForm.idempotencyKey"
-                :label="t('commerce.settlement.wallet.fieldIdempotencyKey')"
-                :supporting-text="t('commerce.settlement.wallet.idempotencyHint')"
-                :required="true"
-              />
-              <DkButton
-                variant="tonal"
-                size="sm"
-                icon="refresh"
-                @click="regenerateCreditKey"
-              >
-                {{ t('commerce.settlement.wallet.newKey') }}
-              </DkButton>
-            </div>
+              <div class="dk-idem-row">
+                <DkField
+                  v-model="debitForm.idempotencyKey"
+                  :label="t('commerce.settlement.wallet.fieldIdempotencyKey')"
+                  :supporting-text="t('commerce.settlement.wallet.idempotencyHint')"
+                  :required="true"
+                />
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="refresh"
+                  @click="regenerateDebitKey"
+                >
+                  {{ t('commerce.settlement.wallet.newKey') }}
+                </DkButton>
+              </div>
+            </template>
 
             <template v-if="canWalletWrite" #footer>
               <DkButton
+                v-if="walletMode === 'credit'"
                 variant="danger"
                 icon="shield-alert"
                 :disabled="!creditFormValid"
                 @click="promptCreditWallet"
               >
                 {{ t('commerce.settlement.wallet.creditAction') }}
+              </DkButton>
+              <DkButton
+                v-else
+                variant="danger"
+                icon="shield-alert"
+                :disabled="!debitFormValid"
+                @click="promptDebitWallet"
+              >
+                {{ t('commerce.settlement.wallet.debitAction') }}
               </DkButton>
             </template>
           </DkSection>
@@ -907,7 +1330,36 @@ watch(tabs, list => {
               </DkStack>
             </template>
 
-            <DkStack v-if="lastCreditReceipt" gap="sm">
+            <DkStack v-if="walletMode === 'debit' && lastDebitReceipt" gap="sm">
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.settlement.wallet.fieldUid') }}</DkText>
+                <DkButton variant="text" size="sm" class="dk-tabular" @click="jumpToUser(lastDebitReceipt.uid)">
+                  uid:{{ lastDebitReceipt.uid }}
+                </DkButton>
+              </DkTonalRow>
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.settlement.wallet.fieldDebitAmount') }}</DkText>
+                <DkText as="strong" variant="body-strong" tabular>
+                  -{{ formatMoneyCents(lastDebitReceipt.amountCents, lastDebitReceipt.currency) }}
+                </DkText>
+              </DkTonalRow>
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.settlement.wallet.balanceAfter') }}</DkText>
+                <DkText as="strong" variant="body-strong" tabular>
+                  {{ formatMoneyCents(lastDebitReceipt.balanceAfter, lastDebitReceipt.currency) }}
+                </DkText>
+              </DkTonalRow>
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.settlement.wallet.fieldReferenceOrderId') }}</DkText>
+                <DkText as="code" variant="mono">{{ lastDebitReceipt.referenceOrderId }}</DkText>
+              </DkTonalRow>
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.common.txId') }}</DkText>
+                <DkText as="code" variant="mono">{{ lastDebitReceipt.txId }}</DkText>
+              </DkTonalRow>
+            </DkStack>
+
+            <DkStack v-else-if="lastCreditReceipt" gap="sm">
               <DkTonalRow>
                 <DkText variant="caption" tone="muted">{{ t('commerce.settlement.wallet.fieldUid') }}</DkText>
                 <DkButton
@@ -982,11 +1434,195 @@ watch(tabs, list => {
         </DkSection>
       </template>
 
-      <!-- TAB 3: Creator Incentives (Telemetry + Settlement Runs) -->
+      <!-- TAB 3: Global Double-Entry Ledger -->
+      <template v-else-if="canWalletWrite && activeTab === 'ledger'">
+        <DkDataTable
+          :rows="ledgerQ.data.value?.items ?? []"
+          :columns="ledgerColumns"
+          row-key="entryId"
+          :loading="ledgerQ.isFetching.value"
+          :stale="ledgerQ.isPlaceholderData.value"
+          :failed="ledgerQ.isError.value"
+          @retry="ledgerQ.refetch()"
+          :page="ledgerPage"
+          :page-size="ledgerPageSize"
+          :page-meta="
+            ledgerQ.data.value
+              ? {
+                page: ledgerQ.data.value.page,
+                pageSize: ledgerQ.data.value.pageSize,
+                total: ledgerQ.data.value.total,
+                hasMore: ledgerQ.data.value.hasMore,
+              }
+              : null
+          "
+          :empty-title="t('commerce.settlement.ledger.emptyTitle')"
+          :empty-description="t('commerce.settlement.ledger.emptyDesc')"
+          @update:page="p => { ledgerPage = p }"
+          @update:page-size="s => { ledgerPageSize = s; ledgerPage = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="Boolean(ledgerUid || ledgerCategory)"
+              :loading="ledgerQ.isFetching.value"
+              :reset-label="t('commerce.common.reset')"
+              :refresh-label="t('commerce.common.refresh')"
+              @reset="() => { ledgerUid = null; ledgerCategory = ''; ledgerPage = 1 }"
+              @refresh="ledgerQ.refetch()"
+            >
+              <AdminUserPicker
+                v-model="ledgerUid"
+                :label="t('commerce.settlement.ledger.filterUser')"
+                :placeholder="t('commerce.settlement.wallet.pickUserPlaceholder')"
+              />
+              <DkField
+                v-model="ledgerCategory"
+                :label="t('commerce.settlement.ledger.filterCategory')"
+                :placeholder="t('commerce.settlement.ledger.categoryPlaceholder')"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-entryId="{ row }">
+            <DkStack gap="xs">
+              <DkText as="code" variant="mono">{{ row.txId }}</DkText>
+              <DkText v-if="row.orderId" variant="caption" tone="muted">{{ row.orderId }}</DkText>
+            </DkStack>
+          </template>
+          <template #cell-accounts="{ row }">
+            <DkText as="code" variant="mono" class="dk-break">
+              {{ row.debitAccount }} → {{ row.creditAccount }}
+            </DkText>
+          </template>
+          <template #cell-category="{ row }">
+            <DkBadge tone="info" size="sm">{{ te(null, row.category) }}</DkBadge>
+          </template>
+          <template #cell-amountCents="{ row }">
+            <DkText as="strong" variant="body-strong" tabular>
+              {{ formatMoneyCents(row.amountCents, row.currency) }}
+            </DkText>
+          </template>
+          <template #cell-createdAt="{ row }">
+            <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- TAB 4: Global Orders -->
+      <template v-else-if="canWalletWrite && activeTab === 'orders'">
+        <DkDataTable
+          :rows="ordersQ.data.value?.items ?? []"
+          :columns="ordersColumns"
+          row-key="orderId"
+          :loading="ordersQ.isFetching.value"
+          :stale="ordersQ.isPlaceholderData.value"
+          :failed="ordersQ.isError.value"
+          @retry="ordersQ.refetch()"
+          :page="ordersPage"
+          :page-size="ordersPageSize"
+          :page-meta="
+            ordersQ.data.value
+              ? {
+                page: ordersQ.data.value.page,
+                pageSize: ordersQ.data.value.pageSize,
+                total: ordersQ.data.value.total,
+                hasMore: ordersQ.data.value.hasMore,
+              }
+              : null
+          "
+          :empty-title="t('commerce.settlement.orders.emptyTitle')"
+          :empty-description="t('commerce.settlement.orders.emptyDesc')"
+          @update:page="p => { ordersPage = p }"
+          @update:page-size="s => { ordersPageSize = s; ordersPage = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="Boolean(ordersStatus || ordersCategory || ordersBuyerUid || ordersRecipientUid)"
+              :loading="ordersQ.isFetching.value"
+              :reset-label="t('commerce.common.reset')"
+              :refresh-label="t('commerce.common.refresh')"
+              @reset="() => { ordersStatus = ''; ordersCategory = ''; ordersBuyerUid = null; ordersRecipientUid = null; ordersPage = 1 }"
+              @refresh="ordersQ.refetch()"
+            >
+              <DkSelect
+                v-model="ordersStatus"
+                :label="t('commerce.settlement.orders.filterStatus')"
+                :options="orderStatusOptions"
+              />
+              <DkField
+                v-model="ordersCategory"
+                :label="t('commerce.settlement.orders.filterCategory')"
+                placeholder="charge"
+              />
+              <AdminUserPicker
+                v-model="ordersBuyerUid"
+                :label="t('commerce.settlement.orders.filterBuyer')"
+                :placeholder="t('commerce.settlement.wallet.pickUserPlaceholder')"
+              />
+              <AdminUserPicker
+                v-model="ordersRecipientUid"
+                :label="t('commerce.settlement.orders.filterRecipient')"
+                :placeholder="t('commerce.settlement.wallet.pickUserPlaceholder')"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-orderId="{ row }">
+            <DkStack gap="xs">
+              <DkText as="code" variant="mono">{{ row.orderId }}</DkText>
+              <DkText v-if="row.txId" variant="caption" tone="muted">{{ row.txId }}</DkText>
+            </DkStack>
+          </template>
+          <template #cell-parties="{ row }">
+            <DkStack gap="xs">
+              <DkButton
+                v-if="row.buyer?.uid"
+                variant="text"
+                size="sm"
+                class="dk-tabular"
+                @click.stop="jumpToUser(row.buyer.uid)"
+              >
+                {{ row.buyer.nickname || row.buyer.username || `uid:${row.buyer.uid}` }}
+              </DkButton>
+              <DkText v-else variant="caption" tone="muted" truncate>{{ row.buyerAccountId }}</DkText>
+              <DkButton
+                v-if="row.recipient?.uid"
+                variant="text"
+                size="sm"
+                class="dk-tabular"
+                @click.stop="jumpToUser(row.recipient.uid)"
+              >
+                → {{ row.recipient.nickname || row.recipient.username || `uid:${row.recipient.uid}` }}
+              </DkButton>
+              <DkText v-else variant="caption" tone="muted" truncate>→ {{ row.recipientAccountId }}</DkText>
+            </DkStack>
+          </template>
+          <template #cell-category="{ row }">
+            <DkBadge tone="neutral" size="sm">{{ te(null, row.category) }}</DkBadge>
+          </template>
+          <template #cell-amounts="{ row }">
+            <DkStack align="end" gap="xs">
+              <DkText as="strong" variant="body-strong" tabular>
+                {{ formatMoneyCents(row.grossCents, row.currency) }}
+              </DkText>
+              <DkText variant="caption" tone="muted" tabular>
+                {{ t('commerce.settlement.refunds.netLabel') }} {{ formatMoneyCents(row.netCents, row.currency) }}
+              </DkText>
+            </DkStack>
+          </template>
+          <template #cell-status="{ row }">
+            <DkBadge :tone="orderStatusTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
+          </template>
+          <template #cell-createdAt="{ row }">
+            <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- TAB 5: Creator Incentives (Dry-Run + Statements + Telemetry + Settlement Runs) -->
       <template v-else>
         <DkGrid :cols="2" gap="lg">
-          <!-- Trigger Periodic Settlement Run -->
-          <DkSection padding="lg" :busy="triggeringRun">
+          <DkSection padding="lg" :busy="triggeringRun || dryRunning">
             <template #header>
               <DkStack direction="row" align="start" gap="sm">
                 <DkIcon name="play" :size="18" />
@@ -1004,6 +1640,40 @@ watch(tabs, list => {
               :supporting-text="t('commerce.settlement.incentives.periodKeyOptionalHint')"
               :error="!runPeriodValid ? t('commerce.settlement.incentives.invalidPeriod') : undefined"
             />
+
+            <DkSection v-if="dryRunPreview" surface="low" padding="md">
+              <template #header>
+                <DkStack gap="xs">
+                  <DkText as="strong" variant="body-strong">
+                    {{ t('commerce.settlement.incentives.dryRunPreviewTitle') }} · {{ dryRunPreview.periodKey }}
+                  </DkText>
+                  <DkText variant="caption" tone="muted">
+                    {{ t('commerce.settlement.incentives.dryRunPreviewDesc') }}
+                  </DkText>
+                </DkStack>
+              </template>
+              <DkStack gap="xs">
+                <DkTonalRow>
+                  <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colDistributed') }}</DkText>
+                  <DkText as="strong" variant="body-strong" tabular>
+                    {{ formatMoneyCents(dryRunPreview.distributedCents, dryRunPreview.currency) }}
+                    / {{ formatMoneyCents(dryRunPreview.poolBudgetCents, dryRunPreview.currency) }}
+                  </DkText>
+                </DkTonalRow>
+                <DkTonalRow
+                  v-for="stmt in (dryRunPreview.previewStatements ?? []).slice(0, 8)"
+                  :key="stmt.statementId || stmt.creatorAccountId"
+                >
+                  <DkText variant="caption">
+                    {{ stmt.creator?.nickname || stmt.creator?.username || (stmt.creator?.uid ? `uid:${stmt.creator.uid}` : stmt.creatorAccountId) }}
+                    · {{ stmt.workBreakdown.length }}
+                  </DkText>
+                  <DkText as="strong" variant="body-strong" tabular>
+                    {{ formatMoneyCents(stmt.totalPayoutCents, stmt.currency) }}
+                  </DkText>
+                </DkTonalRow>
+              </DkStack>
+            </DkSection>
 
             <DkTonalRow v-if="lastTriggeredRun">
               <DkStack gap="xs">
@@ -1026,6 +1696,15 @@ watch(tabs, list => {
 
             <template v-if="canIncentivesWrite" #footer>
               <DkButton
+                variant="tonal"
+                icon="eye"
+                :disabled="!runPeriodValid"
+                :loading="dryRunning"
+                @click="executeDryRunPreview"
+              >
+                {{ t('commerce.settlement.incentives.dryRunAction') }}
+              </DkButton>
+              <DkButton
                 variant="filled"
                 icon="play"
                 :disabled="!runPeriodValid"
@@ -1036,7 +1715,6 @@ watch(tabs, list => {
             </template>
           </DkSection>
 
-          <!-- Ingest Creator Telemetry Batch -->
           <DkSection padding="lg" :busy="ingestingTelemetry">
             <template #header>
               <DkStack direction="row" align="start" gap="sm">
@@ -1169,7 +1847,6 @@ watch(tabs, list => {
           </DkSection>
         </DkGrid>
 
-        <!-- Incentive Settlement Runs History -->
         <DkSection v-if="!highSec.elevated.value" padding="lg">
           <DkEmptyState
             icon="lock"
@@ -1289,11 +1966,29 @@ watch(tabs, list => {
         </DkTonalRow>
         <DkTonalRow>
           <DkText variant="caption" tone="muted">{{ t('commerce.settlement.refunds.buyerAccount') }}</DkText>
-          <DkText as="code" variant="mono" class="dk-break">{{ selectedRefund.buyerAccountId }}</DkText>
+          <DkButton
+            v-if="selectedRefund.buyer?.uid"
+            variant="text"
+            size="sm"
+            class="dk-tabular"
+            @click="jumpToUser(selectedRefund.buyer.uid)"
+          >
+            {{ selectedRefund.buyer.nickname || selectedRefund.buyer.username }} (uid:{{ selectedRefund.buyer.uid }})
+          </DkButton>
+          <DkText v-else as="code" variant="mono" class="dk-break">{{ selectedRefund.buyerAccountId }}</DkText>
         </DkTonalRow>
         <DkTonalRow>
           <DkText variant="caption" tone="muted">{{ t('commerce.settlement.refunds.recipientAccount') }}</DkText>
-          <DkText as="code" variant="mono" class="dk-break">{{ selectedRefund.recipientAccountId }}</DkText>
+          <DkButton
+            v-if="selectedRefund.recipient?.uid"
+            variant="text"
+            size="sm"
+            class="dk-tabular"
+            @click="jumpToUser(selectedRefund.recipient.uid)"
+          >
+            {{ selectedRefund.recipient.nickname || selectedRefund.recipient.username }} (uid:{{ selectedRefund.recipient.uid }})
+          </DkButton>
+          <DkText v-else as="code" variant="mono" class="dk-break">{{ selectedRefund.recipientAccountId }}</DkText>
         </DkTonalRow>
         <DkTonalRow>
           <DkText variant="caption" tone="muted">{{ t('commerce.settlement.refunds.grossFeeNet') }}</DkText>
@@ -1320,82 +2015,119 @@ watch(tabs, list => {
       </DkStack>
 
       <template v-if="selectedRefund && canWalletWrite" #footer>
-        <DkButton
-          variant="tonal"
-          @click="promptResolveRefund(selectedRefund, 'dismiss')"
-        >
+        <DkButton variant="tonal" @click="promptResolveRefund(selectedRefund, 'dismiss')">
           {{ t('commerce.settlement.refunds.dismissDispute') }}
         </DkButton>
-        <DkButton
-          variant="danger"
-          @click="promptResolveRefund(selectedRefund, 'complete_refund')"
-        >
+        <DkButton variant="danger" @click="promptResolveRefund(selectedRefund, 'complete_refund')">
           {{ t('commerce.settlement.refunds.completeRefund') }}
         </DkButton>
       </template>
     </DkDrawer>
 
-    <!-- Incentive Run Detail Drawer -->
+    <!-- Incentive Run Detail Drawer + Creator Statements -->
     <DkDrawer
       v-model:open="runDrawerOpen"
       :title="t('commerce.settlement.incentives.runDrawerTitle')"
       :subtitle="selectedRun?.runId"
-      width="md"
+      width="lg"
     >
-      <DkStack v-if="selectedRun" gap="sm">
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colPeriod') }}</DkText>
-          <DkBadge tone="primary" size="sm">{{ selectedRun.periodKey }}</DkBadge>
-        </DkTonalRow>
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.common.status') }}</DkText>
-          <DkBadge :tone="selectedRun.status === 'completed' ? 'success' : 'info'" size="sm">
-            {{ te(null, selectedRun.status) }}
-          </DkBadge>
-        </DkTonalRow>
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.poolBudget') }}</DkText>
-          <DkText as="strong" variant="body-strong" tabular>
-            {{ formatMoneyCents(selectedRun.poolBudgetCents, selectedRun.currency) }}
-          </DkText>
-        </DkTonalRow>
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colDistributed') }}</DkText>
-          <DkText as="strong" variant="body-strong" tabular>
-            {{ formatMoneyCents(selectedRun.distributedCents, selectedRun.currency) }}
-          </DkText>
-        </DkTonalRow>
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.totalQualityScore') }}</DkText>
-          <DkText tabular>{{ formatNumber(selectedRun.totalQualityScore) }}</DkText>
-        </DkTonalRow>
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colWorks') }}</DkText>
-          <DkText tabular>
-            {{
-              t('commerce.settlement.incentives.worksEligibleExcluded', {
-                eligible: formatNumber(selectedRun.eligibleWorkCount),
-                excluded: formatNumber(selectedRun.excludedWorkCount),
-              })
-            }}
-          </DkText>
-        </DkTonalRow>
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colCreators') }}</DkText>
-          <DkText as="strong" variant="body-strong" tabular>{{ formatNumber(selectedRun.settledCreatorCount) }}</DkText>
-        </DkTonalRow>
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.triggeredBy') }}</DkText>
-          <DkText as="code" variant="mono" class="dk-break">{{ selectedRun.triggeredBy }}</DkText>
-        </DkTonalRow>
-        <DkTonalRow>
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colStartedAt') }}</DkText>
-          <DkText tabular>{{ formatDateTime(selectedRun.startedAt) }}</DkText>
-        </DkTonalRow>
-        <DkTonalRow v-if="selectedRun.completedAt">
-          <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.completedAt') }}</DkText>
-          <DkText tabular>{{ formatDateTime(selectedRun.completedAt) }}</DkText>
-        </DkTonalRow>
+      <DkStack v-if="selectedRun" gap="md">
+        <DkStack gap="xs">
+          <DkTonalRow>
+            <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colPeriod') }}</DkText>
+            <DkBadge tone="primary" size="sm">{{ selectedRun.periodKey }}</DkBadge>
+          </DkTonalRow>
+          <DkTonalRow>
+            <DkText variant="caption" tone="muted">{{ t('commerce.common.status') }}</DkText>
+            <DkBadge :tone="selectedRun.status === 'completed' ? 'success' : 'info'" size="sm">
+              {{ te(null, selectedRun.status) }}
+            </DkBadge>
+          </DkTonalRow>
+          <DkTonalRow>
+            <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.poolBudget') }}</DkText>
+            <DkText as="strong" variant="body-strong" tabular>
+              {{ formatMoneyCents(selectedRun.poolBudgetCents, selectedRun.currency) }}
+            </DkText>
+          </DkTonalRow>
+          <DkTonalRow>
+            <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colDistributed') }}</DkText>
+            <DkText as="strong" variant="body-strong" tabular>
+              {{ formatMoneyCents(selectedRun.distributedCents, selectedRun.currency) }}
+            </DkText>
+          </DkTonalRow>
+          <DkTonalRow>
+            <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.totalQualityScore') }}</DkText>
+            <DkText tabular>{{ formatNumber(selectedRun.totalQualityScore) }}</DkText>
+          </DkTonalRow>
+          <DkTonalRow>
+            <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colWorks') }}</DkText>
+            <DkText tabular>
+              {{
+                t('commerce.settlement.incentives.worksEligibleExcluded', {
+                  eligible: formatNumber(selectedRun.eligibleWorkCount),
+                  excluded: formatNumber(selectedRun.excludedWorkCount),
+                })
+              }}
+            </DkText>
+          </DkTonalRow>
+          <DkTonalRow>
+            <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.triggeredBy') }}</DkText>
+            <DkText as="code" variant="mono" class="dk-break">{{ selectedRun.triggeredBy }}</DkText>
+          </DkTonalRow>
+          <DkTonalRow>
+            <DkText variant="caption" tone="muted">{{ t('commerce.settlement.incentives.colStartedAt') }}</DkText>
+            <DkText tabular>{{ formatDateTime(selectedRun.startedAt) }}</DkText>
+          </DkTonalRow>
+        </DkStack>
+
+        <DkSection padding="md" :title="t('commerce.settlement.incentives.statementsTitle')">
+          <DkDataTable
+            :rows="runStatementsQ.data.value?.items ?? []"
+            :columns="statementColumns"
+            row-key="statementId"
+            :loading="runStatementsQ.isFetching.value"
+            :failed="runStatementsQ.isError.value"
+            @retry="runStatementsQ.refetch()"
+            :page="statementsPage"
+            :page-size="20"
+            :page-meta="
+              runStatementsQ.data.value
+                ? {
+                  page: runStatementsQ.data.value.page,
+                  pageSize: runStatementsQ.data.value.pageSize,
+                  total: runStatementsQ.data.value.total,
+                  hasMore: runStatementsQ.data.value.hasMore,
+                }
+                : null
+            "
+            :empty-title="t('commerce.settlement.incentives.emptyStatements')"
+            @update:page="p => { statementsPage = p }"
+          >
+            <template #cell-creator="{ row }">
+              <DkButton
+                v-if="row.creator?.uid"
+                variant="text"
+                size="sm"
+                class="dk-tabular"
+                @click.stop="jumpToUser(row.creator.uid)"
+              >
+                {{ row.creator.nickname || row.creator.username || `uid:${row.creator.uid}` }}
+              </DkButton>
+              <DkText v-else as="code" variant="mono">{{ row.creatorAccountId || '—' }}</DkText>
+            </template>
+            <template #cell-totalAdjustedScore="{ row }">
+              <DkText tabular>{{ row.totalAdjustedScore.toFixed(2) }}</DkText>
+            </template>
+            <template #cell-works="{ row }">
+              <DkText tabular>{{ formatNumber(row.workBreakdown.length) }}</DkText>
+            </template>
+            <template #cell-totalPayoutCents="{ row }">
+              <DkText as="strong" variant="body-strong" tabular>
+                {{ formatMoneyCents(row.totalPayoutCents, row.currency) }}
+              </DkText>
+            </template>
+          </DkDataTable>
+        </DkSection>
       </DkStack>
     </DkDrawer>
 
@@ -1440,7 +2172,7 @@ watch(tabs, list => {
       :title="t('commerce.settlement.wallet.confirmTitle')"
       :impact-summary="
         t('commerce.settlement.wallet.confirmImpact', {
-          uid: creditForm.uid.trim(),
+          uid: String(creditUidNum),
           amount: creditPreviewAmount,
           cents: String(creditAmountNum ?? 0),
           key: creditForm.idempotencyKey.trim(),
@@ -1455,6 +2187,28 @@ watch(tabs, list => {
       :cancel-label="t('commerce.common.cancel')"
       :loading="crediting"
       @confirm="confirmCreditWallet"
+    />
+
+    <!-- Manual Wallet Debit Reversal Danger Dialog (Keyword: DEBIT + Mandatory Audit Reason) -->
+    <DkConfirmDangerDialog
+      v-model:open="debitDialogOpen"
+      :title="t('commerce.settlement.wallet.confirmDebitTitle')"
+      :impact-summary="
+        t('commerce.settlement.wallet.confirmDebitImpact', {
+          uid: String(creditUidNum),
+          amount: debitPreviewAmount,
+          orderId: debitForm.referenceOrderId.trim(),
+        })
+      "
+      confirm-keyword="DEBIT"
+      :keyword-label="t('commerce.common.confirmKeywordLabel')"
+      :require-reason="true"
+      :reason-label="t('commerce.common.auditReason')"
+      :reason-placeholder="t('commerce.settlement.wallet.debitReasonPlaceholder')"
+      :confirm-label="t('commerce.settlement.wallet.confirmDebitAction')"
+      :cancel-label="t('commerce.common.cancel')"
+      :loading="debiting"
+      @confirm="confirmDebitWallet"
     />
 
     <!-- Trigger Creator Incentive Settlement Run Danger Dialog -->

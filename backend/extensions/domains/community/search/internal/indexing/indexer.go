@@ -144,6 +144,86 @@ type ReindexReport struct {
 	QueuedRetries      int
 }
 
+// BackfillLocal refreshes local search-documents projections from registered search.sources@1
+// contributors (even when external search.index@1 is not configured).
+func (s *Service) BackfillLocal(ctx context.Context, kinds []string, sources *registry.Registry) (ReindexReport, error) {
+	if s.Store == nil {
+		return ReindexReport{}, api.ErrUnavailable
+	}
+	var cleanKinds []string
+	for _, raw := range kinds {
+		norm, ok := api.NormalizeKind(raw)
+		if !ok || norm == api.KindAll {
+			continue
+		}
+		if !slices.Contains(cleanKinds, norm) {
+			cleanKinds = append(cleanKinds, norm)
+		}
+	}
+	var report ReindexReport
+	if sources == nil {
+		return report, nil
+	}
+	cfg := config.Load(ctx, s.RuntimeCfg)
+	for _, src := range sources.ForKinds(cleanKinds) {
+		if src.SearchLocal == nil {
+			continue
+		}
+		items, err := src.SearchLocal(ctx, content.SearchFallbackQuery{Limit: 500})
+		if err != nil {
+			continue
+		}
+		for _, it := range items {
+			if err := ctx.Err(); err != nil {
+				return report, err
+			}
+			if strings.TrimSpace(it.ID) == "" || strings.TrimSpace(it.Title) == "" {
+				continue
+			}
+			doc := SearchItemToDocument(src.Kind, it)
+			localDoc, _, eErr := s.EnrichDocument(ctx, doc, "", nil, cfg.AutoEmbedOnIndex)
+			if eErr != nil {
+				continue
+			}
+			if uErr := s.Store.UpsertDocument(ctx, localDoc); uErr == nil {
+				report.ReindexedDocuments++
+			}
+		}
+	}
+	return report, nil
+}
+
+// SearchItemToDocument converts one search.sources@1 fallback item into a search.Document.
+func SearchItemToDocument(kind string, it content.SearchItem) search.Document {
+	var extra map[string]any
+	if it.ShortCode != "" {
+		extra = map[string]any{extraShortCode: it.ShortCode}
+	}
+	if it.CoverURL != "" {
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra[extraCoverURL] = it.CoverURL
+	}
+	return search.Document{
+		ID:              it.ID,
+		Kind:            kind,
+		Title:           it.Title,
+		Body:            it.Snippet,
+		Tags:            it.Tags,
+		AuthorAccountID: it.AuthorAccountID,
+		AuthorUID:       it.AuthorUID,
+		Partition:       it.Partition,
+		HasSubtitles:    it.HasSubtitles,
+		DurationSeconds: it.DurationSeconds,
+		Views:           it.Views,
+		DanmakuCount:    it.DanmakuCount,
+		FavoriteCount:   it.FavoriteCount,
+		PublishedAt:     it.PublishedAt,
+		Extra:           extra,
+	}
+}
+
 // ReindexExternal backfills unindexed domain items from search.sources@1 into local projections
 // and streams cursor-paginated batches of local SearchDocuments to external search.index@1.
 func (s *Service) ReindexExternal(ctx context.Context, kinds []string, sources *registry.Registry) (ReindexReport, error) {
@@ -234,7 +314,7 @@ func (s *Service) ReindexExternal(ctx context.Context, kinds []string, sources *
 		}
 		for _, d := range batch {
 			cursor = d.DocKey
-			extDoc := toExternalDocument(d)
+			extDoc := ToExternalDocument(d)
 			if err := s.IndexClient.Upsert(ctx, extDoc); err != nil {
 				if s.Jobs != nil {
 					if qErr := s.enqueueRetry(ctx, JobPayload{
@@ -258,7 +338,8 @@ func (s *Service) ReindexExternal(ctx context.Context, kinds []string, sources *
 	return report, nil
 }
 
-func toExternalDocument(d api.SearchDocument) search.Document {
+// ToExternalDocument converts a persisted local SearchDocument into an external search.Document.
+func ToExternalDocument(d api.SearchDocument) search.Document {
 	extra := maps.Clone(d.Extra)
 	if d.ShortCode != "" {
 		if extra == nil {

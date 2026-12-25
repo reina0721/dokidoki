@@ -18,6 +18,8 @@ import (
 
 type Settings = service.Settings
 type Guard = endpoint.Guard
+type AccountDirectory = endpoint.AccountDirectory
+type GovernanceGuard = endpoint.GovernanceGuard
 
 func LoadSettings(_ context.Context, section configport.Section) (Settings, error) {
 	var out Settings
@@ -30,15 +32,17 @@ func LoadSettings(_ context.Context, section configport.Section) (Settings, erro
 }
 
 type HTTPInputs struct {
-	Settings  Settings
-	Store     api.Store
-	Realname  realname.Provider
-	Decisions Guard
-	Responder transport.Responder
-	Admission admission.Policy
-	Audit     audit.Recorder
-	Clock     clock.Source
-	Routes    transport.Routes
+	Settings   Settings
+	Store      api.Store
+	Accounts   AccountDirectory
+	Governance GovernanceGuard
+	Realname   realname.Provider
+	Decisions  Guard
+	Responder  transport.Responder
+	Admission  admission.Policy
+	Audit      audit.Recorder
+	Clock      clock.Source
+	Routes     transport.Routes
 }
 
 func BindHTTP(in HTTPInputs) error {
@@ -50,7 +54,7 @@ func BindHTTP(in HTTPInputs) error {
 		Clock:     in.Clock,
 		Settings:  in.Settings,
 	}
-	return endpoint.Register(in.Routes, svc, in.Decisions, in.Responder)
+	return endpoint.RegisterWithAdmin(in.Routes, svc, in.Decisions, in.Responder, in.Accounts, in.Governance)
 }
 
 type ExportInputs struct {

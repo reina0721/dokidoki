@@ -27,6 +27,20 @@ type DownloadGrantData struct {
 	FileSizeBytes int64  `json:"fileSizeBytes"`
 }
 
+type AdminExportsData struct {
+	AccountID      string               `json:"accountId"`
+	UID            int64                `json:"uid"`
+	CooldownActive bool                 `json:"cooldownActive"`
+	CooldownEndsAt string               `json:"cooldownEndsAt,omitempty"`
+	Items          []ExportListItemData `json:"items"`
+}
+
+type AdminResetCooldownData struct {
+	AccountID    string `json:"accountId"`
+	UID          int64  `json:"uid"`
+	ClearedCount int64  `json:"clearedCount"`
+}
+
 func formatMillis(ms int64) string {
 	if ms <= 0 {
 		return ""

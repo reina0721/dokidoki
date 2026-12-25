@@ -12,9 +12,11 @@
 | `GET /api/v1/admin/rbac/permissions` | `RequirePermission` + `admin.rbac.permissions.read` | 只读 · `Cache-Control: no-store` | 按关键字与分类筛选并分页查询逻辑权限码字典，实时聚合计算 `assigned` 是否已被角色引用 |
 | `POST /api/v1/admin/rbac/permissions` | `RequireBearerOnly` + `admin.rbac.permissions.write`（`Bearer-Only` 提权会话直查主库） | 非幂等 · 写审计 `rbac.permission.create` | 注册新的点分逻辑权限码 |
 | `DELETE /api/v1/admin/rbac/permissions/{permissionId}` | `RequireBearerOnly` + `admin.rbac.permissions.write`（`Bearer-Only` 提权会话直查主库） | 非幂等（重复删除返回 `404`）· 写审计 `rbac.permission.delete` | 按 `UUIDv7` 删除未被任何角色绑定的逻辑权限码 |
-| `GET /api/v1/admin/rbac/roles` | `RequirePermission` + `admin.rbac.roles.read` | 只读 · `Cache-Control: no-store` | 按关键字与分类筛选并分页查询角色及其绑定的权限码列表 |
+| `GET /api/v1/admin/rbac/roles` | `RequirePermission` + `admin.rbac.roles.read` | 只读 · `Cache-Control: no-store` | 按关键字与分类筛选并分页查询角色及其绑定的权限码列表与持有账号数（`holderCount`） |
 | `POST /api/v1/admin/rbac/roles` | `RequireBearerOnly` + `admin.rbac.roles.write`（`Bearer-Only` 提权会话直查主库） | 非幂等 · 写审计 `rbac.role.create` | 创建新角色（初始 `permissions` 为空数组） |
+| `PATCH /api/v1/admin/rbac/roles/{roleId}` | `RequireBearerOnly` + `admin.rbac.roles.write`（`Bearer-Only` 提权会话直查主库） | 幂等 · 写审计 `rbac.role.update` | 按 `UUIDv7` 更新角色的分类、徽标颜色与描述元数据 |
 | `DELETE /api/v1/admin/rbac/roles/{roleId}` | `RequireBearerOnly` + `admin.rbac.roles.write`（`Bearer-Only` 提权会话直查主库） | 非幂等（重复删除返回 `404`）· 写审计 `rbac.role.delete` | 按 `UUIDv7` 删除指定角色并清空全站权限缓存 |
+| `GET /api/v1/admin/rbac/roles/{roleId}/users` | `RequirePermission` + `admin.rbac.users.read` | 只读 · `Cache-Control: no-store` | 分页查询当前持有指定 RBAC 角色的用户账号清单 |
 | `PUT /api/v1/admin/rbac/roles/{roleId}/permissions` | `RequireBearerOnly` + `admin.rbac.roles.write`（`Bearer-Only` 提权会话直查主库） | 幂等全量替换 · 写审计 `rbac.role.permissions.set` | 在单事务内锁定校验权限码存在性并全量替换角色的权限集合 |
 | `GET /api/v1/admin/users/{uid}/roles` | `RequirePermission` + `admin.rbac.users.read` | 只读 · `Cache-Control: no-store` | 按公开正整数 `uid` 查询账号当前角色名列表与完整角色详情 |
 | `PUT /api/v1/admin/users/{uid}/roles` | `RequireBearerOnly` + `admin.rbac.users.write`（`Bearer-Only` 提权会话直查主库） | 幂等全量替换 · 写审计 `rbac.user.roles.set` | 校验目标角色存在性后调用 `accounts.roles` 原子替换用户角色，发生角色撤权时即时吊销该账号全部活跃会话 |
@@ -28,6 +30,7 @@
 
 ### 权限码、角色与绑定生命周期
 
+- **零配置幂等目录自举**：生产组装路径启用自动自举；当空库首次查询权限/角色或分配用户角色时，幂等写入全站 63 项 `admin.*` 权限码与 4 个系统基础角色（`super_admin`、`admin`、`moderator`、`user`），仅在文档缺失时通过 `SetOnInsert` 写入，不覆盖后续运维自定义变更。
 - **调用时序与寻址约定**：
   0. 所有 6 条 RBAC 写接口均受 `RequireBearerOnly` 保护，调用前须先经 `POST /api/v1/auth/elevate` 或 `POST /api/v1/auth/passkeys/elevate/{begin,finish}` 获取 `15` 分钟短期提权 `bearerToken`（不接受浏览器 Cookie 或常规 `30` 天登录会话令牌）；
   1. 先调用 `POST /api/v1/admin/rbac/permissions` 注册逻辑权限码，`code` 须匹配 `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`（全小写字母、数字或下划线组成的至少两段点分标识符，如 `admin.badges.write`）；可选 `color` 须匹配 6 位十六进制颜色 `#RRGGBB`；

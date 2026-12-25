@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { addLayout, addRouteMiddleware } from '@nuxt/kit'
+import { addRouteMiddleware } from '@nuxt/kit'
 import type { NuxtPage } from 'nuxt/schema'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
@@ -129,7 +129,12 @@ export default defineNuxtConfig({
       // Register console shell default layout & global auth middleware from platform/
       const defaultLayoutPath = path.join(rootDir, 'platform', 'shell', 'layouts', 'default.vue')
       if (fs.existsSync(defaultLayoutPath)) {
-        addLayout({ src: defaultLayoutPath, filename: 'layouts/default.vue' }, 'default')
+        nuxt.hook('app:templates', (app) => {
+          app.layouts.default = {
+            name: 'default',
+            file: defaultLayoutPath,
+          }
+        })
       }
       const authMiddlewarePath = path.join(rootDir, 'platform', 'auth', 'middleware', 'auth.global.ts')
       if (fs.existsSync(authMiddlewarePath)) {

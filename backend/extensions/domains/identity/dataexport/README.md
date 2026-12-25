@@ -11,6 +11,8 @@
 | `POST /api/v1/me/data-exports` | `RequireSession`（Cookie / 会话 Bearer；Cookie 写校验同源 `Origin`） | 非幂等 · `admission.Guarded` 限流 + `24h` 冷却 + 写审计 `dataexport.request` | 创建异步个人数据导出任务（无请求体），当场返回唯一一次明文解压口令 `archivePassword` |
 | `GET /api/v1/me/data-exports` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 按创建时间倒序分页查询当前账号的导出任务状态、口令掩码提示与过期时间（`pageSize` 上限 `50`） |
 | `GET /api/v1/me/data-exports/{exportId}/download` | `RequireSession`（严格校验归属账号） | 只读签发预签名 URL · `Cache-Control: no-store` + 写审计 `dataexport.download` | 为处于 `ready` 且未过期的导出归档签发有效期 `5` 分钟的对象存储直连下载链接 |
+| `GET /api/v1/admin/users/{uid}/data-exports` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理员按 UID 分页查询目标用户的个人数据导出记录与 24 小时冷却状态 |
+| `POST /api/v1/admin/users/{uid}/data-exports/reset-cooldown` | `RequirePermission` + `admin.accounts.moderate` | 幂等 · 写审计 `dataexport.admin.reset_cooldown` | 管理员清除目标用户遗失口令后的 24 小时导出冷却限制 |
 
 ## 能力详解与调用示例
 

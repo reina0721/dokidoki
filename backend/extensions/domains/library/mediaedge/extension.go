@@ -40,6 +40,7 @@ func RegisterHTTP(in HTTPInputs) error {
 		{ID: "PUT /api/v1/media/direct/{token}", Method: http.MethodPut, Path: "/api/v1/media/direct/{token}", OperationOwner: "domains.mediaedge.http", OperationName: "direct local upload", Streaming: true, Handle: h.DirectUpload()},
 		{ID: "GET /api/v1/media/objects/{token}", Method: http.MethodGet, Path: "/api/v1/media/objects/{token}", OperationOwner: "domains.mediaedge.http", OperationName: "signed local object download", Streaming: true, Handle: h.DownloadObject()},
 		{ID: "GET /api/v1/media/assets/{assetKey}", Method: http.MethodGet, Path: "/api/v1/media/assets/{assetKey}", OperationOwner: "domains.mediaedge.http", OperationName: "get asset metadata", Handle: h.GetAssetMetadata()},
+		{ID: "GET /api/v1/admin/media/preview", Method: http.MethodGet, Path: "/api/v1/admin/media/preview", OperationOwner: "domains.mediaedge.http", OperationName: "admin preview stored media asset", Streaming: true, Handle: h.AdminPreviewAsset()},
 	}
 	for _, r := range routes {
 		if err := in.Routes.AddRoute(r); err != nil {

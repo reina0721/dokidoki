@@ -14,6 +14,7 @@ import (
 )
 
 type Guard interface {
+	RequirePermission(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireBearerOnly(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
@@ -30,13 +31,29 @@ func Register(in Inputs) error {
 		return errors.New("domains.secrets.http requires routes, bearer guard, responder, and audit recorder")
 	}
 	svc := read.Service{Reader: in.Secrets, Audit: in.Audit}
-	return in.Routes.AddRoute(transport.Route{
-		ID:             "GET /api/v1/admin/secrets/{resource}",
-		Method:         http.MethodGet,
-		Path:           "/api/v1/admin/secrets/{resource}",
-		OperationOwner: "secrets",
-		OperationName:  "GET /api/v1/admin/secrets/{resource}",
-		Permission:     "admin.secrets.read",
-		Handle:         httpapi.Handler(svc, in.Guard, in.Responder),
-	})
+	for _, rt := range []transport.Route{
+		{
+			ID:             "GET /api/v1/admin/secrets",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/secrets",
+			OperationOwner: "secrets",
+			OperationName:  "GET /api/v1/admin/secrets",
+			Permission:     "admin.secrets.read",
+			Handle:         httpapi.InventoryHandler(svc, in.Guard, in.Responder),
+		},
+		{
+			ID:             "GET /api/v1/admin/secrets/{resource}",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/secrets/{resource}",
+			OperationOwner: "secrets",
+			OperationName:  "GET /api/v1/admin/secrets/{resource}",
+			Permission:     "admin.secrets.read",
+			Handle:         httpapi.Handler(svc, in.Guard, in.Responder),
+		},
+	} {
+		if err := in.Routes.AddRoute(rt); err != nil {
+			return err
+		}
+	}
+	return nil
 }

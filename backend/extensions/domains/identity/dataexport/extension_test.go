@@ -42,6 +42,9 @@ func (g *dynamicGuard) RequireSession(next func(http.ResponseWriter, *http.Reque
 		next(w, r, g.principal)
 	}
 }
+func (g *dynamicGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
 
 type testResponder struct{}
 

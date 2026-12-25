@@ -23,9 +23,10 @@
 | `PATCH /api/v1/manga-series/{seriesId}` | `RequireActiveSession`（仅作者本人） | 幂等 · `admission.Interaction` 限流 | 局部更新连载标题、简介、封面、阅读方向、状态或标签 |
 | `DELETE /api/v1/manga-series/{seriesId}` | `RequireSession`（仅作者本人） | 非幂等 · `admission.Interaction` 限流 | 删除连载容器并将关联章节解绑为独立漫画作品 |
 | `GET /api/v1/manga-series/{seriesId}/directory` | `Optional` + 拉黑与青少年模式守卫 | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 按 `(volumeNumber, chapterNumber, createdAt)` 升序返回连载已发布章节目录 |
-| `GET /api/v1/admin/visual-works` | `RequirePermission`（`admin.visualworks.moderate`） | 只读 · `Cache-Control: no-store` | 管理端按状态、体裁与敏感分级分页查询作品审核列表 |
+| `GET /api/v1/admin/visual-works` | `RequirePermission`（`admin.visualworks.moderate`） | 只读 · `Cache-Control: no-store` | 管理端按状态（含已归档）、体裁、敏感分级、作者 `authorUid` 与关键词 `q` 分页查询作品 |
 | `POST /api/v1/admin/visual-works/{workId}/approve` | `RequirePermission`（`admin.visualworks.moderate`） | 非幂等（已发布返回 `409`）· 审计 `visualworks.admin.approve` | 审核通过待审或已驳回作品，可同步覆写 `ageRating` 与 `youthPoolApproved` |
 | `POST /api/v1/admin/visual-works/{workId}/reject` | `RequirePermission`（`admin.visualworks.moderate`） | 非幂等（已驳回返回 `409`）· 审计 `visualworks.admin.reject` | 驳回待审或已发布作品并记录驳回原因 |
+| `DELETE /api/v1/admin/visual-works/{workId}` | `RequirePermission`（`admin.visualworks.moderate`） | 非幂等 · 审计 `visualworks.admin.delete` | 管理端强制归档下架违规视觉作品并重算所属漫画连载章节数 |
 
 ## 能力详解与调用示例
 

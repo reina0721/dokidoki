@@ -1292,6 +1292,19 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       parameters:
+        - name: q
+          in: query
+          description: Case-insensitive keyword search across ticket ID, subject, and assignee.
+          schema:
+            type: string
+            maxLength: 128
+        - name: uid
+          in: query
+          description: Filter tickets submitted by a specific numeric user UID.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: status
           in: query
           schema:
@@ -1720,6 +1733,410 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/system/jobs:
+    get:
+      operationId: operationsAdminListSystemJobs
+      tags: [site, operations, system, admin]
+      summary: List durable background jobs and per-queue state summaries
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: queue
+          in: query
+          schema:
+            type: string
+        - name: kind
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [pending, running, succeeded, failed, manual, canceled]
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated system jobs and queue counters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemJobsListData'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system/jobs/{jobId}/retry:
+    post:
+      operationId: operationsAdminRetrySystemJob
+      tags: [site, operations, system, admin]
+      summary: Requeue a failed, manual dead-letter, or canceled background job (Bearer-only, audited)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Job reset to pending for immediate worker retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemJob'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system/jobs/{jobId}/cancel:
+    post:
+      operationId: operationsAdminCancelSystemJob
+      tags: [site, operations, system, admin]
+      summary: Cancel a pending or running background job and fence active leases (Bearer-only, audited)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Job transitioned to canceled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemJob'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system/job-schedules:
+    get:
+      operationId: operationsAdminListSystemJobSchedules
+      tags: [site, operations, system, admin]
+      summary: List persisted recurring job schedule watermarks
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Recurring schedule list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteSystemJobSchedule'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system/job-schedules/{scheduleId}/trigger:
+    post:
+      operationId: operationsAdminTriggerSystemJobSchedule
+      tags: [site, operations, system, admin]
+      summary: Trigger an immediate run for a recurring job schedule (Bearer-only, audited)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: scheduleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Scheduled job enqueued immediately
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemTriggerScheduleData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system/outbox:
+    get:
+      operationId: operationsAdminListSystemOutbox
+      tags: [site, operations, system, admin]
+      summary: Inspect transactional outbox delivery stats and paginated event rows
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, processing, unrouted, delivered, dead_letter]
+        - name: topic
+          in: query
+          schema:
+            type: string
+        - name: producer
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Outbox stats and event rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemOutboxListData'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system/outbox/replay:
+    post:
+      operationId: operationsAdminReplaySystemOutbox
+      tags: [site, operations, system, admin]
+      summary: Replay dead-letter or unrouted transactional outbox events back to pending (Bearer-only, audited)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteSystemOutboxReplayInput'
+      responses:
+        "200":
+          description: Dead-letter events queued for immediate redelivery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemOutboxReplayData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system/maintenance:
+    get:
+      operationId: operationsAdminGetSystemMaintenance
+      tags: [site, operations, system, admin]
+      summary: List registered online index inspections, retention reports, and consistency repairs
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Online maintenance catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemMaintenanceCatalog'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: operationsAdminRunSystemMaintenance
+      tags: [site, operations, system, admin]
+      summary: Execute an online index inspection, retention report, or consistency repair mode (Bearer-only, audited)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteSystemMaintenanceRunInput'
+      responses:
+        "200":
+          description: Structured maintenance report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemMaintenanceReport'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system/hotcache:
+    get:
+      operationId: operationsAdminGetSystemHotCache
+      tags: [site, operations, system, admin]
+      summary: Inspect L1 HotCache namespaces, entry occupancy, and hit/miss/eviction telemetry
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active node HotCache factory stats
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemHotCacheStats'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: operationsAdminFlushSystemHotCache
+      tags: [site, operations, system, admin]
+      summary: Purge one L1 HotCache namespace or flush all namespaces cluster-wide (Bearer-only, audited)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteSystemHotCacheFlushInput'
+      responses:
+        "200":
+          description: HotCache invalidation completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteSystemHotCacheFlushData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     SiteOperationsOffsetMeta:
@@ -2125,11 +2542,9 @@ components:
 
     SiteOperationsSyncContestEntriesInput:
       type: object
-      required: [candidates]
       properties:
         candidates:
           type: array
-          minItems: 1
           maxItems: 200
           items:
             $ref: '#/components/schemas/SiteOperationsSyncContestCandidateInput'
@@ -2144,6 +2559,8 @@ components:
       properties:
         contestId:
           type: string
+        autoDiscovered:
+          type: boolean
         enrolled:
           type: integer
         updated:
@@ -2548,6 +2965,7 @@ components:
           items:
             type: string
             enum: [database, object_storage, search, jobs, realtime, overall]
+
         updates:
           type: array
           items:
@@ -2599,6 +3017,7 @@ components:
           items:
             type: string
             enum: [database, object_storage, search, jobs, realtime, overall]
+
         message:
           type: string
           maxLength: 4000
@@ -2634,3 +3053,381 @@ components:
           items:
             type: string
             enum: [database, object_storage, search, jobs, realtime, overall]
+
+    SiteSystemJob:
+      type: object
+      required: [id, queue, kind, state, attempts, maxAttempts, progressPct, runAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        queue:
+          type: string
+        kind:
+          type: string
+        dedupeKey:
+          type: string
+        state:
+          type: string
+          enum: [pending, running, succeeded, failed, manual, canceled]
+        attempts:
+          type: integer
+        maxAttempts:
+          type: integer
+        progressPct:
+          type: integer
+        stage:
+          type: string
+        lastError:
+          type: string
+        runAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+
+    SiteSystemQueueStats:
+      type: object
+      required: [queue, pending, running, succeeded, failed, manual, canceled, total]
+      properties:
+        queue:
+          type: string
+        pending:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          format: int64
+        succeeded:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        manual:
+          type: integer
+          format: int64
+        canceled:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+
+    SiteSystemJobsListData:
+      type: object
+      required: [items, queues]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteSystemJob'
+        queues:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteSystemQueueStats'
+
+    SiteSystemJobSchedule:
+      type: object
+      required: [id, queue, kind, intervalMs, nextRunAt, updatedAt]
+      properties:
+        id:
+          type: string
+        queue:
+          type: string
+        kind:
+          type: string
+        intervalMs:
+          type: integer
+          format: int64
+        cronExpr:
+          type: string
+        lastRunAt:
+          type: string
+          format: date-time
+        nextRunAt:
+          type: string
+          format: date-time
+        lastJobId:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    SiteSystemTriggerScheduleData:
+      type: object
+      required: [scheduleId, jobId]
+      properties:
+        scheduleId:
+          type: string
+        jobId:
+          type: string
+
+    SiteSystemOutboxStats:
+      type: object
+      required: [pendingCount, unroutedCount, deliveredCount, deadLetterCount]
+      properties:
+        pendingCount:
+          type: integer
+          format: int64
+        unroutedCount:
+          type: integer
+          format: int64
+        deliveredCount:
+          type: integer
+          format: int64
+        deadLetterCount:
+          type: integer
+          format: int64
+
+    SiteSystemOutboxRecord:
+      type: object
+      required: [id, topic, producer, status, attempts, nextAttemptAt, createdAt]
+      properties:
+        id:
+          type: string
+        topic:
+          type: string
+        aggregateKey:
+          type: string
+        producer:
+          type: string
+        status:
+          type: string
+          enum: [pending, processing, unrouted, delivered, dead_letter]
+        attempts:
+          type: integer
+        nextAttemptAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        deliveredAt:
+          type: integer
+          format: int64
+        deliveredSubs:
+          type: array
+          items:
+            type: string
+        lastError:
+          type: string
+
+    SiteSystemOutboxListData:
+      type: object
+      required: [stats, items]
+      properties:
+        stats:
+          $ref: '#/components/schemas/SiteSystemOutboxStats'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteSystemOutboxRecord'
+
+    SiteSystemOutboxReplayInput:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        topic:
+          type: string
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+
+    SiteSystemOutboxReplayData:
+      type: object
+      required: [replayed]
+      properties:
+        replayed:
+          type: integer
+          format: int64
+
+    SiteSystemMaintenanceCatalog:
+      type: object
+      required: [available, catalog]
+      properties:
+        available:
+          type: boolean
+        catalog:
+          type: object
+          required: [inspections, repairs, reports]
+          properties:
+            inspections:
+              type: array
+              items:
+                type: string
+            repairs:
+              type: array
+              items:
+                type: string
+            reports:
+              type: array
+              items:
+                type: string
+
+    SiteSystemMaintenanceRunInput:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [inspect, retention, plan, apply, verify]
+        targetId:
+          type: string
+
+    SiteSystemMaintenanceReport:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+        failure:
+          type: string
+        asOf:
+          type: string
+          format: date-time
+        inspections:
+          type: array
+          items:
+            type: object
+            required: [id, class, count]
+            properties:
+              id:
+                type: string
+              class:
+                type: string
+              field:
+                type: string
+              type:
+                type: string
+              count:
+                type: integer
+                format: int64
+        retention:
+          type: array
+          items:
+            type: object
+            required: [owner, view, class, count]
+            properties:
+              owner:
+                type: string
+              view:
+                type: string
+              class:
+                type: string
+              count:
+                type: integer
+                format: int64
+        repairs:
+          type: array
+          items:
+            type: object
+            required: [id, version, state, checked, pending, changed, invalid]
+            properties:
+              id:
+                type: string
+              version:
+                type: integer
+              state:
+                type: string
+              checked:
+                type: integer
+                format: int64
+              pending:
+                type: integer
+                format: int64
+              changed:
+                type: integer
+                format: int64
+              invalid:
+                type: integer
+                format: int64
+              diagnostics:
+                type: array
+                items:
+                  type: object
+                  required: [reason]
+                  properties:
+                    recordId:
+                      type: string
+                    field:
+                      type: string
+                    reason:
+                      type: string
+                    valueType:
+                      type: string
+
+    SiteSystemHotCacheNamespaceStats:
+      type: object
+      required: [name, enabled, weighted, entries, maxEntries, defaultTtlMs, hits, misses, loads, errors, evictions]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        weighted:
+          type: boolean
+        entries:
+          type: integer
+        maxEntries:
+          type: integer
+        defaultTtlMs:
+          type: integer
+          format: int64
+        hits:
+          type: integer
+          format: int64
+        misses:
+          type: integer
+          format: int64
+        loads:
+          type: integer
+          format: int64
+        errors:
+          type: integer
+          format: int64
+        evictions:
+          type: integer
+          format: int64
+
+    SiteSystemHotCacheStats:
+      type: object
+      required: [enabled, nodeId, namespaces]
+      properties:
+        enabled:
+          type: boolean
+        nodeId:
+          type: string
+        namespaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteSystemHotCacheNamespaceStats'
+
+    SiteSystemHotCacheFlushInput:
+      type: object
+      properties:
+        namespace:
+          type: string
+        flushAll:
+          type: boolean
+
+    SiteSystemHotCacheFlushData:
+      type: object
+      required: [flushedAll, found]
+      properties:
+        flushedAll:
+          type: boolean
+        namespace:
+          type: string
+        found:
+          type: boolean

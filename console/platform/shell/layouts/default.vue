@@ -35,11 +35,13 @@ import SidebarNavigation from '~/platform/shell/components/SidebarNavigation.vue
 import {
   useConsoleKernel,
   useEntityNavigator,
+  useOverlaySafetyGuard,
   useShellShortcuts,
   useShellUiStore,
 } from '~/platform/shell'
 
 useShellShortcuts()
+useOverlaySafetyGuard()
 
 const route = useRoute()
 const router = useRouter()

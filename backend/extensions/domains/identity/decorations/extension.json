@@ -123,8 +123,10 @@
             "GET /api/v1/decorations/catalog",
             "GET /api/v1/me/decorations",
             "PUT /api/v1/me/decorations/equipped",
+            "GET /api/v1/admin/decorations/catalog",
             "POST /api/v1/admin/decorations/catalog",
             "DELETE /api/v1/admin/decorations/catalog/{itemId}",
+            "GET /api/v1/admin/users/{uid}/decorations",
             "POST /api/v1/admin/users/{uid}/decorations",
             "DELETE /api/v1/admin/users/{uid}/decorations/{itemId}"
           ],

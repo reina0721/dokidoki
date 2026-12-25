@@ -13,7 +13,7 @@ import {
 } from '~/sdk'
 import { useApiClient } from '~/platform/data'
 import { computed, reactive } from 'vue'
-import { resetHighSecSession } from './useHighSec.ts'
+import { refreshHighSecStatus, resetHighSecSession } from './useHighSec.ts'
 import { createVisualPreferences } from './visualPreferences.ts'
 
 interface AuthState {
@@ -362,6 +362,7 @@ async function loadAuthSession(revision: number, force: boolean, options: Bootst
       client.requestData<MyPermissions>('/api/v1/me/permissions', { noDedup: force }),
       client.requestData<AccountSettingsPayload>('/api/v1/me/settings', { noDedup: force }),
       client.requestData<AccountGovernancePolicy>('/api/v1/admin/auth/governance-policy', { noDedup: force }),
+      refreshHighSecStatus(),
     ])
 
     if (revision !== sessionRevision) return bootstrapRequest ?? authState.authenticated
@@ -443,6 +444,7 @@ export async function loginWithPassword(payload: {
   })
   authState.forcedLogoutNotice = null
   clearAuthState()
+  await client.requestRaw('/_console/high-sec/lock', { method: 'POST' }).catch(() => {})
   await bootstrapAuthSession(true, {
     interactiveLogin: true,
     preLoginSnapshot,
@@ -502,6 +504,7 @@ export async function reauthenticateInPlace(payload: {
   }
 
   clearAuthState()
+  await client.requestRaw('/_console/high-sec/lock', { method: 'POST' }).catch(() => {})
   await bootstrapAuthSession(true)
   broadcastAuthEvent('login')
   return { accountChanged: true }

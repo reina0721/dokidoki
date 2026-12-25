@@ -36,6 +36,9 @@ func (r *RBAC) SetUserRoles(ctx context.Context, uid int64, roles []string, now 
 	if r.Store == nil {
 		return errors.New("rbac store unavailable")
 	}
+	if err := r.ensureSeededCatalog(ctx); err != nil {
+		return err
+	}
 	if r.Accounts == nil {
 		return errors.New("account directory unavailable")
 	}
@@ -67,6 +70,9 @@ func (r *RBAC) SetUserRoles(ctx context.Context, uid int64, roles []string, now 
 func (r *RBAC) GetUserRoles(ctx context.Context, uid int64) (api.UserRolesRecord, error) {
 	if r.Store == nil {
 		return api.UserRolesRecord{}, errors.New("rbac store unavailable")
+	}
+	if err := r.ensureSeededCatalog(ctx); err != nil {
+		return api.UserRolesRecord{}, err
 	}
 	if r.Accounts == nil {
 		return api.UserRolesRecord{}, errors.New("account directory unavailable")

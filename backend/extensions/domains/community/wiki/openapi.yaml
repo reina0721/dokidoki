@@ -371,6 +371,54 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/wiki/proposals:
+    get:
+      operationId: wikiAdminListProposals
+      tags: [community, wiki, admin]
+      summary: Globally paginate wiki edit proposals across all entries (defaulting to pending)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, pending, approved, rejected, withdrawn]
+            default: pending
+        - name: entryRef
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated global wiki edit proposals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiProposalSummaryListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/wiki/proposals/{proposalId}/approve:
     post:
       operationId: wikiAdminApproveProposal
@@ -838,6 +886,14 @@ components:
           type: string
         entryId:
           type: string
+        entrySlug:
+          type: string
+        entryTitle:
+          type: string
+        currentRevision:
+          type: integer
+        isStale:
+          type: boolean
         baseRevision:
           type: integer
         proposerUid:

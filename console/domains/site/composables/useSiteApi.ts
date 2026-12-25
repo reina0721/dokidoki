@@ -1,13 +1,15 @@
-import type { NormalizedPage } from '~/sdk'
+import { HighSecCancelledError, type NormalizedPage } from '~/sdk'
 import { useHighSec } from '~/platform/auth'
 import { useApiClient } from '~/platform/data'
 import type {
+  AdminSecretInventory,
   AdminSecretResource,
   AuditQueryExportRequest,
   AuditQueryFactRecord,
   RuntimeConfigClusterStatus,
   RuntimeConfigCreateFeatureFlagInput,
   RuntimeConfigFeatureFlag,
+  RuntimeConfigFeatureFlagEvaluationBatch,
   RuntimeConfigFeatureFlagKillSwitchInput,
   RuntimeConfigNamespaceView,
   RuntimeConfigPatchFeatureFlagInput,
@@ -42,6 +44,19 @@ import type {
   SiteOperationsUpdateEditorialDocInput,
   SiteOperationsUpdateIncidentInput,
   SiteOperationsUpdatePlacementInput,
+  SiteSystemHotCacheFlushData,
+  SiteSystemHotCacheFlushInput,
+  SiteSystemHotCacheStats,
+  SiteSystemJob,
+  SiteSystemJobSchedule,
+  SiteSystemJobsListData,
+  SiteSystemMaintenanceCatalog,
+  SiteSystemMaintenanceReport,
+  SiteSystemMaintenanceRunInput,
+  SiteSystemOutboxListData,
+  SiteSystemOutboxReplayData,
+  SiteSystemOutboxReplayInput,
+  SiteSystemTriggerScheduleData,
   StorageBackupPolicy,
   StorageBackupRecord,
   StorageCloneStatus,
@@ -79,24 +94,22 @@ import type {
   SystemUpdateStatus,
   SystemUpdateTarget,
   SystemUpdateTargetInput,
+  VerificationAckDeliveryData,
+  VerificationAckDeliveryInput,
+  VerificationDeliveryReceiptsList,
 } from '../types/site.ts'
 
-export class HighSecCancelledError extends Error {
-  constructor() {
-    super('High-security elevation cancelled by operator')
-    this.name = 'HighSecCancelledError'
-  }
-}
+export { HighSecCancelledError }
 
 function enc(segment: string): string {
   return encodeURIComponent(segment)
 }
 
 /**
- * Strongly typed API facade wiring all 52 backend admin routes for domain.site
+ * Strongly typed API facade wiring all 75 backend admin routes for domain.site
  * plus read-only public listing helpers for Contests and Status/Incidents.
  *
- * Every one of the 7 RequireBearerOnly routes enforces `await highSec.ensureElevated()`
+ * Every RequireBearerOnly route enforces `await requireHighSec()`
  * before invoking `client` with `{ highSec: true }`.
  */
 export function useSiteApi() {
@@ -141,18 +154,6 @@ export function useSiteApi() {
       )
     },
 
-    async deleteRuntimeConfigNamespace(
-      namespace: string,
-      query?: { changeNote?: string },
-    ): Promise<void> {
-      await requireHighSec()
-      await client.request<void>(`/api/v1/admin/runtime-config/${enc(namespace)}`, {
-        method: 'DELETE',
-        highSec: true,
-        query,
-      })
-    },
-
     listRuntimeConfigRevisions(
       namespace: string,
       query?: { page?: number; pageSize?: number },
@@ -191,9 +192,11 @@ export function useSiteApi() {
       )
     },
 
-    probeStorageEndpoint(body: StorageEndpointInput): Promise<StorageProbeResult> {
+    async probeStorageEndpoint(body: StorageEndpointInput): Promise<StorageProbeResult> {
+      await requireHighSec()
       return client.requestData<StorageProbeResult>('/api/v1/admin/runtime-config/stores/probe', {
         method: 'POST',
+        highSec: true,
         body,
       })
     },
@@ -390,25 +393,6 @@ export function useSiteApi() {
       )
     },
 
-    async deleteStorageClone(cloneId: string): Promise<void> {
-      await requireHighSec()
-      await client.request<void>(`/api/v1/admin/runtime-config/clones/${enc(cloneId)}`, {
-        method: 'DELETE',
-        highSec: true,
-      })
-    },
-
-    async promoteStorageClone(
-      cloneId: string,
-      body?: Record<string, unknown>,
-    ): Promise<StorageCloneStatus> {
-      await requireHighSec()
-      return client.requestData<StorageCloneStatus>(
-        `/api/v1/admin/runtime-config/clones/${enc(cloneId)}/promote`,
-        { method: 'POST', highSec: true, body },
-      )
-    },
-
     async listExplorerCollections(
       signal?: AbortSignal,
     ): Promise<StorageExplorerCollectionSummary[]> {
@@ -430,25 +414,25 @@ export function useSiteApi() {
       )
     },
 
-    async mutateExplorerRecords(
-      body: Record<string, unknown>,
-    ): Promise<Record<string, unknown>> {
-      await requireHighSec()
-      return client.requestData<Record<string, unknown>>(
-        '/api/v1/admin/runtime-config/data-explorer/mutate',
-        { method: 'POST', highSec: true, body },
-      )
-    },
-
     // =========================================================================
-    // 3. Feature Flags (5 admin routes)
+    // 3. Feature Flags (5 admin routes + public evaluate simulator)
     // =========================================================================
     listFeatureFlags(
-      query?: { page?: number; pageSize?: number },
+      query?: { q?: string; page?: number; pageSize?: number },
       signal?: AbortSignal,
     ): Promise<NormalizedPage<RuntimeConfigFeatureFlag>> {
       return client.requestList<RuntimeConfigFeatureFlag>('/api/v1/admin/feature-flags', {
         query,
+        signal,
+      })
+    },
+
+    evaluateFeatureFlags(
+      keys: string[],
+      signal?: AbortSignal,
+    ): Promise<RuntimeConfigFeatureFlagEvaluationBatch> {
+      return client.requestData<RuntimeConfigFeatureFlagEvaluationBatch>('/api/v1/feature-flags/evaluate', {
+        query: { keys: keys.join(',') },
         signal,
       })
     },
@@ -493,6 +477,8 @@ export function useSiteApi() {
     // =========================================================================
     async listAuditLogs(
       query?: {
+        id?: string
+        correlationId?: string
         action?: string
         actor?: string
         object?: string
@@ -658,8 +644,12 @@ export function useSiteApi() {
     },
 
     // =========================================================================
-    // 6. Secrets Viewer (1 admin route — High-Sec RequireBearerOnly)
+    // 6. Secrets Viewer (2 admin routes — metadata list standard + reveal High-Sec)
     // =========================================================================
+    listSecretResources(signal?: AbortSignal): Promise<AdminSecretInventory> {
+      return client.requestData<AdminSecretInventory>('/api/v1/admin/secrets', { signal })
+    },
+
     async readSecretResource(
       resource: string,
       signal?: AbortSignal,
@@ -854,6 +844,8 @@ export function useSiteApi() {
         category?: string
         priority?: string
         assignee?: string
+        q?: string
+        uid?: number
         page?: number
         pageSize?: number
       },
@@ -943,6 +935,122 @@ export function useSiteApi() {
     ): Promise<SiteOperationsStatusIncident> {
       return client.requestData<SiteOperationsStatusIncident>(
         `/api/v1/admin/status/incidents/${enc(incidentId)}/updates`,
+        { method: 'POST', body },
+      )
+    },
+
+    // =========================================================================
+    // 12. System SRE Queues, Maintenance, HotCache & Mail Delivery Receipts
+    // =========================================================================
+    listSystemJobs(
+      query?: { queue?: string; state?: string; kind?: string; page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<SiteSystemJobsListData> {
+      return client.requestData<SiteSystemJobsListData>('/api/v1/admin/system/jobs', {
+        query,
+        signal,
+      })
+    },
+
+    async retrySystemJob(jobId: string): Promise<SiteSystemJob> {
+      await requireHighSec()
+      return client.requestData<SiteSystemJob>(`/api/v1/admin/system/jobs/${enc(jobId)}/retry`, {
+        method: 'POST',
+        highSec: true,
+      })
+    },
+
+    async cancelSystemJob(jobId: string): Promise<SiteSystemJob> {
+      await requireHighSec()
+      return client.requestData<SiteSystemJob>(`/api/v1/admin/system/jobs/${enc(jobId)}/cancel`, {
+        method: 'POST',
+        highSec: true,
+      })
+    },
+
+    listSystemJobSchedules(signal?: AbortSignal): Promise<SiteSystemJobSchedule[]> {
+      return client.requestData<SiteSystemJobSchedule[]>('/api/v1/admin/system/job-schedules', {
+        signal,
+      })
+    },
+
+    async triggerSystemJobSchedule(scheduleId: string): Promise<SiteSystemTriggerScheduleData> {
+      await requireHighSec()
+      return client.requestData<SiteSystemTriggerScheduleData>(
+        `/api/v1/admin/system/job-schedules/${enc(scheduleId)}/trigger`,
+        { method: 'POST', highSec: true },
+      )
+    },
+
+    listSystemOutbox(
+      query?: { status?: string; topic?: string; limit?: number },
+      signal?: AbortSignal,
+    ): Promise<SiteSystemOutboxListData> {
+      return client.requestData<SiteSystemOutboxListData>('/api/v1/admin/system/outbox', {
+        query,
+        signal,
+      })
+    },
+
+    async replaySystemOutbox(body: SiteSystemOutboxReplayInput): Promise<SiteSystemOutboxReplayData> {
+      await requireHighSec()
+      return client.requestData<SiteSystemOutboxReplayData>('/api/v1/admin/system/outbox/replay', {
+        method: 'POST',
+        highSec: true,
+        body,
+      })
+    },
+
+    getSystemMaintenanceCatalog(signal?: AbortSignal): Promise<SiteSystemMaintenanceCatalog> {
+      return client.requestData<SiteSystemMaintenanceCatalog>('/api/v1/admin/system/maintenance', {
+        signal,
+      })
+    },
+
+    async runSystemMaintenance(
+      body: SiteSystemMaintenanceRunInput,
+    ): Promise<SiteSystemMaintenanceReport> {
+      await requireHighSec()
+      return client.requestData<SiteSystemMaintenanceReport>('/api/v1/admin/system/maintenance', {
+        method: 'POST',
+        highSec: true,
+        body,
+      })
+    },
+
+    getSystemHotCacheStats(signal?: AbortSignal): Promise<SiteSystemHotCacheStats> {
+      return client.requestData<SiteSystemHotCacheStats>('/api/v1/admin/system/hotcache', {
+        signal,
+      })
+    },
+
+    async flushSystemHotCache(
+      body: SiteSystemHotCacheFlushInput,
+    ): Promise<SiteSystemHotCacheFlushData> {
+      await requireHighSec()
+      return client.requestData<SiteSystemHotCacheFlushData>('/api/v1/admin/system/hotcache', {
+        method: 'POST',
+        highSec: true,
+        body,
+      })
+    },
+
+    listMailDeliveries(
+      query?: { before?: string; afterId?: string },
+      signal?: AbortSignal,
+    ): Promise<VerificationDeliveryReceiptsList> {
+      return client.requestData<VerificationDeliveryReceiptsList>('/api/v1/admin/mail-deliveries', {
+        query,
+        signal,
+      })
+    },
+
+    ackMailDelivery(
+      deliveryId: string,
+      body: VerificationAckDeliveryInput,
+    ): Promise<VerificationAckDeliveryData> {
+      return client.requestData<VerificationAckDeliveryData>(
+        `/api/v1/admin/mail-deliveries/${enc(deliveryId)}/ack`,
         { method: 'POST', body },
       )
     },

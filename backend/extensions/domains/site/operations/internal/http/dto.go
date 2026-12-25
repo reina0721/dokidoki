@@ -187,11 +187,12 @@ type SyncContestEntriesRequest struct {
 }
 
 type SyncContestEntriesData struct {
-	ContestID string             `json:"contestId"`
-	Enrolled  int                `json:"enrolled"`
-	Updated   int                `json:"updated"`
-	Skipped   int                `json:"skipped"`
-	Entries   []ContestEntryData `json:"entries"`
+	ContestID      string             `json:"contestId"`
+	AutoDiscovered bool               `json:"autoDiscovered,omitempty"`
+	Enrolled       int                `json:"enrolled"`
+	Updated        int                `json:"updated"`
+	Skipped        int                `json:"skipped"`
+	Entries        []ContestEntryData `json:"entries"`
 }
 
 type ScoreContestEntryRequest struct {

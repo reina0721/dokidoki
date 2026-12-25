@@ -17,6 +17,7 @@
 | `POST /api/v1/feed-groups/cover-upload-sessions` | `RequireActiveSession` + 签名源校验（`BeginSigningWithRetry`） | 非幂等 · 签名通道限流 | 签发有效期 `660` 秒的分组封面对象存储直传授权 |
 | `GET /api/v1/admin/feed-groups/pending` | `RequirePermission`（`admin.feed_groups.write`） | 只读 · `Cache-Control: no-store` | 管理端分页查询新建或编辑后处于待审状态的关注分组 |
 | `POST /api/v1/admin/feed-groups/{groupId}/approve` | `RequirePermission`（`admin.feed_groups.write`） | 幂等 · 记录审计事件 `feedgroups.admin.approve` | 审核通过指定分组，清除 `pendingReview` 标记 |
+| `POST /api/v1/admin/feed-groups/{groupId}/reject` | `RequirePermission`（`admin.feed_groups.write`） | 幂等 · 记录审计事件 `feedgroups.admin.reject` | 非破坏性驳回违规封面和/或重置分组名称并保留组内成员关系，同步清除 `pendingReview` |
 | `DELETE /api/v1/admin/feed-groups/{groupId}` | `RequirePermission`（`admin.feed_groups.write`） | 非幂等 · 记录审计事件 `feedgroups.admin.delete` | 管理端强制删除违规分组并在事务内解绑其封面资产引用 |
 
 ## 能力详解与调用示例

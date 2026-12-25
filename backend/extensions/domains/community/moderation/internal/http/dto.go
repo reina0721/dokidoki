@@ -506,17 +506,20 @@ type ResolveAppealRequest struct {
 }
 
 type AppealDTO struct {
-	AppealID          string   `json:"appealId"`
-	PenaltyID         string   `json:"penaltyId"`
-	AccountID         string   `json:"accountId,omitempty"`
-	UID               int64    `json:"uid,omitempty"`
-	Statement         string   `json:"statement"`
-	EvidenceAssetKeys []string `json:"evidenceAssetKeys"`
-	Status            string   `json:"status"`
-	ReviewerID        string   `json:"reviewerId,omitempty"`
-	ResolutionNote    string   `json:"resolutionNote,omitempty"`
-	CreatedAt         int64    `json:"createdAt"`
-	ReviewedAt        int64    `json:"reviewedAt,omitempty"`
+	AppealID          string            `json:"appealId"`
+	PenaltyID         string            `json:"penaltyId"`
+	CaseID            string            `json:"caseId,omitempty"`
+	AccountID         string            `json:"accountId,omitempty"`
+	UID               int64             `json:"uid,omitempty"`
+	Statement         string            `json:"statement"`
+	EvidenceAssetKeys []string          `json:"evidenceAssetKeys"`
+	Status            string            `json:"status"`
+	ReviewerID        string            `json:"reviewerId,omitempty"`
+	ResolutionNote    string            `json:"resolutionNote,omitempty"`
+	Penalty           *PenaltyNoticeDTO `json:"penalty,omitempty"`
+	CaseSnapshot      *SnapshotDTO      `json:"caseSnapshot,omitempty"`
+	CreatedAt         int64             `json:"createdAt"`
+	ReviewedAt        int64             `json:"reviewedAt,omitempty"`
 }
 
 func toAppealDTO(a api.ModerationAppeal, includeAdmin bool) AppealDTO {
@@ -753,4 +756,73 @@ type RateCommunityNoteDTO struct {
 	RatingID    string           `json:"ratingId"`
 	Helpfulness string           `json:"helpfulness"`
 	Note        CommunityNoteDTO `json:"note"`
+}
+
+// --- Admin Extended DTOs ---
+
+type ReopenCaseRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+type UserGovernanceDTO struct {
+	AccountID    string                     `json:"accountId"`
+	UID          int64                      `json:"uid"`
+	CreditScore  CreditScoreStatusDTO       `json:"creditScore"`
+	CreditLedger []CreditLedgerEntryDTO     `json:"creditLedger"`
+	Penalties    []PenaltyNoticeDTO         `json:"penalties"`
+	Restrictions []CapabilityRestrictionDTO `json:"restrictions"`
+}
+
+type JuryCaseAdminDTO struct {
+	JuryCaseID       string `json:"juryCaseId"`
+	SourceCaseID     string `json:"sourceCaseId,omitempty"`
+	TargetType       string `json:"targetType"`
+	TargetID         string `json:"targetId"`
+	SubjectAccountID string `json:"subjectAccountId,omitempty"`
+	ReasonCategory   string `json:"reasonCategory"`
+	ScrubbedTitle    string `json:"scrubbedTitle,omitempty"`
+	ScrubbedBody     string `json:"scrubbedBody"`
+	ScrubbedContext  string `json:"scrubbedContext,omitempty"`
+	Status           string `json:"status"`
+	FinalVerdict     string `json:"finalVerdict,omitempty"`
+	ViolationVotes   int    `json:"violationVotes"`
+	NoViolationVotes int    `json:"noViolationVotes"`
+	AbstainVotes     int    `json:"abstainVotes"`
+	TotalVotes       int    `json:"totalVotes"`
+	CreatedBy        string `json:"createdBy,omitempty"`
+	CreatedAt        int64  `json:"createdAt"`
+	SettledAt        int64  `json:"settledAt,omitempty"`
+}
+
+func toJuryCaseAdminDTO(jc api.JuryCase) JuryCaseAdminDTO {
+	return JuryCaseAdminDTO{
+		JuryCaseID:       jc.JuryCaseID,
+		SourceCaseID:     jc.SourceCaseID,
+		TargetType:       jc.TargetType,
+		TargetID:         jc.TargetID,
+		SubjectAccountID: jc.SubjectAccountID,
+		ReasonCategory:   jc.ReasonCategory,
+		ScrubbedTitle:    jc.ScrubbedTitle,
+		ScrubbedBody:     jc.ScrubbedBody,
+		ScrubbedContext:  jc.ScrubbedContext,
+		Status:           jc.Status,
+		FinalVerdict:     jc.FinalVerdict,
+		ViolationVotes:   jc.ViolationVotes,
+		NoViolationVotes: jc.NoViolationVotes,
+		AbstainVotes:     jc.AbstainVotes,
+		TotalVotes:       jc.TotalVotes,
+		CreatedBy:        jc.CreatedBy,
+		CreatedAt:        jc.CreatedAt,
+		SettledAt:        jc.SettledAt,
+	}
+}
+
+type OverrideJuryCaseRequest struct {
+	Verdict string `json:"verdict"`
+	Note    string `json:"note,omitempty"`
+}
+
+type OverrideCommunityNoteRequest struct {
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
 }

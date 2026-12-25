@@ -28,6 +28,9 @@ func (r *RBAC) ListPermissions(ctx context.Context, q api.SearchQuery) ([]api.Pe
 	if r.Store == nil {
 		return nil, 0, errors.New("rbac store unavailable")
 	}
+	if err := r.ensureSeededCatalog(ctx); err != nil {
+		return nil, 0, err
+	}
 	col := r.Store.Collection(rbacPaths)
 	filter := safeSearchFilter(q, "apiPath", "apiPathType", "apiPathDescription")
 	start := time.Now()
@@ -93,6 +96,9 @@ func (r *RBAC) ListRoles(ctx context.Context, q api.SearchQuery) ([]api.RoleReco
 	if r.Store == nil {
 		return nil, 0, errors.New("rbac store unavailable")
 	}
+	if err := r.ensureSeededCatalog(ctx); err != nil {
+		return nil, 0, err
+	}
 	col := r.Store.Collection(rbacRoles)
 	filter := safeSearchFilter(q, "roleName", "roleType", "roleDescription")
 	start := time.Now()
@@ -120,8 +126,17 @@ func (r *RBAC) ListRoles(ctx context.Context, q api.SearchQuery) ([]api.RoleReco
 		return nil, 0, err
 	}
 	out := make([]api.RoleRecord, 0, len(docs))
+	roleNames := make([]string, 0, len(docs))
 	for _, d := range docs {
 		out = append(out, toRoleRecord(d))
+		roleNames = append(roleNames, d.Name)
+	}
+	if hd, ok := r.Accounts.(roleHolderDirectory); ok && len(roleNames) > 0 {
+		if counts, err := hd.CountByRoles(ctx, roleNames); err == nil {
+			for i := range out {
+				out[i].HolderCount = counts[out[i].Name]
+			}
+		}
 	}
 	return out, total, nil
 }

@@ -31,6 +31,7 @@ type CookiePolicy = httpapi.CookiePolicy
 type StaticSettings = config.StaticSettings
 type SessionIssuer = api.SessionIssuer
 type AccountDirectory = api.AccountDirectory
+type GovernanceGuard = httpapi.GovernanceGuard
 
 func LoadStaticSettings(ctx context.Context, section configport.Section) (StaticSettings, error) {
 	return config.LoadStatic(ctx, section)
@@ -89,6 +90,7 @@ type RouteInputs struct {
 	Audit         audit.Recorder
 	Admission     admission.Policy
 	Clock         clock.Source
+	Governance    GovernanceGuard
 }
 
 func RegisterHTTP(in RouteInputs) error {
@@ -106,6 +108,7 @@ func RegisterHTTP(in RouteInputs) error {
 		Audit:         in.Audit,
 		Admission:     in.Admission,
 		Clock:         in.Clock,
+		Governance:    in.Governance,
 	}.Register(in.Routes)
 }
 

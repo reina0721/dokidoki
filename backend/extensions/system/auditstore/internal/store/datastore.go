@@ -62,6 +62,13 @@ func Schema() datastore.SchemaSpec {
 						},
 					},
 					{
+						Name: "audit_events_correlation_occurred_desc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("correlationId"),
+							datastore.DescKey("occurredAt"),
+						},
+					},
+					{
 						Name: "audit_events_expires_asc",
 						Keys: []datastore.IndexKey{datastore.AscKey("expiresAt")},
 					},

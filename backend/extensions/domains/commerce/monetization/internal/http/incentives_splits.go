@@ -104,6 +104,18 @@ func (h Handlers) adminTriggerIncentiveRun(w http.ResponseWriter, r *http.Reques
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "monetization.invalid_period_key")
 		return
 	}
+	if in.DryRun {
+		run, stmts, err := h.Store.PreviewIncentiveSettlement(r.Context(), periodKey, "admin-preview:"+p.AccountID, now)
+		if err != nil {
+			h.writeStoreErr(w, r, err)
+			return
+		}
+		data := toIncentiveRunData(run)
+		data.DryRun = true
+		data.PreviewStatements = h.toAdminIncentiveStatements(r, stmts)
+		h.Responder.OK(w, r, data)
+		return
+	}
 	run, err := h.Store.RunIncentiveSettlement(r.Context(), periodKey, "admin:"+p.AccountID, now)
 	if err != nil {
 		_ = audit.Emit(r.Context(), h.Audit, audit.Event{

@@ -222,6 +222,8 @@ type UpdateBriefInput struct {
 
 type ListBriefsQuery struct {
 	Status         string
+	IncludeAll     bool
+	Query          string
 	Partition      string
 	Kind           string
 	BrandAccountID string
@@ -461,6 +463,7 @@ type Store interface {
 	GetBrief(ctx context.Context, briefID string) (BrandBrief, error)
 	ListBriefs(ctx context.Context, q ListBriefsQuery) (BrandBriefPage, error)
 	UpdateBrief(ctx context.Context, in UpdateBriefInput) (BrandBrief, error)
+	AdminTakedownBrief(ctx context.Context, briefID, adminAccountID, reason string, now int64) (BrandBrief, error)
 	SubmitQuote(ctx context.Context, in SubmitQuoteInput) (BrandDeal, error)
 	GetDeal(ctx context.Context, dealID string) (BrandDeal, error)
 	ListDeals(ctx context.Context, q ListDealsQuery) (BrandDealPage, error)
@@ -482,6 +485,7 @@ type Store interface {
 	CompleteCampaign(ctx context.Context, campaignID, advertiserAccountID string, now int64) (CampaignRefundOutcome, error)
 	ApproveCampaign(ctx context.Context, campaignID, adminAccountID string, now int64) (Campaign, error)
 	RejectCampaign(ctx context.Context, campaignID, adminAccountID, reason string, now int64) (CampaignRefundOutcome, error)
+	AdminPauseCampaign(ctx context.Context, campaignID, adminAccountID, reason string, now int64) (Campaign, error)
 	RecordEvent(ctx context.Context, in RecordEventInput) (RecordEventOutcome, error)
 
 	// Viewer Negative Feedback

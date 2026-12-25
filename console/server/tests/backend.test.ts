@@ -994,3 +994,127 @@ describe('P0-4 & P1-5: Runtime DOKIDOKI_BACKEND_ORIGIN override, fast /_console/
     }
   })
 })
+
+describe('High-Sec session fingerprint isolation and multi-tab nonce safety', () => {
+  it('binds dk_console_hs to dokidoki_session fingerprint, revokes on account switch, and preserves sibling-tab cookies on stale nonce', async () => {
+    let upstreamAuthSeen: string | undefined
+    const upstream = http.createServer((req, res) => {
+      if (req.url === '/api/v1/auth/elevate') {
+        res.writeHead(201, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ data: { bearerToken: 'admin-a-elevated-token', ttlSeconds: 900 } }))
+        return
+      }
+      upstreamAuthSeen = req.headers.authorization
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ data: { reachable: true, latencyMs: 1 } }))
+    })
+    await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve))
+    const upstreamPort = (upstream.address() as AddressInfo).port
+    mockRuntimeConfig = {
+      backendOrigin: `http://127.0.0.1:${upstreamPort}`,
+      allowInsecureBackendTls: false,
+      allowInsecureNonLoopbackTls: false,
+      highSecSessionSecret: 'test-explicit-highsec-secret-32chars!',
+      highSecTtlSeconds: 900,
+    }
+
+    const bff = await startConsoleBffTestServer()
+    try {
+      // 1. Admin A elevates while holding dokidoki_session=sess-admin-A
+      const elevateRes = await sendRawHttpRequest({
+        port: bff.port,
+        method: 'POST',
+        path: '/_console/high-sec/elevate',
+        headers: {
+          Host: `127.0.0.1:${bff.port}`,
+          Origin: `http://127.0.0.1:${bff.port}`,
+          'Content-Type': 'application/json',
+          Cookie: 'dokidoki_session=sess-admin-A; dk_console_prefs=dark',
+        },
+        body: JSON.stringify({ password: 'secret' }),
+      })
+      expect(elevateRes.status).toBe(200)
+      const { nonce } = JSON.parse(elevateRes.body) as { elevated: boolean; nonce: string }
+      const rawSetCookie = Array.isArray(elevateRes.headers['set-cookie'])
+        ? elevateRes.headers['set-cookie'][0]!
+        : String(elevateRes.headers['set-cookie'] ?? '')
+      const hsCookiePair = rawSetCookie.split(';')[0]!
+      expect(hsCookiePair).toContain(`${HIGHSEC_COOKIE_NAME}=`)
+
+      // 2. Same session with changed preference cookie still passes /status and /proxy
+      const statusSameSession = await sendRawHttpRequest({
+        port: bff.port,
+        path: '/_console/high-sec/status',
+        headers: {
+          Host: `127.0.0.1:${bff.port}`,
+          Cookie: `dokidoki_session=sess-admin-A; dk_console_prefs=light; ${hsCookiePair}`,
+        },
+      })
+      expect(statusSameSession.status).toBe(200)
+      expect(JSON.parse(statusSameSession.body)).toMatchObject({ elevated: true, nonce })
+
+      // 3. Stale sibling-tab nonce with valid session returns 401 WITHOUT clearing dk_console_hs cookie
+      const staleNonceRes = await sendRawHttpRequest({
+        port: bff.port,
+        method: 'POST',
+        path: '/_console/high-sec/proxy/api/v1/admin/runtime-config/stores/probe',
+        headers: {
+          Host: `127.0.0.1:${bff.port}`,
+          Origin: `http://127.0.0.1:${bff.port}`,
+          Cookie: `dokidoki_session=sess-admin-A; ${hsCookiePair}`,
+          'X-DokiDoki-HighSec': '1',
+          'X-DokiDoki-Elevation-Nonce': 'stale-tab-nonce',
+        },
+      })
+      expect(staleNonceRes.status).toBe(401)
+      expect(staleNonceRes.headers['set-cookie']).toBeUndefined()
+
+      // 4. Valid nonce immediately afterward still succeeds because stale sibling request did NOT destroy cookie
+      const validProxyRes = await sendRawHttpRequest({
+        port: bff.port,
+        method: 'POST',
+        path: '/_console/high-sec/proxy/api/v1/admin/runtime-config/stores/probe',
+        headers: {
+          Host: `127.0.0.1:${bff.port}`,
+          Origin: `http://127.0.0.1:${bff.port}`,
+          Cookie: `dokidoki_session=sess-admin-A; ${hsCookiePair}`,
+          'X-DokiDoki-HighSec': '1',
+          'X-DokiDoki-Elevation-Nonce': nonce,
+        },
+      })
+      expect(validProxyRes.status).toBe(200)
+      expect(upstreamAuthSeen).toBe('Bearer admin-a-elevated-token')
+
+      // 5. Switched account (dokidoki_session=sess-admin-B) MUST be rejected and clear dk_console_hs
+      const statusSwitchedAccount = await sendRawHttpRequest({
+        port: bff.port,
+        path: '/_console/high-sec/status',
+        headers: {
+          Host: `127.0.0.1:${bff.port}`,
+          Cookie: `dokidoki_session=sess-admin-B; ${hsCookiePair}`,
+        },
+      })
+      expect(statusSwitchedAccount.status).toBe(200)
+      expect(JSON.parse(statusSwitchedAccount.body)).toEqual({ elevated: false })
+      expect(String(statusSwitchedAccount.headers['set-cookie'] ?? '')).toContain('Max-Age=0')
+
+      const proxySwitchedAccount = await sendRawHttpRequest({
+        port: bff.port,
+        method: 'POST',
+        path: '/_console/high-sec/proxy/api/v1/admin/runtime-config/stores/probe',
+        headers: {
+          Host: `127.0.0.1:${bff.port}`,
+          Origin: `http://127.0.0.1:${bff.port}`,
+          Cookie: `dokidoki_session=sess-admin-B; ${hsCookiePair}`,
+          'X-DokiDoki-HighSec': '1',
+          'X-DokiDoki-Elevation-Nonce': nonce,
+        },
+      })
+      expect(proxySwitchedAccount.status).toBe(401)
+      expect(String(proxySwitchedAccount.headers['set-cookie'] ?? '')).toContain('Max-Age=0')
+    } finally {
+      await bff.close()
+      await new Promise<void>(resolve => upstream.close(() => resolve()))
+    }
+  })
+})

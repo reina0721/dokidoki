@@ -16,6 +16,7 @@ var (
 	auditCaseClaim         = audit.Define("moderation.case.claim")
 	auditCaseRelease       = audit.Define("moderation.case.release")
 	auditCaseResolve       = audit.Define("moderation.case.resolve")
+	auditCaseReopen        = audit.Define("moderation.case.reopen")
 	auditQADraw            = audit.Define("moderation.qa_sample.draw")
 	auditQAReview          = audit.Define("moderation.qa_sample.review")
 	auditCapabilitySet     = audit.Define("moderation.capability.set")
@@ -24,6 +25,8 @@ var (
 	auditAppealResolve     = audit.Define("moderation.appeal.resolve")
 	auditJuryCaseCreate    = audit.Define("moderation.jury_case.create")
 	auditJuryCaseSettle    = audit.Define("moderation.jury_case.settle")
+	auditJuryCaseOverride  = audit.Define("moderation.jury_case.override")
+	auditNoteOverride      = audit.Define("moderation.community_note.override")
 )
 
 // targetAuditRef converts a runtime targetKind into a statically typed audit.Ref literal.

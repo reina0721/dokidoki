@@ -316,6 +316,52 @@ func (s *VideoStore) BatchUpdate(ctx context.Context, authorAccountID string, vi
 	return len(updatedDocs), nil
 }
 
+// SetDMCAStatus applies a DMCA takedown or restoration to a video referenced by UUID, numeric videoId, or DK1 shortCode.
+func (s *VideoStore) SetDMCAStatus(ctx context.Context, videoRef string, takedown bool, reason, actorID string, now int64) error {
+	filter, _, ok := parseVideoRefFilter(videoRef)
+	if !ok {
+		trimmed := strings.ToLower(strings.TrimSpace(videoRef))
+		if trimmed == "" {
+			return api.ErrInvalidInput
+		}
+		filter = datastore.Eq("videoUuid", trimmed)
+	}
+	st, err := s.requireStore()
+	if err != nil {
+		return err
+	}
+	var cur videoDoc
+	if err := st.Collection("videos").FindOne(ctx, filter, datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.ErrNotFound
+		}
+		return err
+	}
+	if now <= 0 {
+		now = s.nowMillis()
+	}
+	nextStatus := api.StatusPublished
+	var rejectReason *string
+	if takedown {
+		nextStatus = api.StatusRejected
+		msg := strings.TrimSpace(reason)
+		if msg == "" {
+			msg = "DMCA copyright takedown"
+		} else if !strings.HasPrefix(strings.ToLower(msg), "dmca") {
+			msg = "DMCA takedown: " + msg
+		}
+		rejectReason = &msg
+	}
+	_, err = s.AdminUpdate(ctx, api.AdminUpdateInput{
+		VideoUUID:    cur.VideoUUID,
+		Status:       &nextStatus,
+		RejectReason: rejectReason,
+		EditorID:     actorID,
+		Now:          now,
+	})
+	return err
+}
+
 func scoreSearchVideo(d videoDoc, keyword string) float64 {
 	kw := strings.ToLower(strings.TrimSpace(keyword))
 	score := 1.0

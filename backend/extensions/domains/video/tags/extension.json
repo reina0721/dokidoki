@@ -211,6 +211,7 @@
             "DELETE /api/v1/admin/tags/{tagId}",
             "GET /api/v1/tags/{tagId}/wiki",
             "PATCH /api/v1/tags/{tagId}/wiki",
+            "GET /api/v1/tags/{tagId}/wiki/revisions",
             "PUT /api/v1/tags/{tagId}/subscription",
             "DELETE /api/v1/tags/{tagId}/subscription",
             "GET /api/v1/me/subscribed-tags",

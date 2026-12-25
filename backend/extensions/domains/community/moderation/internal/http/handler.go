@@ -81,6 +81,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/admin/moderation/cases/{caseId}/claim", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminClaimCase)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/moderation/cases/{caseId}/release", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminReleaseCase)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/moderation/cases/{caseId}/resolve", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminResolveCase)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/moderation/cases/{caseId}/reopen", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminReopenCase)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/moderation/cases/batch-resolve", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminBatchResolveCases)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/moderation/qa-samples/draw", Permission: permQAManage, Handle: h.Guard.RequirePermission(permQAManage, h.adminDrawQASamples)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/moderation/qa-samples", Permission: permQAManage, Handle: h.Guard.RequirePermission(permQAManage, h.adminListQASamples)},
@@ -99,6 +100,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		// 5. Credit Score, Ledger, Penalty Notices, Evidence Appeals & Monthly Transparency
 		{Method: http.MethodGet, Path: "/api/v1/me/credit-score", Handle: h.Guard.RequireSession(h.getMyCreditScore)},
 		{Method: http.MethodGet, Path: "/api/v1/me/credit-score/ledger", Handle: h.Guard.RequireSession(h.listMyCreditLedger)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/users/{uid}/governance", Permission: permUsersRestrict, Handle: h.Guard.RequirePermission(permUsersRestrict, h.adminGetUserGovernance)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/credit-score/adjust", Permission: permUsersRestrict, Handle: h.Guard.RequirePermission(permUsersRestrict, h.adminAdjustCreditScore)},
 		{Method: http.MethodGet, Path: "/api/v1/me/penalties", Handle: h.Guard.RequireSession(h.listMyPenalties)},
 		{Method: http.MethodPost, Path: "/api/v1/me/appeals", Handle: h.Guard.RequireActiveSession(h.submitAppeal)},
@@ -110,7 +112,9 @@ func (h Handlers) Register(routes transport.Routes) error {
 		// 6. Crowdsourced Discipline Jury
 		{Method: http.MethodPost, Path: "/api/v1/jury/apply", Handle: h.Guard.RequireActiveSession(h.applyJury)},
 		{Method: http.MethodGet, Path: "/api/v1/me/jury/status", Handle: h.Guard.RequireSession(h.getMyJuryStatus)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/jury/cases", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminListJuryCases)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/jury/cases", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminCreateJuryCase)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/jury/cases/{juryCaseId}/override", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminOverrideJuryCase)},
 		{Method: http.MethodGet, Path: "/api/v1/jury/cases/next", Handle: h.Guard.RequireActiveSession(h.nextJuryCase)},
 		{Method: http.MethodPost, Path: "/api/v1/jury/cases/{juryCaseId}/vote", Handle: h.Guard.RequireActiveSession(h.voteJuryCase)},
 
@@ -118,6 +122,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/community-notes", Handle: h.Guard.RequireActiveSession(h.createCommunityNote)},
 		{Method: http.MethodGet, Path: "/api/v1/community-notes/{targetType}/{targetRef}", Handle: h.Guard.Optional(h.listCommunityNotes)},
 		{Method: http.MethodPost, Path: "/api/v1/community-notes/{noteId}/rate", Handle: h.Guard.RequireActiveSession(h.rateCommunityNote)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/community-notes", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminListCommunityNotes)},
+		{Method: http.MethodPatch, Path: "/api/v1/admin/community-notes/{noteId}", Permission: permCasesReview, Handle: h.Guard.RequirePermission(permCasesReview, h.adminOverrideCommunityNote)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "moderation"

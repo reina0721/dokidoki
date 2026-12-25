@@ -86,11 +86,16 @@ function createMockClient() {
 function normalizeRoute(call: RecordedCall): string {
   return `${call.method} ${call.path}`
     .replace('/vip/plans/vip-annual', '/vip/plans/{planId}')
+    .replace(/\/vip\/subscriptions\/1001(?=\/|$)/, '/vip/subscriptions/{uid}')
     .replace('/mall/decorations/sku-sakura', '/mall/decorations/{skuId}')
+    .replace('/paid-offerings/off-1/', '/paid-offerings/{offeringId}/')
+    .replace('/showcase/products/prod-1/', '/showcase/products/{productId}/')
     .replace('/promotions/campaigns/camp-1/', '/promotions/campaigns/{campaignId}/')
+    .replace('/brand-deals/briefs/brief-1/', '/brand-deals/briefs/{briefId}/')
     .replace(/\/brand-deals\/deal-1(?=\/|$)/, '/brand-deals/{dealId}')
     .replace('/commerce/orders/ord-1/', '/commerce/orders/{orderId}/')
-    .replace('/commerce/wallets/1001/', '/commerce/wallets/{uid}/')
+    .replace(/\/commerce\/wallets\/1001(?=\/|$)/, '/commerce/wallets/{uid}')
+    .replace('/incentives/runs/run-1/', '/incentives/runs/{runId}/')
 }
 
 function flattenKeys(
@@ -148,12 +153,12 @@ describe('@dokidoki/domain-commerce manifest, nav & commands', () => {
   })
 })
 
-describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () => {
-  it('wires all 20 backend admin endpoints with exact HTTP methods, paths, and High-Sec enforcement', async () => {
-    expect(COMMERCE_ADMIN_ROUTES).toHaveLength(20)
+describe('@dokidoki/domain-commerce 34-route admin API & High-Sec coverage', () => {
+  it('wires all 34 backend admin endpoints with exact HTTP methods, paths, and High-Sec enforcement', async () => {
+    expect(COMMERCE_ADMIN_ROUTES).toHaveLength(34)
 
     const uniqueSignatures = new Set(COMMERCE_ADMIN_ROUTES.map(r => `${r.method} ${r.path}`))
-    expect(uniqueSignatures.size).toBe(20)
+    expect(uniqueSignatures.size).toBe(34)
 
     let highSecPrompts = 0
     const { client, calls } = createMockClient()
@@ -162,7 +167,7 @@ describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () 
       return true
     })
 
-    // 1. Storefront VIP Plans (4 — standard admin)
+    // 1. Storefront VIP Plans & CS (5 standard + 1 High-Sec grant)
     await api.listAdminVIPPlans()
     await api.createAdminVIPPlan({
       planId: 'vip-annual',
@@ -176,8 +181,9 @@ describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () 
     })
     await api.updateAdminVIPPlan('vip-annual', { priceCents: 15800, active: true })
     await api.deleteAdminVIPPlan('vip-annual')
+    await api.getAdminUserVIP(1001)
 
-    // 2. Storefront Mall Decorations SKUs (4 — standard admin)
+    // 2. Storefront Mall SKUs, Paid Offerings & Creator Showcase (8 standard)
     await api.listAdminMallSKUs({ bundleType: 'set', page: 1, pageSize: 20 })
     await api.createAdminMallSKU({
       skuId: 'sku-sakura',
@@ -194,22 +200,34 @@ describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () 
     })
     await api.updateAdminMallSKU('sku-sakura', { stockLimit: 1000, active: true })
     await api.deleteAdminMallSKU('sku-sakura')
+    await api.listAdminPaidOfferings({ page: 1, pageSize: 20 })
+    await api.takedownAdminPaidOffering('off-1', { reason: 'Policy violation' })
+    await api.listAdminShowcaseProducts({ page: 1, pageSize: 20 })
+    await api.takedownAdminShowcaseProduct('prod-1', { reason: 'Policy violation' })
 
-    // 3. Promotions Campaigns & Brand Deals Inspection (5 — standard admin)
+    // 3. Promotions Campaigns, Brand Briefs & Brand Deals Inspection (8 standard)
     await api.listAdminCampaigns({ status: 'pending_review', advertiserUid: 1001, page: 1, pageSize: 20 })
     await api.approveAdminCampaign('camp-1')
     await api.rejectAdminCampaign('camp-1', { reason: 'Creative policy mismatch' })
+    await api.pauseAdminCampaign('camp-1', { reason: 'Emergency compliance pause' })
     await api.listAdminBrandDeals({ status: 'disputed', page: 1, pageSize: 20 })
+    await api.listAdminBrandBriefs({ status: 'open', page: 1, pageSize: 20 })
+    await api.takedownAdminBrandBrief('brief-1', { reason: 'Violates brief rules' })
     await api.inspectBrandDeal('deal-1')
+
+    // 4a. Monetization read-only inspection routes (4 standard)
+    await api.getAdminUserWallet(1001)
+    await api.listAdminLedger({ uid: 1001, page: 1, pageSize: 20 })
+    await api.listAdminOrders({ status: 'settled', page: 1, pageSize: 20 })
+    await api.listIncentiveRunStatements('run-1', { page: 1, pageSize: 20 })
 
     // Standard routes must NOT trigger High-Sec elevation
     expect(highSecPrompts).toBe(0)
     expect(calls.every(c => !c.highSec)).toBe(true)
 
-    // Brand Deal Escrow Arbitration (RequireBearerOnly High-Sec)
+    // High-Sec routes (9 total)
+    await api.grantAdminUserVIP(1001, { action: 'grant', days: 30, reason: 'CS comp' })
     await api.resolveAdminBrandDeal('deal-1', { action: 'release', note: 'Deliverable verified' })
-
-    // 4. Settlement, Refunds, Wallet & Creator Incentives (6 — ALL RequireBearerOnly High-Sec)
     await api.listRefundDisputes({ page: 1, pageSize: 20 })
     await api.resolveRefundDispute('ord-1', { action: 'complete_refund', reason: 'Verified chargeback' })
     await api.creditUserWallet(1001, {
@@ -217,6 +235,13 @@ describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () 
       currency: 'CNY',
       reason: 'Support ticket #4201 compensation',
       idempotencyKey: 'admin-credit-test-1',
+    })
+    await api.debitUserWallet(1001, {
+      amountCents: 1000,
+      currency: 'CNY',
+      referenceOrderId: 'ord-1',
+      reason: 'Duplicate credit reversal',
+      idempotencyKey: 'admin-debit-test-1',
     })
     await api.ingestIncentiveTelemetry({
       periodKey: '2026-11',
@@ -234,14 +259,13 @@ describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () 
     await api.listIncentiveRuns({ page: 1, pageSize: 20 })
     await api.triggerIncentiveRun({ periodKey: '2026-11' })
 
-    expect(calls).toHaveLength(20)
-    expect(calls.map(normalizeRoute)).toEqual(
-      COMMERCE_ADMIN_ROUTES.map(r => `${r.method} ${r.path}`),
+    expect(calls).toHaveLength(34)
+    expect(calls.map(normalizeRoute).toSorted()).toEqual(
+      COMMERCE_ADMIN_ROUTES.map(r => `${r.method} ${r.path}`).toSorted(),
     )
 
-    // Verify all 7 RequireBearerOnly routes (brand-deal escrow resolve + 6 monetization routes)
-    // triggered ensureHighSec() and sent { highSec: true }
-    expect(highSecPrompts).toBe(7)
+    // Verify all 9 RequireBearerOnly routes triggered ensureHighSec() and sent { highSec: true }
+    expect(highSecPrompts).toBe(9)
     const highSecCalls = calls.filter(c => c.highSec).map(normalizeRoute).toSorted()
     expect(highSecCalls).toEqual([
       'GET /api/v1/admin/commerce/refund-disputes',
@@ -249,8 +273,10 @@ describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () 
       'POST /api/v1/admin/brand-deals/{dealId}/resolve',
       'POST /api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute',
       'POST /api/v1/admin/commerce/wallets/{uid}/credit',
+      'POST /api/v1/admin/commerce/wallets/{uid}/debit',
       'POST /api/v1/admin/monetization/incentives/runs',
       'POST /api/v1/admin/monetization/incentives/telemetry',
+      'POST /api/v1/admin/vip/subscriptions/{uid}/grant',
     ])
 
     // Explicitly assert all 4 primary financial High-Sec routes are covered
@@ -301,6 +327,18 @@ describe('@dokidoki/domain-commerce 20-route admin API & High-Sec coverage', () 
     ).rejects.toBeInstanceOf(HighSecCancelledError)
     await expect(
       api.resolveAdminBrandDeal('deal-1', { action: 'release' }),
+    ).rejects.toBeInstanceOf(HighSecCancelledError)
+    await expect(
+      api.debitUserWallet(1001, {
+        amountCents: 100,
+        currency: 'CNY',
+        referenceOrderId: 'ord-1',
+        reason: 'reversal',
+        idempotencyKey: 'debit-1',
+      }),
+    ).rejects.toBeInstanceOf(HighSecCancelledError)
+    await expect(
+      api.grantAdminUserVIP(1001, { action: 'grant', days: 30 }),
     ).rejects.toBeInstanceOf(HighSecCancelledError)
 
     expect(calls).toHaveLength(0)

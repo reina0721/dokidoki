@@ -172,6 +172,8 @@ function choose(cmd: DkPaletteCommand) {
       <DialogOverlay class="dk-palette__overlay" />
       <DialogContent
         class="dk-palette__content"
+        data-dk-modal-surface="palette"
+        data-dk-modal-tier="palette"
         :aria-describedby="undefined"
         @keydown.esc="onEscape"
         @open-auto-focus="event => { event.preventDefault(); nextTick(focusSearch) }"
@@ -267,7 +269,10 @@ function choose(cmd: DkPaletteCommand) {
   backdrop-filter: blur(4px);
 }
 .dk-palette__overlay[data-state='open'] { animation: dk-palette-scrim var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth); }
-.dk-palette__overlay[data-state='closed'] { animation: dk-palette-scrim var(--dk-duration-micro, 110ms) var(--dk-ease-exit) reverse; }
+.dk-palette__overlay[data-state='closed'] {
+  pointer-events: none;
+  animation: dk-palette-scrim-out var(--dk-duration-micro, 110ms) var(--dk-ease-exit) forwards;
+}
 
 .dk-palette__content {
   position: fixed;
@@ -287,14 +292,26 @@ function choose(cmd: DkPaletteCommand) {
 }
 
 .dk-palette__content[data-state='open'] { animation: dk-palette-appear var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth); }
-.dk-palette__content[data-state='closed'] { animation: dk-palette-appear var(--dk-duration-micro, 110ms) var(--dk-ease-exit) reverse; }
+.dk-palette__content[data-state='closed'] {
+  pointer-events: none;
+  animation: dk-palette-appear-out var(--dk-duration-micro, 110ms) var(--dk-ease-exit) forwards;
+}
 @keyframes dk-palette-scrim { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dk-palette-scrim-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes dk-palette-appear {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes dk-palette-appear-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 

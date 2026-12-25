@@ -4,6 +4,7 @@ import { DkStageTransition, DkTabs, DkWorkPage, type DkTabItem } from '~/ui'
 import { computed } from 'vue'
 import { usePermittedTabs } from '~/platform/shell'
 import CommunityArticlesTab from '../../components/CommunityArticlesTab.vue'
+import CommunityCocreateTab from '../../components/CommunityCocreateTab.vue'
 import CommunityMomentsTab from '../../components/CommunityMomentsTab.vue'
 import CommunityQaAnswersTab from '../../components/CommunityQaAnswersTab.vue'
 import CommunityVisualWorksTab from '../../components/CommunityVisualWorksTab.vue'
@@ -16,6 +17,7 @@ const { activeTab, allowed } = usePermittedTabs({
   'visual-works': ['admin.visualworks.moderate'],
   'qa': ['admin.qa.moderate'],
   'wiki': ['admin.wiki.moderate'],
+  'cocreate': ['admin.moderation.cases.review'],
 })
 
 const tabs = computed<DkTabItem[]>(() => [
@@ -24,6 +26,7 @@ const tabs = computed<DkTabItem[]>(() => [
   { id: 'visual-works', label: t('community.content.tabs.visualWorks'), icon: 'image' },
   { id: 'qa', label: t('community.content.tabs.qa'), icon: 'info' },
   { id: 'wiki', label: t('community.content.tabs.wiki'), icon: 'book-open' },
+  { id: 'cocreate', label: t('community.content.tabs.cocreate'), icon: 'layers' },
 ].filter(tab => allowed(tab.id)))
 </script>
 
@@ -37,6 +40,7 @@ const tabs = computed<DkTabItem[]>(() => [
       <CommunityVisualWorksTab v-else-if="activeTab === 'visual-works'" />
       <CommunityQaAnswersTab v-else-if="activeTab === 'qa'" />
       <CommunityWikiTab v-else-if="activeTab === 'wiki'" />
+      <CommunityCocreateTab v-else-if="activeTab === 'cocreate'" />
     </DkStageTransition>
   </DkWorkPage>
 </template>

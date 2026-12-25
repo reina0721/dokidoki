@@ -7,5 +7,6 @@
   "invitations.not_found": "招待コードが見つかりません。",
   "invitations.unassigned": "この招待コードはまだ使用されていません。",
   "invitations.invalid_pagination": "ページネーションパラメータが無効です。",
+  "invitations.invalid_input": "招待コードのリクエストパラメータが無効です。",
   "invitations.service_unavailable": "招待コードサービスは一時的に利用できません。しばらくしてから再試行してください。"
 }

@@ -25,6 +25,7 @@ import (
 type Guard interface {
 	Optional(next func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type MultipartSession = struct {
@@ -716,6 +717,84 @@ func (h *Handler) DownloadObject() http.HandlerFunc {
 		// Client disconnects mid-stream are expected for range video playback.
 		_, _ = io.Copy(w, streamReader)
 	}
+}
+
+func (h *Handler) AdminPreviewAsset() http.HandlerFunc {
+	return h.auth.RequirePermission("admin.media.preview", func(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+		if h.objects == nil {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "mediaedge.unavailable", nil)
+			return
+		}
+		key := strings.TrimSpace(r.URL.Query().Get("assetKey"))
+		if !objectstore.ValidObjectKey(key) {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.invalid_request", nil)
+			return
+		}
+		targetKey := key
+		variant := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("variant")))
+		if variant != "" && variant != "original" && h.metadata != nil {
+			if meta, found, err := h.metadata.GetMetadata(r.Context(), key); err == nil && found && meta.Status == "ready" {
+				for _, v := range meta.Variants {
+					if strings.EqualFold(v.Preset, variant) && objectstore.ValidObjectKey(v.Key) {
+						targetKey = v.Key
+						break
+					}
+				}
+			}
+		}
+		rc := http.NewResponseController(w)
+		idle := h.streamIdleWindow()
+		extend := func(dl time.Time) {
+			// Best-effort idle-resetting deadline for streaming admin preview range reads.
+			_ = rc.SetWriteDeadline(dl)
+		}
+		extend(time.Now().Add(idle))
+		var startPtr, endPtr *int64
+		if rangeHdr := r.Header.Get("Range"); strings.HasPrefix(rangeHdr, "bytes=") {
+			if s, e, ok := parseSingleByteRange(strings.TrimPrefix(rangeHdr, "bytes=")); ok {
+				startPtr, endPtr = s, e
+			}
+		}
+		got, err := h.objects.GetObject(r.Context(), objectstore.GetInput{Key: targetKey, Start: startPtr, End: endPtr})
+		if err != nil && targetKey != key && errors.Is(err, objectstore.ErrNotFound) {
+			got, err = h.objects.GetObject(r.Context(), objectstore.GetInput{Key: key, Start: startPtr, End: endPtr})
+		}
+		if err != nil {
+			if errors.Is(err, objectstore.ErrNotFound) {
+				transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusNotFound, "mediaedge.not_found", nil)
+				return
+			}
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "mediaedge.unavailable", nil)
+			return
+		}
+		defer func() {
+			// Stream body close error after transmission cannot alter HTTP status.
+			_ = got.Body.Close()
+		}()
+		contentType := got.Info.ContentType
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Accept-Ranges", "bytes")
+		if got.Info.ETag != "" {
+			w.Header().Set("ETag", got.Info.ETag)
+		}
+		if got.ContentLength > 0 {
+			w.Header().Set("Content-Length", strconv.FormatInt(got.ContentLength, 10))
+		}
+		if got.ContentRange != "" {
+			w.Header().Set("Content-Range", got.ContentRange)
+			w.WriteHeader(http.StatusPartialContent)
+		} else {
+			w.WriteHeader(http.StatusOK)
+		}
+		streamReader := &idleDeadlineReader{src: got.Body, idleWindow: idle, extend: extend, lastExtend: time.Now()}
+		// Client disconnects mid-stream are expected for video scrub previews.
+		_, _ = io.Copy(w, streamReader)
+	})
 }
 
 func (h *Handler) GetAssetMetadata() http.HandlerFunc {

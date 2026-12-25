@@ -93,16 +93,16 @@ describe('@dokidoki/domain-site manifest, contributions & 59-route coverage', ()
     expect(widgets[0]?.id).toBe('site.health.topology')
   })
 
-  it('declares and wires all 75 backend admin endpoints including all 29 High-Sec routes', () => {
-    expect(SITE_ADMIN_ROUTES).toHaveLength(75)
+  it('declares and wires all 89 backend admin endpoints including all 36 High-Sec routes', () => {
+    expect(SITE_ADMIN_ROUTES).toHaveLength(89)
 
-    // Verify exact unique (method + path) count = 75
+    // Verify exact unique (method + path) count = 89
     const uniqueSignatures = new Set(SITE_ADMIN_ROUTES.map(r => `${r.method} ${r.path}`))
-    expect(uniqueSignatures.size).toBe(75)
+    expect(uniqueSignatures.size).toBe(89)
 
-    // Verify exact 29 RequireBearerOnly High-Sec routes
+    // Verify exact 36 RequireBearerOnly High-Sec routes
     const highSecRoutes = SITE_ADMIN_ROUTES.filter(r => r.highSec)
-    expect(highSecRoutes).toHaveLength(29)
+    expect(highSecRoutes).toHaveLength(36)
     expect(highSecRoutes.map(r => `${r.method} ${r.path}`).toSorted()).toEqual([
       'DELETE /api/v1/admin/runtime-config/pools/{poolId}',
       'DELETE /api/v1/admin/runtime-config/stores/{storeId}',
@@ -120,12 +120,19 @@ describe('@dokidoki/domain-site manifest, contributions & 59-route coverage', ()
       'POST /api/v1/admin/runtime-config/keyring/rotate',
       'POST /api/v1/admin/runtime-config/migrations',
       'POST /api/v1/admin/runtime-config/migrations/{migrationId}/control',
+      'POST /api/v1/admin/runtime-config/stores/probe',
       'POST /api/v1/admin/runtime-config/stores/{storeId}/cordon',
       'POST /api/v1/admin/runtime-config/{namespace}/rollback',
       'POST /api/v1/admin/system-update/apply',
       'POST /api/v1/admin/system-update/operations/{operationId}/cancel',
       'POST /api/v1/admin/system-update/source/verify',
       'POST /api/v1/admin/system-update/stage',
+      'POST /api/v1/admin/system/hotcache',
+      'POST /api/v1/admin/system/job-schedules/{scheduleId}/trigger',
+      'POST /api/v1/admin/system/jobs/{jobId}/cancel',
+      'POST /api/v1/admin/system/jobs/{jobId}/retry',
+      'POST /api/v1/admin/system/maintenance',
+      'POST /api/v1/admin/system/outbox/replay',
       'PUT /api/v1/admin/runtime-config/backups/policy',
       'PUT /api/v1/admin/runtime-config/bindings',
       'PUT /api/v1/admin/runtime-config/pools/{poolId}',

@@ -53,6 +53,22 @@ export const COMMERCE_ADMIN_ROUTES = [
     highSec: false,
     page: '/commerce/storefront',
   },
+  {
+    id: 'storefront.vip.inspectUser',
+    method: 'GET',
+    path: '/api/v1/admin/vip/subscriptions/{uid}',
+    permission: 'admin.commerce.vip.write',
+    highSec: false,
+    page: '/commerce/storefront',
+  },
+  {
+    id: 'storefront.vip.grantUser',
+    method: 'POST',
+    path: '/api/v1/admin/vip/subscriptions/{uid}/grant',
+    permission: 'admin.commerce.vip.write',
+    highSec: true,
+    page: '/commerce/storefront',
+  },
 
   // 2. Storefront Catalog — Mall Decorations SKUs (4)
   {
@@ -87,6 +103,38 @@ export const COMMERCE_ADMIN_ROUTES = [
     highSec: false,
     page: '/commerce/storefront',
   },
+  {
+    id: 'storefront.paidOfferings.list',
+    method: 'GET',
+    path: '/api/v1/admin/paid-offerings',
+    permission: 'admin.commerce.mall.write',
+    highSec: false,
+    page: '/commerce/storefront',
+  },
+  {
+    id: 'storefront.paidOfferings.takedown',
+    method: 'POST',
+    path: '/api/v1/admin/paid-offerings/{offeringId}/takedown',
+    permission: 'admin.commerce.mall.write',
+    highSec: false,
+    page: '/commerce/storefront',
+  },
+  {
+    id: 'storefront.showcase.list',
+    method: 'GET',
+    path: '/api/v1/admin/showcase/products',
+    permission: 'admin.commerce.mall.write',
+    highSec: false,
+    page: '/commerce/storefront',
+  },
+  {
+    id: 'storefront.showcase.takedown',
+    method: 'POST',
+    path: '/api/v1/admin/showcase/products/{productId}/takedown',
+    permission: 'admin.commerce.mall.write',
+    highSec: false,
+    page: '/commerce/storefront',
+  },
 
   // 3. Promotions & Brand Deals (6 — brand-deals resolve is RequireBearerOnly High-Sec)
   {
@@ -114,9 +162,33 @@ export const COMMERCE_ADMIN_ROUTES = [
     page: '/commerce/promotions',
   },
   {
+    id: 'promotions.campaigns.pause',
+    method: 'POST',
+    path: '/api/v1/admin/promotions/campaigns/{campaignId}/pause',
+    permission: 'admin.commerce.promotions.write',
+    highSec: false,
+    page: '/commerce/promotions',
+  },
+  {
     id: 'promotions.brandDeals.list',
     method: 'GET',
     path: '/api/v1/admin/brand-deals',
+    permission: 'admin.commerce.promotions.write',
+    highSec: false,
+    page: '/commerce/promotions',
+  },
+  {
+    id: 'promotions.briefs.list',
+    method: 'GET',
+    path: '/api/v1/admin/brand-deals/briefs',
+    permission: 'admin.commerce.promotions.write',
+    highSec: false,
+    page: '/commerce/promotions',
+  },
+  {
+    id: 'promotions.briefs.takedown',
+    method: 'POST',
+    path: '/api/v1/admin/brand-deals/briefs/{briefId}/takedown',
     permission: 'admin.commerce.promotions.write',
     highSec: false,
     page: '/commerce/promotions',
@@ -138,7 +210,39 @@ export const COMMERCE_ADMIN_ROUTES = [
     page: '/commerce/promotions',
   },
 
-  // 4. Settlement, Refunds, Wallet & Creator Incentives (6 — ALL RequireBearerOnly High-Sec)
+  // 4. Settlement, Refunds, Wallet, Global Ledger/Orders & Creator Incentives (11)
+  {
+    id: 'monetization.wallet.get',
+    method: 'GET',
+    path: '/api/v1/admin/commerce/wallets/{uid}',
+    permission: 'admin.commerce.wallet.write',
+    highSec: false,
+    page: '/commerce/settlement',
+  },
+  {
+    id: 'monetization.ledger.list',
+    method: 'GET',
+    path: '/api/v1/admin/commerce/ledger',
+    permission: 'admin.commerce.wallet.write',
+    highSec: false,
+    page: '/commerce/settlement',
+  },
+  {
+    id: 'monetization.orders.list',
+    method: 'GET',
+    path: '/api/v1/admin/commerce/orders',
+    permission: 'admin.commerce.wallet.write',
+    highSec: false,
+    page: '/commerce/settlement',
+  },
+  {
+    id: 'monetization.incentives.statements.list',
+    method: 'GET',
+    path: '/api/v1/admin/monetization/incentives/runs/{runId}/statements',
+    permission: 'admin.commerce.incentives.read',
+    highSec: false,
+    page: '/commerce/settlement',
+  },
   {
     id: 'monetization.refundDisputes.list',
     method: 'GET',
@@ -159,6 +263,14 @@ export const COMMERCE_ADMIN_ROUTES = [
     id: 'monetization.wallet.credit',
     method: 'POST',
     path: '/api/v1/admin/commerce/wallets/{uid}/credit',
+    permission: 'admin.commerce.wallet.write',
+    highSec: true,
+    page: '/commerce/settlement',
+  },
+  {
+    id: 'monetization.wallet.debit',
+    method: 'POST',
+    path: '/api/v1/admin/commerce/wallets/{uid}/debit',
     permission: 'admin.commerce.wallet.write',
     highSec: true,
     page: '/commerce/settlement',
@@ -207,6 +319,11 @@ export const MALL_BUNDLE_TYPES: readonly MallBundleType[] = [
 
 export type StorefrontCreateMallSKURequest = ApiSchemas['StorefrontCreateMallSKURequest']
 export type StorefrontUpdateMallSKURequest = ApiSchemas['StorefrontUpdateMallSKURequest']
+export type StorefrontAdminUserVIP = ApiSchemas['StorefrontAdminUserVIPData']
+export type StorefrontAdminGrantVIPRequest = ApiSchemas['StorefrontAdminGrantVIPRequest']
+export type StorefrontAdminTakedownRequest = ApiSchemas['StorefrontAdminTakedownRequest']
+export type StorefrontPaidOffering = ApiSchemas['StorefrontPaidOfferingData']
+export type StorefrontShowcaseProduct = ApiSchemas['StorefrontShowcaseProductData']
 
 // 2. Promotions & Brand Deals — OpenAPI schema derivations
 export type PromotionProfilePreview = ApiSchemas['PromotionsProfilePreviewData']
@@ -214,6 +331,8 @@ export type PromotionSettlementSummary = ApiSchemas['PromotionsSettlementSummary
 export type PromotionCampaign = ApiSchemas['PromotionsCampaignData']
 export type PromotionCampaignStatus = PromotionCampaign['status']
 export type PromotionBillingModel = PromotionCampaign['billingModel']
+export type PromotionBrandBrief = ApiSchemas['PromotionsBrandBriefData']
+export type BrandBriefStatus = PromotionBrandBrief['status']
 
 export const PROMOTION_CAMPAIGN_STATUSES: readonly PromotionCampaignStatus[] = [
   'pending_review',
@@ -239,6 +358,12 @@ export type RefundDisputeResolveAction = ResolveRefundDisputeRequest['action']
 export type PaymentCallbackOutcome = ApiSchemas['MonetizationPaymentCallbackData']
 export type AdminCreditWalletRequest = ApiSchemas['MonetizationAdminCreditWalletRequest']
 export type AdminCreditWalletResult = ApiSchemas['MonetizationAdminCreditWalletData']
+export type AdminDebitWalletRequest = ApiSchemas['MonetizationAdminDebitWalletRequest']
+export type AdminDebitWalletResult = ApiSchemas['MonetizationAdminDebitWalletData']
+export type AdminWalletPage = ApiSchemas['MonetizationAdminWalletPageData']
+export type LedgerEntry = ApiSchemas['MonetizationLedgerEntryData']
+export type AdminPaymentOrder = ApiSchemas['MonetizationAdminPaymentOrderData']
+export type IncentiveStatement = ApiSchemas['MonetizationIncentiveStatementData']
 
 export type TelemetryWorkKind =
   | 'video'

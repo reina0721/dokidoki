@@ -16,6 +16,7 @@
 | `POST /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/approve` | `RequireActiveSession`（主创作者或已接受联合创作者） | 非幂等（状态机互斥）· `admission.Guarded` 限流 · 记录审计 | 在同一数据库事务内审核通过 `pending` 众包投稿并晋升为正式生效字幕轨 |
 | `POST /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/reject` | `RequireActiveSession`（主创作者或已接受联合创作者） | 非幂等（状态机互斥）· `admission.Guarded` 限流 · 记录审计 | 驳回 `pending` 众包字幕投稿并记录审阅备注 |
 | `POST /api/v1/videos/{videoUuid}/parts/{partId}/asr-subtitles` | `RequireActiveSession`（主创作者或已接受联合创作者） | 去重键合并 · `admission.Guarded` 限流 · 记录审计 | 向媒体队列投递指定分 P 的异步 ASR 自动语音识别字幕生成作业 |
+| `GET /api/v1/admin/subtitles` | `RequirePermission("admin.subtitles.moderate")` | 只读 · `Cache-Control: no-store` | 按来源（`author` / `crowd` / `asr`）、视频、贡献者与关键词全局分页巡查已生效字幕轨 |
 
 ## 能力详解与调用示例
 

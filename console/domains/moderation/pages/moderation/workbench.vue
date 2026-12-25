@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { isWorkspaceShortcut, usePermittedTabs } from '~/platform/shell'
 import { useAuth } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminAssetPreview, reportApiErrorToast, useApiClient, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
@@ -30,6 +30,7 @@ import {
   DkSkeletonKeyValue,
   DkStack,
   DkStageTransition,
+  DkSwitch,
   DkTabs,
   DkText,
   DkTonalRow,
@@ -38,6 +39,7 @@ import {
   type DkSelectOption,
   type DkTabItem,
 } from '~/ui'
+import { useQuery } from '@tanstack/vue-query'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import WorkbenchQaPanel from '../../components/WorkbenchQaPanel.vue'
@@ -62,6 +64,7 @@ import {
   useModerationCaseDetailQuery,
   useModerationCasesQuery,
   useReleaseModerationCaseMutation,
+  useReopenModerationCaseMutation,
   useResolveModerationCaseMutation,
 } from '../../composables/useModerationApi.ts'
 
@@ -69,6 +72,7 @@ const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const route = useRoute()
 const auth = useAuth()
+const apiClient = useApiClient()
 const { navigateToEntity } = useEntityNavigator()
 
 const { activeTab, allowed } = usePermittedTabs({
@@ -91,10 +95,44 @@ const casesQ = useModerationCasesQuery(() => ({
   status: tableState.filters.status as 'all' | ModerationCaseStatus | '',
   targetType: tableState.filters.targetType,
   minPriority: tableState.filters.minPriority,
+  q: tableState.q,
   sort: (tableState.sort || 'priority') as ModerationCaseSort,
   page: tableState.page,
   pageSize: tableState.pageSize,
 }), () => activeTab.value === 'queue')
+
+// Best-effort reviewer account directory for hydrating UUID -> nickname (#uid)
+const reviewerDirQ = useQuery({
+  queryKey: ['moderation', 'reviewer-directory'],
+  staleTime: 5 * 60 * 1000,
+  enabled: () => activeTab.value === 'queue',
+  queryFn: async ({ signal }) => {
+    try {
+      const page = await apiClient.requestList<{ accountId: string; uid: number; nickname?: string; username?: string }>(
+        '/api/v1/admin/users',
+        { query: { page: 1, pageSize: 100 }, signal },
+      )
+      const map: Record<string, string> = {}
+      for (const u of page.items) {
+        map[u.accountId] = `${u.nickname || u.username || 'User'} (#${u.uid})`
+      }
+      return map
+    } catch {
+      return {} as Record<string, string>
+    }
+  },
+})
+
+function formatActorLabel(accountId?: string): string {
+  if (!accountId) return '—'
+  if (auth.profile.value?.accountId === accountId) {
+    const me = auth.profile.value
+    return `${me.nickname || me.username || 'Me'} (#${me.uid})`
+  }
+  const hit = reviewerDirQ.data.value?.[accountId]
+  if (hit) return hit
+  return accountId.length > 14 ? `${accountId.slice(0, 8)}…` : accountId
+}
 
 const casesList = computed<readonly ModerationCase[]>(() => casesQ.data.value?.items ?? [])
 
@@ -149,10 +187,16 @@ const canAdjudicateActive = computed(() => {
   return allowed('queue') && (st === 'open' || st === 'in_review') && (!leaseInfo.value.active || isLeasedByMe.value)
 })
 
+const canReopenActive = computed(() => {
+  const st = activeCase.value?.status
+  return allowed('queue') && (st === 'resolved' || st === 'dismissed')
+})
+
 // Mutations
 const claimMut = useClaimModerationCaseMutation()
 const releaseMut = useReleaseModerationCaseMutation()
 const resolveMut = useResolveModerationCaseMutation()
+const reopenMut = useReopenModerationCaseMutation()
 const batchResolveMut = useBatchResolveModerationCasesMutation()
 const createJuryMut = useCreateJuryCaseMutation()
 
@@ -192,29 +236,33 @@ const initialResolveDraft = () => ({
   decision: 'dismiss',
   reason: '',
   violationClause: '',
+  alsoRestrictCapability: false,
   capability: 'comment',
   durationSeconds: '86400',
-  creditDelta: '-5',
+  creditDelta: '0',
 })
 
 const resolveForm = reactive(initialResolveDraft())
 
 // Quick resolve dialog (triggered by keyboard A / R)
 const singleConfirm = ref(false)
+const reopenConfirmOpen = ref(false)
 const quickResolveOpen = ref(false)
 const quickResolveDecision = ref<ModerationCaseDecision>('dismiss')
 const quickResolveReason = ref('')
 
-// Batch resolve dialog
+// Batch resolve dialog + danger confirmation
 const batchOpen = ref(false)
+const batchConfirmOpen = ref(false)
 const batchResult = ref<ModerationBatchResolveResult | null>(null)
 const batchForm = reactive({
   decision: 'dismiss',
   reason: '',
   violationClause: '',
+  alsoRestrictCapability: false,
   capability: 'comment',
   durationSeconds: '86400',
-  creditDelta: '-5',
+  creditDelta: '0',
 })
 
 // Send to Jury quick dialog
@@ -329,6 +377,7 @@ function buildResolveBody(form: {
   decision: string
   reason: string
   violationClause: string
+  alsoRestrictCapability?: boolean
   capability: string
   durationSeconds: string
   creditDelta: string
@@ -336,21 +385,35 @@ function buildResolveBody(form: {
   const duration = Number.parseInt(form.durationSeconds, 10)
   const delta = Number.parseInt(form.creditDelta, 10)
   const decision = form.decision as ModerationCaseDecision
+  const applyCap = decision === 'restrict_capability' || (decision === 'remove_content' && Boolean(form.alsoRestrictCapability))
+  const applyCredit = decision === 'deduct_credit' || decision === 'restrict_capability' || decision === 'remove_content'
   return {
     decision,
     reason: form.reason.trim() || undefined,
     violationClause: form.violationClause.trim() || undefined,
-    capability: decision === 'restrict_capability' ? (form.capability as ModerationCapability) : undefined,
+    capability: applyCap ? (form.capability as ModerationCapability) : undefined,
     durationSeconds:
-      decision === 'restrict_capability' && Number.isFinite(duration) && duration >= 0
+      applyCap && Number.isFinite(duration) && duration >= 0
         ? duration
         : undefined,
     creditDelta:
-      (decision === 'deduct_credit' || decision === 'restrict_capability') &&
+      applyCredit &&
       Number.isFinite(delta) &&
       delta !== 0
         ? delta
         : undefined,
+  }
+}
+
+async function confirmReopenCase(payload: { reason: string }) {
+  const caseId = activeCaseId.value
+  if (!caseId || reopenMut.isPending.value) return
+  try {
+    await reopenMut.mutateAsync({ caseId, payload: { reason: payload.reason.trim() || undefined } })
+    reopenConfirmOpen.value = false
+    toast.success(t('moderation.workbench.reopenSuccess'))
+  } catch (err) {
+    reportApiErrorToast(err, t('moderation.workbench.reopenFailed'))
   }
 }
 
@@ -397,7 +460,18 @@ function openBatchDialog() {
   batchForm.decision = 'dismiss'
   batchForm.reason = ''
   batchForm.violationClause = ''
+  batchForm.alsoRestrictCapability = false
+  batchForm.creditDelta = '0'
   batchOpen.value = true
+}
+
+function requestBatchResolve() {
+  if (selectedCaseIds.value.length === 0) return
+  if (batchForm.decision !== 'dismiss') {
+    batchConfirmOpen.value = true
+    return
+  }
+  void submitBatchResolve()
 }
 
 async function submitBatchResolve() {
@@ -408,6 +482,7 @@ async function submitBatchResolve() {
       ...buildResolveBody(batchForm),
     })
     batchResult.value = res
+    batchConfirmOpen.value = false
     toast.success(
       t('moderation.workbench.batchResolveSummary', {
         succeeded: res.succeeded.length,
@@ -510,8 +585,9 @@ onBeforeUnmount(() => {
       <!-- Review Queue Tab -->
       <template v-if="activeTab === 'queue'">
         <DkFilterBar
+          v-model:search="tableState.q"
           class="dk-queue-filters"
-          :show-search="false"
+          :search-placeholder="t('moderation.workbench.searchPlaceholder')"
           :show-reset="hasActiveFilters"
           :loading="casesQ.isFetching.value"
           :reset-label="t('moderation.common.reset')"
@@ -628,8 +704,8 @@ onBeforeUnmount(() => {
                     <template #meta>
                       <span class="dk-queue-item__meta-line dk-tabular">
                         <span>{{ item.targetType }}:{{ item.targetId }}</span>
-                        <span v-if="item.leasedBy" class="dk-queue-item__lease">
-                          <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
+                        <span v-if="item.leasedBy" class="dk-queue-item__lease" :title="item.leasedBy">
+                          <DkIcon name="lock" :size="11" /> {{ formatActorLabel(item.leasedBy) }}
                         </span>
                       </span>
                     </template>
@@ -756,6 +832,16 @@ onBeforeUnmount(() => {
                           >
                             {{ t('moderation.workbench.escalateJury') }}
                           </DkButton>
+                          <DkButton
+                            v-if="canReopenActive"
+                            variant="tonal"
+                            size="sm"
+                            icon="rotate-ccw"
+                            :loading="reopenMut.isPending.value"
+                            @click="reopenConfirmOpen = true"
+                          >
+                            {{ t('moderation.workbench.reopenCase') }}
+                          </DkButton>
                         </DkStack>
                       </DkStack>
 
@@ -764,16 +850,16 @@ onBeforeUnmount(() => {
                         :tone="leaseInfo.active ? 'info' : 'neutral'"
                         :icon="leaseInfo.active ? 'clock' : 'unlock'"
                       >
-                        <span v-if="activeCase.leasedBy && leaseInfo.active" class="dk-tabular">
+                        <span v-if="activeCase.leasedBy && leaseInfo.active" class="dk-tabular" :title="activeCase.leasedBy">
                           {{
                             t('moderation.workbench.leaseOwnerCountdown', {
-                              owner: activeCase.leasedBy,
+                              owner: formatActorLabel(activeCase.leasedBy),
                               remaining: leaseInfo.label,
                             })
                           }}
                         </span>
-                        <span v-else-if="activeCase.leasedBy">
-                          {{ t('moderation.workbench.leaseExpired', { owner: activeCase.leasedBy }) }}
+                        <span v-else-if="activeCase.leasedBy" :title="activeCase.leasedBy">
+                          {{ t('moderation.workbench.leaseExpired', { owner: formatActorLabel(activeCase.leasedBy) }) }}
                         </span>
                         <span v-else>
                           {{ t('moderation.workbench.leaseUnclaimed') }}
@@ -799,17 +885,12 @@ onBeforeUnmount(() => {
                         {{ t('moderation.workbench.emptySnapshotBody') }}
                       </DkText>
 
-                      <DkStack v-if="(activeCase.snapshot?.mediaKeys ?? []).length > 0" direction="row" gap="xs" wrap>
-                        <DkBadge
-                          v-for="key in activeCase.snapshot.mediaKeys"
-                          :key="key"
-                          tone="neutral"
-                          size="sm"
-                          icon="image"
-                        >
-                          {{ key }}
-                        </DkBadge>
-                      </DkStack>
+                      <AdminAssetPreview
+                        v-if="(activeCase.snapshot?.mediaKeys ?? []).length > 0"
+                        :assets="activeCase.snapshot!.mediaKeys"
+                        :thumb-width="112"
+                        :thumb-height="84"
+                      />
 
                       <DkStack v-if="Object.keys(activeCase.reasonCounts ?? {}).length > 0" direction="row" gap="xs" wrap>
                         <DkBadge
@@ -844,6 +925,12 @@ onBeforeUnmount(() => {
                         </div>
                       </div>
 
+                      <DkSwitch
+                        v-if="resolveForm.decision === 'remove_content'"
+                        v-model="resolveForm.alsoRestrictCapability"
+                        :label="t('moderation.workbench.alsoRestrictCapability')"
+                      />
+
                       <DkGrid :cols="2" gap="sm">
                         <DkSelect
                           v-model="resolveForm.decision"
@@ -856,19 +943,19 @@ onBeforeUnmount(() => {
                           :placeholder="t('moderation.userGov.clausePlaceholder')"
                         />
                         <DkSelect
-                          v-if="resolveForm.decision === 'restrict_capability'"
+                          v-if="resolveForm.decision === 'restrict_capability' || (resolveForm.decision === 'remove_content' && resolveForm.alsoRestrictCapability)"
                           v-model="resolveForm.capability"
                           :label="t('moderation.userGov.capabilityLabel')"
                           :options="capabilityOptions"
                         />
                         <DkSelect
-                          v-if="resolveForm.decision === 'restrict_capability'"
+                          v-if="resolveForm.decision === 'restrict_capability' || (resolveForm.decision === 'remove_content' && resolveForm.alsoRestrictCapability)"
                           v-model="resolveForm.durationSeconds"
                           :label="t('moderation.userGov.durationLabel')"
                           :options="durationOptions"
                         />
                         <DkField
-                          v-if="resolveForm.decision === 'deduct_credit' || resolveForm.decision === 'restrict_capability'"
+                          v-if="resolveForm.decision === 'deduct_credit' || resolveForm.decision === 'restrict_capability' || resolveForm.decision === 'remove_content'"
                           v-model="resolveForm.creditDelta"
                           type="number"
                           :label="t('moderation.userGov.creditDeltaLabel')"
@@ -922,6 +1009,12 @@ onBeforeUnmount(() => {
                               </DkText>
                             </DkStack>
                             <DkText v-if="rep.description" as="p" variant="body">{{ rep.description }}</DkText>
+                            <AdminAssetPreview
+                              v-if="(rep.evidenceKeys ?? []).length > 0"
+                              :assets="rep.evidenceKeys"
+                              :thumb-width="88"
+                              :thumb-height="64"
+                            />
                           </DkStack>
                         </DkTonalRow>
                       </DkStack>
@@ -946,7 +1039,9 @@ onBeforeUnmount(() => {
                           <DkStack gap="xs">
                             <DkStack direction="row" gap="sm" align="center" wrap>
                               <DkBadge tone="info" size="sm">{{ te(null, act.decision) }}</DkBadge>
-                              <DkText variant="caption" tone="muted">{{ act.actorAccountId }}</DkText>
+                              <DkText variant="caption" tone="muted" :title="act.actorAccountId">
+                                {{ formatActorLabel(act.actorAccountId) }}
+                              </DkText>
                               <DkText v-if="act.capability" variant="caption" tone="muted">{{ te(null, act.capability) }}</DkText>
                               <DkText v-if="act.creditDelta" variant="caption" tone="muted" tabular>
                                 {{ act.creditDelta }}
@@ -1025,20 +1120,25 @@ onBeforeUnmount(() => {
           :label="t('moderation.workbench.decisionLabel')"
           :options="decisionOptions"
         />
+        <DkSwitch
+          v-if="batchForm.decision === 'remove_content'"
+          v-model="batchForm.alsoRestrictCapability"
+          :label="t('moderation.workbench.alsoRestrictCapability')"
+        />
         <DkSelect
-          v-if="batchForm.decision === 'restrict_capability'"
+          v-if="batchForm.decision === 'restrict_capability' || (batchForm.decision === 'remove_content' && batchForm.alsoRestrictCapability)"
           v-model="batchForm.capability"
           :label="t('moderation.userGov.capabilityLabel')"
           :options="capabilityOptions"
         />
         <DkSelect
-          v-if="batchForm.decision === 'restrict_capability'"
+          v-if="batchForm.decision === 'restrict_capability' || (batchForm.decision === 'remove_content' && batchForm.alsoRestrictCapability)"
           v-model="batchForm.durationSeconds"
           :label="t('moderation.userGov.durationLabel')"
           :options="durationOptions"
         />
         <DkField
-          v-if="batchForm.decision === 'deduct_credit' || batchForm.decision === 'restrict_capability'"
+          v-if="batchForm.decision === 'deduct_credit' || batchForm.decision === 'restrict_capability' || batchForm.decision === 'remove_content'"
           v-model="batchForm.creditDelta"
           type="number"
           :label="t('moderation.userGov.creditDeltaLabel')"
@@ -1080,12 +1180,41 @@ onBeforeUnmount(() => {
         <DkButton
           :variant="batchForm.decision === 'dismiss' ? 'filled' : 'danger'"
           :loading="batchResolveMut.isPending.value"
-          @click="submitBatchResolve"
+          @click="requestBatchResolve"
         >
           {{ t('moderation.workbench.confirmBatchResolve') }}
         </DkButton>
       </template>
     </DkDialog>
+
+    <!-- Batch Punitive Confirmation -->
+    <DkConfirmDangerDialog
+      v-model:open="batchConfirmOpen"
+      :title="t('moderation.workbench.batchDialogTitle', { count: selectedCaseIds.length })"
+      :impact-summary="t('moderation.workbench.batchDangerImpact', {
+        count: selectedCaseIds.length,
+        decision: t(`moderation.decision.${batchForm.decision}`),
+      })"
+      :require-reason="false"
+      :confirm-label="t('moderation.workbench.confirmBatchResolve')"
+      :cancel-label="t('moderation.common.cancel')"
+      :loading="batchResolveMut.isPending.value"
+      @confirm="submitBatchResolve"
+    />
+
+    <!-- Reopen Resolved/Dismissed Case Confirmation -->
+    <DkConfirmDangerDialog
+      v-model:open="reopenConfirmOpen"
+      :title="t('moderation.workbench.reopenCaseTitle')"
+      :impact-summary="t('moderation.workbench.reopenCaseImpact', { id: activeCaseId })"
+      :require-reason="true"
+      :reason-label="t('moderation.workbench.reopenReasonLabel')"
+      :reason-placeholder="t('moderation.workbench.reopenReasonPlaceholder')"
+      :confirm-label="t('moderation.workbench.reopenCase')"
+      :cancel-label="t('moderation.common.cancel')"
+      :loading="reopenMut.isPending.value"
+      @confirm="confirmReopenCase"
+    />
 
     <!-- Escalate Case to Community Jury Dialog -->
     <DkDialog

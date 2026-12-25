@@ -90,6 +90,11 @@
           "name": "eventbus.stats",
           "version": "1.0.0",
           "from": "result.Stats"
+        },
+        {
+          "name": "eventbus.admin",
+          "version": "1.0.0",
+          "from": "result.Admin"
         }
       ]
     }

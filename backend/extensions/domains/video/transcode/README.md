@@ -14,6 +14,9 @@
 | `GET /api/v1/videos/{videoUuid}/candidate-covers` | `RequireSession`（主创作者或已接受联合创作者） | 只读 · `Cache-Control: no-store`（1 小时预签名） | 获取转码抽帧生成的候选封面关键帧、`assetKey`、预览 URL 与 `blurhash` |
 | `GET /api/v1/videos/{videoRef}/parts/{partId}/sprites` | `Optional`（继承稿件可见性、合规分级与 `X-Video-Access-Token`） | 只读 · `Cache-Control: no-store`（签发 2 小时流令牌） | 获取进度条悬停预览所需的前缀签名 WebVTT 时间轴与拼图雪碧图地址 |
 | `GET /api/v1/videos/stream/{token}/{subpath...}` | 公开路径令牌鉴权（HMAC-SHA256 校验前缀、有效期与 VIP 清晰度锁，`Streaming: true`） | 只读 · 支持 `Range`（`206`）· 清单 `max-age=300` / 分片 `max-age=3600, immutable` | 按签名目录前缀流式读取主清单、相对路径子播放列表、`.m4s` 分片及 `.vtt`/`.webp` 雪碧图 |
+| `GET /api/v1/admin/videos/{videoRef}/playback` | `RequirePermission("admin.videos.moderate")` | 只读 · `Cache-Control: no-store` | 管理端审片播放清单（支持 `pending`/非公开稿件，无清晰度锁并提供原片受控预览回退地址） |
+| `GET /api/v1/admin/transcode/jobs` | `RequirePermission("admin.videos.moderate")` | 只读 · `Cache-Control: no-store` | 全局分页检索跨稿件的 `queued`/`processing`/`ready`/`failed` 转码作业队列 |
+| `POST /api/v1/admin/videos/{videoUuid}/parts/{partId}/transcode` | `RequirePermission("admin.videos.moderate")` | 非幂等 · 记录审计 | 管理端为任意稿件分 P 触发或重投异步转码作业（可自动从分 P 源链接解析 `sourceObjectKey`） |
 
 ## 能力详解与调用示例
 

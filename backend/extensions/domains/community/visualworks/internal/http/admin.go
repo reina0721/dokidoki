@@ -3,6 +3,7 @@ package httpapi
 import (
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -20,7 +21,7 @@ func (h Handlers) adminListWorks(w http.ResponseWriter, r *http.Request, _ acces
 		return
 	}
 	status := strings.ToLower(strings.TrimSpace(q.Get("status")))
-	if status != "" && status != api.StatusPending && status != api.StatusPublished && status != api.StatusRejected {
+	if status != "" && status != "all" && status != api.StatusPending && status != api.StatusPublished && status != api.StatusRejected && status != api.StatusArchived {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "visualworks.invalid_request", transport.FieldError{
 			Field: "status", Code: "validation.invalid_enum", Message: "invalid status filter",
 		})
@@ -40,11 +41,31 @@ func (h Handlers) adminListWorks(w http.ResponseWriter, r *http.Request, _ acces
 		})
 		return
 	}
+	var authorUID *int64
+	if rawUID := strings.TrimSpace(q.Get("authorUid")); rawUID != "" {
+		uid, err := strconv.ParseInt(rawUID, 10, 64)
+		if err != nil || uid <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "visualworks.invalid_request", transport.FieldError{
+				Field: "authorUid", Code: "validation.invalid_format", Message: "authorUid must be a positive integer",
+			})
+			return
+		}
+		authorUID = &uid
+	}
+	kw := strings.TrimSpace(q.Get("q"))
+	if utf8.RuneCountInString(kw) > 100 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "visualworks.invalid_request", transport.FieldError{
+			Field: "q", Code: "validation.invalid_length", Message: "q exceeds maximum length",
+		})
+		return
+	}
 
 	items, total, err := h.Store.ListAdminWorks(r.Context(), api.AdminListQuery{
 		Status:      status,
 		Kind:        kind,
 		Sensitivity: sensitivity,
+		AuthorUID:   authorUID,
+		Query:       kw,
 		Page:        pageCfg.Page,
 		PageSize:    pageCfg.PageSize,
 	})
@@ -177,4 +198,31 @@ func (h Handlers) adminRejectWork(w http.ResponseWriter, r *http.Request, princi
 	authors, tags := h.hydrateAuthorsAndTags(r.Context(), r, []string{updated.AuthorAccountID}, updated.TagIDs)
 	w.Header().Set("Cache-Control", "no-store")
 	h.Responder.OK(w, r, toWorkDTO(updated, authors, tags))
+}
+
+func (h Handlers) adminDeleteWork(w http.ResponseWriter, r *http.Request, principal access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	workID := strings.TrimSpace(r.PathValue("workId"))
+	if workID == "" {
+		h.writeErr(w, r, http.StatusNotFound, "visualworks.not_found")
+		return
+	}
+	err := h.Store.DeleteWork(r.Context(), workID, principal.AccountID, true, h.nowMillis())
+	if err != nil {
+		_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+			Action:  actionAdminDelete,
+			Actor:   audit.UUID(principal.AccountID),
+			Object:  audit.Ref("visual_work", workID),
+			Outcome: audit.WriteFailure(err),
+		}) // Best-effort audit on failed administrative archive.
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+		Action:  actionAdminDelete,
+		Actor:   audit.UUID(principal.AccountID),
+		Object:  audit.Ref("visual_work", workID),
+		Outcome: audit.Succeeded,
+	}) // Best-effort audit on administrative archive.
+	h.Responder.NoContent(w, r)
 }

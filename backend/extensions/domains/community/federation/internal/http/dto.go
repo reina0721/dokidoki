@@ -105,6 +105,21 @@ type domainPolicyListResponse struct {
 	Items []domainPolicyDTO `json:"items"`
 }
 
+type adminActorDTO struct {
+	AccountID     string `json:"accountId"`
+	UID           int64  `json:"uid"`
+	Handle        string `json:"handle"`
+	DisplayName   string `json:"displayName,omitempty"`
+	Summary       string `json:"summary,omitempty"`
+	Enabled       bool   `json:"enabled"`
+	ActorURI      string `json:"actorUri"`
+	DID           string `json:"did,omitempty"`
+	FollowerCount int64  `json:"followerCount"`
+	OutboxCount   int64  `json:"outboxCount"`
+	CreatedAt     int64  `json:"createdAt"`
+	UpdatedAt     int64  `json:"updatedAt"`
+}
+
 func toDomainPolicyDTO(p api.DomainPolicy) domainPolicyDTO {
 	return domainPolicyDTO{
 		Domain:    p.Domain,

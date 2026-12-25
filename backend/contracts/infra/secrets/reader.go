@@ -21,3 +21,16 @@ type Reader interface {
 	Configured() bool
 	ReadResource(context.Context, Resource) (Text, error)
 }
+
+// ResourceInfo describes one registered logical secret binding without ever carrying plaintext.
+type ResourceInfo struct {
+	Resource string `json:"resource"`
+	Bound    bool   `json:"bound"`
+	Driver   string `json:"driver"`
+	Region   string `json:"region,omitempty"`
+}
+
+// Lister is an optional capability on secrets.Reader returning safe inventory metadata only.
+type Lister interface {
+	Inventory(ctx context.Context) (configured bool, driver string, region string, items []ResourceInfo)
+}

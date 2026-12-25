@@ -372,6 +372,32 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/search/stats:
+    get:
+      operationId: searchAdminGetStats
+      tags: [community, search, admin]
+      summary: Fetch search engine mode, per-kind index coverage telemetry, and registered fallback sources (admin.search.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Search index health and coverage statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SearchAdminStatsResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/search/schema/sync:
     post:
       operationId: searchAdminSyncSchema
@@ -470,6 +496,41 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/search/hot-terms:
+    get:
+      operationId: searchAdminListHotTerms
+      tags: [community, search, admin]
+      summary: List complete hot search board including pinned, boosted, and blocked terms for curation (admin.search.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        "200":
+          description: Complete administrative hot search board
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SearchHotBoardResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
       operationId: searchAdminUpdateHotTerms
       tags: [community, search, admin]
@@ -496,6 +557,64 @@ paths:
                     $ref: '#/components/schemas/SearchHotBoardResponse'
         "400":
           $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/search/documents:
+    get:
+      operationId: searchAdminListDocuments
+      tags: [community, search, admin]
+      summary: Paginated search projection catalog for inspecting and managing indexed documents (admin.search.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated indexed documents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SearchAdminDocument'
+                  meta:
+                    $ref: '#/components/schemas/SearchResponseMeta'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -533,6 +652,48 @@ paths:
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/search/documents/{kind}/{id}/reindex:
+    post:
+      operationId: searchAdminReindexDocument
+      tags: [community, search, admin]
+      summary: Re-pull and re-index a single document from registered search.sources@1 or local projection (admin.search.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle, illustration, manga, photo, poll, debate, form, tag]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Document re-indexed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SearchUpsertDocumentResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -1006,12 +1167,102 @@ components:
       properties:
         synced:
           type: boolean
+        mode:
+          type: string
+          enum: [external, local_fallback]
         synonymRulesCount:
           type: integer
         reindexedDocuments:
           type: integer
         queuedRetries:
           type: integer
+    SearchKindStat:
+      type: object
+      required: [kind, documents, withEmbedding, withImageHash, sourceRegistered]
+      properties:
+        kind:
+          type: string
+        documents:
+          type: integer
+          format: int64
+        withEmbedding:
+          type: integer
+          format: int64
+        withImageHash:
+          type: integer
+          format: int64
+        sourceRegistered:
+          type: boolean
+    SearchAdminStatsResponse:
+      type: object
+      required: [engineMode, embedderEnabled, degradeToLocal, autoEmbedOnIndex, totalDocuments, vectorCoveredDocuments, imageCoveredDocuments, synonymGroupsCount, hotTermsCount, blockedHotTermsCount, registeredSources, byKind]
+      properties:
+        engineMode:
+          type: string
+          enum: [external, local_fallback]
+        embedderEnabled:
+          type: boolean
+        degradeToLocal:
+          type: boolean
+        autoEmbedOnIndex:
+          type: boolean
+        totalDocuments:
+          type: integer
+          format: int64
+        vectorCoveredDocuments:
+          type: integer
+          format: int64
+        imageCoveredDocuments:
+          type: integer
+          format: int64
+        synonymGroupsCount:
+          type: integer
+        hotTermsCount:
+          type: integer
+        blockedHotTermsCount:
+          type: integer
+        registeredSources:
+          type: array
+          items:
+            type: string
+        byKind:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchKindStat'
+    SearchAdminDocument:
+      type: object
+      required: [docKey, id, kind, title, hasEmbedding, hasImageHash]
+      properties:
+        docKey:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        partition:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        views:
+          type: integer
+          format: int64
+        hasEmbedding:
+          type: boolean
+        hasImageHash:
+          type: boolean
+        publishedAt:
+          type: string
+        updatedAt:
+          type: string
     SearchSynonymGroup:
       type: object
       required: [groupId, terms, enabled]
@@ -1165,6 +1416,8 @@ components:
       required: [indexed, docKey, kind, id]
       properties:
         indexed:
+          type: boolean
+        sourceRefreshed:
           type: boolean
         queued:
           type: boolean

@@ -107,6 +107,27 @@ type QuarantinedActorDTO struct {
 	UpdatedAt     string  `json:"updatedAt"`
 }
 
+type CreateQuarantinedActorRequest struct {
+	ActorKind       string  `json:"actorKind"`
+	AccountID       string  `json:"accountId,omitempty"`
+	RemotePeer      string  `json:"remotePeer,omitempty"`
+	ActorKey        string  `json:"actorKey,omitempty"`
+	Reason          string  `json:"reason"`
+	DurationSeconds int64   `json:"durationSeconds,omitempty"`
+	RiskScore       float64 `json:"riskScore,omitempty"`
+}
+
+type IncidentSummaryDTO struct {
+	TotalIncidents             int64 `json:"totalIncidents"`
+	DetectedCount              int64 `json:"detectedCount"`
+	RolledBackCount            int64 `json:"rolledBackCount"`
+	DismissedCount             int64 `json:"dismissedCount"`
+	TotalEstimatedFakeDelta    int64 `json:"totalEstimatedFakeDelta"`
+	DetectedEstimatedFakeDelta int64 `json:"detectedEstimatedFakeDelta"`
+	TotalRolledBackDelta       int64 `json:"totalRolledBackDelta"`
+	ActiveQuarantinedCount     int64 `json:"activeQuarantinedCount"`
+}
+
 func formatMillis(ms int64) string {
 	if ms <= 0 {
 		return ""

@@ -29,6 +29,8 @@ type Settings = settings.Verification
 type AccountPasswords = devices.AccountPasswords
 type Guard = factorhttp.Guard
 type State = factorhttp.State
+type AccountDirectory = factorhttp.AccountDirectory
+type GovernanceGuard = factorhttp.GovernanceGuard
 
 type Runtime struct {
 	use     *proof.Service
@@ -166,6 +168,11 @@ type HTTPInputs struct {
 	Admission   admission.Policy
 	Random      entropy.Generator
 	RandomBytes io.Reader
+	Accounts    AccountDirectory
+	Governance  GovernanceGuard
+	Statements  api.ReceiptReview
+	Audit       audit.Recorder
+	Clock       clock.Source
 }
 
 func BindHTTPSources(in HTTPInputs) error {
@@ -177,5 +184,15 @@ func BindHTTPSources(in HTTPInputs) error {
 	send := *in.Sender.sender
 	send.Random = in.Random
 	send.Admission = in.Admission
-	return factorhttp.Add(in.Routes, in.Guard, in.Responder, in.Proofs, &deviceActions, &send, in.Admission)
+	if err := factorhttp.Add(in.Routes, in.Guard, in.Responder, in.Proofs, &deviceActions, &send, in.Admission); err != nil {
+		return err
+	}
+	return factorhttp.AddAdmin(in.Routes, in.Guard, in.Responder, in.Proofs, factorhttp.AdminDeps{
+		Accounts:   in.Accounts,
+		Governance: in.Governance,
+		Statements: in.Statements,
+		Audit:      in.Audit,
+		Clock:      in.Clock,
+		AdminOps:   &deviceActions,
+	})
 }

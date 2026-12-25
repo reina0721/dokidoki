@@ -234,7 +234,9 @@
             "POST /api/v1/me/federation/activities",
             "GET /api/v1/admin/federation/domains",
             "PUT /api/v1/admin/federation/domains/{domain}",
-            "DELETE /api/v1/admin/federation/domains/{domain}"
+            "DELETE /api/v1/admin/federation/domains/{domain}",
+            "GET /api/v1/admin/federation/actors",
+            "POST /api/v1/admin/federation/actors/{handle}/disable"
           ],
           "to": "in.Routes"
         }

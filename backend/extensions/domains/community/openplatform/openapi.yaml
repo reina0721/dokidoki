@@ -347,6 +347,117 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/webhooks:
+    get:
+      operationId: openPlatformAdminListWebhooks
+      tags: [admin, openplatform]
+      summary: List outbound creator and circle webhooks with recent delivery health stats
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: ownerType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, creator, circle]
+        - name: enabled
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated admin webhooks with delivery health
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OpenPlatformAdminWebhook'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/webhooks/{webhookId}:
+    patch:
+      operationId: openPlatformAdminPatchWebhook
+      tags: [admin, openplatform]
+      summary: Enable or disable a failing or violating outbound webhook subscription
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlatformAdminPatchWebhookRequest'
+      responses:
+        "200":
+          description: Webhook updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformWebhook'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/bots:
     get:
       operationId: openPlatformAdminListBots
@@ -743,6 +854,71 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/feeds/items:
+    get:
+      operationId: openPlatformAdminListFeedItems
+      tags: [admin, openplatform]
+      summary: List manually seeded syndication feed items
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, user, anthology, circle, tag]
+        - name: scopeRef
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated syndication feed items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OpenPlatformFeedItem'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
       operationId: openPlatformAdminUpsertFeedItem
       tags: [admin, openplatform]
@@ -774,6 +950,34 @@ paths:
         "403":
           $ref: '#/components/responses/Error'
         "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/feeds/items/{itemId}:
+    delete:
+      operationId: openPlatformAdminDeleteFeedItem
+      tags: [admin, openplatform]
+      summary: Delete a manually seeded syndication feed item
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Feed item deleted
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
           $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'
@@ -980,6 +1184,8 @@ components:
             type: string
         active:
           type: boolean
+        rotateSecret:
+          type: boolean
 
     OpenPlatformBot:
       type: object
@@ -996,6 +1202,9 @@ components:
         callbackUrl:
           type: string
           format: uri
+        signingSecret:
+          type: string
+          description: Returned once only when rotateSecret=true in PATCH /api/v1/admin/bots/{botId}.
         allowedCommands:
           type: array
           items:
@@ -1115,5 +1324,62 @@ components:
         linkPath:
           type: string
         publishedAt:
+          type: integer
+          format: int64
+
+    OpenPlatformAdminPatchWebhookRequest:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+
+    OpenPlatformAdminWebhook:
+      allOf:
+        - $ref: '#/components/schemas/OpenPlatformWebhook'
+        - type: object
+          required: [failedCount, retryingCount, succeededCount]
+          properties:
+            failedCount:
+              type: integer
+            retryingCount:
+              type: integer
+            succeededCount:
+              type: integer
+            lastDeliveryStatus:
+              type: string
+              enum: [pending, retrying, succeeded, failed]
+            lastStatusCode:
+              type: integer
+            lastDeliveredAt:
+              type: integer
+              format: int64
+
+    OpenPlatformFeedItem:
+      type: object
+      required: [itemId, scope, scopeRef, title, publishedAt, updatedAt]
+      properties:
+        itemId:
+          type: string
+        scope:
+          type: string
+          enum: [user, anthology, circle, tag]
+        scopeRef:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        linkPath:
+          type: string
+        authorName:
+          type: string
+        videoRef:
+          type: string
+        publishedAt:
+          type: integer
+          format: int64
+        updatedAt:
           type: integer
           format: int64

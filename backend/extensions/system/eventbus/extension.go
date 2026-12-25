@@ -112,6 +112,7 @@ type Inputs struct {
 type Outputs struct {
 	BindPublisher func(spi.ConsumerScope) (eventbusport.Publisher, error)
 	Stats         func(context.Context) (eventbusport.DeliveryStats, error)
+	Admin         eventbusport.OutboxAdmin
 }
 
 // Register binds the transactional outbox relay without executing I/O.
@@ -158,5 +159,6 @@ func Register(in Inputs) (result Outputs, err error) {
 	return Outputs{
 		BindPublisher: r.BindPublisher,
 		Stats:         r.Stats,
+		Admin:         r,
 	}, nil
 }

@@ -41,9 +41,11 @@ export type VisualWorksStatus = VisualWorksWork['status']
 export type VisualWorksPage = ApiSchemas['VisualWorksPage']
 
 export type VisualWorksAdminListQuery = {
-  status?: 'pending' | 'published' | 'rejected' | ''
+  status?: 'all' | 'pending' | 'published' | 'rejected' | ''
   kind?: VisualWorksKind | ''
   sensitivity?: VisualWorksSensitivity | ''
+  authorUid?: number
+  q?: string
   page?: number
   pageSize?: number
 }
@@ -74,6 +76,12 @@ export type WikiApproveProposalRequest = ApiSchemas['WikiApproveProposalRequest'
 export type WikiApproveProposalResponse = ApiSchemas['WikiApproveProposalResponse']
 export type WikiRejectProposalRequest = ApiSchemas['WikiRejectProposalRequest']
 
+// --- 1.6 Co-Create (Polls / Debates / Forms) ---
+
+export type CocreatePoll = ApiSchemas['CocreatePoll']
+export type CocreateDebate = ApiSchemas['CocreateDebate']
+export type CocreateForm = ApiSchemas['CocreateForm']
+
 // ---------------------------------------------------------------------------
 // Page 2: Discovery, Circles & Structure (Derived from OpenAPI)
 // ---------------------------------------------------------------------------
@@ -92,24 +100,30 @@ export type DiscoveryUpdateWeeklyPickRequest = ApiSchemas['DiscoveryUpdateWeekly
 export type DiscoveryUpsertItemRequest = ApiSchemas['DiscoveryUpsertItemRequest']
 export type DiscoveryItem = ApiSchemas['DiscoveryItem']
 
-// --- 2.2 Feed Groups (3) ---
+// --- 2.2 Feed Groups (4) ---
 
 export type FeedGroupsGroup = ApiSchemas['FeedGroupsGroup']
 export type FeedGroupsApproval = ApiSchemas['FeedGroupsApproval']
+export type FeedGroupsAdminRejectRequest = ApiSchemas['FeedGroupsAdminRejectRequest']
 
-// --- 2.3 Circles (3) ---
+// --- 2.3 Circles (5) ---
 
 export type CirclesSummary = ApiSchemas['CirclesSummary']
 export type CirclesJoinMode = CirclesSummary['joinMode']
 export type CirclesStatus = CirclesSummary['status']
 export type CirclesDetail = ApiSchemas['CirclesDetail']
 export type CirclesAdminRejectRequest = ApiSchemas['CirclesAdminRejectRequest']
+export type CirclesAdminUpdateRequest = ApiSchemas['CirclesAdminUpdateRequest']
 
-// --- 2.4 Topics Hosts (2) ---
+// --- 2.4 Topics Hosts & Governance (2 + helpers) ---
 
 export type TopicsHost = ApiSchemas['TopicsHost']
 export type TopicsSummary = ApiSchemas['TopicsSummary']
 export type TopicsDetail = ApiSchemas['TopicsDetail']
+export type TopicsUpdateRequest = ApiSchemas['TopicsUpdateRequest']
+export type TopicsPinnedWorkRef = ApiSchemas['TopicsPinnedWorkRef']
+export type TopicsTimelineEvent = ApiSchemas['TopicsTimelineEvent']
+export type TopicsCreateTimelineEventRequest = ApiSchemas['TopicsCreateTimelineEventRequest']
 
 // ---------------------------------------------------------------------------
 // Page 3: Search, Translation & Broadcasts (Derived from OpenAPI)
@@ -142,6 +156,9 @@ export const SEARCH_DOCUMENT_KINDS: readonly SearchDocumentKind[] = [
 ] as const
 
 export type SearchSchemaSyncResponse = ApiSchemas['SearchSchemaSyncResponse']
+export type SearchKindStat = ApiSchemas['SearchKindStat']
+export type SearchAdminStatsResponse = ApiSchemas['SearchAdminStatsResponse']
+export type SearchAdminDocument = ApiSchemas['SearchAdminDocument']
 export type SearchSynonymGroup = ApiSchemas['SearchSynonymGroup']
 export type SearchSynonymGroupInput = ApiSchemas['SearchSynonymGroupInput']
 export type SearchSynonymsResponse = ApiSchemas['SearchSynonymsResponse']
@@ -149,18 +166,28 @@ export type SearchHotTerm = ApiSchemas['SearchHotTerm']
 export type SearchHotBoardResponse = ApiSchemas['SearchHotBoardResponse']
 export type SearchHotTermMutationInput = ApiSchemas['SearchHotTermMutationInput']
 export type SearchUpsertDocumentResponse = ApiSchemas['SearchUpsertDocumentResponse']
+export type SearchResponse = ApiSchemas['SearchResponse']
+export type SearchHit = ApiSchemas['SearchHit']
+export type SearchSemanticRequest = ApiSchemas['SearchSemanticRequest']
+export type SearchSemanticResponse = ApiSchemas['SearchSemanticResponse']
+export type SearchSemanticHit = ApiSchemas['SearchSemanticHit']
+export type SearchSuggestResponse = ApiSchemas['SearchSuggestResponse']
 
-// --- 3.2 Translation Cache (2) ---
+// --- 3.2 Translation Cache (2 + helpers) ---
 
 export type TranslationCacheStatsResponse = ApiSchemas['TranslationCacheStatsResponse']
 export type TranslationPurgeCacheResponse = ApiSchemas['TranslationPurgeCacheResponse']
 export type TranslationPurgeScope = TranslationPurgeCacheResponse['scope']
+export type TranslationLanguagesResponse = ApiSchemas['TranslationLanguagesResponse']
+export type TranslationTranslateRequest = ApiSchemas['TranslationTranslateRequest']
+export type TranslationTranslateResponse = ApiSchemas['TranslationTranslateResponse']
 
-// --- 3.3 System Notifications Broadcast (1) ---
+// --- 3.3 System Notifications Broadcast (3) ---
 
 export type NotificationsAdminSendSystemNoticeRequest = ApiSchemas['NotificationsAdminSendSystemNoticeRequest']
 export type NotificationsSystemEventType = NonNullable<NotificationsAdminSendSystemNoticeRequest['eventType']>
 export type NotificationsAdminSendSystemNoticeData = ApiSchemas['NotificationsAdminSendSystemNoticeData']
+export type NotificationsSystemBroadcast = ApiSchemas['NotificationsSystemBroadcast']
 
 // ---------------------------------------------------------------------------
 // Page 4: Culture, Growth, Vanity & Playgrounds (Derived from OpenAPI)
@@ -181,13 +208,15 @@ export type GrowthAdminAdjustExpRequest = ApiSchemas['GrowthAdminAdjustExpReques
 export type GrowthAdminAdjustExpData = ApiSchemas['GrowthAdminAdjustExpData']
 export type GrowthGenerateAnnualReportRequest = ApiSchemas['GrowthGenerateAnnualReportRequest']
 export type GrowthEnqueueAnnualReportData = ApiSchemas['GrowthEnqueueAnnualReportData']
+export type GrowthPublicLevelData = ApiSchemas['GrowthPublicLevelData']
 
-// --- 4.2 Reactions / Coins (1) ---
+// --- 4.2 Reactions / Coins (2) ---
 
+export type ReactionsCoinWallet = ApiSchemas['ReactionsCoinWallet']
 export type ReactionsAdminGrantCoinsRequest = ApiSchemas['ReactionsAdminGrantCoinsRequest']
 export type ReactionsAdminGrantCoinsData = ApiSchemas['ReactionsAdminGrantCoinsData']
 
-// --- 4.3 Vanity IDs (6) ---
+// --- 4.3 Vanity IDs (9) ---
 
 export type VanityVaultEntry = ApiSchemas['VanityVaultEntry']
 export type VanityKind = VanityVaultEntry['kind']
@@ -199,8 +228,9 @@ export type VanityPutSkipRulesRequest = ApiSchemas['VanityPutSkipRulesRequest']
 export type VanityCreateVaultEntryRequest = ApiSchemas['VanityCreateVaultEntryRequest']
 export type VanityVoucher = ApiSchemas['VanityVoucher']
 export type VanityIssueVoucherRequest = ApiSchemas['VanityIssueVoucherRequest']
+export type VanityHandleProfile = ApiSchemas['VanityHandleProfile']
 
-// --- 4.4 Playgrounds (12) ---
+// --- 4.4 Playgrounds (16) ---
 
 export type PlaygroundsAchievementCatalog = ApiSchemas['PlaygroundsAchievementCatalog']
 export type PlaygroundsAchievementCriteriaType = PlaygroundsAchievementCatalog['criteriaType']
@@ -208,6 +238,9 @@ export type PlaygroundsCreateAchievementRequest = ApiSchemas['PlaygroundsCreateA
 export type PlaygroundsPatchAchievementRequest = ApiSchemas['PlaygroundsPatchAchievementRequest']
 export type PlaygroundsGrantAchievementRequest = ApiSchemas['PlaygroundsGrantAchievementRequest']
 export type PlaygroundsAchievementUnlock = ApiSchemas['PlaygroundsAchievementUnlock']
+export type PlaygroundsFloorRaffle = ApiSchemas['PlaygroundsFloorRaffle']
+export type PlaygroundsDrawRaffleRequest = ApiSchemas['PlaygroundsDrawRaffleRequest']
+export type PlaygroundsTimeCapsule = ApiSchemas['PlaygroundsTimeCapsule']
 export type PlaygroundsAirdropAdmin = ApiSchemas['PlaygroundsAirdropAdmin']
 export type PlaygroundsCreateAirdropRequest = ApiSchemas['PlaygroundsCreateAirdropRequest']
 export type PlaygroundsPatchAirdropRequest = ApiSchemas['PlaygroundsPatchAirdropRequest']
@@ -219,91 +252,122 @@ export type PlaygroundsPatchFestivalThemeRequest = ApiSchemas['PlaygroundsPatchF
 // Page 5: Open Platform & Federation (Derived from OpenAPI)
 // ---------------------------------------------------------------------------
 
-// --- 5.1 Open Platform Bots & Feeds (5) ---
+// --- 5.1 Open Platform Bots, Webhooks & Feeds (9) ---
 
 export type OpenPlatformBot = ApiSchemas['OpenPlatformBot']
 export type OpenPlatformBotListResponse = ApiSchemas['OpenPlatformBotListResponse']
 export type OpenPlatformCreateBotRequest = ApiSchemas['OpenPlatformCreateBotRequest']
 export type OpenPlatformCreateBotResponse = ApiSchemas['OpenPlatformCreateBotResponse']
 export type OpenPlatformPatchBotRequest = ApiSchemas['OpenPlatformPatchBotRequest']
+export type OpenPlatformWebhook = ApiSchemas['OpenPlatformWebhook']
+export type OpenPlatformAdminWebhook = ApiSchemas['OpenPlatformAdminWebhook']
+export type OpenPlatformAdminPatchWebhookRequest = ApiSchemas['OpenPlatformAdminPatchWebhookRequest']
+export type OpenPlatformFeedItem = ApiSchemas['OpenPlatformFeedItem']
 export type OpenPlatformSeedFeedItemRequest = ApiSchemas['OpenPlatformSeedFeedItemRequest']
 export type OpenPlatformFeedScope = OpenPlatformSeedFeedItemRequest['scope']
 export type OpenPlatformSeedFeedItemResponse = ApiSchemas['OpenPlatformSeedFeedItemResponse']
 
-// --- 5.2 ActivityPub Federation Domains (3) ---
+// --- 5.2 ActivityPub Federation Domains & Actors (5) ---
 
 export type FederationDomainPolicy = ApiSchemas['FederationDomainPolicy']
 export type FederationDomainAction = FederationDomainPolicy['action']
 export type FederationDomainPolicyListResponse = ApiSchemas['FederationDomainPolicyListResponse']
 export type FederationUpsertDomainPolicyRequest = ApiSchemas['FederationUpsertDomainPolicyRequest']
+export type FederationAdminActor = ApiSchemas['FederationAdminActor']
 
 // ---------------------------------------------------------------------------
 // Community administration endpoints
 // ---------------------------------------------------------------------------
 
 export const COMMUNITY_ADMIN_ENDPOINTS = [
-  // Page 1: Content Governance (19)
-  // Moments (4)
+  // Page 1: Content Governance (33)
+  // Moments (5)
+  'GET /api/v1/admin/moments',
   'GET /api/v1/admin/moments/pending',
   'POST /api/v1/admin/moments/{momentId}/approve',
   'POST /api/v1/admin/moments/{momentId}/reject',
   'DELETE /api/v1/admin/moments/{momentId}',
-  // Articles (5)
+  // Articles (7)
+  'GET /api/v1/admin/articles',
+  'GET /api/v1/admin/articles/{articleId}',
   'GET /api/v1/admin/articles/pending',
   'GET /api/v1/admin/articles/pending/{articleId}',
   'POST /api/v1/admin/articles/{articleId}/approve',
   'POST /api/v1/admin/articles/{articleId}/reject',
   'DELETE /api/v1/admin/articles/{articleId}',
-  // Visual Works (3)
+  // Visual Works (4)
   'GET /api/v1/admin/visual-works',
   'POST /api/v1/admin/visual-works/{workId}/approve',
   'POST /api/v1/admin/visual-works/{workId}/reject',
-  // Q&A Answers (2)
+  'DELETE /api/v1/admin/visual-works/{workId}',
+  // Q&A Governance (5)
+  'GET /api/v1/admin/qa/questions',
+  'DELETE /api/v1/admin/qa/questions/{questionId}',
+  'DELETE /api/v1/admin/qa/answers/{answerId}',
   'PUT /api/v1/admin/answers/{answerId}/collapse',
   'DELETE /api/v1/admin/answers/{answerId}/collapse',
-  // Wiki (5)
+  // Wiki (6)
+  'GET /api/v1/admin/wiki/proposals',
   'PUT /api/v1/admin/wiki/entries/{entryRef}/lock',
   'DELETE /api/v1/admin/wiki/entries/{entryRef}/lock',
   'POST /api/v1/admin/wiki/entries/{entryRef}/rollback',
   'POST /api/v1/admin/wiki/proposals/{proposalId}/approve',
   'POST /api/v1/admin/wiki/proposals/{proposalId}/reject',
+  // Co-Create (6)
+  'GET /api/v1/admin/cocreate/polls',
+  'DELETE /api/v1/admin/cocreate/polls/{pollId}',
+  'GET /api/v1/admin/cocreate/debates',
+  'DELETE /api/v1/admin/cocreate/debates/{debateId}',
+  'GET /api/v1/admin/cocreate/forms',
+  'DELETE /api/v1/admin/cocreate/forms/{formId}',
 
-  // Page 2: Discovery, Circles & Structure (15)
-  // Discovery Partitions, Weekly Picks & Items Upsert (7)
+  // Page 2: Discovery, Circles & Structure (20)
+  // Discovery Partitions, Weekly Picks & Items Catalog (9)
   'POST /api/v1/admin/partitions',
   'PATCH /api/v1/admin/partitions/{slug}',
   'DELETE /api/v1/admin/partitions/{slug}',
   'POST /api/v1/admin/discovery/weekly-picks',
   'PATCH /api/v1/admin/discovery/weekly-picks/{issueNumber}',
   'DELETE /api/v1/admin/discovery/weekly-picks/{issueNumber}',
+  'GET /api/v1/admin/discovery/items',
   'POST /api/v1/admin/discovery/items/upsert',
-  // Feed Groups (3)
+  'DELETE /api/v1/admin/discovery/items/{kind}/{targetId}',
+  // Feed Groups (4)
   'GET /api/v1/admin/feed-groups/pending',
   'POST /api/v1/admin/feed-groups/{groupId}/approve',
+  'POST /api/v1/admin/feed-groups/{groupId}/reject',
   'DELETE /api/v1/admin/feed-groups/{groupId}',
-  // Circles (3)
+  // Circles (5)
+  'GET /api/v1/admin/circles',
   'GET /api/v1/admin/circles/pending',
+  'PATCH /api/v1/admin/circles/{circleId}',
   'POST /api/v1/admin/circles/{circleId}/approve',
   'POST /api/v1/admin/circles/{circleId}/reject',
   // Topics Hosts (2)
   'PUT /api/v1/admin/topics/{topicRef}/hosts/{uid}',
   'DELETE /api/v1/admin/topics/{topicRef}/hosts/{uid}',
 
-  // Page 3: Search, Translation & Broadcasts (9)
-  // Search Ops (6)
+  // Page 3: Search, Translation & Broadcasts (15)
+  // Search Ops (10)
+  'GET /api/v1/admin/search/stats',
   'POST /api/v1/admin/search/schema/sync',
   'GET /api/v1/admin/search/synonyms',
   'PUT /api/v1/admin/search/synonyms',
+  'GET /api/v1/admin/search/hot-terms',
   'PUT /api/v1/admin/search/hot-terms',
+  'GET /api/v1/admin/search/documents',
   'POST /api/v1/admin/search/documents/upsert',
+  'POST /api/v1/admin/search/documents/{kind}/{id}/reindex',
   'DELETE /api/v1/admin/search/documents/{kind}/{id}',
   // Translation Cache (2)
   'GET /api/v1/admin/translate/cache/stats',
   'DELETE /api/v1/admin/translate/cache',
-  // System Notifications Broadcast (1)
+  // System Notifications Broadcast (3)
+  'GET /api/v1/admin/notifications/system',
   'POST /api/v1/admin/notifications/system',
+  'DELETE /api/v1/admin/notifications/system/{broadcastId}',
 
-  // Page 4: Culture, Growth, Vanity & Playgrounds (29)
+  // Page 4: Culture, Growth, Vanity & Playgrounds (37)
   // Growth (10)
   'GET /api/v1/admin/quizzes/questions',
   'POST /api/v1/admin/quizzes/questions',
@@ -315,20 +379,28 @@ export const COMMUNITY_ADMIN_ENDPOINTS = [
   'DELETE /api/v1/admin/tasks/{taskId}',
   'POST /api/v1/admin/users/{uid}/exp/adjust',
   'POST /api/v1/admin/annual-reports/{year}/generate',
-  // Reactions / Coins (1)
+  // Reactions / Coins (2)
+  'GET /api/v1/admin/users/{uid}/coins/wallet',
   'POST /api/v1/admin/users/{uid}/coins/grant',
-  // Vanity IDs (6)
+  // Vanity IDs (9)
   'GET /api/v1/admin/vanity/skip-rules',
   'PUT /api/v1/admin/vanity/skip-rules',
   'GET /api/v1/admin/vanity/vault',
   'POST /api/v1/admin/vanity/vault',
   'DELETE /api/v1/admin/vanity/vault/{entryId}',
+  'GET /api/v1/admin/vanity/vouchers',
   'POST /api/v1/admin/vanity/vouchers',
-  // Playgrounds (12)
+  'POST /api/v1/admin/vanity/vouchers/{code}/revoke',
+  'DELETE /api/v1/admin/vanity/handles/{handle}',
+  // Playgrounds (16)
+  'GET /api/v1/admin/achievements',
   'POST /api/v1/admin/achievements',
   'PATCH /api/v1/admin/achievements/{achievementId}',
   'DELETE /api/v1/admin/achievements/{achievementId}',
   'POST /api/v1/admin/users/{uid}/achievements/{achievementId}/grant',
+  'GET /api/v1/admin/raffles',
+  'GET /api/v1/admin/time-capsules',
+  'DELETE /api/v1/admin/time-capsules/{capsuleId}',
   'GET /api/v1/admin/airdrops',
   'POST /api/v1/admin/airdrops',
   'PATCH /api/v1/admin/airdrops/{airdropId}',
@@ -338,17 +410,23 @@ export const COMMUNITY_ADMIN_ENDPOINTS = [
   'PATCH /api/v1/admin/site/festival-themes/{themeId}',
   'DELETE /api/v1/admin/site/festival-themes/{themeId}',
 
-  // Page 5: Open Platform & Federation (8)
-  // Open Platform Bots & Feeds (5)
+  // Page 5: Open Platform & Federation (14)
+  // Open Platform Bots, Webhooks & Feeds (9)
   'GET /api/v1/admin/bots',
   'POST /api/v1/admin/bots',
   'PATCH /api/v1/admin/bots/{botId}',
   'DELETE /api/v1/admin/bots/{botId}',
+  'GET /api/v1/admin/webhooks',
+  'PATCH /api/v1/admin/webhooks/{webhookId}',
+  'GET /api/v1/admin/feeds/items',
   'POST /api/v1/admin/feeds/items',
-  // ActivityPub Federation Domains (3)
+  'DELETE /api/v1/admin/feeds/items/{itemId}',
+  // ActivityPub Federation Domains & Actors (5)
   'GET /api/v1/admin/federation/domains',
   'PUT /api/v1/admin/federation/domains/{domain}',
   'DELETE /api/v1/admin/federation/domains/{domain}',
+  'GET /api/v1/admin/federation/actors',
+  'POST /api/v1/admin/federation/actors/{handle}/disable',
 ] as const
 
 const enc = (val: string) => encodeURIComponent(val.trim())
@@ -359,7 +437,23 @@ export function createCommunityApi(client: DokiDokiClient) {
     // Page 1: Content Governance
     // =========================================================================
 
-    // --- Moments (4) ---
+    // --- Moments (5) ---
+    listAdminMoments(
+      query: { status?: 'all' | 'pending' | 'published' | 'rejected' | ''; q?: string; authorUid?: number; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<MomentsMoment>> {
+      return client.requestList<MomentsMoment>('/api/v1/admin/moments', {
+        query: {
+          status: query.status || undefined,
+          q: query.q?.trim() || undefined,
+          authorUid: query.authorUid && query.authorUid > 0 ? query.authorUid : undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
     listPendingMoments(query: CommunityPageQuery = {}, signal?: AbortSignal): Promise<NormalizedPage<MomentsMoment>> {
       return client.requestList<MomentsMoment>('/api/v1/admin/moments/pending', {
         query: { page: query.page, pageSize: query.pageSize },
@@ -387,7 +481,27 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Articles ---
+    // --- Articles (7) ---
+    listAdminArticles(
+      query: { status?: 'all' | 'pending' | 'published' | 'rejected' | 'draft' | 'archived' | ''; q?: string; authorUid?: number; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<ArticlesSummary>> {
+      return client.requestList<ArticlesSummary>('/api/v1/admin/articles', {
+        query: {
+          status: query.status || undefined,
+          q: query.q?.trim() || undefined,
+          authorUid: query.authorUid && query.authorUid > 0 ? query.authorUid : undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    getAdminArticle(articleId: string, signal?: AbortSignal): Promise<ArticlesDetail> {
+      return client.requestData<ArticlesDetail>(`/api/v1/admin/articles/${enc(articleId)}`, { signal })
+    },
+
     listPendingArticles(query: CommunityPageQuery = {}, signal?: AbortSignal): Promise<NormalizedPage<ArticlesSummary>> {
       return client.requestList<ArticlesSummary>('/api/v1/admin/articles/pending', {
         query: { page: query.page, pageSize: query.pageSize },
@@ -419,13 +533,15 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Visual Works (3) ---
+    // --- Visual Works (4) ---
     listAdminVisualWorks(query: VisualWorksAdminListQuery = {}, signal?: AbortSignal): Promise<NormalizedPage<VisualWorksWork>> {
       return client.requestList<VisualWorksWork>('/api/v1/admin/visual-works', {
         query: {
           status: query.status || undefined,
           kind: query.kind || undefined,
           sensitivity: query.sensitivity || undefined,
+          authorUid: query.authorUid && query.authorUid > 0 ? query.authorUid : undefined,
+          q: query.q?.trim() || undefined,
           page: query.page,
           pageSize: query.pageSize,
         },
@@ -447,7 +563,40 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Q&A Answers (2 + read helpers) ---
+    async deleteVisualWork(workId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/visual-works/${enc(workId)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    // --- Q&A Governance (5 + read helpers) ---
+    listAdminQaQuestions(
+      query: { status?: 'all' | 'open' | 'resolved' | 'closed' | ''; q?: string; authorUid?: number; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<QAQuestionSummary>> {
+      return client.requestList<QAQuestionSummary>('/api/v1/admin/qa/questions', {
+        query: {
+          status: query.status && query.status !== 'all' ? query.status : undefined,
+          q: query.q?.trim() || undefined,
+          authorUid: query.authorUid && query.authorUid > 0 ? query.authorUid : undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    async deleteQaQuestion(questionId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/qa/questions/${enc(questionId)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    async deleteQaAnswer(answerId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/qa/answers/${enc(answerId)}`, {
+        method: 'DELETE',
+      })
+    },
     listQuestions(
       query: { status?: 'open' | 'resolved' | 'closed' | ''; sort?: 'latest' | 'hot' | 'bounty'; page?: number; pageSize?: number } = {},
       signal?: AbortSignal,
@@ -495,7 +644,22 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Wiki (5 + read helpers) ---
+    // --- Wiki (6 + read helpers) ---
+    listAdminWikiProposals(
+      query: { status?: 'all' | 'pending' | 'approved' | 'rejected' | 'withdrawn' | ''; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<WikiProposalSummary>> {
+      return client.requestList<WikiProposalSummary>('/api/v1/admin/wiki/proposals', {
+        query: {
+          status: query.status || undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
     listWikiEntries(
       query: { q?: string; category?: string; locked?: boolean; page?: number; pageSize?: number } = {},
       signal?: AbortSignal,
@@ -582,6 +746,70 @@ export function createCommunityApi(client: DokiDokiClient) {
       )
     },
 
+    // --- Co-Create Governance (6) ---
+    listAdminCocreatePolls(
+      query: { status?: 'all' | 'open' | 'closed' | ''; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<CocreatePoll>> {
+      return client.requestList<CocreatePoll>('/api/v1/admin/cocreate/polls', {
+        query: {
+          status: query.status && query.status !== 'all' ? query.status : undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    async deleteAdminCocreatePoll(pollId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/cocreate/polls/${enc(pollId)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    listAdminCocreateDebates(
+      query: { status?: 'all' | 'open' | 'closed' | 'settled' | ''; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<CocreateDebate>> {
+      return client.requestList<CocreateDebate>('/api/v1/admin/cocreate/debates', {
+        query: {
+          status: query.status && query.status !== 'all' ? query.status : undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    async deleteAdminCocreateDebate(debateId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/cocreate/debates/${enc(debateId)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    listAdminCocreateForms(
+      query: { status?: 'all' | 'open' | 'closed' | ''; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<CocreateForm>> {
+      return client.requestList<CocreateForm>('/api/v1/admin/cocreate/forms', {
+        query: {
+          status: query.status && query.status !== 'all' ? query.status : undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    async deleteAdminCocreateForm(formId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/cocreate/forms/${enc(formId)}`, {
+        method: 'DELETE',
+      })
+    },
+
     // =========================================================================
     // Page 2: Discovery, Circles & Structure (15 admin endpoints + read helpers)
     // =========================================================================
@@ -648,6 +876,30 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
+    listAdminDiscoveryItems(
+      query: {
+        kind?: DiscoveryKind | ''
+        partition?: string
+        status?: 'all' | 'active' | 'hidden' | 'archived' | ''
+        q?: string
+        page?: number
+        pageSize?: number
+      } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<DiscoveryItem>> {
+      return client.requestList<DiscoveryItem>('/api/v1/admin/discovery/items', {
+        query: {
+          kind: query.kind || undefined,
+          partition: query.partition?.trim() || undefined,
+          status: query.status || undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
     upsertDiscoveryItem(body: DiscoveryUpsertItemRequest): Promise<DiscoveryItem> {
       return client.requestData<DiscoveryItem>('/api/v1/admin/discovery/items/upsert', {
         method: 'POST',
@@ -655,7 +907,13 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Feed Groups (3) ---
+    async deleteDiscoveryItem(kind: DiscoveryItem['kind'], targetId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/discovery/items/${enc(kind)}/${enc(targetId)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    // --- Feed Groups (4) ---
     listPendingFeedGroups(query: CommunityPageQuery = {}, signal?: AbortSignal): Promise<NormalizedPage<FeedGroupsGroup>> {
       return client.requestList<FeedGroupsGroup>('/api/v1/admin/feed-groups/pending', {
         query: { page: query.page, pageSize: query.pageSize },
@@ -669,13 +927,42 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
+    rejectFeedGroup(groupId: string, body?: FeedGroupsAdminRejectRequest): Promise<FeedGroupsGroup> {
+      return client.requestData<FeedGroupsGroup>(`/api/v1/admin/feed-groups/${enc(groupId)}/reject`, {
+        method: 'POST',
+        body: body && Object.keys(body).length > 0 ? body : undefined,
+      })
+    },
+
     async deleteFeedGroup(groupId: string): Promise<void> {
       await client.request<void>(`/api/v1/admin/feed-groups/${enc(groupId)}`, {
         method: 'DELETE',
       })
     },
 
-    // --- Circles (3 + 1 public detail helper) ---
+    // --- Circles (5 + 1 public detail helper) ---
+    listAdminCircles(
+      query: {
+        status?: 'all' | 'pending' | 'active' | 'frozen' | 'rejected' | 'archived' | ''
+        category?: string
+        q?: string
+        page?: number
+        pageSize?: number
+      } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<CirclesSummary>> {
+      return client.requestList<CirclesSummary>('/api/v1/admin/circles', {
+        query: {
+          status: query.status || undefined,
+          category: query.category?.trim() || undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
     listPendingCircles(query: CommunityPageQuery = {}, signal?: AbortSignal): Promise<NormalizedPage<CirclesSummary>> {
       return client.requestList<CirclesSummary>('/api/v1/admin/circles/pending', {
         query: { page: query.page, pageSize: query.pageSize },
@@ -685,6 +972,13 @@ export function createCommunityApi(client: DokiDokiClient) {
 
     getCircleDetail(circleId: string, signal?: AbortSignal): Promise<CirclesDetail> {
       return client.requestData<CirclesDetail>(`/api/v1/circles/${enc(circleId)}`, { signal })
+    },
+
+    updateAdminCircle(circleId: string, body: CirclesAdminUpdateRequest): Promise<CirclesSummary> {
+      return client.requestData<CirclesSummary>(`/api/v1/admin/circles/${enc(circleId)}`, {
+        method: 'PATCH',
+        body,
+      })
     },
 
     approveCircle(circleId: string): Promise<CirclesSummary> {
@@ -700,7 +994,7 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Topics Hosts (2 + 2 read helpers) ---
+    // --- Topics Hosts & Governance (2 + helpers) ---
     listTopics(
       query: { q?: string; category?: string; sort?: 'hot' | 'works' | 'latest'; page?: number; pageSize?: number } = {},
       signal?: AbortSignal,
@@ -721,6 +1015,42 @@ export function createCommunityApi(client: DokiDokiClient) {
       return client.requestData<TopicsDetail>(`/api/v1/topics/${enc(topicRef)}`, { signal })
     },
 
+    updateTopic(topicRef: string, body: TopicsUpdateRequest): Promise<TopicsDetail> {
+      return client.requestData<TopicsDetail>(`/api/v1/topics/${enc(topicRef)}`, {
+        method: 'PATCH',
+        body,
+      })
+    },
+
+    listTopicTimeline(
+      topicRef: string,
+      query: { order?: 'desc' | 'asc'; stageTag?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<TopicsTimelineEvent>> {
+      return client.requestList<TopicsTimelineEvent>(`/api/v1/topics/${enc(topicRef)}/timeline`, {
+        query: {
+          order: query.order,
+          stageTag: query.stageTag?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    createTopicTimelineEvent(topicRef: string, body: TopicsCreateTimelineEventRequest): Promise<TopicsTimelineEvent> {
+      return client.requestData<TopicsTimelineEvent>(`/api/v1/topics/${enc(topicRef)}/timeline`, {
+        method: 'POST',
+        body,
+      })
+    },
+
+    async deleteTopicTimelineEvent(topicRef: string, eventId: string): Promise<void> {
+      await client.request<void>(`/api/v1/topics/${enc(topicRef)}/timeline/${enc(eventId)}`, {
+        method: 'DELETE',
+      })
+    },
+
     assignTopicHost(topicRef: string, uid: number): Promise<TopicsDetail> {
       return client.requestData<TopicsDetail>(`/api/v1/admin/topics/${enc(topicRef)}/hosts/${uid}`, {
         method: 'PUT',
@@ -734,13 +1064,21 @@ export function createCommunityApi(client: DokiDokiClient) {
     },
 
     // =========================================================================
-    // Page 3: Search, Translation & Broadcasts (9 admin endpoints + 1 helper)
+    // Page 3: Search, Translation & Broadcasts (15 admin endpoints + helpers)
     // =========================================================================
 
-    // --- Search Ops (6 + 1 hot board read helper) ---
-    syncSearchSchema(): Promise<SearchSchemaSyncResponse> {
+    // --- Search Ops (10 + sandbox helpers) ---
+    getSearchStats(signal?: AbortSignal): Promise<SearchAdminStatsResponse> {
+      return client.requestData<SearchAdminStatsResponse>('/api/v1/admin/search/stats', { signal })
+    },
+
+    syncSearchSchema(opts: { reindex?: boolean; kind?: string } = {}): Promise<SearchSchemaSyncResponse> {
       return client.requestData<SearchSchemaSyncResponse>('/api/v1/admin/search/schema/sync', {
         method: 'POST',
+        query: {
+          reindex: opts.reindex ? 'true' : undefined,
+          kind: opts.kind?.trim() || undefined,
+        },
       })
     },
 
@@ -752,6 +1090,13 @@ export function createCommunityApi(client: DokiDokiClient) {
       return client.requestData<SearchSynonymsResponse>('/api/v1/admin/search/synonyms', {
         method: 'PUT',
         body: { groups },
+      })
+    },
+
+    listAdminHotTerms(limit = 100, signal?: AbortSignal): Promise<SearchHotBoardResponse> {
+      return client.requestData<SearchHotBoardResponse>('/api/v1/admin/search/hot-terms', {
+        query: { limit },
+        signal,
       })
     },
 
@@ -769,11 +1114,33 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
+    listAdminSearchDocuments(
+      query: { kind?: SearchDocumentKind | ''; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SearchAdminDocument>> {
+      return client.requestList<SearchAdminDocument>('/api/v1/admin/search/documents', {
+        query: {
+          kind: query.kind || undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
     upsertSearchDocument(body: SearchUpsertDocumentRequest): Promise<SearchUpsertDocumentResponse> {
       return client.requestData<SearchUpsertDocumentResponse>('/api/v1/admin/search/documents/upsert', {
         method: 'POST',
         body,
       })
+    },
+
+    reindexSearchDocument(kind: SearchDocumentKind, id: string): Promise<SearchUpsertDocumentResponse> {
+      return client.requestData<SearchUpsertDocumentResponse>(
+        `/api/v1/admin/search/documents/${enc(kind)}/${enc(id)}/reindex`,
+        { method: 'POST' },
+      )
     },
 
     async deleteSearchDocument(kind: SearchDocumentKind, id: string): Promise<void> {
@@ -782,7 +1149,57 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Translation Cache (2) ---
+    searchFederated(
+      query: {
+        q?: string
+        type?: string
+        partition?: string
+        sort?: 'relevance' | 'views' | 'latest' | 'danmaku' | 'favorites'
+        page?: number
+        pageSize?: number
+      } = {},
+      signal?: AbortSignal,
+    ): Promise<SearchResponse> {
+      return client.requestData<SearchResponse>('/api/v1/search', {
+        query: {
+          q: query.q?.trim() || undefined,
+          type: query.type?.trim() || undefined,
+          partition: query.partition?.trim() || undefined,
+          sort: query.sort,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    searchSemantic(body: SearchSemanticRequest, signal?: AbortSignal): Promise<SearchSemanticResponse> {
+      return client.requestData<SearchSemanticResponse>('/api/v1/search/semantic', {
+        method: 'POST',
+        body,
+        signal,
+      })
+    },
+
+    searchSuggest(q: string, limit = 10, signal?: AbortSignal): Promise<SearchSuggestResponse> {
+      return client.requestData<SearchSuggestResponse>('/api/v1/search/suggest', {
+        query: { q: q.trim(), limit },
+        signal,
+      })
+    },
+
+    // --- Translation Cache (2 + helpers) ---
+    getTranslationLanguages(signal?: AbortSignal): Promise<TranslationLanguagesResponse> {
+      return client.requestData<TranslationLanguagesResponse>('/api/v1/translate/languages', { signal })
+    },
+
+    translateText(body: TranslationTranslateRequest): Promise<TranslationTranslateResponse> {
+      return client.requestData<TranslationTranslateResponse>('/api/v1/translate', {
+        method: 'POST',
+        body,
+      })
+    },
+
     getTranslationCacheStats(signal?: AbortSignal): Promise<TranslationCacheStatsResponse> {
       return client.requestData<TranslationCacheStatsResponse>('/api/v1/admin/translate/cache/stats', { signal })
     },
@@ -794,7 +1211,17 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- System Notifications Broadcast (1) ---
+    // --- System Notifications Broadcast (3) ---
+    listSystemNotifications(
+      query: CommunityPageQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<NotificationsSystemBroadcast>> {
+      return client.requestList<NotificationsSystemBroadcast>('/api/v1/admin/notifications/system', {
+        query: { page: query.page, pageSize: query.pageSize },
+        signal,
+      })
+    },
+
     sendSystemNotification(
       body: NotificationsAdminSendSystemNoticeRequest,
     ): Promise<NotificationsAdminSendSystemNoticeData> {
@@ -802,6 +1229,13 @@ export function createCommunityApi(client: DokiDokiClient) {
         method: 'POST',
         body,
       })
+    },
+
+    recallSystemNotification(broadcastId: string): Promise<NotificationsSystemBroadcast> {
+      return client.requestData<NotificationsSystemBroadcast>(
+        `/api/v1/admin/notifications/system/${enc(broadcastId)}`,
+        { method: 'DELETE' },
+      )
     },
 
     // =========================================================================
@@ -875,7 +1309,11 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Growth EXP Adjust & Annual Report (2) + Reactions Coins Grant (1) ---
+    // --- Growth EXP Adjust & Annual Report (2 + helper) + Reactions Coins (2) ---
+    getUserGrowthLevel(uid: number, signal?: AbortSignal): Promise<GrowthPublicLevelData> {
+      return client.requestData<GrowthPublicLevelData>(`/api/v1/users/${uid}/level`, { signal })
+    },
+
     adjustUserExp(uid: number, body: GrowthAdminAdjustExpRequest): Promise<GrowthAdminAdjustExpData> {
       return client.requestData<GrowthAdminAdjustExpData>(`/api/v1/admin/users/${uid}/exp/adjust`, {
         method: 'POST',
@@ -893,6 +1331,10 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
+    getAdminUserCoinWallet(uid: number, signal?: AbortSignal): Promise<ReactionsCoinWallet> {
+      return client.requestData<ReactionsCoinWallet>(`/api/v1/admin/users/${uid}/coins/wallet`, { signal })
+    },
+
     grantUserCoins(uid: number, body: ReactionsAdminGrantCoinsRequest): Promise<ReactionsAdminGrantCoinsData> {
       return client.requestData<ReactionsAdminGrantCoinsData>(`/api/v1/admin/users/${uid}/coins/grant`, {
         method: 'POST',
@@ -900,7 +1342,7 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Vanity IDs (6) ---
+    // --- Vanity IDs (9 + handle lookup helper) ---
     listVanitySkipRules(kind?: VanityKind | '', signal?: AbortSignal): Promise<VanitySkipRule[]> {
       return client.requestData<VanitySkipRule[]>('/api/v1/admin/vanity/skip-rules', {
         query: { kind: kind || undefined },
@@ -944,6 +1386,21 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
+    listVanityVouchers(
+      query: { status?: 'all' | 'active' | 'redeemed' | 'revoked' | ''; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<VanityVoucher>> {
+      return client.requestList<VanityVoucher>('/api/v1/admin/vanity/vouchers', {
+        query: {
+          status: query.status || undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
     issueVanityVoucher(body: VanityIssueVoucherRequest): Promise<VanityVoucher> {
       return client.requestData<VanityVoucher>('/api/v1/admin/vanity/vouchers', {
         method: 'POST',
@@ -951,7 +1408,27 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Playgrounds: Achievements (4 + 1 public catalog read), Airdrops (4), Festival Themes (4) ---
+    revokeVanityVoucher(code: string): Promise<VanityVoucher> {
+      return client.requestData<VanityVoucher>(`/api/v1/admin/vanity/vouchers/${enc(code)}/revoke`, {
+        method: 'POST',
+      })
+    },
+
+    resolveVanityHandle(handle: string, signal?: AbortSignal): Promise<VanityHandleProfile> {
+      return client.requestData<VanityHandleProfile>(`/api/v1/handles/${enc(handle.replace(/^@+/, ''))}`, { signal })
+    },
+
+    async releaseVanityHandle(handle: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/vanity/handles/${enc(handle.replace(/^@+/, ''))}`, {
+        method: 'DELETE',
+      })
+    },
+
+    // --- Playgrounds: Achievements (5), Raffles (1 + draw helper), Time Capsules (2), Airdrops (4), Festival Themes (4) ---
+    listAdminAchievements(signal?: AbortSignal): Promise<PlaygroundsAchievementCatalog[]> {
+      return client.requestData<PlaygroundsAchievementCatalog[]>('/api/v1/admin/achievements', { signal })
+    },
+
     listPublicAchievements(signal?: AbortSignal): Promise<PlaygroundsAchievementCatalog[]> {
       return client.requestData<PlaygroundsAchievementCatalog[]>('/api/v1/achievements', { signal })
     },
@@ -991,6 +1468,48 @@ export function createCommunityApi(client: DokiDokiClient) {
           body: body && Object.keys(body).length > 0 ? body : undefined,
         },
       )
+    },
+
+    listAdminRaffles(
+      query: { status?: 'all' | 'open' | 'drawn' | 'canceled' | ''; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<PlaygroundsFloorRaffle>> {
+      return client.requestList<PlaygroundsFloorRaffle>('/api/v1/admin/raffles', {
+        query: {
+          status: query.status || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    drawFloorRaffle(raffleId: string, body?: PlaygroundsDrawRaffleRequest): Promise<PlaygroundsFloorRaffle> {
+      return client.requestData<PlaygroundsFloorRaffle>(`/api/v1/raffles/${enc(raffleId)}/draw`, {
+        method: 'POST',
+        body: body && Object.keys(body).length > 0 ? body : undefined,
+      })
+    },
+
+    listAdminTimeCapsules(
+      query: { visibility?: 'all' | 'public' | 'private' | ''; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<PlaygroundsTimeCapsule>> {
+      return client.requestList<PlaygroundsTimeCapsule>('/api/v1/admin/time-capsules', {
+        query: {
+          visibility: query.visibility || undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    async deleteAdminTimeCapsule(capsuleId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/time-capsules/${enc(capsuleId)}`, {
+        method: 'DELETE',
+      })
     },
 
     listAirdrops(signal?: AbortSignal): Promise<PlaygroundsAirdropAdmin[]> {
@@ -1045,10 +1564,10 @@ export function createCommunityApi(client: DokiDokiClient) {
     },
 
     // =========================================================================
-    // Page 5: Open Platform & Federation (8 admin endpoints)
+    // Page 5: Open Platform & Federation (14 admin endpoints)
     // =========================================================================
 
-    // --- Open Platform Bots & Feeds (5) ---
+    // --- Open Platform Bots, Webhooks & Feeds (9) ---
     listAdminBots(signal?: AbortSignal): Promise<OpenPlatformBotListResponse> {
       return client.requestData<OpenPlatformBotListResponse>('/api/v1/admin/bots', { signal })
     },
@@ -1073,6 +1592,45 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
+    listAdminWebhooks(
+      query: { ownerType?: 'all' | 'creator' | 'circle' | ''; enabled?: boolean; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<OpenPlatformAdminWebhook>> {
+      return client.requestList<OpenPlatformAdminWebhook>('/api/v1/admin/webhooks', {
+        query: {
+          ownerType: query.ownerType || undefined,
+          enabled: query.enabled === undefined ? undefined : String(query.enabled),
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    patchAdminWebhook(webhookId: string, body: OpenPlatformAdminPatchWebhookRequest): Promise<OpenPlatformWebhook> {
+      return client.requestData<OpenPlatformWebhook>(`/api/v1/admin/webhooks/${enc(webhookId)}`, {
+        method: 'PATCH',
+        body,
+      })
+    },
+
+    listAdminFeedItems(
+      query: { scope?: 'all' | OpenPlatformFeedScope | ''; scopeRef?: string; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<OpenPlatformFeedItem>> {
+      return client.requestList<OpenPlatformFeedItem>('/api/v1/admin/feeds/items', {
+        query: {
+          scope: query.scope || undefined,
+          scopeRef: query.scopeRef?.trim() || undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
     seedFeedItem(body: OpenPlatformSeedFeedItemRequest): Promise<OpenPlatformSeedFeedItemResponse> {
       return client.requestData<OpenPlatformSeedFeedItemResponse>('/api/v1/admin/feeds/items', {
         method: 'POST',
@@ -1080,7 +1638,13 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- ActivityPub Federation Domains (3) ---
+    async deleteAdminFeedItem(itemId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/feeds/items/${enc(itemId)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    // --- ActivityPub Federation Domains & Actors (5) ---
     listFederationDomains(signal?: AbortSignal): Promise<FederationDomainPolicyListResponse> {
       return client.requestData<FederationDomainPolicyListResponse>('/api/v1/admin/federation/domains', { signal })
     },
@@ -1098,6 +1662,27 @@ export function createCommunityApi(client: DokiDokiClient) {
     async deleteFederationDomain(domain: string): Promise<void> {
       await client.request<void>(`/api/v1/admin/federation/domains/${enc(domain)}`, {
         method: 'DELETE',
+      })
+    },
+
+    listAdminFederationActors(
+      query: { enabled?: boolean; q?: string; page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<FederationAdminActor>> {
+      return client.requestList<FederationAdminActor>('/api/v1/admin/federation/actors', {
+        query: {
+          enabled: query.enabled === undefined ? undefined : String(query.enabled),
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    disableAdminFederationActor(handle: string): Promise<FederationAdminActor> {
+      return client.requestData<FederationAdminActor>(`/api/v1/admin/federation/actors/${enc(handle)}/disable`, {
+        method: 'POST',
       })
     },
   }

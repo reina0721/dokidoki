@@ -44,6 +44,7 @@ const (
 var (
 	actionAdminApprove     = audit.Define("visualworks.admin.approve")
 	actionAdminReject      = audit.Define("visualworks.admin.reject")
+	actionAdminDelete      = audit.Define("visualworks.admin.delete")
 	actionOriginalDownload = audit.Define("visualworks.original.download")
 )
 
@@ -189,6 +190,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/admin/visual-works", Permission: permAdminModerate, Handle: h.Guard.RequirePermission(permAdminModerate, h.adminListWorks)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/visual-works/{workId}/approve", Permission: permAdminModerate, Handle: h.Guard.RequirePermission(permAdminModerate, h.adminApproveWork)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/visual-works/{workId}/reject", Permission: permAdminModerate, Handle: h.Guard.RequirePermission(permAdminModerate, h.adminRejectWork)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/visual-works/{workId}", Permission: permAdminModerate, Handle: h.Guard.RequirePermission(permAdminModerate, h.adminDeleteWork)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "visualworks"

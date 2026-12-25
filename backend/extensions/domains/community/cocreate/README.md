@@ -38,6 +38,12 @@
 | `DELETE /api/v1/remixes/{workKind}/{workId}` | `RequireSession`（仅关联作者或版主/管理员；Cookie 写校验 `Origin`） | 幂等移除 · 写审计 | 解除作品父子关联并同步扣减父节点 `childCount` |
 | `GET /api/v1/remixes/{workKind}/{workId}/lineage` | `Optional` | 只读 | 获取祖先链、当前节点与直属子节点列表，默认经 `content.embed-lookup@1` 水合作品卡片 |
 | `GET /api/v1/remixes/{workKind}/{workId}/tree` | `Optional` | 只读 | 按 `maxDepth` 与 `maxNodes` 上限执行有界 BFS 返回二创子树 |
+| `GET /api/v1/admin/cocreate/polls` | `RequirePermission`（`admin.moderation.cases.review`） | 只读 · `no-store` | 管理端按状态、创建者与关键词检索全量投票 |
+| `DELETE /api/v1/admin/cocreate/polls/{pollId}` | `RequirePermission`（`admin.moderation.cases.review`） | 非幂等 · 写审计 | 管理端强制删除违规投票并清理关联选票与选项图片引用 |
+| `GET /api/v1/admin/cocreate/debates` | `RequirePermission`（`admin.moderation.cases.review`） | 只读 · `no-store` | 管理端按状态、创建者与关键词检索全量红蓝辩论 |
+| `DELETE /api/v1/admin/cocreate/debates/{debateId}` | `RequirePermission`（`admin.moderation.cases.review`） | 非幂等 · 写审计 | 管理端强制删除违规辩论并清理立场、短评与弹幕 |
+| `GET /api/v1/admin/cocreate/forms` | `RequirePermission`（`admin.moderation.cases.review`） | 只读 · `no-store` | 管理端按类型、状态、创建者与关键词检索全量问卷与报名表 |
+| `DELETE /api/v1/admin/cocreate/forms/{formId}` | `RequirePermission`（`admin.moderation.cases.review`） | 非幂等 · 写审计 | 管理端强制删除违规表单并清理提交记录与导出任务 |
 
 ## 能力详解与调用示例
 

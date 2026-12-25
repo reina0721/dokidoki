@@ -37,9 +37,11 @@ export {
 export {
   cancelHighSecPrompt,
   getActiveHighSecNonce,
+  initHighSecSyncListener,
   lockHighSec,
   onHighSecElevated,
   promptHighSecElevation,
+  reconcileOrPromptHighSecElevation,
   refreshHighSecStatus,
   submitHighSecElevation,
   useHighSec,

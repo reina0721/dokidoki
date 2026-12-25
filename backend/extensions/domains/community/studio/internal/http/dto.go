@@ -786,6 +786,10 @@ type ResolveDMCAClaimRequest struct {
 	Note   string `json:"note,omitempty"`
 }
 
+type UpdateCollisionAlertRequest struct {
+	Status string `json:"status"`
+}
+
 type DMCAClaimDTO struct {
 	ClaimID          string   `json:"claimId"`
 	ClaimantUID      int64    `json:"claimantUid"`

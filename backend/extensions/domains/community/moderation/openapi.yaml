@@ -284,6 +284,12 @@ paths:
           schema:
             type: integer
             minimum: 0
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
         - name: sort
           in: query
           required: false
@@ -438,6 +444,54 @@ paths:
         "409":
           $ref: '#/components/responses/Error'
         "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/moderation/cases/{caseId}/reopen:
+    post:
+      operationId: moderationAdminReopenCase
+      tags: [community, moderation, admin]
+      summary: Reopen a resolved or dismissed moderation case back to open status for re-adjudication
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationReopenCaseRequest'
+      responses:
+        "200":
+          description: Reopened moderation case
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCase'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
           $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'
@@ -1007,6 +1061,49 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/users/{uid}/governance:
+    get:
+      operationId: moderationAdminGetUserGovernance
+      tags: [community, moderation, admin]
+      summary: Inspect aggregated credit score status, recent ledger, formal penalties, and capability restrictions for a user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: accountId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User governance overview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationUserGovernanceSummary'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/credit-score/adjust:
     post:
       operationId: moderationAdminAdjustUserCreditScore
@@ -1372,6 +1469,58 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/jury/cases:
+    get:
+      operationId: moderationAdminListJuryCases
+      tags: [community, moderation, jury, admin]
+      summary: List persisted Discipline Jury cases with vote breakdowns for admin oversight
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, open, settled]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated Discipline Jury cases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationJuryCaseAdmin'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
       operationId: moderationAdminCreateJuryCase
       tags: [community, moderation, jury, admin]
@@ -1396,6 +1545,52 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/ModerationJuryCasePublic'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/jury/cases/{juryCaseId}/override:
+    post:
+      operationId: moderationAdminOverrideJuryCase
+      tags: [community, moderation, jury, admin]
+      summary: Administratively settle or override a Discipline Jury case verdict
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: juryCaseId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationOverrideJuryCaseRequest'
+      responses:
+        "200":
+          description: Updated Discipline Jury case
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationJuryCaseAdmin'
         "400":
           $ref: '#/components/responses/Error'
         "401":
@@ -1565,6 +1760,117 @@ paths:
                     items:
                       $ref: '#/components/schemas/ModerationCommunityNote'
         "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/community-notes:
+    get:
+      operationId: moderationAdminListCommunityNotes
+      tags: [community, moderation, community-notes, admin]
+      summary: List Community Notes globally across targets for admin oversight
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, needs_more_ratings, helpful, not_helpful]
+        - name: targetType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated Community Notes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationCommunityNote'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/community-notes/{noteId}:
+    patch:
+      operationId: moderationAdminOverrideCommunityNote
+      tags: [community, moderation, community-notes, admin]
+      summary: Override a Community Note publication status administratively
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: noteId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationOverrideCommunityNoteRequest'
+      responses:
+        "200":
+          description: Updated Community Note
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCommunityNote'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
           $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'
@@ -2372,6 +2678,8 @@ components:
           type: string
         penaltyId:
           type: string
+        caseId:
+          type: string
         accountId:
           type: string
         uid:
@@ -2390,6 +2698,10 @@ components:
           type: string
         resolutionNote:
           type: string
+        penalty:
+          $ref: '#/components/schemas/ModerationPenaltyNotice'
+        caseSnapshot:
+          $ref: '#/components/schemas/ModerationSnapshot'
         createdAt:
           type: integer
           format: int64
@@ -2709,3 +3021,104 @@ components:
           enum: [helpful, somewhat_helpful, not_helpful]
         note:
           $ref: '#/components/schemas/ModerationCommunityNote'
+
+    ModerationReopenCaseRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 512
+
+    ModerationUserGovernanceSummary:
+      type: object
+      required: [accountId, uid, creditScore, creditLedger, penalties, restrictions]
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        creditScore:
+          $ref: '#/components/schemas/ModerationCreditScoreStatus'
+        creditLedger:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationCreditLedgerEntry'
+        penalties:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationPenaltyNotice'
+        restrictions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationCapabilityRestriction'
+
+    ModerationJuryCaseAdmin:
+      type: object
+      required: [juryCaseId, targetType, targetId, reasonCategory, scrubbedBody, status, violationVotes, noViolationVotes, abstainVotes, totalVotes, createdAt]
+      properties:
+        juryCaseId:
+          type: string
+        sourceCaseId:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        subjectAccountId:
+          type: string
+        reasonCategory:
+          type: string
+        scrubbedTitle:
+          type: string
+        scrubbedBody:
+          type: string
+        scrubbedContext:
+          type: string
+        status:
+          type: string
+          enum: [open, settled]
+        finalVerdict:
+          type: string
+          enum: [violation, no_violation, inconclusive]
+        violationVotes:
+          type: integer
+        noViolationVotes:
+          type: integer
+        abstainVotes:
+          type: integer
+        totalVotes:
+          type: integer
+        createdBy:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        settledAt:
+          type: integer
+          format: int64
+
+    ModerationOverrideJuryCaseRequest:
+      type: object
+      required: [verdict]
+      additionalProperties: false
+      properties:
+        verdict:
+          type: string
+          enum: [violation, no_violation, inconclusive]
+        note:
+          type: string
+          maxLength: 512
+
+    ModerationOverrideCommunityNoteRequest:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [needs_more_ratings, helpful, not_helpful]
+        reason:
+          type: string
+          maxLength: 512

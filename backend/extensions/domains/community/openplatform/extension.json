@@ -269,6 +269,8 @@
             "GET /api/v1/circles/{circleId}/webhooks",
             "POST /api/v1/circles/{circleId}/webhooks",
             "DELETE /api/v1/circles/{circleId}/webhooks/{webhookId}",
+            "GET /api/v1/admin/webhooks",
+            "PATCH /api/v1/admin/webhooks/{webhookId}",
             "GET /api/v1/admin/bots",
             "POST /api/v1/admin/bots",
             "PATCH /api/v1/admin/bots/{botId}",
@@ -279,7 +281,9 @@
             "GET /api/v1/feeds/anthologies/{anthologyId}/{format}",
             "GET /api/v1/feeds/circles/{circleId}/{format}",
             "GET /api/v1/feeds/tags/{tagId}/{format}",
-            "POST /api/v1/admin/feeds/items"
+            "GET /api/v1/admin/feeds/items",
+            "POST /api/v1/admin/feeds/items",
+            "DELETE /api/v1/admin/feeds/items/{itemId}"
           ],
           "to": "in.Routes"
         }

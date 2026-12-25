@@ -36,6 +36,12 @@ func normalizePagination(page, pageSize int) (int, int, int64) {
 
 func buildQueryFilter(filter audit.QueryFilter) datastore.Filter {
 	var preds []datastore.Filter
+	if id := strings.TrimSpace(filter.ID); id != "" {
+		preds = append(preds, datastore.Eq("eventId", id))
+	}
+	if corrID := strings.TrimSpace(filter.CorrelationID); corrID != "" {
+		preds = append(preds, datastore.Eq("correlationId", corrID))
+	}
 	if action := strings.TrimSpace(filter.Action); action != "" {
 		preds = append(preds, datastore.Eq("action", action))
 	}

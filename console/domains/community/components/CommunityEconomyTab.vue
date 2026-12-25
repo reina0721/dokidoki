@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast } from '~/platform/data'
+import { AdminUserPicker, reportApiErrorToast, type PickedAdminUser } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
@@ -8,12 +8,15 @@ import {
   DkConfirmDangerDialog,
   DkField,
   DkGrid,
+  DkKeyValue,
   DkSection,
   DkStack,
   DkText,
   DkTonalRow,
   useToast,
+  type DkKeyValueItem,
 } from '~/ui'
+import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import type {
   GrowthAdminAdjustExpData,
@@ -36,18 +39,83 @@ const confirming = computed({
 })
 const canGrowth = computed(() => can({ allOf: ['admin.growth.manage'] }))
 const canGrantCoins = computed(() => can({ allOf: ['admin.users.write'] }))
+const canReadUsers = computed(() => can({ allOf: ['admin.users.read'] }))
 
-// 1. Adjust User EXP (POST /api/v1/admin/users/{uid}/exp/adjust)
-const expForm = reactive({ uid: '', delta: '100', reason: '' })
+// ---------------------------------------------------------------------------
+// 1. Target User Economy Inspector (AdminUserPicker + Live Level/EXP + Coin Wallet)
+// ---------------------------------------------------------------------------
+
+const selectedUid = ref<number | null>(null)
+const selectedUser = ref<PickedAdminUser | null>(null)
+
+const levelQ = useQuery({
+  queryKey: computed(() => ['community', 'economy', 'user-level', selectedUid.value ?? 0]),
+  enabled: () => Boolean(selectedUid.value && selectedUid.value > 0),
+  queryFn: ({ signal }) => api.getUserGrowthLevel(selectedUid.value!, signal),
+})
+
+const walletQ = useQuery({
+  queryKey: computed(() => ['community', 'economy', 'user-wallet', selectedUid.value ?? 0]),
+  enabled: () => Boolean(selectedUid.value && selectedUid.value > 0 && canReadUsers.value),
+  queryFn: ({ signal }) => api.getAdminUserCoinWallet(selectedUid.value!, signal),
+})
+
+const userSnapshotItems = computed<DkKeyValueItem[]>(() => {
+  const items: DkKeyValueItem[] = []
+  if (levelQ.data.value) {
+    items.push(
+      { key: 'level', label: t('community.economy.snapshotLevel'), value: `LV${levelQ.data.value.level}`, tabular: true },
+      { key: 'exp', label: t('community.economy.snapshotExp'), value: formatNumber(levelQ.data.value.totalExp), tabular: true },
+      {
+        key: 'member',
+        label: t('community.economy.snapshotMembership'),
+        value: levelQ.data.value.isFormalMember
+          ? t('community.economy.formalMember')
+          : t('community.economy.registeredMember'),
+      },
+    )
+  }
+  if (walletQ.data.value) {
+    items.push(
+      { key: 'coins', label: t('community.economy.snapshotCoins'), value: formatNumber(walletQ.data.value.balance), tabular: true },
+      {
+        key: 'earnedSpent',
+        label: t('community.economy.snapshotEarnedSpent'),
+        value: `${formatNumber(walletQ.data.value.totalEarned)} / ${formatNumber(walletQ.data.value.totalSpent)}`,
+        tabular: true,
+      },
+      {
+        key: 'dailyGrant',
+        label: t('community.economy.snapshotDailyGrant'),
+        value: walletQ.data.value.dailyGrantClaimedToday
+          ? t('community.economy.claimedToday')
+          : t('community.economy.unclaimedToday'),
+      },
+    )
+  }
+  return items
+})
+
+function refreshUserSnapshot() {
+  if (!selectedUid.value) return
+  void levelQ.refetch()
+  if (canReadUsers.value) void walletQ.refetch()
+}
+
+// ---------------------------------------------------------------------------
+// 2. Adjust User EXP (POST /api/v1/admin/users/{uid}/exp/adjust)
+// ---------------------------------------------------------------------------
+
+const expForm = reactive({ delta: '100', reason: '' })
 const expSubmitting = ref(false)
 const lastExpResult = ref<GrowthAdminAdjustExpData | null>(null)
 
 async function submitExpAdjust(confirmed = false) {
   if (!canGrowth.value || expSubmitting.value) return
-  const uid = Number(expForm.uid.trim())
+  const uid = selectedUid.value
   const delta = Number(expForm.delta.trim())
-  if (!Number.isSafeInteger(uid) || uid <= 0) {
-    toast.warning(t('community.common.invalidUid'))
+  if (!uid || !Number.isSafeInteger(uid) || uid <= 0) {
+    toast.warning(t('community.economy.selectUserFirst'))
     return
   }
   if (!Number.isSafeInteger(delta) || delta === 0 || delta < -1000000 || delta > 1000000) {
@@ -67,6 +135,7 @@ async function submitExpAdjust(confirmed = false) {
     reviewing.value = null
     toast.success(t('community.economy.expSuccess', { uid, delta }))
     expForm.reason = ''
+    refreshUserSnapshot()
   } catch (err) {
     reportApiErrorToast(err, t('community.economy.expFailed'))
   } finally {
@@ -74,17 +143,20 @@ async function submitExpAdjust(confirmed = false) {
   }
 }
 
-// 2. Grant User Coins (POST /api/v1/admin/users/{uid}/coins/grant)
-const coinsForm = reactive({ uid: '', amount: '10', reason: '' })
+// ---------------------------------------------------------------------------
+// 3. Grant User Coins (POST /api/v1/admin/users/{uid}/coins/grant)
+// ---------------------------------------------------------------------------
+
+const coinsForm = reactive({ amount: '10', reason: '' })
 const coinsSubmitting = ref(false)
 const lastCoinsResult = ref<ReactionsAdminGrantCoinsData | null>(null)
 
 async function submitCoinsGrant(confirmed = false) {
   if (!canGrantCoins.value || coinsSubmitting.value) return
-  const uid = Number(coinsForm.uid.trim())
+  const uid = selectedUid.value
   const amount = Number(coinsForm.amount.trim())
-  if (!Number.isSafeInteger(uid) || uid <= 0) {
-    toast.warning(t('community.common.invalidUid'))
+  if (!uid || !Number.isSafeInteger(uid) || uid <= 0) {
+    toast.warning(t('community.economy.selectUserFirst'))
     return
   }
   if (!Number.isSafeInteger(amount) || amount < 1 || amount > 10000) {
@@ -104,6 +176,7 @@ async function submitCoinsGrant(confirmed = false) {
     reviewing.value = null
     toast.success(t('community.economy.coinsSuccess', { uid, amount }))
     coinsForm.reason = ''
+    refreshUserSnapshot()
   } catch (err) {
     reportApiErrorToast(err, t('community.economy.coinsFailed'))
   } finally {
@@ -111,11 +184,13 @@ async function submitCoinsGrant(confirmed = false) {
   }
 }
 
-// 3. Annual Report Batch Job Trigger (POST /api/v1/admin/annual-reports/{year}/generate)
+// ---------------------------------------------------------------------------
+// 4. Annual Report Batch Job Trigger (POST /api/v1/admin/annual-reports/{year}/generate)
+// ---------------------------------------------------------------------------
+
 const reportForm = reactive({
   year: String(new Date().getUTCFullYear()),
-  uid: '',
-  accountId: '',
+  targetUid: null as number | null,
 })
 const reportSubmitting = ref(false)
 const lastReportResult = ref<GrowthEnqueueAnnualReportData | null>(null)
@@ -127,11 +202,6 @@ async function submitAnnualReport(confirmed = false) {
     toast.warning(t('community.economy.invalidYear'))
     return
   }
-  const uid = Number(reportForm.uid.trim())
-  if (reportForm.uid.trim() && (!Number.isSafeInteger(uid) || uid <= 0)) {
-    toast.warning(t('community.common.invalidUid'))
-    return
-  }
   if (!confirmed) {
     reviewing.value = 'report'
     return
@@ -139,8 +209,7 @@ async function submitAnnualReport(confirmed = false) {
   reportSubmitting.value = true
   try {
     lastReportResult.value = await api.generateAnnualReports(year, {
-      uid: Number.isSafeInteger(uid) && uid > 0 ? uid : undefined,
-      accountId: reportForm.accountId.trim() || undefined,
+      uid: reportForm.targetUid && reportForm.targetUid > 0 ? reportForm.targetUid : undefined,
     })
     reviewing.value = null
     toast.success(t('community.economy.reportSuccess', { year }))
@@ -161,10 +230,13 @@ const reviewAction = computed(() =>
   ),
 )
 const reviewSummary = computed(() => {
-  if (reviewing.value === 'exp') return `UID #${expForm.uid} · ${t('community.economy.expDeltaLabel')} ${expForm.delta}`
-  if (reviewing.value === 'coins') return `UID #${coinsForm.uid} · ${t('community.economy.coinsAmountLabel')} ${coinsForm.amount}`
-  const scope = [reportForm.uid && `UID #${reportForm.uid}`, reportForm.accountId.trim()].filter(Boolean).join(' · ')
-  return `${reportForm.year} · ${scope || t('community.economy.allAccounts')}`
+  const userTag = selectedUser.value
+    ? `${selectedUser.value.nickname || selectedUser.value.username} (UID #${selectedUid.value})`
+    : `UID #${selectedUid.value}`
+  if (reviewing.value === 'exp') return `${userTag} · ${t('community.economy.expDeltaLabel')} ${expForm.delta}`
+  if (reviewing.value === 'coins') return `${userTag} · ${t('community.economy.coinsAmountLabel')} ${coinsForm.amount}`
+  const scope = reportForm.targetUid ? `UID #${reportForm.targetUid}` : t('community.economy.allAccounts')
+  return `${reportForm.year} · ${scope}`
 })
 
 function confirmReview() {
@@ -175,97 +247,127 @@ function confirmReview() {
 </script>
 
 <template>
-  <DkGrid min-item-width="290px" gap="lg">
-    <!-- EXP Adjust -->
+  <DkStack gap="lg">
+    <!-- Target User Selection & Live Balance / Level Card -->
     <DkSection
-      v-if="canGrowth"
-      :title="t('community.economy.expTitle')"
-      :description="t('community.economy.expDesc')"
+      :title="t('community.economy.targetUserTitle')"
+      :description="t('community.economy.targetUserDesc')"
     >
-      <DkStack gap="sm">
-        <DkField v-model="expForm.uid" type="number" :label="t('community.common.targetUid')" :required="true" />
-        <DkField v-model="expForm.delta" type="number" :label="t('community.economy.expDeltaLabel')" :required="true" />
-        <DkField v-model="expForm.reason" :label="t('community.common.reason')" :maxlength="200" />
+      <template #actions>
         <DkButton
-          v-if="canGrowth"
-          variant="filled"
+          v-if="selectedUid"
+          variant="tonal"
           size="sm"
-          icon="trending-up"
-          :loading="expSubmitting"
-          :disabled="!expForm.uid.trim()"
-          @click="submitExpAdjust()"
+          icon="refresh"
+          :loading="levelQ.isFetching.value || walletQ.isFetching.value"
+          @click="refreshUserSnapshot"
         >
-          {{ t('community.economy.expSubmitBtn') }}
+          {{ t('community.common.refresh') }}
         </DkButton>
-      </DkStack>
+      </template>
 
-      <DkTonalRow v-if="lastExpResult">
-        <DkText variant="body" tabular>
-          UID #{{ lastExpResult.uid }} · LV{{ lastExpResult.previousLevel }} → LV{{ lastExpResult.level }}
-        </DkText>
-        <DkBadge tone="primary" size="sm">{{ formatNumber(lastExpResult.totalExp) }} EXP</DkBadge>
-      </DkTonalRow>
+      <DkStack gap="md">
+        <AdminUserPicker
+          v-model="selectedUid"
+          :label="t('community.economy.pickTargetUserLabel')"
+          @select="u => { selectedUser = u }"
+        />
+
+        <DkSection v-if="selectedUid && userSnapshotItems.length > 0" surface="low">
+          <DkKeyValue :items="userSnapshotItems" />
+        </DkSection>
+      </DkStack>
     </DkSection>
 
-    <!-- Coins Grant -->
-    <DkSection
-      v-if="canGrantCoins"
-      :title="t('community.economy.coinsTitle')"
-      :description="t('community.economy.coinsDesc')"
-    >
-      <DkStack gap="sm">
-        <DkField v-model="coinsForm.uid" type="number" :label="t('community.common.targetUid')" :required="true" />
-        <DkField v-model="coinsForm.amount" type="number" :label="t('community.economy.coinsAmountLabel')" :required="true" />
-        <DkField v-model="coinsForm.reason" :label="t('community.common.reason')" :maxlength="200" />
-        <DkButton
-          v-if="canGrantCoins"
-          variant="filled"
-          size="sm"
-          icon="coins"
-          :loading="coinsSubmitting"
-          :disabled="!coinsForm.uid.trim()"
-          @click="submitCoinsGrant()"
-        >
-          {{ t('community.economy.coinsSubmitBtn') }}
-        </DkButton>
-      </DkStack>
+    <DkGrid min-item-width="290px" gap="lg">
+      <!-- EXP Adjust -->
+      <DkSection
+        v-if="canGrowth"
+        :title="t('community.economy.expTitle')"
+        :description="t('community.economy.expDesc')"
+      >
+        <DkStack gap="sm">
+          <DkField v-model="expForm.delta" type="number" :label="t('community.economy.expDeltaLabel')" :required="true" />
+          <DkField v-model="expForm.reason" :label="t('community.common.reason')" :maxlength="200" />
+          <DkButton
+            variant="filled"
+            size="sm"
+            icon="trending-up"
+            :loading="expSubmitting"
+            :disabled="!selectedUid"
+            @click="submitExpAdjust()"
+          >
+            {{ t('community.economy.expSubmitBtn') }}
+          </DkButton>
+        </DkStack>
 
-      <DkTonalRow v-if="lastCoinsResult">
-        <DkText variant="body" tabular>
-          UID #{{ lastCoinsResult.uid }} (+{{ formatNumber(lastCoinsResult.amount) }})
-        </DkText>
-        <DkBadge tone="success" size="sm">{{ formatNumber(lastCoinsResult.balance) }}</DkBadge>
-      </DkTonalRow>
-    </DkSection>
+        <DkTonalRow v-if="lastExpResult">
+          <DkText variant="body" tabular>
+            UID #{{ lastExpResult.uid }} · LV{{ lastExpResult.previousLevel }} → LV{{ lastExpResult.level }}
+          </DkText>
+          <DkBadge tone="primary" size="sm">{{ formatNumber(lastExpResult.totalExp) }} EXP</DkBadge>
+        </DkTonalRow>
+      </DkSection>
 
-    <!-- Annual Report Batch Generation -->
-    <DkSection
-      v-if="canGrowth"
-      :title="t('community.economy.reportTitle')"
-      :description="t('community.economy.reportDesc')"
-    >
-      <DkStack gap="sm">
-        <DkField v-model="reportForm.year" type="number" :label="t('community.economy.yearLabel')" :required="true" />
-        <DkField v-model="reportForm.uid" type="number" :label="t('community.economy.optionalUidLabel')" />
-        <DkField v-model="reportForm.accountId" :label="t('community.economy.optionalAccountIdLabel')" />
-        <DkButton
-          v-if="canGrowth"
-          variant="maintenance"
-          size="sm"
-          icon="play"
-          :loading="reportSubmitting"
-          :disabled="!reportForm.year.trim()"
-          @click="submitAnnualReport()"
-        >
-          {{ t('community.economy.reportSubmitBtn') }}
-        </DkButton>
-      </DkStack>
+      <!-- Coins Grant -->
+      <DkSection
+        v-if="canGrantCoins"
+        :title="t('community.economy.coinsTitle')"
+        :description="t('community.economy.coinsDesc')"
+      >
+        <DkStack gap="sm">
+          <DkField v-model="coinsForm.amount" type="number" :label="t('community.economy.coinsAmountLabel')" :required="true" />
+          <DkField v-model="coinsForm.reason" :label="t('community.common.reason')" :maxlength="200" />
+          <DkButton
+            variant="filled"
+            size="sm"
+            icon="coins"
+            :loading="coinsSubmitting"
+            :disabled="!selectedUid"
+            @click="submitCoinsGrant()"
+          >
+            {{ t('community.economy.coinsSubmitBtn') }}
+          </DkButton>
+        </DkStack>
 
-      <DkTonalRow v-if="lastReportResult">
-        <DkText variant="body" tabular>{{ lastReportResult.year }} · {{ lastReportResult.jobId }}</DkText>
-        <DkBadge tone="info" size="sm">{{ te(null, lastReportResult.status) }}</DkBadge>
-      </DkTonalRow>
-    </DkSection>
+        <DkTonalRow v-if="lastCoinsResult">
+          <DkText variant="body" tabular>
+            UID #{{ lastCoinsResult.uid }} (+{{ formatNumber(lastCoinsResult.amount) }})
+          </DkText>
+          <DkBadge tone="success" size="sm">{{ formatNumber(lastCoinsResult.balance) }}</DkBadge>
+        </DkTonalRow>
+      </DkSection>
+
+      <!-- Annual Report Batch Generation -->
+      <DkSection
+        v-if="canGrowth"
+        :title="t('community.economy.reportTitle')"
+        :description="t('community.economy.reportDesc')"
+      >
+        <DkStack gap="sm">
+          <DkField v-model="reportForm.year" type="number" :label="t('community.economy.yearLabel')" :required="true" />
+          <AdminUserPicker
+            v-model="reportForm.targetUid"
+            :label="t('community.economy.optionalUserLabel')"
+          />
+          <DkButton
+            variant="maintenance"
+            size="sm"
+            icon="play"
+            :loading="reportSubmitting"
+            :disabled="!reportForm.year.trim()"
+            @click="submitAnnualReport()"
+          >
+            {{ t('community.economy.reportSubmitBtn') }}
+          </DkButton>
+        </DkStack>
+
+        <DkTonalRow v-if="lastReportResult">
+          <DkText variant="body" tabular>{{ lastReportResult.year }} · {{ lastReportResult.jobId }}</DkText>
+          <DkBadge tone="info" size="sm">{{ te(null, lastReportResult.status) }}</DkBadge>
+        </DkTonalRow>
+      </DkSection>
+    </DkGrid>
 
     <DkConfirmDangerDialog
       v-model:open="confirming"
@@ -277,5 +379,5 @@ function confirmReview() {
       :loading="expSubmitting || coinsSubmitting || reportSubmitting"
       @confirm="confirmReview"
     />
-  </DkGrid>
+  </DkStack>
 </template>

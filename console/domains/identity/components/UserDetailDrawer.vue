@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useAuth, usePermission } from '~/platform/auth'
-import { reportApiErrorToast } from '~/platform/data'
+import { AdminAssetUploader, reportApiErrorToast } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { DkExtensionSlot, useConsoleKernel } from '~/platform/shell'
 import {
@@ -30,19 +30,23 @@ import {
   type DkTabItem,
 } from '~/ui'
 import { computed, reactive, ref, watch } from 'vue'
-import type {
-  AccountMemorialData,
-  AccountRestrictionData,
-  AdminPatchProfileRequest,
-  AdminUserProfile,
-  MemorialCommentPolicy,
+import {
+  HighSecCancelledError,
+  type AccountMemorialData,
+  type AccountRestrictionData,
+  type AdminPatchProfileRequest,
+  type AdminUserProfile,
+  type MemorialCommentPolicy,
 } from '../api/identityApi.ts'
 import {
   useAdminUserByUidQuery,
   useIdentityApi,
   useRbacRolesPagedQuery,
+  useUserAccessStatusQuery,
   useUserRolesQuery,
 } from '../composables/useIdentityQueries.ts'
+import UserComplianceTab from './UserComplianceTab.vue'
+import UserSecurityTab from './UserSecurityTab.vue'
 
 const props = defineProps<{
   open: boolean
@@ -64,6 +68,11 @@ const api = useIdentityApi()
 const activeTab = ref('profile')
 
 const userQuery = useAdminUserByUidQuery(() => (props.open ? props.uid : null))
+const canReadUsers = computed(() => can({ allOf: ['admin.users.read'] }))
+const accessStatusQuery = useUserAccessStatusQuery(
+  () => (props.open ? props.uid : null),
+  () => props.open && canReadUsers.value,
+)
 const patchedUser = ref<AdminUserProfile | null>(null)
 const latestRestriction = ref<AccountRestrictionData | null>(null)
 const latestMemorial = ref<AccountMemorialData | null>(null)
@@ -87,6 +96,39 @@ const canReadUserRoles = computed(() => can({ allOf: ['admin.rbac.users.read'] }
 const canWriteUserRoles = computed(() => can({ allOf: ['admin.rbac.users.write'] }))
 const kernel = useConsoleKernel()
 
+// Effective live restriction (merges immediate mutation response -> live access status endpoint -> list projection)
+const effectiveRestrictionState = computed<'active' | 'muted' | 'banned'>(() => {
+  if (latestRestriction.value) return latestRestriction.value.restrictionState
+  if (accessStatusQuery.data.value) return accessStatusQuery.data.value.restrictionState
+  const proj = selectedUser.value?.restriction?.state
+  if (proj === 'muted' || proj === 'banned') return proj
+  return 'active'
+})
+
+const effectiveRestrictionUntil = computed(() => {
+  if (latestRestriction.value) return latestRestriction.value.mutedUntil || latestRestriction.value.bannedUntil || ''
+  if (accessStatusQuery.data.value) return accessStatusQuery.data.value.mutedUntil || accessStatusQuery.data.value.bannedUntil || ''
+  return selectedUser.value?.restriction?.mutedUntil || selectedUser.value?.restriction?.bannedUntil || ''
+})
+
+const effectiveRestrictionReason = computed(() => {
+  if (latestRestriction.value) return latestRestriction.value.restrictionReason ?? ''
+  if (accessStatusQuery.data.value) return accessStatusQuery.data.value.restrictionReason ?? ''
+  return selectedUser.value?.restriction?.reason ?? ''
+})
+
+const effectiveLifecycleState = computed(() => {
+  if (latestMemorial.value) return latestMemorial.value.lifecycleState
+  if (accessStatusQuery.data.value) return accessStatusQuery.data.value.lifecycleState
+  return selectedUser.value?.lifecycle?.state ?? 'active'
+})
+
+const effectiveMemorialPolicy = computed(() => {
+  if (latestMemorial.value?.memorialCommentPolicy) return latestMemorial.value.memorialCommentPolicy
+  if (accessStatusQuery.data.value?.memorialCommentPolicy) return accessStatusQuery.data.value.memorialCommentPolicy
+  return selectedUser.value?.lifecycle?.memorialCommentPolicy ?? ''
+})
+
 // --- Profile Edit State ---
 const profileForm = reactive({
   username: '',
@@ -99,6 +141,8 @@ const profileForm = reactive({
 })
 const profileSaving = ref(false)
 const profileApproving = ref(false)
+const rejectDialogOpen = ref(false)
+const rejectSubmitting = ref(false)
 const clearDialogOpen = ref(false)
 const clearSubmitting = ref(false)
 
@@ -204,12 +248,30 @@ async function approveProfile() {
   }
 }
 
-async function confirmClearProfile(_payload: { reason: string }) {
+async function confirmRejectProfile(payload: { reason: string }) {
+  const user = selectedUser.value
+  if (!user) return
+  rejectSubmitting.value = true
+  try {
+    await api.rejectAdminUserProfile(user.uid, { reason: payload.reason })
+    patchedUser.value = { ...user, pendingReview: false }
+    rejectDialogOpen.value = false
+    toast.success(t('identity.drawer.profileRejected'))
+    void userQuery.refetch()
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.drawer.profileRejectFailed'))
+  } finally {
+    rejectSubmitting.value = false
+  }
+}
+
+async function confirmClearProfile(payload: { reason: string }) {
   const user = selectedUser.value
   if (!user) return
   clearSubmitting.value = true
   try {
-    await api.clearAdminUserProfile(user.uid)
+    await api.clearAdminUserProfile(user.uid, { reason: payload.reason })
     patchedUser.value = {
       ...user,
       nickname: '',
@@ -237,6 +299,7 @@ const restrictionForm = reactive({
   reason: '',
 })
 const restrictionSubmitting = ref(false)
+const permanentBanConfirmOpen = ref(false)
 const liftRestrictionOpen = ref(false)
 const liftRestrictionSubmitting = ref(false)
 
@@ -253,6 +316,14 @@ const restrictionDurationOptions = computed<DkSelectOption[]>(() => [
   { value: 'permanent', label: t('identity.restriction.durPermanent') },
   { value: 'custom', label: t('identity.restriction.durCustom') },
 ])
+
+function requestSubmitRestriction() {
+  if (restrictionForm.state === 'banned' && restrictionForm.durationPreset === 'permanent') {
+    permanentBanConfirmOpen.value = true
+    return
+  }
+  void submitRestriction()
+}
 
 async function submitRestriction() {
   const user = selectedUser.value
@@ -284,7 +355,9 @@ async function submitRestriction() {
     })
     latestRestriction.value = res
     restrictionForm.reason = ''
+    permanentBanConfirmOpen.value = false
     toast.success(t('identity.restriction.applied'))
+    void accessStatusQuery.refetch()
     emit('mutated')
   } catch (err) {
     reportApiErrorToast(err, t('identity.restriction.applyFailed'))
@@ -302,11 +375,34 @@ async function confirmLiftRestriction() {
     latestRestriction.value = res
     liftRestrictionOpen.value = false
     toast.success(t('identity.restriction.cleared'))
+    void accessStatusQuery.refetch()
     emit('mutated')
   } catch (err) {
     reportApiErrorToast(err, t('identity.restriction.clearFailed'))
   } finally {
     liftRestrictionSubmitting.value = false
+  }
+}
+
+// --- Cancel Cooling-Off Deactivation ---
+const cancelDeactOpen = ref(false)
+const cancelDeactSubmitting = ref(false)
+
+async function confirmCancelDeactivation() {
+  const user = selectedUser.value
+  if (!user) return
+  cancelDeactSubmitting.value = true
+  try {
+    await api.cancelUserDeactivation(user.uid)
+    cancelDeactOpen.value = false
+    toast.success(t('identity.deactivation.cancelled'))
+    void accessStatusQuery.refetch()
+    void userQuery.refetch()
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.deactivation.cancelFailed'))
+  } finally {
+    cancelDeactSubmitting.value = false
   }
 }
 
@@ -322,16 +418,6 @@ const memorialPolicyOptions = computed<DkSelectOption[]>(() => [
   { value: 'followers_only', label: t('identity.memorial.policyFollowersOnly') },
   { value: 'open', label: t('identity.memorial.policyOpen') },
 ])
-
-const effectiveLifecycleState = computed(() => {
-  if (latestMemorial.value) return latestMemorial.value.lifecycleState
-  return selectedUser.value?.lifecycle?.state ?? 'active'
-})
-
-const effectiveMemorialPolicy = computed(() => {
-  if (latestMemorial.value?.memorialCommentPolicy) return latestMemorial.value.memorialCommentPolicy
-  return selectedUser.value?.lifecycle?.memorialCommentPolicy ?? ''
-})
 
 async function confirmMemorialize(payload: { reason: string }) {
   const user = selectedUser.value
@@ -353,6 +439,7 @@ async function confirmMemorialize(payload: { reason: string }) {
     }
     memorialDialogOpen.value = false
     toast.success(t('identity.memorial.memorialized'))
+    void accessStatusQuery.refetch()
     void userQuery.refetch()
     emit('mutated')
   } catch (err) {
@@ -377,6 +464,7 @@ async function confirmUnmemorialize() {
     }
     unmemorialDialogOpen.value = false
     toast.success(t('identity.memorial.restored'))
+    void accessStatusQuery.refetch()
     void userQuery.refetch()
     emit('mutated')
   } catch (err) {
@@ -448,6 +536,12 @@ const hasExtensionContributions = computed(() => {
 const drawerTabs = computed<DkTabItem[]>(() => [
   { id: 'profile', label: t('identity.drawer.tabProfile'), icon: 'user' },
   { id: 'account', label: t('identity.drawer.tabAccount'), icon: 'shield-alert' },
+  ...(canReadUsers.value
+    ? [
+        { id: 'security', label: t('identity.drawer.tabSecurity'), icon: 'key-round' },
+        { id: 'compliance', label: t('identity.drawer.tabCompliance'), icon: 'id-card' },
+      ]
+    : []),
   ...(canReadUserRoles.value
     ? [{ id: 'roles', label: t('identity.drawer.tabRoles'), icon: 'shield' }]
     : []),
@@ -522,6 +616,7 @@ async function executeSaveUserRoles() {
     void userRolesQuery.refetch()
     emit('mutated')
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('identity.rbac.userRolesSaveFailed'))
   } finally {
     rolesSaving.value = false
@@ -598,6 +693,15 @@ async function copyAccountId() {
                   <div class="dk-user-summary__meta">
                     <div class="dk-user-summary__name-row">
                       <span class="dk-user-summary__username">@{{ selectedUser.username }}</span>
+                      <DkBadge v-if="effectiveRestrictionState === 'banned'" tone="danger" icon="shield-alert" size="sm">
+                        {{ t('identity.users.bannedBadge') }}
+                      </DkBadge>
+                      <DkBadge v-else-if="effectiveRestrictionState === 'muted'" tone="warning" icon="volume-x" size="sm">
+                        {{ t('identity.users.mutedBadge') }}
+                      </DkBadge>
+                      <DkBadge v-if="effectiveLifecycleState === 'deactivating'" tone="warning" icon="clock" size="sm">
+                        {{ t('identity.users.deactivatingBadge') }}
+                      </DkBadge>
                       <DkBadge v-if="selectedUser.pendingReview" tone="warning" icon="clock" size="sm">
                         {{ t('identity.users.pendingReview') }}
                       </DkBadge>
@@ -620,7 +724,7 @@ async function copyAccountId() {
                     </div>
                     <p class="dk-user-summary__sub">
                       UID {{ selectedUser.uid }}
-                      <template v-if="selectedUser.email"> · {{ selectedUser.email }}</template>
+                      <template v-if="selectedUser.email || accessStatusQuery.data.value?.email"> · {{ selectedUser.email || accessStatusQuery.data.value?.email }}</template>
                       <template v-if="selectedUser.ipRegion?.display"> · {{ selectedUser.ipRegion.display }}</template>
                     </p>
                   </div>
@@ -659,7 +763,7 @@ async function copyAccountId() {
                     <h3 class="dk-section-title">{{ t('identity.drawer.profileFieldsTitle') }}</h3>
                     <div class="dk-section-actions">
                       <DkButton
-                        v-if="canEditProfile"
+                        v-if="canEditProfile && selectedUser.pendingReview"
                         variant="tonal"
                         size="sm"
                         icon="check-circle"
@@ -668,6 +772,16 @@ async function copyAccountId() {
                         @click="approveProfile"
                       >
                         {{ t('identity.drawer.approveProfile') }}
+                      </DkButton>
+                      <DkButton
+                        v-if="canEditProfile && selectedUser.pendingReview"
+                        variant="tonal"
+                        size="sm"
+                        icon="x"
+                        :disabled="hierarchyNonPunitiveBlocked"
+                        @click="rejectDialogOpen = true"
+                      >
+                        {{ t('identity.drawer.rejectProfile') }}
                       </DkButton>
                       <DkButton
                         v-if="canEditProfile"
@@ -707,17 +821,20 @@ async function copyAccountId() {
                       type="date"
                       :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
                     />
-                    <DkField
+                  </div>
+
+                  <div class="dk-form-grid dk-form-stack">
+                    <AdminAssetUploader
                       v-model="profileForm.avatar"
+                      purpose="avatar"
                       :label="t('identity.users.fieldAvatar')"
                       :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
-                      :maxlength="256"
                     />
-                    <DkField
+                    <AdminAssetUploader
                       v-model="profileForm.bannerImage"
+                      purpose="profile-banner"
                       :label="t('identity.users.fieldBanner')"
                       :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
-                      :maxlength="256"
                     />
                   </div>
 
@@ -747,7 +864,7 @@ async function copyAccountId() {
                 </DkElevatedCard>
               </div>
 
-              <!-- TAB 2: Account Controls (Restriction + Memorialization) -->
+              <!-- TAB 2: Account Controls (Restriction, Deactivation & Memorialization) -->
               <div v-if="activeTab === 'account'" class="dk-drawer-section">
                 <DkBanner
                   v-if="canModerateAccount && punitiveGuardState"
@@ -769,26 +886,27 @@ async function copyAccountId() {
                       <h3 class="dk-section-title">{{ t('identity.restriction.title') }}</h3>
                     </div>
                     <DkBadge
-                      v-if="latestRestriction"
-                      :tone="latestRestriction.restrictionState === 'active' ? 'success' : 'danger'"
+                      :tone="effectiveRestrictionState === 'active' ? 'success' : effectiveRestrictionState === 'muted' ? 'warning' : 'danger'"
                       size="sm"
                     >
-                      {{ te(null, latestRestriction.restrictionState) }}
+                      {{ te(null, effectiveRestrictionState) }}
                     </DkBadge>
                   </div>
 
-                  <div v-if="latestRestriction && latestRestriction.restrictionState !== 'active'" class="dk-info-rows">
+                  <div v-if="effectiveRestrictionState !== 'active'" class="dk-info-rows">
                     <DkTonalRow>
                       <span>{{ t('identity.restriction.activeState') }}</span>
-                      <DkBadge tone="danger" size="sm">{{ te(null, latestRestriction.restrictionState) }}</DkBadge>
+                      <DkBadge :tone="effectiveRestrictionState === 'muted' ? 'warning' : 'danger'" size="sm">
+                        {{ te(null, effectiveRestrictionState) }}
+                      </DkBadge>
                     </DkTonalRow>
-                    <DkTonalRow v-if="latestRestriction.mutedUntil || latestRestriction.bannedUntil">
+                    <DkTonalRow v-if="effectiveRestrictionUntil">
                       <span>{{ t('identity.restriction.expiresAt') }}</span>
-                      <span>{{ formatDateTime(latestRestriction.mutedUntil || latestRestriction.bannedUntil) }}</span>
+                      <span>{{ formatDateTime(effectiveRestrictionUntil) }}</span>
                     </DkTonalRow>
-                    <DkTonalRow v-if="latestRestriction.restrictionReason">
+                    <DkTonalRow v-if="effectiveRestrictionReason">
                       <span>{{ t('identity.restriction.reason') }}</span>
-                      <span>{{ latestRestriction.restrictionReason }}</span>
+                      <span>{{ effectiveRestrictionReason }}</span>
                     </DkTonalRow>
                   </div>
 
@@ -830,6 +948,7 @@ async function copyAccountId() {
 
                   <div v-if="canModerateAccount" class="dk-form-footer">
                     <DkButton
+                      v-if="effectiveRestrictionState !== 'active'"
                       variant="tonal"
                       size="sm"
                       icon="unlock"
@@ -844,9 +963,42 @@ async function copyAccountId() {
                       icon="lock"
                       :loading="restrictionSubmitting"
                       :disabled="Boolean(punitiveGuardState)"
-                      @click="submitRestriction"
+                      @click="requestSubmitRestriction"
                     >
                       {{ t('identity.restriction.applyAction') }}
+                    </DkButton>
+                  </div>
+                </DkElevatedCard>
+
+                <!-- Cooling-Off Deactivation Card (when account is deactivating) -->
+                <DkElevatedCard v-if="effectiveLifecycleState === 'deactivating'" padding="md">
+                  <div class="dk-section-head">
+                    <div class="dk-section-head__title-group">
+                      <DkIcon name="clock" :size="17" />
+                      <h3 class="dk-section-title">{{ t('identity.deactivation.title') }}</h3>
+                    </div>
+                    <DkBadge tone="warning" size="sm">{{ t('identity.users.deactivatingBadge') }}</DkBadge>
+                  </div>
+                  <p class="dk-muted-copy">{{ t('identity.deactivation.desc') }}</p>
+                  <div class="dk-info-rows">
+                    <DkTonalRow v-if="accessStatusQuery.data.value?.deactivationRequestedAt || selectedUser.lifecycle?.deactivationRequestedAt">
+                      <span>{{ t('identity.deactivation.requestedAt') }}</span>
+                      <span>{{ formatDateTime(accessStatusQuery.data.value?.deactivationRequestedAt || selectedUser.lifecycle?.deactivationRequestedAt) }}</span>
+                    </DkTonalRow>
+                    <DkTonalRow v-if="accessStatusQuery.data.value?.scheduledDeletionAt || selectedUser.lifecycle?.scheduledDeletionAt">
+                      <span>{{ t('identity.deactivation.scheduledAt') }}</span>
+                      <span>{{ formatDateTime(accessStatusQuery.data.value?.scheduledDeletionAt || selectedUser.lifecycle?.scheduledDeletionAt) }}</span>
+                    </DkTonalRow>
+                  </div>
+                  <div v-if="canModerateAccount" class="dk-form-footer">
+                    <DkButton
+                      variant="tonal"
+                      size="sm"
+                      icon="rotate-ccw"
+                      :disabled="hierarchyNonPunitiveBlocked"
+                      @click="cancelDeactOpen = true"
+                    >
+                      {{ t('identity.deactivation.cancelAction') }}
                     </DkButton>
                   </div>
                 </DkElevatedCard>
@@ -868,9 +1020,9 @@ async function copyAccountId() {
                   <p class="dk-muted-copy">{{ t('identity.memorial.description') }}</p>
 
                   <div v-if="effectiveLifecycleState === 'memorialized'" class="dk-info-rows">
-                    <DkTonalRow v-if="selectedUser.lifecycle?.memorializedAt || latestMemorial?.memorializedAt">
+                    <DkTonalRow v-if="selectedUser.lifecycle?.memorializedAt || latestMemorial?.memorializedAt || accessStatusQuery.data.value?.memorializedAt">
                       <span>{{ t('identity.memorial.memorializedAt') }}</span>
-                      <span>{{ formatDateTime(latestMemorial?.memorializedAt || selectedUser.lifecycle?.memorializedAt) }}</span>
+                      <span>{{ formatDateTime(latestMemorial?.memorializedAt || accessStatusQuery.data.value?.memorializedAt || selectedUser.lifecycle?.memorializedAt) }}</span>
                     </DkTonalRow>
                     <DkTonalRow v-if="effectiveMemorialPolicy">
                       <span>{{ t('identity.memorial.commentPolicy') }}</span>
@@ -903,7 +1055,28 @@ async function copyAccountId() {
                 </DkElevatedCard>
               </div>
 
-              <!-- TAB 3: User RBAC Roles -->
+              <!-- TAB 3: Sessions & Security -->
+              <div v-if="activeTab === 'security'" class="dk-drawer-section">
+                <UserSecurityTab
+                  :uid="selectedUser.uid"
+                  :active="open && activeTab === 'security'"
+                  :punitive-blocked="Boolean(punitiveGuardState)"
+                  @mutated="emit('mutated')"
+                />
+              </div>
+
+              <!-- TAB 4: Compliance & Inventory -->
+              <div v-if="activeTab === 'compliance'" class="dk-drawer-section">
+                <UserComplianceTab
+                  :uid="selectedUser.uid"
+                  :active="open && activeTab === 'compliance'"
+                  :punitive-blocked="Boolean(punitiveGuardState)"
+                  :active-badge="selectedUser.badge"
+                  @mutated="emit('mutated')"
+                />
+              </div>
+
+              <!-- TAB 5: User RBAC Roles -->
               <div v-if="activeTab === 'roles'" class="dk-drawer-section">
                 <DkBanner
                   v-if="canWriteUserRoles && ((isEditingSelf && governancePolicy.preventSelfLockout) || hierarchyNonPunitiveBlocked)"
@@ -969,7 +1142,7 @@ async function copyAccountId() {
                 </DkElevatedCard>
               </div>
 
-              <!-- TAB 4: Lazy Cross-Domain Extensions & Governance (video uploads, moderation, etc.) -->
+              <!-- TAB 6: Lazy Cross-Domain Extensions & Governance -->
               <div v-if="activeTab === 'extensions'" class="dk-drawer-section">
                 <DkExtensionSlot
                   point-id="identity.user-detail.tabs@1"
@@ -982,6 +1155,19 @@ async function copyAccountId() {
         </DkRefreshVeil>
       </div>
     </DkStateTransition>
+
+    <!-- Reject Pending Profile Edits Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="rejectDialogOpen"
+      :title="t('identity.drawer.rejectConfirmTitle')"
+      :impact-summary="t('identity.drawer.rejectConfirmImpact', { uid: selectedUser?.uid ?? 0 })"
+      :require-reason="false"
+      :reason-label="t('identity.common.auditReason')"
+      :confirm-label="t('identity.drawer.rejectProfile')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="rejectSubmitting"
+      @confirm="confirmRejectProfile"
+    />
 
     <!-- Clear Profile Danger Dialog -->
     <DkConfirmDangerDialog
@@ -999,6 +1185,20 @@ async function copyAccountId() {
       @confirm="confirmClearProfile"
     />
 
+    <!-- Permanent Ban Danger Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="permanentBanConfirmOpen"
+      :title="t('identity.restriction.permanentBanConfirmTitle')"
+      :impact-summary="t('identity.restriction.permanentBanConfirmImpact', { uid: selectedUser?.uid ?? 0 })"
+      confirm-keyword="BAN"
+      :require-reason="false"
+      :keyword-label="t('identity.common.confirmKeywordLabel')"
+      :confirm-label="t('identity.restriction.applyAction')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="restrictionSubmitting"
+      @confirm="submitRestriction"
+    />
+
     <!-- Lift Restriction Confirmation Dialog -->
     <DkConfirmDangerDialog
       v-model:open="liftRestrictionOpen"
@@ -1009,6 +1209,18 @@ async function copyAccountId() {
       :cancel-label="t('identity.common.cancel')"
       :loading="liftRestrictionSubmitting"
       @confirm="confirmLiftRestriction"
+    />
+
+    <!-- Cancel Deactivation Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="cancelDeactOpen"
+      :title="t('identity.deactivation.cancelConfirmTitle')"
+      :impact-summary="t('identity.deactivation.cancelConfirmImpact', { uid: selectedUser?.uid ?? 0 })"
+      :require-reason="false"
+      :confirm-label="t('identity.deactivation.cancelAction')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="cancelDeactSubmitting"
+      @confirm="confirmCancelDeactivation"
     />
 
     <!-- Memorialize Danger Dialog with commentPolicy selector -->
@@ -1157,6 +1369,7 @@ async function copyAccountId() {
 
 .dk-section-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }

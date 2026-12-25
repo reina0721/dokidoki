@@ -328,6 +328,18 @@ func (s *memVanityStore) DeleteHandle(_ context.Context, accID string) (string, 
 	delete(s.byNorm, prev.NormalizedHandle)
 	return prev.NormalizedHandle, true, nil
 }
+func (s *memVanityStore) AdminReleaseHandle(_ context.Context, norm string) (api.HandleRecord, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	accID, ok := s.byNorm[strings.ToLower(strings.TrimPrefix(strings.TrimSpace(norm), "@"))]
+	if !ok {
+		return api.HandleRecord{}, false, nil
+	}
+	rec := s.handles[accID]
+	delete(s.handles, accID)
+	delete(s.byNorm, rec.NormalizedHandle)
+	return rec, true, nil
+}
 func (s *memVanityStore) UpdateHandleUID(_ context.Context, accID string, newUID int64, now int64) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -442,6 +454,41 @@ func (s *memVanityStore) ListUserVouchers(_ context.Context, accID string) ([]ap
 		}
 	}
 	return out, nil
+}
+func (s *memVanityStore) ListAdminVouchers(_ context.Context, filter api.VoucherFilter) ([]api.Voucher, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []api.Voucher
+	q := strings.ToLower(strings.TrimSpace(filter.Query))
+	for _, v := range s.vouchers {
+		if filter.Status != "" && filter.Status != "all" && v.Status != filter.Status {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(v.VoucherCode+" "+v.Note+" "+v.OwnerAccountID), q) {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out, int64(len(out)), nil
+}
+func (s *memVanityStore) RevokeVoucher(_ context.Context, codeOrID string, _ int64) (api.Voucher, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	upper := strings.ToUpper(strings.TrimSpace(codeOrID))
+	for code, v := range s.vouchers {
+		if code == upper || v.VoucherID == codeOrID {
+			if v.Status == api.VoucherStatusRedeemed {
+				return api.Voucher{}, api.ErrVoucherAlreadyRedeemed
+			}
+			if v.Status == api.VoucherStatusRevoked {
+				return api.Voucher{}, api.ErrVoucherRevoked
+			}
+			v.Status = api.VoucherStatusRevoked
+			s.vouchers[code] = v
+			return v, nil
+		}
+	}
+	return api.Voucher{}, api.ErrVoucherNotFound
 }
 func (s *memVanityStore) IssueVoucher(_ context.Context, in api.IssueVoucherInput) (api.Voucher, error) {
 	s.mu.Lock()

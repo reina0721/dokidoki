@@ -159,6 +159,30 @@ type TagWorkDTO struct {
 	Order       int     `json:"order,omitempty"`
 }
 
+type TagWikiRevisionDTO struct {
+	TagID           int64             `json:"tagId"`
+	RevisionNumber  int64             `json:"revisionNumber"`
+	EditorAccountID string            `json:"editorAccountId"`
+	WikiSummary     map[string]string `json:"wikiSummary,omitempty"`
+	WikiDescription map[string]string `json:"wikiDescription,omitempty"`
+	CoverKey        string            `json:"coverKey,omitempty"`
+	EditComment     string            `json:"editComment,omitempty"`
+	CreatedAt       string            `json:"createdAt,omitempty"`
+}
+
+func toTagWikiRevisionDTO(r api.WikiRevision) TagWikiRevisionDTO {
+	return TagWikiRevisionDTO{
+		TagID:           r.TagID,
+		RevisionNumber:  r.RevisionNumber,
+		EditorAccountID: r.EditorAccountID,
+		WikiSummary:     r.WikiSummary,
+		WikiDescription: r.WikiDescription,
+		CoverKey:        r.CoverKey,
+		EditComment:     r.EditComment,
+		CreatedAt:       formatMillis(r.CreatedAt),
+	}
+}
+
 func formatMillis(ms int64) string {
 	if ms <= 0 {
 		return ""

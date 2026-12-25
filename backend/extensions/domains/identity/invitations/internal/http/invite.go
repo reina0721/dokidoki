@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -12,6 +14,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/query"
 )
+
+type adminBatchIssuer interface {
+	AdminBatchCreateInvitations(ctx context.Context, actorAccountID string, actorUID int64, count int) ([]api.Invitation, error)
+}
+
+type adminLister interface {
+	AdminListInvitations(ctx context.Context, q api.AdminListQuery) query.List
+}
 
 type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
@@ -154,10 +164,129 @@ func Register(routes transport.Routes, issues Issues, queries Queries, guard Gua
 		resp.NoContent(w, r)
 	})
 
+	adminList := guard.RequirePermission("admin.invitations.read", func(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+		w.Header().Set("Cache-Control", "no-store")
+		q := r.URL.Query()
+		pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+		if len(errs) > 0 {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_pagination", nil, errs...)
+			return
+		}
+		status := strings.TrimSpace(q.Get("status"))
+		if status == "all" {
+			status = ""
+		}
+		switch status {
+		case "", "available", "used", "disabled":
+		default:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_input", nil)
+			return
+		}
+		var creatorUID int64
+		if raw := strings.TrimSpace(q.Get("creatorUid")); raw != "" {
+			v, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || v <= 0 {
+				transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_input", nil)
+				return
+			}
+			creatorUID = v
+		}
+		var assigneeUID int64
+		if raw := strings.TrimSpace(q.Get("assigneeUid")); raw != "" {
+			v, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || v <= 0 {
+				transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_input", nil)
+				return
+			}
+			assigneeUID = v
+		}
+		lister, ok := queries.(adminLister)
+		if !ok {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
+			return
+		}
+		res := lister.AdminListInvitations(r.Context(), api.AdminListQuery{
+			Status:      status,
+			CreatorUID:  creatorUID,
+			AssigneeUID: assigneeUID,
+			Query:       strings.TrimSpace(q.Get("q")),
+			Page:        pg.Page,
+			PageSize:    pg.PageSize,
+		})
+		if res.State != query.Listed {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
+			return
+		}
+		items := make([]AdminInvitationListItemData, 0, len(res.Page.Items))
+		for _, row := range res.Page.Items {
+			rowStatus := "available"
+			if row.Assignee != nil {
+				rowStatus = "used"
+			} else if row.Disabled {
+				rowStatus = "disabled"
+			}
+			item := AdminInvitationListItemData{
+				InvitationID:      row.InvitationID,
+				CreatorUID:        row.CreatorUID,
+				Code:              row.Code,
+				Status:            rowStatus,
+				CreatedAt:         formatMillis(row.Generated),
+				Disabled:          row.Disabled,
+				AssigneeUID:       row.Assignee,
+				AssigneeAccountID: row.AssigneeUUID,
+			}
+			if row.Used != nil && *row.Used > 0 {
+				item.UsedAt = formatMillis(*row.Used)
+			}
+			items = append(items, item)
+		}
+		resp.OK(w, r, items, &transport.Meta{
+			Page: &transport.PageMeta{
+				Page:     pg.Page,
+				PageSize: pg.PageSize,
+				Total:    res.Page.Total,
+				HasMore:  int64(pg.Page*pg.PageSize) < res.Page.Total,
+			},
+		})
+	})
+
+	adminBatchCreate := guard.RequirePermission("admin.invitations.write", func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		w.Header().Set("Cache-Control", "no-store")
+		var in AdminBatchCreateRequest
+		if !resp.Decode(w, r, &in) {
+			return
+		}
+		if in.Count < 1 || in.Count > 100 {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_input", nil)
+			return
+		}
+		batchIssuer, ok := issues.(adminBatchIssuer)
+		if !ok {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
+			return
+		}
+		created, err := batchIssuer.AdminBatchCreateInvitations(r.Context(), p.AccountID, p.UID, in.Count)
+		if err != nil {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
+			return
+		}
+		out := make([]InvitationData, 0, len(created))
+		for _, inv := range created {
+			out = append(out, InvitationData{
+				InvitationID: inv.InvitationID,
+				Code:         inv.Code,
+				CreatedAt:    formatMillis(inv.Generated),
+			})
+		}
+		resp.Created(w, r, out)
+	})
+
 	for _, rt := range []transport.Route{
 		{Method: http.MethodPost, Path: "/api/v1/me/invitations", Handle: create},
 		{Method: http.MethodGet, Path: "/api/v1/me/invitations", Handle: list},
 		{Method: http.MethodGet, Path: "/api/v1/invitations/{code}/availability", Handle: http.HandlerFunc(availability)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/invitations", Permission: "admin.invitations.read", Handle: adminList},
+		{Method: http.MethodPost, Path: "/api/v1/admin/invitations/batch", Permission: "admin.invitations.write", Handle: adminBatchCreate},
 		{Method: http.MethodGet, Path: "/api/v1/admin/invitations/{code}", Permission: "admin.invitations.read", Handle: adminInspect},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/invitations/{code}", Permission: "admin.invitations.write", Handle: adminDisable},
 	} {

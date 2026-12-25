@@ -19,6 +19,7 @@
 | `GET /api/v1/wiki/entries/{entryRef}/revisions` | `Optional` | 只读 | 分页读取词条只增历史修订快照摘要（按修订号倒序） |
 | `GET /api/v1/wiki/entries/{entryRef}/revisions/diff` | `Optional` | 只读 | 计算 `from` 与 `to` 两个修订快照之间的语义级差异分段与统计 |
 | `POST /api/v1/wiki/glossary/batch` | `Optional`（公开接口） | 幂等 · `admission.Lookup` | 按 `entryId`、`slug` 或规范化 `alias` 批量解析术语卡，命中 L1 `hotcache` |
+| `GET /api/v1/admin/wiki/proposals` | `RequirePermission` + `admin.wiki.moderate` | 只读 · `no-store` | 管理端全局分页查看所有词条的编辑提案队列（默认 `status=pending`，支持 `entryRef` 筛选并回填词条标题/版本过期态） |
 | `POST /api/v1/admin/wiki/proposals/{proposalId}/approve` | `RequirePermission` + `admin.wiki.moderate` | 非幂等（非待审或冲突返回 `409`） | 单事务合并待审提案、递增 `currentRevision`、追加修订快照、失效缓存并记审计 |
 | `POST /api/v1/admin/wiki/proposals/{proposalId}/reject` | `RequirePermission` + `admin.wiki.moderate` | 非幂等（非待审返回 `409`） | 驳回待审提案并记录审阅备注与审计事件 |
 | `POST /api/v1/admin/wiki/entries/{entryRef}/rollback` | `RequirePermission` + `admin.wiki.moderate` | 非幂等 | 以追加新版本 `N+1` 的方式恢复目标历史快照、失效缓存并记审计 |

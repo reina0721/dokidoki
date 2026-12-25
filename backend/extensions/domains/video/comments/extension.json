@@ -263,6 +263,8 @@
             "GET /api/v1/comments/{commentId}/replies",
             "GET /api/v1/comments/{commentId}/thread",
             "DELETE /api/v1/comments/{commentId}",
+            "GET /api/v1/admin/comments",
+            "POST /api/v1/admin/comments/batch-delete",
             "DELETE /api/v1/admin/comments/{commentId}",
             "PUT /api/v1/comments/{commentId}/vote",
             "DELETE /api/v1/comments/{commentId}/vote",

@@ -127,6 +127,10 @@ func (g wave1Guard) RequirePermission(_ string, next func(http.ResponseWriter, *
 	}
 }
 
+func (g wave1Guard) RequireBearerOnly(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequirePermission(perm, next)
+}
+
 type wave1Cookies struct{}
 
 func (wave1Cookies) SetSession(w http.ResponseWriter, rawToken string, _ time.Duration) {
@@ -400,8 +404,8 @@ func TestWave1AccountsFullFlowMongo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 30 {
-		t.Fatalf("expected 17 + 13 = 30 accounts routes, got %d", len(routes))
+	if len(routes) != 38 {
+		t.Fatalf("expected 24 + 14 = 38 accounts routes, got %d", len(routes))
 	}
 
 	doReq := func(routeKey, method, path, body string, cookie *http.Cookie, headers map[string]string) (*httptest.ResponseRecorder, map[string]any) {

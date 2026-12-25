@@ -12,9 +12,11 @@
 | `POST /api/v1/risk/captcha/verify` | `Optional`（若已登录则将票据绑定至当前 `accountId`） | 非幂等（消费单次 `nonce` 并签发单次 `passTicket`）· `admission.Interaction` 限流 | 校验外部验证码提供商令牌并签发短效单次通行票据 `rkpt_*` |
 | `POST /api/v1/risk/events` | `Optional`（自动关联登录态、客户端 IP、子网前缀与 UA 指纹） | 非幂等 · `admission.Interaction` 限流 | 上报单条或最多 `50` 条播放、点赞、关注、登录、注册或评论风控遥测信号 |
 | `GET /api/v1/admin/risk/incidents` | `RequirePermission("admin.risk.read")` | 只读 · `Cache-Control: no-store` | 按状态与作弊类别筛选并分页查询反刷量异常事件 |
+| `GET /api/v1/admin/risk/summary` | `RequirePermission("admin.risk.read")` | 只读 · `Cache-Control: no-store` | 汇总全站反作弊异常事件状态计数、总异常增量、已回滚增量与生效隔离主体数 |
 | `POST /api/v1/admin/risk/incidents/{incidentId}/rollback` | `RequirePermission("admin.risk.manage")` | 幂等（重复调用返回 `alreadyRolledBack: true`） | 执行目标域注册的计数扣减回滚钩子并将事件置为 `rolled_back` |
 | `POST /api/v1/admin/risk/incidents/{incidentId}/dismiss` | `RequirePermission("admin.risk.manage")` | 非幂等 · `Cache-Control: no-store` | 将待处理的反作弊异常事件标记为误报忽略（`dismissed`） |
 | `GET /api/v1/admin/risk/quarantined` | `RequirePermission("admin.risk.manage")` | 只读 · `Cache-Control: no-store` | 按主体类别（`account` / `peer` / `prefix`）分页查询当前受隔离主体 |
+| `POST /api/v1/admin/risk/quarantined` | `RequirePermission("admin.risk.manage")` | 幂等按 `actorKey` 覆盖 · `Cache-Control: no-store` | 主动隔离高危账号、IP 或网段前缀（支持定时或永久隔离）并记录审计 |
 | `DELETE /api/v1/admin/risk/quarantined/{actorKey}` | `RequirePermission("admin.risk.manage")` | 非幂等（不存在返回 `404`） | 按规范化 `actorKey` 提前解除指定账号、IP 或网段前缀的风控隔离 |
 
 ## 能力详解与调用示例

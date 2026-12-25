@@ -53,6 +53,7 @@ var (
 	auditAirdropUpdate     = audit.Define("playgrounds.airdrop.update")
 	auditAirdropDelete     = audit.Define("playgrounds.airdrop.delete")
 	auditAirdropClaim      = audit.Define("playgrounds.airdrop.claim")
+	auditCapsuleDelete     = audit.Define("playgrounds.time_capsule.delete")
 )
 
 // Guard structurally matches sessionguard.decisions@1.
@@ -129,6 +130,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/achievements", Handle: h.Guard.Optional(h.listAchievements)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/achievements", Handle: h.Guard.Optional(h.listUserAchievements)},
 		{Method: http.MethodPost, Path: "/api/v1/me/achievements/{achievementId}/claim", Handle: h.Guard.RequireActiveSession(h.claimAchievement)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/achievements", Permission: permPlaygroundsManage, Handle: h.Guard.RequirePermission(permPlaygroundsManage, h.adminListAchievements)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/achievements", Permission: permPlaygroundsManage, Handle: h.Guard.RequirePermission(permPlaygroundsManage, h.adminCreateAchievement)},
 		{Method: http.MethodPatch, Path: "/api/v1/admin/achievements/{achievementId}", Permission: permPlaygroundsManage, Handle: h.Guard.RequirePermission(permPlaygroundsManage, h.adminPatchAchievement)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/achievements/{achievementId}", Permission: permPlaygroundsManage, Handle: h.Guard.RequirePermission(permPlaygroundsManage, h.adminDeleteAchievement)},
@@ -138,6 +140,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/raffles", Handle: h.Guard.RequireActiveSession(h.createRaffle)},
 		{Method: http.MethodGet, Path: "/api/v1/raffles/{raffleId}", Handle: h.Guard.Optional(h.getRaffle)},
 		{Method: http.MethodPost, Path: "/api/v1/raffles/{raffleId}/draw", Handle: h.Guard.RequireActiveSession(h.drawRaffle)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/raffles", Permission: permPlaygroundsManage, Handle: h.Guard.RequirePermission(permPlaygroundsManage, h.adminListRaffles)},
 
 		// 3. Festival Themes
 		{Method: http.MethodGet, Path: "/api/v1/site/festival-theme", Handle: h.Guard.Optional(h.getActiveFestivalTheme)},
@@ -157,6 +160,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/time-capsules", Handle: h.Guard.RequireActiveSession(h.createTimeCapsule)},
 		{Method: http.MethodGet, Path: "/api/v1/me/time-capsules", Handle: h.Guard.RequireSession(h.listMyTimeCapsules)},
 		{Method: http.MethodGet, Path: "/api/v1/time-capsules/{capsuleId}", Handle: h.Guard.Optional(h.getTimeCapsule)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/time-capsules", Permission: permPlaygroundsManage, Handle: h.Guard.RequirePermission(permPlaygroundsManage, h.adminListTimeCapsules)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/time-capsules/{capsuleId}", Permission: permPlaygroundsManage, Handle: h.Guard.RequirePermission(permPlaygroundsManage, h.adminDeleteTimeCapsule)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "playgrounds"
@@ -461,6 +466,23 @@ func (h Handlers) satisfiesUIDRangeCriteria(ctx context.Context, def api.Achieve
 		}
 	}
 	return effectiveUID > 0 && effectiveUID <= def.MaxUID
+}
+
+func (h Handlers) adminListAchievements(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	defs, err := h.Store.ListAchievements(r.Context(), true)
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	var totalUnlocks int64
+	for _, d := range defs {
+		totalUnlocks += d.UnlockCount
+	}
+	out := make([]achievementCatalogDTO, 0, len(defs))
+	for _, d := range defs {
+		out = append(out, toAchievementCatalogDTO(d, totalUnlocks))
+	}
+	h.Responder.OK(w, r, out)
 }
 
 func (h Handlers) adminCreateAchievement(w http.ResponseWriter, r *http.Request, principal access.Principal) {
@@ -776,6 +798,44 @@ func (h Handlers) drawRaffle(w http.ResponseWriter, r *http.Request, principal a
 	item.DrawnAt = &saved.DrawnAt
 	h.recordAudit(r.Context(), auditRaffleDraw, principal, audit.Succeeded, audit.Ref("floor_raffle", item.RaffleID))
 	h.Responder.OK(w, r, toFloorRaffleDTO(item, &saved))
+}
+
+func (h Handlers) adminListRaffles(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "playgrounds.invalid_input", errs...)
+		return
+	}
+	status := strings.ToLower(strings.TrimSpace(q.Get("status")))
+	switch status {
+	case "", "all", api.RaffleStatusOpen, api.RaffleStatusDrawn, api.RaffleStatusCanceled:
+	default:
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "playgrounds.invalid_input")
+		return
+	}
+	items, outcomes, total, err := h.Store.ListRaffles(r.Context(), status, pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	out := make([]floorRaffleDTO, 0, len(items))
+	for _, it := range items {
+		var oc *api.FloorRaffleOutcome
+		if found, ok := outcomes[it.RaffleID]; ok {
+			cp := found
+			oc = &cp
+		}
+		out = append(out, toFloorRaffleDTO(it, oc))
+	}
+	h.Responder.OK(w, r, out, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
 }
 
 func (h Handlers) isAdminAccount(ctx context.Context, accountID string) bool {
@@ -1281,4 +1341,52 @@ func (h Handlers) getTimeCapsule(w http.ResponseWriter, r *http.Request, princip
 		return
 	}
 	h.Responder.OK(w, r, toTimeCapsuleDTO(tc, h.nowMillis()))
+}
+
+func (h Handlers) adminListTimeCapsules(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "playgrounds.invalid_input", errs...)
+		return
+	}
+	visibility := strings.ToLower(strings.TrimSpace(q.Get("visibility")))
+	switch visibility {
+	case "", "all", api.CapsulePublic, api.CapsulePrivate:
+	default:
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "playgrounds.invalid_input")
+		return
+	}
+	items, total, err := h.Store.ListAdminTimeCapsules(r.Context(), visibility, strings.TrimSpace(q.Get("q")), pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	now := h.nowMillis()
+	out := make([]timeCapsuleDTO, 0, len(items))
+	for _, tc := range items {
+		out = append(out, toTimeCapsuleDTO(tc, now))
+	}
+	h.Responder.OK(w, r, out, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminDeleteTimeCapsule(w http.ResponseWriter, r *http.Request, principal access.Principal) {
+	capsuleID := strings.TrimSpace(r.PathValue("capsuleId"))
+	if capsuleID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "playgrounds.invalid_input")
+		return
+	}
+	if err := h.Store.AdminDeleteTimeCapsule(r.Context(), capsuleID); err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	h.recordAudit(r.Context(), auditCapsuleDelete, principal, audit.Succeeded, audit.Ref("time_capsule", capsuleID))
+	h.Responder.NoContent(w, r)
 }

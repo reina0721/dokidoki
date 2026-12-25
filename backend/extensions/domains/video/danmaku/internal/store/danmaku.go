@@ -216,6 +216,7 @@ func toAPIItem(d danmakuDoc, threshold int) api.Item {
 		VideoID:       d.VideoID,
 		PartID:        api.NormalizePartID(d.PartID),
 		AccountID:     d.AccountID,
+		UID:           d.UID,
 		TimeSeconds:   d.TimeSeconds,
 		Text:          d.Text,
 		Color:         d.Color,

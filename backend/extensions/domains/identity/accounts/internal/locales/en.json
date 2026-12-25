@@ -4,6 +4,7 @@
   "accounts.rate_limited": "Too many account requests. Please try again later.",
   "accounts.invitation_unavailable": "The invitation code is invalid or has already been used.",
   "accounts.email_taken": "This email address is already registered.",
+  "accounts.username_taken": "This username is already taken.",
   "accounts.verification_failed": "The verification code is invalid or has expired.",
   "accounts.invalid_credentials": "Invalid email address or password.",
   "accounts.account_banned": "This account has been suspended and cannot sign in.",

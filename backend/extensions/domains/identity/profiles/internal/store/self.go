@@ -45,8 +45,29 @@ type RestrictedAccount = struct {
 	RestrictedAt      *int64
 }
 
+type AccountAccessSnapshot = struct {
+	AccountID               string
+	UID                     int64
+	Email                   string
+	Roles                   []string
+	RestrictionState        string
+	MutedUntil              *int64
+	BannedUntil             *int64
+	RestrictionReason       string
+	RestrictedAt            *int64
+	LifecycleState          string
+	DeactivationRequestedAt *int64
+	ScheduledDeletionAt     *int64
+	MemorializedAt          *int64
+	MemorialReason          string
+	MemorialCommentPolicy   string
+}
+
 type AccountRestrictions interface {
 	ListRestricted(ctx context.Context, state string, page, pageSize int, now int64) ([]RestrictedAccount, int64, error)
+	BatchAccountStates(ctx context.Context, accountIDs []string, now int64) (map[string]AccountAccessSnapshot, error)
+	ListByLifecycleState(ctx context.Context, lifecycleState string, page, pageSize int) ([]AccountAccessSnapshot, int64, error)
+	SearchAccountIDsByEmail(ctx context.Context, query string, limit int) ([]string, error)
 }
 
 // Consumer-owned structural type aliases matching optional cross-leaf ports (zero cross-leaf Go imports).

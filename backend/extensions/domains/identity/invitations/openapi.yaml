@@ -114,6 +114,121 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/invitations:
+    get:
+      operationId: invitationsAdminList
+      summary: List invitation codes across the platform with status, creator, assignee, and code search filters
+      tags: [identity, invitations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, available, used, disabled]
+        - name: creatorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: assigneeUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive substring filter matched against invitation code.
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated platform invitation code directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InvitationsAdminListItemData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/invitations/batch:
+    post:
+      operationId: invitationsAdminBatchCreate
+      summary: Batch-mint 1 to 100 invitation codes for campaigns or onboarding without personal cooldown limits
+      tags: [identity, invitations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationsAdminBatchCreateRequest'
+      responses:
+        "201":
+          description: Batch of newly minted invitation codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InvitationsIssuedData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/invitations/{code}:
     get:
       operationId: invitationsAdminInspect
@@ -244,3 +359,42 @@ components:
         usedAt:
           type: string
           format: date-time
+    InvitationsAdminListItemData:
+      type: object
+      required: [invitationId, creatorUid, code, status, createdAt, disabled]
+      properties:
+        invitationId:
+          type: string
+          format: uuid
+        creatorUid:
+          type: integer
+          format: int64
+        code:
+          type: string
+          pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
+        status:
+          type: string
+          enum: [available, used, disabled]
+        createdAt:
+          type: string
+          format: date-time
+        disabled:
+          type: boolean
+        assigneeUid:
+          type: integer
+          format: int64
+        assigneeAccountId:
+          type: string
+          format: uuid
+        usedAt:
+          type: string
+          format: date-time
+    InvitationsAdminBatchCreateRequest:
+      type: object
+      required: [count]
+      additionalProperties: false
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          maximum: 100

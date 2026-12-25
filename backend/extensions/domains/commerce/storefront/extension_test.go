@@ -108,6 +108,9 @@ func (noopGuard) RequireActiveSession(fn func(http.ResponseWriter, *http.Request
 func (noopGuard) RequirePermission(_ string, fn func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, access.Principal{}) }
 }
+func (noopGuard) RequireBearerOnly(_ string, fn func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, access.Principal{}) }
+}
 
 func TestAllElevenUnitsAndContractParity(t *testing.T) {
 	var setups setupSink

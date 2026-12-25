@@ -901,7 +901,7 @@ func (s *VisualWorkStore) ListAuthorWorks(ctx context.Context, q api.AuthorListQ
 	return items, total, nil
 }
 
-// ListAdminWorks lists visual works for moderation queues.
+// ListAdminWorks lists visual works for moderation queues across all statuses (including archived).
 func (s *VisualWorkStore) ListAdminWorks(ctx context.Context, q api.AdminListQuery) ([]api.VisualWork, int64, error) {
 	ds, err := s.requireStore()
 	if err != nil {
@@ -915,9 +915,13 @@ func (s *VisualWorkStore) ListAdminWorks(ctx context.Context, q api.AdminListQue
 	if pageSize > 100 {
 		pageSize = 100
 	}
+	status := strings.ToLower(strings.TrimSpace(q.Status))
+	colName := colVisualWorks
 	var parts []datastore.Filter
-	if q.Status != "" {
-		parts = append(parts, datastore.Eq("status", q.Status))
+	if status == api.StatusArchived {
+		colName = colRemovedVisualWorks
+	} else if status != "" && status != "all" {
+		parts = append(parts, datastore.Eq("status", status))
 	}
 	if q.Kind != "" {
 		parts = append(parts, datastore.Eq("kind", q.Kind))
@@ -925,9 +929,22 @@ func (s *VisualWorkStore) ListAdminWorks(ctx context.Context, q api.AdminListQue
 	if q.Sensitivity != "" {
 		parts = append(parts, datastore.Eq("sensitivityRating", q.Sensitivity))
 	}
-	filter := datastore.And(parts...)
+	if q.AuthorUID != nil && *q.AuthorUID > 0 {
+		parts = append(parts, datastore.Eq("authorUid", *q.AuthorUID))
+	}
+	if kw := strings.TrimSpace(q.Query); kw != "" {
+		parts = append(parts, datastore.Or(
+			datastore.Contains("title", kw, true),
+			datastore.Contains("description", kw, true),
+			datastore.Contains("topics", kw, true),
+		))
+	}
+	var filter datastore.Filter
+	if len(parts) > 0 {
+		filter = datastore.And(parts...)
+	}
 
-	col := ds.Collection(colVisualWorks)
+	col := ds.Collection(colName)
 	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
@@ -945,6 +962,9 @@ func (s *VisualWorkStore) ListAdminWorks(ctx context.Context, q api.AdminListQue
 	}
 	items := make([]api.VisualWork, 0, len(docs))
 	for _, doc := range docs {
+		if status == api.StatusArchived && doc.Status == "" {
+			doc.Status = api.StatusArchived
+		}
 		items = append(items, toAPIWork(doc))
 	}
 	return items, total, nil

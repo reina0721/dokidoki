@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/system/maintenance/internal/maintenance"
 )
@@ -43,4 +44,23 @@ func BindMaintenance(in Inputs) error {
 		return err
 	}
 	return in.Units.Add(unit)
+}
+
+type ServiceInputs struct {
+	Inspections *Inspections
+	Repairs     *Repairs
+	Reports     *Reports
+	Runner      RepairRunner
+}
+
+type ServiceOutputs struct {
+	Service port.Service
+}
+
+func BindService(in ServiceInputs) (out ServiceOutputs, err error) {
+	svc, err := maintenance.NewService(in.Runner, in.Inspections, in.Repairs, in.Reports)
+	if err != nil {
+		return ServiceOutputs{}, err
+	}
+	return ServiceOutputs{Service: svc}, nil
 }

@@ -53,12 +53,13 @@ function walkFiles(dir: string, exts: string[]): string[] {
   return out
 }
 
-const REQUIRED_32_ADMIN_ENDPOINTS = [
+const REQUIRED_42_ADMIN_ENDPOINTS = [
   'GET /api/v1/admin/moderation/cases',
   'GET /api/v1/admin/moderation/cases/{caseId}',
   'POST /api/v1/admin/moderation/cases/{caseId}/claim',
   'POST /api/v1/admin/moderation/cases/{caseId}/release',
   'POST /api/v1/admin/moderation/cases/{caseId}/resolve',
+  'POST /api/v1/admin/moderation/cases/{caseId}/reopen',
   'POST /api/v1/admin/moderation/cases/batch-resolve',
   'GET /api/v1/admin/moderation/qa-samples',
   'POST /api/v1/admin/moderation/qa-samples/draw',
@@ -71,18 +72,27 @@ const REQUIRED_32_ADMIN_ENDPOINTS = [
   'POST /api/v1/admin/moderation/sensitive-words/test',
   'GET /api/v1/admin/appeals',
   'POST /api/v1/admin/appeals/{appealId}/resolve',
+  'GET /api/v1/admin/jury/cases',
   'POST /api/v1/admin/jury/cases',
+  'POST /api/v1/admin/jury/cases/{juryCaseId}/override',
+  'GET /api/v1/admin/community-notes',
+  'PATCH /api/v1/admin/community-notes/{noteId}',
+  'GET /api/v1/admin/users/{uid}/governance',
   'GET /api/v1/admin/users/{uid}/capability-restrictions',
   'PUT /api/v1/admin/users/{uid}/capability-restrictions',
   'DELETE /api/v1/admin/users/{uid}/capability-restrictions/{capability}',
   'POST /api/v1/admin/users/{uid}/credit-score/adjust',
+  'GET /api/v1/admin/risk/summary',
   'GET /api/v1/admin/risk/incidents',
   'POST /api/v1/admin/risk/incidents/{incidentId}/dismiss',
   'POST /api/v1/admin/risk/incidents/{incidentId}/rollback',
   'GET /api/v1/admin/risk/quarantined',
+  'POST /api/v1/admin/risk/quarantined',
   'DELETE /api/v1/admin/risk/quarantined/{actorKey}',
   'GET /api/v1/admin/copyright/claims',
   'POST /api/v1/admin/copyright/claims/{claimId}/resolve',
+  'GET /api/v1/admin/copyright/alerts',
+  'PATCH /api/v1/admin/copyright/alerts/{alertId}',
   'GET /api/v1/admin/studio/source-replacements',
   'POST /api/v1/admin/studio/source-replacements/{replacementId}/approve',
   'POST /api/v1/admin/studio/source-replacements/{replacementId}/reject',
@@ -169,11 +179,11 @@ describe('@dokidoki/domain-moderation manifest & extension points', () => {
   })
 })
 
-describe('@dokidoki/domain-moderation 32-route API coverage & UI wiring', () => {
-  it('declares and wires all 32 backend admin endpoints with zero stubs', () => {
+describe('@dokidoki/domain-moderation 42-route API coverage & UI wiring', () => {
+  it('declares and wires all 42 backend admin endpoints with zero stubs', () => {
     const declared = Object.values(MODERATION_ADMIN_ENDPOINTS)
-    expect(declared).toHaveLength(32)
-    expect([...declared].toSorted()).toEqual([...REQUIRED_32_ADMIN_ENDPOINTS].toSorted())
+    expect(declared).toHaveLength(42)
+    expect([...declared].toSorted()).toEqual([...REQUIRED_42_ADMIN_ENDPOINTS].toSorted())
 
     const apiSrc = fs.readFileSync(
       path.join(domainDir, 'composables', 'useModerationApi.ts'),
@@ -186,6 +196,7 @@ describe('@dokidoki/domain-moderation 32-route API coverage & UI wiring', () => 
       '/api/v1/admin/moderation/cases/${encodeURIComponent(caseId)}/claim',
       '/api/v1/admin/moderation/cases/${encodeURIComponent(caseId)}/release',
       '/api/v1/admin/moderation/cases/${encodeURIComponent(caseId)}/resolve',
+      '/api/v1/admin/moderation/cases/${encodeURIComponent(caseId)}/reopen',
       '/api/v1/admin/moderation/cases/batch-resolve',
       '/api/v1/admin/moderation/qa-samples',
       '/api/v1/admin/moderation/qa-samples/draw',
@@ -197,10 +208,15 @@ describe('@dokidoki/domain-moderation 32-route API coverage & UI wiring', () => 
       '/api/v1/admin/appeals',
       '/api/v1/admin/appeals/${encodeURIComponent(appealId)}/resolve',
       '/api/v1/admin/jury/cases',
+      '/api/v1/admin/jury/cases/${encodeURIComponent(juryCaseId)}/override',
+      '/api/v1/admin/community-notes',
+      '/api/v1/admin/community-notes/${encodeURIComponent(noteId)}',
+      '/api/v1/admin/users/${encodeURIComponent(String(targetUid))}/governance',
       '/api/v1/admin/users/${encodeURIComponent(String(targetUid))}/capability-restrictions',
       '/api/v1/admin/users/${encodeURIComponent(String(uid))}/capability-restrictions',
       '/api/v1/admin/users/${encodeURIComponent(String(uid))}/capability-restrictions/${encodeURIComponent(capability)}',
       '/api/v1/admin/users/${encodeURIComponent(String(uid))}/credit-score/adjust',
+      '/api/v1/admin/risk/summary',
       '/api/v1/admin/risk/incidents',
       '/api/v1/admin/risk/incidents/${encodeURIComponent(incidentId)}/dismiss',
       '/api/v1/admin/risk/incidents/${encodeURIComponent(incidentId)}/rollback',
@@ -208,6 +224,8 @@ describe('@dokidoki/domain-moderation 32-route API coverage & UI wiring', () => 
       '/api/v1/admin/risk/quarantined/${encodeURIComponent(actorKey)}',
       '/api/v1/admin/copyright/claims',
       '/api/v1/admin/copyright/claims/${encodeURIComponent(claimId)}/resolve',
+      '/api/v1/admin/copyright/alerts',
+      '/api/v1/admin/copyright/alerts/${encodeURIComponent(alertId)}',
       '/api/v1/admin/studio/source-replacements',
       '/api/v1/admin/studio/source-replacements/${encodeURIComponent(replacementId)}/approve',
       '/api/v1/admin/studio/source-replacements/${encodeURIComponent(replacementId)}/reject',
@@ -217,9 +235,9 @@ describe('@dokidoki/domain-moderation 32-route API coverage & UI wiring', () => 
       expect(apiSrc).toContain(snippet)
     }
 
-    // Verify all 32 exported hooks in useModerationApi.ts are referenced in Vue pages/components
+    // Verify all 42 exported hooks in useModerationApi.ts are referenced in Vue pages/components
     const hookNames = [...apiSrc.matchAll(/export function (use[A-Za-z0-9_]+)\(/g)].map(m => m[1]!)
-    expect(hookNames).toHaveLength(32)
+    expect(hookNames).toHaveLength(42)
 
     const vueSources = walkFiles(domainDir, ['.vue'])
       .map(f => fs.readFileSync(f, 'utf8'))
@@ -312,15 +330,15 @@ describe('@dokidoki/domain-moderation domain helpers & i18n integrity', () => {
       path.join(domainDir, 'pages', 'moderation', 'appeals-jury.vue'),
       'utf8',
     )
-    expect(appealsSrc).toContain('/api/v1/media/assets/${encodeURIComponent(')
-    expect(appealsSrc).toContain('DkMediaThumb')
+    expect(appealsSrc).toContain('AdminAssetPreview')
+    expect(appealsSrc).toContain('AdminUserPicker')
 
     const riskSrc = fs.readFileSync(
       path.join(domainDir, 'pages', 'moderation', 'risk-control.vue'),
       'utf8',
     )
     expect(riskSrc).toContain('() => allowed(\'quarantined\')')
-    expect(riskSrc).toContain('moderation.risk.kpiPageScopeHint')
+    expect(riskSrc).toContain('useRiskSummaryQuery')
   })
 
   it('ensures all 5 locale bundles match keys, placeholders, and cover every Vue translation key', () => {

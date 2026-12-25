@@ -37,6 +37,52 @@ type Service struct {
 
 var readAction = audit.Define("secrets.read")
 
+// InventoryEntry describes one logical secret binding without exposing plaintext values.
+type InventoryEntry struct {
+	Resource string `json:"resource"`
+	Bound    bool   `json:"bound"`
+	Driver   string `json:"driver"`
+	Region   string `json:"region,omitempty"`
+}
+
+// InventoryResult reports safe provider status and registered logical secret names.
+type InventoryResult struct {
+	Configured bool
+	Driver     string
+	Region     string
+	Items      []InventoryEntry
+}
+
+// Inventory inspects the configured secret reader for safe resource metadata (never plaintext).
+func (s Service) Inventory(ctx context.Context) InventoryResult {
+	if s.Reader == nil {
+		return InventoryResult{Configured: false, Driver: "unconfigured", Items: []InventoryEntry{}}
+	}
+	if lister, ok := s.Reader.(secrets.Lister); ok {
+		configured, driver, region, raw := lister.Inventory(ctx)
+		items := make([]InventoryEntry, 0, len(raw))
+		for _, item := range raw {
+			items = append(items, InventoryEntry{
+				Resource: item.Resource,
+				Bound:    item.Bound,
+				Driver:   item.Driver,
+				Region:   item.Region,
+			})
+		}
+		return InventoryResult{
+			Configured: configured,
+			Driver:     driver,
+			Region:     region,
+			Items:      items,
+		}
+	}
+	return InventoryResult{
+		Configured: s.Reader.Configured(),
+		Driver:     "custom",
+		Items:      []InventoryEntry{},
+	}
+}
+
 // Read validates resource, records mandatory audit events, and loads the bound JSON object.
 func (s Service) Read(ctx context.Context, actorAccountID, resource string) Result {
 	if !validResourceName(resource) {

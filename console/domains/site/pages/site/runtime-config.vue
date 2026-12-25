@@ -11,6 +11,7 @@ import {
   DkButton,
   DkConfirmDangerDialog,
   DkDataTable,
+  DkDialog,
   DkEmptyState,
   DkField,
   DkIconButton,
@@ -101,8 +102,32 @@ const reloading = ref(false)
 const lastClusterStatus = ref<RuntimeConfigClusterStatus | null>(null)
 
 const rollbackDialogOpen = ref(false)
+const rollbackDiffOpen = ref(false)
 const rollbackTarget = ref<RuntimeConfigRevision | null>(null)
 const rollingBack = ref(false)
+
+const rollbackDiffRows = computed(() => {
+  const current = namespaceQ.data.value?.values ?? {}
+  const target = rollbackTarget.value?.values ?? {}
+  const keys = Array.from(new Set([...Object.keys(current), ...Object.keys(target)])).toSorted()
+  return keys
+    .map((key) => {
+      const curStr = canonicalValueString(current[key])
+      const tgtStr = canonicalValueString(target[key])
+      return { key, current: curStr || '—', target: tgtStr || '—', changed: curStr !== tgtStr }
+    })
+    .filter(row => row.changed)
+})
+
+function openRollbackDiff(row: RuntimeConfigRevision) {
+  rollbackTarget.value = row
+  rollbackDiffOpen.value = true
+}
+
+function proceedFromDiffToRollback() {
+  rollbackDiffOpen.value = false
+  rollbackDialogOpen.value = true
+}
 
 const schemasQ = useQuery({
   queryKey: ['site', 'runtime-config', 'schemas'],
@@ -991,7 +1016,7 @@ async function triggerClusterReload() {
                       variant="tonal"
                       size="sm"
                       icon="rotate-ccw"
-                      @click="openRollback(row)"
+                      @click="openRollbackDiff(row)"
                     >
                       {{ t('site.runtimeConfig.rollback') }}
                     </DkButton>
@@ -1006,6 +1031,31 @@ async function triggerClusterReload() {
         </DkStageTransition>
       </template>
     </DkMasterDetailLayout>
+
+    <!-- Current vs Target Revision Diff Preview Dialog -->
+    <DkDialog
+      v-model:open="rollbackDiffOpen"
+      :title="t('site.runtimeConfig.diffPreviewTitle', { version: rollbackTarget?.version ?? 0 })"
+      :description="t('site.runtimeConfig.diffPreviewDesc')"
+      size="lg"
+    >
+      <DkStack v-if="rollbackDiffRows.length > 0" gap="xs">
+        <DkTonalRow v-for="diff in rollbackDiffRows" :key="diff.key">
+          <DkText as="code" variant="mono">{{ diff.key }}</DkText>
+          <DkStack align="end" gap="xs">
+            <DkText variant="caption" tone="muted">{{ t('site.runtimeConfig.diffCurrent') }}: {{ diff.current }}</DkText>
+            <DkText as="strong" variant="body-strong">{{ t('site.runtimeConfig.diffTarget') }}: {{ diff.target }}</DkText>
+          </DkStack>
+        </DkTonalRow>
+      </DkStack>
+      <DkText v-else variant="caption" tone="muted">{{ t('site.runtimeConfig.diffNoChanges') }}</DkText>
+      <template #footer>
+        <DkButton variant="text" @click="rollbackDiffOpen = false">{{ t('site.common.cancel') }}</DkButton>
+        <DkButton variant="danger" icon="rotate-ccw" @click="proceedFromDiffToRollback">
+          {{ t('site.runtimeConfig.proceedRollback') }}
+        </DkButton>
+      </template>
+    </DkDialog>
 
     <DkConfirmDangerDialog
       v-model:open="rollbackDialogOpen"

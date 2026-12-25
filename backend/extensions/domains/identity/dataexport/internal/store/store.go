@@ -20,6 +20,7 @@ type exportDoc struct {
 	ReadyAt             *int64 `store:"readyAt,omitempty"`
 	ExpiresAt           *int64 `store:"expiresAt,omitempty"`
 	ErrorCode           string `store:"errorCode,omitempty"`
+	CooldownCleared     bool   `store:"cooldownCleared,omitempty"`
 }
 
 func (d exportDoc) toAPI() api.ExportRecord {
@@ -74,6 +75,7 @@ func (s *Store) FindBlockingExport(ctx context.Context, accountID string, sinceM
 			datastore.In("status", []string{api.StatusQueued, api.StatusProcessing}),
 			datastore.And(
 				datastore.Ne("status", api.StatusFailed),
+				datastore.Ne("cooldownCleared", true),
 				datastore.Gt("requestedAt", sinceMillis),
 			),
 		),
@@ -269,4 +271,25 @@ func (s *Store) MarkExpired(ctx context.Context, exportID string) error {
 		false,
 	)
 	return err
+}
+
+func (s *Store) ClearCooldown(ctx context.Context, accountID string, sinceMillis int64) (int64, error) {
+	ds, err := s.store()
+	if err != nil {
+		return 0, err
+	}
+	res, err := ds.Collection(collectionName).UpdateMany(
+		ctx,
+		datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Ne("status", api.StatusFailed),
+			datastore.Ne("cooldownCleared", true),
+			datastore.Gt("requestedAt", sinceMillis),
+		),
+		datastore.NewMutation().Set("cooldownCleared", true),
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.Modified, nil
 }

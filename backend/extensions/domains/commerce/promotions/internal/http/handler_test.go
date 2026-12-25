@@ -500,8 +500,8 @@ func TestHTTPBrandDealsCampaignsEventsFeedbackAndRBAC(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatalf("Register failed: %v", err)
 	}
-	if len(routes.routes) != 30 {
-		t.Fatalf("expected 30 HTTP routes, got %d", len(routes.routes))
+	if len(routes.routes) != 33 {
+		t.Fatalf("expected 33 HTTP routes, got %d", len(routes.routes))
 	}
 
 	// Brand creates brief.

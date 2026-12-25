@@ -119,6 +119,18 @@ type GrantInput struct {
 // ListApplicationsQuery filters and paginates official verification applications.
 type ListApplicationsQuery struct {
 	Status   string
+	Tier     string
+	UID      int64
+	Query    string
+	Page     int
+	PageSize int
+}
+
+// ListVerificationsQuery filters and paginates active official verification holders.
+type ListVerificationsQuery struct {
+	Tier     string
+	UID      int64
+	Query    string
 	Page     int
 	PageSize int
 }

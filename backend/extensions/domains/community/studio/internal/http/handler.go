@@ -140,6 +140,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/me/copyright/claims", Handle: h.Guard.RequireSession(h.listMyDMCAClaims)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/copyright/claims", Permission: "admin.copyright.moderate", Handle: h.Guard.RequirePermission("admin.copyright.moderate", h.adminListDMCAClaims)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/copyright/claims/{claimId}/resolve", Permission: "admin.copyright.moderate", Handle: h.Guard.RequirePermission("admin.copyright.moderate", h.adminResolveDMCAClaim)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/copyright/alerts", Permission: "admin.copyright.moderate", Handle: h.Guard.RequirePermission("admin.copyright.moderate", h.adminListCollisionAlerts)},
+		{Method: http.MethodPatch, Path: "/api/v1/admin/copyright/alerts/{alertId}", Permission: "admin.copyright.moderate", Handle: h.Guard.RequirePermission("admin.copyright.moderate", h.adminUpdateCollisionAlert)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "studio"

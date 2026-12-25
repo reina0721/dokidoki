@@ -13,7 +13,12 @@ withDefaults(
 )
 
 const prefs = useUiPreferences()
-const quiet = computed(() => prefs.reducedMotion.value || isReducedMotionActive())
+const quiet = computed(
+  () =>
+    prefs.reducedMotion.value
+    || prefs.pageTransitionStyle.value === 'none'
+    || isReducedMotionActive(),
+)
 </script>
 
 <template>

@@ -255,9 +255,11 @@
             "POST /api/v1/risk/captcha/verify",
             "POST /api/v1/risk/events",
             "GET /api/v1/admin/risk/incidents",
+            "GET /api/v1/admin/risk/summary",
             "POST /api/v1/admin/risk/incidents/{incidentId}/rollback",
             "POST /api/v1/admin/risk/incidents/{incidentId}/dismiss",
             "GET /api/v1/admin/risk/quarantined",
+            "POST /api/v1/admin/risk/quarantined",
             "DELETE /api/v1/admin/risk/quarantined/{actorKey}"
           ],
           "to": "in.Routes"

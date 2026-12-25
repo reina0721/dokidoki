@@ -135,6 +135,7 @@ func (s *NotificationStore) UpsertNotification(ctx context.Context, in api.Upser
 			Priority:           in.Priority,
 			ReadAt:             0,
 			FoldWindowEnd:      foldEnd,
+			BroadcastID:        in.BroadcastID,
 			CreatedAt:          now,
 			UpdatedAt:          now,
 		}
@@ -899,6 +900,136 @@ func (s *NotificationStore) ListUnreadForDigest(ctx context.Context, accountID s
 		out = append(out, doc.toAPI())
 	}
 	return out, nil
+}
+
+// SaveSystemBroadcast upserts an admin system notice or site-wide broadcast audit record.
+func (s *NotificationStore) SaveSystemBroadcast(ctx context.Context, rec api.SystemBroadcast) (api.SystemBroadcast, error) {
+	ds := s.ds()
+	if ds == nil {
+		return api.SystemBroadcast{}, api.ErrUnavailable
+	}
+	if strings.TrimSpace(rec.BroadcastID) == "" {
+		id, err := s.newID()
+		if err != nil {
+			return api.SystemBroadcast{}, err
+		}
+		rec.BroadcastID = id
+	}
+	if rec.CreatedAt <= 0 {
+		rec.CreatedAt = s.nowMillis(0)
+	}
+	doc := systemBroadcastDocFromAPI(rec)
+	if _, err := ds.Collection(systemBroadcastsCollection).ReplaceOne(ctx, datastore.Eq("broadcastId", doc.BroadcastID), doc, true); err != nil {
+		return api.SystemBroadcast{}, err
+	}
+	return rec, nil
+}
+
+// ListSystemBroadcasts returns paginated administrative system broadcasts ordered newest first.
+func (s *NotificationStore) ListSystemBroadcasts(ctx context.Context, page, pageSize int) ([]api.SystemBroadcast, int64, error) {
+	ds := s.ds()
+	if ds == nil {
+		return nil, 0, api.ErrUnavailable
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	col := ds.Collection(systemBroadcastsCollection)
+	total, err := col.Count(ctx, datastore.All())
+	if err != nil {
+		return nil, 0, err
+	}
+	var docs []systemBroadcastDoc
+	if err := col.Find(ctx, datastore.All(), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("broadcastId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.SystemBroadcast, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, d.toAPI())
+	}
+	return out, total, nil
+}
+
+// RecallSystemBroadcast deletes all delivered inbox records tagged with broadcastID,
+// decrements unread counts for affected recipients, and stamps recall metadata on the ledger row.
+func (s *NotificationStore) RecallSystemBroadcast(ctx context.Context, broadcastID, actorAccountID string, now int64) (api.SystemBroadcast, error) {
+	ds := s.ds()
+	if ds == nil {
+		return api.SystemBroadcast{}, api.ErrUnavailable
+	}
+	bid := strings.TrimSpace(broadcastID)
+	if bid == "" {
+		return api.SystemBroadcast{}, api.ErrNotFound
+	}
+	ts := s.nowMillis(now)
+
+	var updated api.SystemBroadcast
+	err := s.withinTx(ctx, func(txCtx context.Context) error {
+		bCol := ds.Collection(systemBroadcastsCollection)
+		var bDoc systemBroadcastDoc
+		if err := bCol.FindOne(txCtx, datastore.Eq("broadcastId", bid), datastore.FindOneOptions{}, &bDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
+				return api.ErrNotFound
+			}
+			return err
+		}
+		if bDoc.RecalledAt > 0 {
+			updated = bDoc.toAPI()
+			return nil
+		}
+
+		nCol := ds.Collection(notificationsCollection)
+		var delivered []notificationDoc
+		if err := nCol.Find(txCtx, datastore.Eq("broadcastId", bid), datastore.FindOptions{
+			Projection: []string{"recipientAccountId", "category", "readAt"},
+			Limit:      50000,
+		}, &delivered); err != nil {
+			return err
+		}
+		deleted, err := nCol.DeleteMany(txCtx, datastore.Eq("broadcastId", bid))
+		if err != nil {
+			return err
+		}
+		unreadByRecipient := make(map[string]int64)
+		for _, n := range delivered {
+			if n.ReadAt == 0 && n.RecipientAccountID != "" {
+				unreadByRecipient[n.RecipientAccountID]++
+			}
+		}
+		for acctID, cnt := range unreadByRecipient {
+			if _, cErr := s.adjustCounter(txCtx, ds, acctID, api.CategorySystem, -cnt, ts); cErr != nil {
+				return cErr
+			}
+		}
+
+		bDoc.RecalledAt = ts
+		bDoc.RecalledBy = strings.TrimSpace(actorAccountID)
+		bDoc.RecalledCount = deleted
+		if _, err := bCol.UpdateOne(
+			txCtx,
+			datastore.Eq("broadcastId", bid),
+			datastore.NewMutation().
+				Set("recalledAt", bDoc.RecalledAt).
+				Set("recalledBy", bDoc.RecalledBy).
+				Set("recalledCount", bDoc.RecalledCount),
+			false,
+		); err != nil {
+			return err
+		}
+		updated = bDoc.toAPI()
+		return nil
+	})
+	return updated, err
 }
 
 // ExportAccountData collects all notification records, settings, push endpoints, and digest state for accountID.

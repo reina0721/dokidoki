@@ -85,3 +85,34 @@ type DeliveryStats struct {
 	DeliveredCount  int64 `json:"deliveredCount"`
 	DeadLetterCount int64 `json:"deadLetterCount"`
 }
+
+// OutboxRecord is a safe read-model projection of one transactional outbox row.
+type OutboxRecord struct {
+	ID            string   `json:"id"`
+	Topic         string   `json:"topic"`
+	AggregateKey  string   `json:"aggregateKey,omitempty"`
+	Producer      string   `json:"producer"`
+	Status        string   `json:"status"`
+	Attempts      int      `json:"attempts"`
+	NextAttemptAt int64    `json:"nextAttemptAt"`
+	CreatedAt     int64    `json:"createdAt"`
+	DeliveredAt   int64    `json:"deliveredAt,omitempty"`
+	DeliveredSubs []string `json:"deliveredSubs,omitempty"`
+	LastError     string   `json:"lastError,omitempty"`
+}
+
+// OutboxFilter filters persisted transactional outbox records for SRE inspection.
+type OutboxFilter struct {
+	Status   string
+	Topic    string
+	Producer string
+	Page     int
+	PageSize int
+}
+
+// OutboxAdmin exposes read-only outbox inspection and explicit dead-letter replay ("eventbus.admin@1").
+type OutboxAdmin interface {
+	Stats(ctx context.Context) (DeliveryStats, error)
+	ListOutbox(ctx context.Context, filter OutboxFilter) ([]OutboxRecord, int64, error)
+	ReplayDeadLetters(ctx context.Context, ids []string, topic string, limit int) (int64, error)
+}

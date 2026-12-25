@@ -41,12 +41,14 @@ var (
 
 // FilterInput carries raw filter values before validation and normalization.
 type FilterInput struct {
-	Action  string
-	Actor   string
-	Object  string
-	Outcome string
-	FromRaw string
-	ToRaw   string
+	ID            string
+	CorrelationID string
+	Action        string
+	Actor         string
+	Object        string
+	Outcome       string
+	FromRaw       string
+	ToRaw         string
 }
 
 // ExportInput specifies parameters for a compliance export job.
@@ -69,6 +71,15 @@ type ExportOutput struct {
 
 // NormalizeFilter validates and translates raw filter parameters into a typed audit.QueryFilter.
 func NormalizeFilter(in FilterInput, cfg policy.Config, now time.Time) (audit.QueryFilter, error) {
+	id := strings.ToLower(strings.TrimSpace(in.ID))
+	if id != "" && !audit.HexID(id) {
+		return audit.QueryFilter{}, ErrInvalidFilter
+	}
+	corrID := strings.ToLower(strings.TrimSpace(in.CorrelationID))
+	if corrID != "" && !audit.HexID(corrID) {
+		return audit.QueryFilter{}, ErrInvalidFilter
+	}
+
 	action := strings.TrimSpace(in.Action)
 	if len(action) > maxFilterLength {
 		return audit.QueryFilter{}, ErrInvalidFilter
@@ -95,12 +106,14 @@ func NormalizeFilter(in FilterInput, cfg policy.Config, now time.Time) (audit.Qu
 	}
 
 	return audit.QueryFilter{
-		Action:  action,
-		Actor:   actor,
-		Object:  object,
-		Outcome: outcome,
-		From:    &from,
-		To:      &to,
+		ID:            id,
+		CorrelationID: corrID,
+		Action:        action,
+		Actor:         actor,
+		Object:        object,
+		Outcome:       outcome,
+		From:          &from,
+		To:            &to,
 	}, nil
 }
 
@@ -141,7 +154,24 @@ func ResolveReference(raw string) (string, error) {
 		}
 		return audit.UUID(suffix).String(), nil
 	}
+	if isAllASCIIDigits(trimmed) {
+		if uid, err := strconv.ParseInt(trimmed, 10, 64); err == nil && uid >= 0 {
+			return audit.UID(uid).String(), nil
+		}
+	}
 	return trimmed, nil
+}
+
+func isAllASCIIDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // IsHashedReference reports whether value matches a stored audit.Ref format "<kind>:<64-lower-hex>".

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
@@ -170,11 +171,22 @@ func (h Handlers) adminListSupportTickets(w http.ResponseWriter, r *http.Request
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "operations.invalid_input")
 		return
 	}
+	var uidPtr *int64
+	if rawUID := strings.TrimSpace(r.URL.Query().Get("uid")); rawUID != "" {
+		parsed, parseErr := strconv.ParseInt(rawUID, 10, 64)
+		if parseErr != nil || parsed <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "operations.invalid_input")
+			return
+		}
+		uidPtr = &parsed
+	}
 	if h.Store == nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "operations.service_unavailable")
 		return
 	}
 	rows, total, err := h.Store.ListSupportTickets(r.Context(), api.ListSupportTicketsQuery{
+		UID:      uidPtr,
+		Query:    strings.TrimSpace(r.URL.Query().Get("q")),
 		Status:   status,
 		Category: category,
 		Priority: priority,

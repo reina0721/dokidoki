@@ -21,6 +21,7 @@ type SecurityOperations interface {
 	GetRegistrationPolicy(context.Context) (api.RegistrationPolicy, error)
 	UpdateRegistrationPolicy(context.Context, access.Principal, string) (api.RegistrationPolicy, error)
 	GetEntranceQuiz(context.Context) ([]session.PublicQuizQuestion, error)
+	GetAdminEntranceQuiz(context.Context) ([]api.QuizQuestion, error)
 	SubmitEntranceQuiz(context.Context, map[string]int) (session.QuizSubmitResult, error)
 	UpdateEntranceQuiz(context.Context, access.Principal, []api.QuizQuestion) ([]api.QuizQuestion, error)
 	LoginWithMagicLink(context.Context, signin.MagicLinkInput) signin.Result
@@ -66,6 +67,7 @@ func RegisterSecurity(routes transport.Routes, acts SecurityActions, guard Guard
 		{"PUT", "/api/v1/admin/auth/registration-policy", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.updateRegistrationPolicy)},
 		{"GET", "/api/v1/auth/entrance-quiz", "", e.getEntranceQuiz()},
 		{"POST", "/api/v1/auth/entrance-quiz/submit", "", e.submitEntranceQuiz()},
+		{"GET", "/api/v1/admin/auth/entrance-quiz", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.getAdminEntranceQuiz)},
 		{"PUT", "/api/v1/admin/auth/entrance-quiz", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.updateEntranceQuiz)},
 		{"POST", "/api/v1/auth/magic-link/verify", "", e.verifyMagicLink()},
 		{"PUT", "/api/v1/me/sessions/{sessionId}/trust", "", guard.RequireSession(e.trustSession)},
@@ -184,6 +186,26 @@ func (e securityEndpoints) submitEntranceQuiz() stdhttp.HandlerFunc {
 		}
 		e.responder.OK(w, r, out)
 	}
+}
+
+func (e securityEndpoints) getAdminEntranceQuiz(w stdhttp.ResponseWriter, r *stdhttp.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	questions, err := e.ops.GetAdminEntranceQuiz(r.Context())
+	if err != nil {
+		e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
+		return
+	}
+	out := make([]EntranceQuizQuestionInput, 0, len(questions))
+	for _, q := range questions {
+		out = append(out, EntranceQuizQuestionInput{
+			QuestionID:   q.QuestionID,
+			Prompt:       q.Prompt,
+			Options:      q.Options,
+			CorrectIndex: q.CorrectIndex,
+			Active:       q.Active,
+		})
+	}
+	e.responder.OK(w, r, EntranceQuizData{Questions: out})
 }
 
 func (e securityEndpoints) updateEntranceQuiz(w stdhttp.ResponseWriter, r *stdhttp.Request, actor access.Principal) {

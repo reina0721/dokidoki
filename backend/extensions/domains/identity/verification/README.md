@@ -18,6 +18,10 @@
 | `POST /api/v1/verification/email-codes` | `Optional`（校验同源 `Origin`） | 非幂等 · `admission.Mail` + 冷却窗与日限额 | 向显式传入的 `email` 发送 6 位验证码（注册、登录、新邮箱绑定、找回密码） |
 | `POST /api/v1/me/2fa/email-codes` | `RequireSession`（校验同源 `Origin`） | 非幂等 · `admission.Mail` + 冷却窗与日限额 | 向当前会话账号已绑定的原邮箱发送 6 位验证码（改密、原邮箱换绑、关停邮件 2FA） |
 | `POST /api/v1/auth/magic-link` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Mail` 限流 | 生成有效期 `15` 分钟的单次免密登录链接并投递至指定邮箱 |
+| `GET /api/v1/admin/users/{uid}/2fa` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理员按 UID 查询目标账号当前启用的二步验证方式与启用时间 |
+| `DELETE /api/v1/admin/users/{uid}/2fa` | `RequireBearerOnly` + `admin.accounts.moderate`（`Bearer-Only` 提权会话） | 非幂等 · 写审计 `verification.admin.2fa.unbind` | 管理员高危应急强制解绑目标账号的 TOTP 或邮件二步验证因子 |
+| `GET /api/v1/admin/mail-deliveries` | `RequirePermission` + `admin.operations.manage` | 只读 · `Cache-Control: no-store` | 分页查看可靠邮件投递日志（支持按状态/类型/收件人筛选，辅助排障与死信巡检） |
+| `POST /api/v1/admin/mail-deliveries/{deliveryId}/ack` | `RequirePermission` + `admin.operations.manage` | 幂等 · 写审计 `verification.admin.mail_delivery.ack` | 人工确认归档死信或失败的邮件投递任务 |
 
 ## 能力详解与调用示例
 

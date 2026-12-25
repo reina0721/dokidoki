@@ -5,6 +5,7 @@ import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
   DkButton,
+  DkDataTable,
   DkEmptyState,
   DkField,
   DkIcon,
@@ -16,26 +17,32 @@ import {
   DkTonalRow,
   DkWorkPage,
   useToast,
+  type DkTableColumn,
 } from '~/ui'
+import { useQuery } from '@tanstack/vue-query'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
-import type { AdminSecretResource } from '../../types/site.ts'
+import type { AdminSecretInventoryItem, AdminSecretResource } from '../../types/site.ts'
 
-const { t } = useConsoleI18n()
+const { t, te } = useConsoleI18n()
 const highSec = useHighSec()
 const toast = useToast()
 const api = useSiteApi()
 
 const RESOURCE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/
 
-const PRESET_RESOURCES = [
-  'smtp',
-  'storage_s3',
-  'oauth',
-  'jwt_signing',
-  'system_update_feed',
-  'webhook_signing',
-] as const
+const inventoryQ = useQuery({
+  queryKey: ['site', 'secrets', 'inventory'],
+  queryFn: ({ signal }) => api.listSecretResources(signal),
+})
+
+const inventoryColumns = computed<DkTableColumn<AdminSecretInventoryItem>[]>(() => [
+  { key: 'resource', label: t('site.secrets.colResource'), minWidth: '200px' },
+  { key: 'driver', label: t('site.secrets.colDriver'), width: '140px' },
+  { key: 'region', label: t('site.secrets.colRegion'), width: '130px' },
+  { key: 'bound', label: t('site.secrets.colBound'), width: '120px' },
+  { key: 'actions', label: t('site.common.actions'), width: '150px', align: 'right' },
+])
 
 const resourceInput = ref('')
 const loading = ref(false)
@@ -136,6 +143,56 @@ async function copySecretValue(val: string) {
       @locked="clearMemory"
     />
 
+    <!-- Live Registered Secret Resources Metadata Inventory -->
+    <DkSection padding="lg" :title="t('site.secrets.inventoryTitle')" :description="t('site.secrets.inventoryDesc')">
+      <template #actions>
+        <DkBadge :tone="inventoryQ.data.value?.configured ? 'success' : 'neutral'" size="sm">
+          {{
+            inventoryQ.data.value?.configured
+              ? `${inventoryQ.data.value.driver}${inventoryQ.data.value.region ? ` · ${inventoryQ.data.value.region}` : ''}`
+              : t('site.secrets.providerUnconfigured')
+          }}
+        </DkBadge>
+        <DkButton variant="tonal" size="sm" icon="refresh" :loading="inventoryQ.isFetching.value" @click="inventoryQ.refetch()">
+          {{ t('site.common.refresh') }}
+        </DkButton>
+      </template>
+
+      <DkDataTable
+        :rows="inventoryQ.data.value?.items ?? []"
+        :columns="inventoryColumns"
+        row-key="resource"
+        :active-key="inspectedSecret?.resource ?? null"
+        :loading="inventoryQ.isFetching.value"
+        :failed="inventoryQ.isError.value"
+        :empty-title="t('site.secrets.inventoryEmpty')"
+        :row-action-label="t('site.secrets.inspectButton')"
+        @retry="inventoryQ.refetch()"
+        @row-click="row => inspectResource(row.resource)"
+      >
+        <template #cell-resource="{ row }">
+          <DkText as="code" variant="mono">{{ row.resource }}</DkText>
+        </template>
+        <template #cell-driver="{ row }">
+          <DkBadge tone="info" size="sm">{{ row.driver ? te(null, row.driver) : '—' }}</DkBadge>
+        </template>
+        <template #cell-region="{ row }">
+          <DkText variant="caption" tone="muted">{{ row.region || '—' }}</DkText>
+        </template>
+        <template #cell-bound="{ row }">
+          <DkBadge :tone="row.bound ? 'success' : 'warning'" size="sm">
+            {{ row.bound ? t('site.secrets.boundYes') : t('site.secrets.boundNo') }}
+          </DkBadge>
+        </template>
+        <template #cell-actions="{ row }">
+          <DkButton variant="tonal" size="sm" icon="key-round" @click.stop="inspectResource(row.resource)">
+            {{ t('site.secrets.inspectButton') }}
+          </DkButton>
+        </template>
+      </DkDataTable>
+    </DkSection>
+
+    <!-- Manual Resource Name Lookup Fallback -->
     <DkSection padding="lg" :busy="loading">
       <div class="dk-secret-lookup">
         <DkField
@@ -155,20 +212,6 @@ async function copySecretValue(val: string) {
           {{ t('site.secrets.inspectButton') }}
         </DkButton>
       </div>
-
-      <DkStack direction="row" align="center" gap="sm" wrap>
-        <DkText variant="caption" tone="muted">{{ t('site.secrets.quickResources') }}</DkText>
-        <DkButton
-          v-for="res in PRESET_RESOURCES"
-          :key="res"
-          variant="tonal"
-          size="sm"
-          icon="key"
-          @click="inspectResource(res)"
-        >
-          <span>{{ res }}</span>
-        </DkButton>
-      </DkStack>
     </DkSection>
 
     <DkSection v-if="loading && !inspectedSecret" padding="lg">

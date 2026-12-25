@@ -71,5 +71,7 @@ type Store interface {
 	UpsertYouthMode(ctx context.Context, rec YouthModeRecord) error
 	RecordYouthUsage(ctx context.Context, accountID, usageDay string, deltaSeconds int, updatedAt int64) (YouthModeRecord, bool, error)
 	SetYouthExtension(ctx context.Context, accountID string, extendedUntil, updatedAt int64) (YouthModeRecord, bool, error)
+	DeleteRealname(ctx context.Context, accountID string) (bool, error)
+	ResetYouthModePin(ctx context.Context, accountID string, updatedAt int64) (YouthModeRecord, error)
 	DeleteAccountCompliance(ctx context.Context, accountID string) error
 }

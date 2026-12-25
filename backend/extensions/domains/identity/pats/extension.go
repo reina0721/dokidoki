@@ -27,6 +27,8 @@ import (
 
 type Guard = httpapi.Guard
 type AccountRestrictions = api.AccountRestrictions
+type AccountDirectory = httpapi.AccountDirectory
+type GovernanceGuard = httpapi.GovernanceGuard
 
 // PATResolverSink structurally matches the sessionguard.pat-resolver@1 contribution sink.
 type PATResolverSink interface {
@@ -116,6 +118,8 @@ func RegisterResolver(in ResolverInputs) error {
 type RouteInputs struct {
 	Routes     transport.Routes
 	Store      api.Store
+	Accounts   AccountDirectory
+	Governance GovernanceGuard
 	RuntimeCfg runtimecfg.Reader
 	Guard      Guard
 	Responder  transport.Responder
@@ -128,6 +132,8 @@ type RouteInputs struct {
 func RegisterHTTP(in RouteInputs) error {
 	return httpapi.Handlers{
 		Store:      in.Store,
+		Accounts:   in.Accounts,
+		Governance: in.Governance,
 		RuntimeCfg: in.RuntimeCfg,
 		Guard:      in.Guard,
 		Responder:  in.Responder,

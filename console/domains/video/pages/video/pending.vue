@@ -9,7 +9,10 @@ import {
   DkBanner,
   DkButton,
   DkCellMeta,
+  DkCheckbox,
   DkConfirmDangerDialog,
+  DkDataTable,
+  DkDrawer,
   DkQueryError,
   DkElevatedCard,
   DkEmptyState,
@@ -19,6 +22,7 @@ import {
   DkIcon,
   DkMasterDetailLayout,
   DkMediaThumb,
+  DkMeter,
   DkPagination,
   DkQueueItem,
   DkRefreshVeil,
@@ -28,9 +32,9 @@ import {
   DkSkeletonForm,
   DkSkeletonKeyValue,
   DkSkeletonSplitView,
-  DkSkeletonTable,
   DkStack,
   DkStageTransition,
+  DkSwitch,
   DkTabs,
   DkText,
   DkTonalRow,
@@ -38,19 +42,28 @@ import {
   useToast,
   type DkSelectOption,
   type DkTabItem,
+  type DkTableColumn,
 } from '~/ui'
 import { useQuery } from '@tanstack/vue-query'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   formatVideoDuration,
-  isValidUuid,
+  type AdminUpdateVideoRequest,
+  type TranscodeJobItem,
+  type TranscodeJobStatus,
+  type VideoAgeRating,
+  type VideoCommentPolicyMode,
+  type VideoFormat,
   type VideoItem,
+  type VideoStatus,
+  type VideoVisibility,
 } from '../../api/videoApi.ts'
 import VideoPreviewPlayer, { type VideoPreviewLabels } from '../../components/VideoPreviewPlayer.vue'
 import {
+  useAdminTranscodeJobsPagedQuery,
+  useAdminVideosPagedQuery,
   usePendingVideosPagedQuery,
-  usePublishedVideosPagedQuery,
   useVideoApi,
 } from '../../composables/useVideoQueries.ts'
 
@@ -72,8 +85,13 @@ const table = useUrlTableState({
   },
 })
 
-const activeTab = computed<'queue' | 'archive'>({
-  get: () => (table.state.filters.tab === 'archive' ? 'archive' : 'queue'),
+const activeTab = computed<'queue' | 'catalog' | 'transcode'>({
+  get: () => {
+    const raw = table.state.filters.tab
+    if (raw === 'catalog' || raw === 'archive') return 'catalog'
+    if (raw === 'transcode') return 'transcode'
+    return 'queue'
+  },
   set: (v) => {
     table.state.filters.tab = v
   },
@@ -149,9 +167,61 @@ const hasMorePending = computed(() =>
   hasQueueClientFilter.value ? false : Boolean(pendingQuery.data.value?.hasMore),
 )
 
+// --- Catalog Tab State ---
+const catalogState = reactive({
+  q: '',
+  status: 'all' as 'all' | VideoStatus,
+  visibility: 'all' as 'all' | VideoVisibility,
+  format: '' as VideoFormat | '',
+  ageRating: '' as VideoAgeRating | '',
+  authorUid: '',
+  page: 1,
+  pageSize: 20,
+})
+
+const parsedCatalogAuthorUid = computed<number | undefined>(() => {
+  const raw = catalogState.authorUid.trim()
+  if (!/^\d+$/.test(raw)) return undefined
+  const n = Number.parseInt(raw, 10)
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined
+})
+
+const adminCatalogQuery = useAdminVideosPagedQuery(
+  () => ({
+    q: catalogState.q,
+    status: catalogState.status,
+    visibility: catalogState.visibility,
+    format: catalogState.format,
+    ageRating: catalogState.ageRating,
+    authorUid: parsedCatalogAuthorUid.value,
+    page: catalogState.page,
+    pageSize: catalogState.pageSize,
+  }),
+  () => canModerateVideos.value && activeTab.value === 'catalog',
+)
+
+// --- Transcode Tab State ---
+const transcodeState = reactive({
+  status: 'all' as 'all' | TranscodeJobStatus,
+  videoUuid: '',
+  page: 1,
+  pageSize: 20,
+})
+
+const transcodeJobsQuery = useAdminTranscodeJobsPagedQuery(
+  () => ({
+    status: transcodeState.status,
+    videoUuid: transcodeState.videoUuid,
+    page: transcodeState.page,
+    pageSize: transcodeState.pageSize,
+  }),
+  () => canModerateVideos.value && activeTab.value === 'transcode',
+)
+
 const headerTabs = computed<DkTabItem[]>(() => [
   { id: 'queue', label: t('video.pending.tabQueue'), icon: 'video', badge: totalPending.value },
-  { id: 'archive', label: t('video.pending.tabArchive'), icon: 'search' },
+  { id: 'catalog', label: t('video.pending.tabCatalog'), icon: 'film', badge: adminCatalogQuery.data.value?.total },
+  { id: 'transcode', label: t('video.pending.tabTranscode'), icon: 'layers', badge: transcodeJobsQuery.data.value?.total },
 ])
 
 const formatOptions = computed<DkSelectOption[]>(() => [
@@ -167,6 +237,60 @@ const ageRatingOptions = computed<DkSelectOption[]>(() => [
   { value: 'teen', label: t('video.pending.ageTeen') },
   { value: 'mature', label: t('video.pending.ageMature') },
   { value: 'adult', label: t('video.pending.ageAdult') },
+])
+
+const editAgeRatingOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('video.pending.ageAll') },
+  { value: 'teen', label: t('video.pending.ageTeen') },
+  { value: 'mature', label: t('video.pending.ageMature') },
+  { value: 'adult', label: t('video.pending.ageAdult') },
+])
+
+const catalogStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('video.catalog.filterStatusAll') },
+  { value: 'pending', label: te(null, 'pending') },
+  { value: 'published', label: te(null, 'published') },
+  { value: 'rejected', label: te(null, 'rejected') },
+  { value: 'draft', label: te(null, 'draft') },
+])
+
+const editStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'published', label: te(null, 'published') },
+  { value: 'pending', label: te(null, 'pending') },
+  { value: 'rejected', label: te(null, 'rejected') },
+  { value: 'draft', label: te(null, 'draft') },
+])
+
+const catalogVisibilityOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('video.catalog.filterVisibilityAll') },
+  { value: 'public', label: te(null, 'public') },
+  { value: 'unlisted', label: te(null, 'unlisted') },
+  { value: 'followers_only', label: te(null, 'followers_only') },
+  { value: 'password', label: te(null, 'password') },
+  { value: 'private', label: te(null, 'private') },
+  { value: 'sponsors_only', label: te(null, 'sponsors_only') },
+  { value: 'vip_only', label: te(null, 'vip_only') },
+  { value: 'paid', label: te(null, 'paid') },
+])
+
+const editVisibilityOptions = computed<DkSelectOption[]>(() =>
+  catalogVisibilityOptions.value.filter(opt => opt.value !== 'all'),
+)
+
+const commentPolicyModeOptions = computed<DkSelectOption[]>(() => [
+  { value: 'open', label: te(null, 'open') },
+  { value: 'pre_moderation', label: te(null, 'pre_moderation') },
+  { value: 'followers_only', label: te(null, 'followers_only') },
+  { value: 'followers_min_days', label: te(null, 'followers_min_days') },
+  { value: 'closed', label: te(null, 'closed') },
+])
+
+const transcodeStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('video.catalog.filterStatusAll') },
+  { value: 'queued', label: te(null, 'queued') },
+  { value: 'processing', label: te(null, 'processing') },
+  { value: 'ready', label: te(null, 'ready') },
+  { value: 'failed', label: te(null, 'failed') },
 ])
 
 const filteredItems = computed<VideoItem[]>(() => {
@@ -195,9 +319,75 @@ const filteredItems = computed<VideoItem[]>(() => {
   })
 })
 
+// --- Batch Multi-Select in Pending Queue ---
+const selectedQueueUuids = ref<string[]>([])
+const selectedQueueSet = computed(() => new Set(selectedQueueUuids.value))
+const allQueueSelected = computed(
+  () => filteredItems.value.length > 0 && filteredItems.value.every(v => selectedQueueSet.value.has(v.videoUuid)),
+)
+
+function toggleQueueSelectAll(checked: boolean) {
+  selectedQueueUuids.value = checked ? filteredItems.value.map(v => v.videoUuid) : []
+}
+
+function toggleQueueItem(uuid: string, checked: boolean) {
+  const next = new Set(selectedQueueUuids.value)
+  if (checked) next.add(uuid)
+  else next.delete(uuid)
+  selectedQueueUuids.value = Array.from(next)
+}
+
+const batchBusy = ref(false)
+const batchRejectDialogOpen = ref(false)
+
+async function runBatchApprove() {
+  if (selectedQueueUuids.value.length === 0 || batchBusy.value) return
+  batchBusy.value = true
+  try {
+    const res = await api.batchModerateVideos({
+      action: 'approve',
+      videoUuids: [...selectedQueueUuids.value],
+    })
+    toast.success(t('video.pending.batchResultToast', {
+      succeeded: res.succeededCount,
+      failed: res.failedCount,
+    }))
+    selectedQueueUuids.value = res.failures.map(f => f.videoUuid)
+    await refreshPendingQueue()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.pending.approveFailed'))
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+async function confirmBatchReject(payload: { reason: string }) {
+  if (selectedQueueUuids.value.length === 0 || batchBusy.value) return
+  batchBusy.value = true
+  try {
+    const res = await api.batchModerateVideos({
+      action: 'reject',
+      videoUuids: [...selectedQueueUuids.value],
+      reason: payload.reason.trim() || undefined,
+    })
+    batchRejectDialogOpen.value = false
+    toast.success(t('video.pending.batchResultToast', {
+      succeeded: res.succeededCount,
+      failed: res.failedCount,
+    }))
+    selectedQueueUuids.value = res.failures.map(f => f.videoUuid)
+    await refreshPendingQueue()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.pending.rejectFailed'))
+  } finally {
+    batchBusy.value = false
+  }
+}
+
 // --- Active Item Selection & Hardware Video Decoder Teardown ---
 const selectedVideoUuid = ref<string | null>(null)
 const playerRef = ref<InstanceType<typeof VideoPreviewPlayer> | null>(null)
+const drawerPlayerRef = ref<InstanceType<typeof VideoPreviewPlayer> | null>(null)
 
 const activeVideo = computed<VideoItem | null>(() => {
   if (filteredItems.value.length === 0) return null
@@ -207,6 +397,31 @@ const activeVideo = computed<VideoItem | null>(() => {
   }
   return filteredItems.value[0] ?? null
 })
+
+// --- Hydrate Human-Readable Tag Names for Active Video ---
+const activeTagIdsCsv = computed(() => {
+  const ids = activeVideo.value?.tagIds ?? []
+  return ids.length > 0 ? [...new Set(ids)].toSorted((a, b) => a - b).join(',') : ''
+})
+
+const hydratedTagsQuery = useQuery({
+  queryKey: computed(() => ['video', 'tags', 'hydrate', activeTagIdsCsv.value]),
+  enabled: () => Boolean(activeTagIdsCsv.value),
+  staleTime: 60_000,
+  queryFn: async ({ signal }) => {
+    const page = await api.searchTags({ ids: activeTagIdsCsv.value, page: 1, pageSize: 100 }, signal)
+    const map: Record<number, string> = {}
+    for (const tag of page.items) {
+      map[tag.tagId] = tag.displayName
+    }
+    return map
+  },
+})
+
+function tagLabel(tagId: number): string {
+  const name = hydratedTagsQuery.data.value?.[tagId]
+  return name ? `#${tagId} · ${name}` : `#${tagId}`
+}
 
 watch(
   filteredItems,
@@ -229,6 +444,7 @@ watch(
   () => {
     disposeMediaElement(playerRef.value?.videoElRef)
     assignVideoIdInput.value = ''
+    showAdvancedAssign.value = false
     rejectReason.value = ''
   },
   { flush: 'sync' },
@@ -264,6 +480,7 @@ const playerLabels = computed<VideoPreviewLabels>(() => ({
 
 // --- Moderation Actions: Approve / Reject / Force Delete ---
 const assignVideoIdInput = ref('')
+const showAdvancedAssign = ref(false)
 const approving = ref(false)
 
 const rejectReason = ref('')
@@ -351,7 +568,7 @@ async function handleReject() {
   }
 }
 
-// --- Delete Confirmation Dialog (Shared for Queue & Archive) ---
+// --- Delete Confirmation Dialog (Shared for Queue & Catalog Drawer) ---
 const deleteDialogOpen = ref(false)
 const deleteTargetUuid = ref('')
 const deleteTargetTitle = ref('')
@@ -370,18 +587,17 @@ async function confirmDeleteVideo() {
   deleting.value = true
   try {
     disposeMediaElement(playerRef.value?.videoElRef)
+    disposeMediaElement(drawerPlayerRef.value?.videoElRef)
     await api.deleteVideo(uuid)
     toast.success(t('video.pending.deleteSuccess', { uuid }))
     deleteDialogOpen.value = false
-    if (inspectedArchiveVideo.value?.videoUuid === uuid) {
-      inspectedArchiveVideo.value = null
-    }
-    if (directDeleteUuidInput.value.trim() === uuid) {
-      directDeleteUuidInput.value = ''
+    if (governVideo.value?.videoUuid === uuid) {
+      governDrawerOpen.value = false
+      governVideo.value = null
     }
     await refreshPendingQueue()
-    if (activeTab.value === 'archive') {
-      void archiveCatalogQuery.refetch()
+    if (activeTab.value === 'catalog') {
+      void adminCatalogQuery.refetch()
     }
   } catch (err) {
     reportApiErrorToast(err, t('video.pending.deleteFailed'))
@@ -390,61 +606,145 @@ async function confirmDeleteVideo() {
   }
 }
 
-// --- Archive Lookup & Direct UUID Governance ---
-const archiveLookupInput = ref('')
-const archiveLookingUp = ref(false)
-const inspectedArchiveVideo = ref<VideoItem | null>(null)
-const archiveLookupError = ref('')
-const directDeleteUuidInput = ref('')
-
-const archiveSearchQuery = ref('')
-const archiveCatalogPage = ref(1)
-const archiveCatalogQuery = usePublishedVideosPagedQuery({
-  query: archiveSearchQuery,
-  page: archiveCatalogPage,
-  pageSize: 12,
-  sortBy: 'uploadedAt',
-  sortOrder: 'desc',
-  enabled: () => activeTab.value === 'archive',
+// --- Catalog Governance Drawer ---
+const governDrawerOpen = ref(false)
+const governVideo = ref<VideoItem | null>(null)
+const savingGovern = ref(false)
+const governForm = reactive({
+  status: 'published' as VideoStatus,
+  rejectReason: '',
+  visibility: 'public' as VideoVisibility,
+  partition: '',
+  subPartition: '',
+  category: '',
+  ageRating: 'all' as VideoAgeRating,
+  youthPoolApproved: true,
+  commentPolicyMode: 'open' as VideoCommentPolicyMode,
 })
 
-async function runArchiveLookup(customRef?: string) {
-  const target = (customRef ?? archiveLookupInput.value).trim()
-  if (!target) return
-  archiveLookupInput.value = target
-  archiveLookingUp.value = true
-  archiveLookupError.value = ''
+function openGovernanceDrawer(item: VideoItem) {
+  governVideo.value = item
+  governForm.status = item.status
+  governForm.rejectReason = item.rejectReason ?? ''
+  governForm.visibility = item.visibility ?? 'public'
+  governForm.partition = item.partition ?? ''
+  governForm.subPartition = item.subPartition ?? ''
+  governForm.category = item.category ?? ''
+  governForm.ageRating = item.ageRating ?? 'all'
+  governForm.youthPoolApproved = Boolean(item.youthPoolApproved)
+  governForm.commentPolicyMode = item.commentPolicy?.mode ?? 'open'
+  governDrawerOpen.value = true
+}
+
+async function saveVideoGovernance() {
+  const video = governVideo.value
+  if (!video || savingGovern.value) return
+  savingGovern.value = true
   try {
-    const detail = await api.getVideoDetail(target)
-    inspectedArchiveVideo.value = detail
-  } catch (err) {
-    inspectedArchiveVideo.value = null
-    archiveLookupError.value = t('video.archive.lookupNotFound', { ref: target })
-    reportApiErrorToast(err, t('video.archive.lookupFailed'))
-  } finally {
-    archiveLookingUp.value = false
-  }
-}
-
-function jumpQueryToArchive() {
-  const q = table.state.q.trim()
-  activeTab.value = 'archive'
-  if (q) {
-    archiveLookupInput.value = q
-    if (isValidUuid(q)) {
-      directDeleteUuidInput.value = q
+    const payload: AdminUpdateVideoRequest = {
+      status: governForm.status === 'scheduled' ? undefined : governForm.status,
+      rejectReason: governForm.status === 'rejected' ? governForm.rejectReason.trim() || undefined : undefined,
+      visibility: governForm.visibility,
+      partition: governForm.partition.trim() || undefined,
+      subPartition: governForm.subPartition.trim() || undefined,
+      category: governForm.category.trim() || undefined,
+      ageRating: governForm.ageRating,
+      youthPoolApproved: governForm.youthPoolApproved,
+      commentPolicy: { mode: governForm.commentPolicyMode },
     }
-    void runArchiveLookup(q)
+    const updated = await api.updateAdminVideo(video.videoUuid, payload)
+    governVideo.value = updated
+    toast.success(t('video.catalog.updateSuccess'))
+    await Promise.all([adminCatalogQuery.refetch(), refreshPendingQueue()])
+  } catch (err) {
+    reportApiErrorToast(err, t('video.catalog.updateFailed'))
+  } finally {
+    savingGovern.value = false
   }
 }
 
-function requestDirectUuidDelete() {
-  const uuid = directDeleteUuidInput.value.trim()
-  if (!isValidUuid(uuid)) {
-    toast.warning(t('video.archive.invalidUuid'))
-    return
+const catalogColumns = computed<DkTableColumn<VideoItem>[]>(() => [
+  { key: 'title', label: t('video.catalog.colVideo'), minWidth: '260px' },
+  { key: 'author', label: t('video.pending.authorLabel'), width: '140px' },
+  { key: 'status', label: t('video.catalog.colStatus'), width: '110px' },
+  { key: 'visibility', label: t('video.catalog.colVisibility'), width: '120px' },
+  { key: 'ageRating', label: t('video.catalog.colAge'), width: '100px' },
+  { key: 'uploadedAt', label: t('video.catalog.colUploadedAt'), width: '155px' },
+  { key: 'actions', label: t('video.catalog.colActions'), width: '140px', align: 'right' },
+])
+
+function videoStatusTone(status: VideoStatus): 'success' | 'warning' | 'danger' | 'neutral' {
+  if (status === 'published') return 'success'
+  if (status === 'pending') return 'warning'
+  if (status === 'rejected') return 'danger'
+  return 'neutral'
+}
+
+// --- Transcode Monitor Actions ---
+const retryingJobKey = ref<string | null>(null)
+
+const transcodeColumns = computed<DkTableColumn<TranscodeJobItem>[]>(() => [
+  { key: 'videoUuid', label: t('video.transcode.colTarget'), minWidth: '210px' },
+  { key: 'codecs', label: t('video.transcode.colProfile'), width: '140px' },
+  { key: 'stage', label: t('video.transcode.colStage'), width: '150px' },
+  { key: 'progressPct', label: t('video.transcode.colProgress'), width: '150px' },
+  { key: 'status', label: t('video.catalog.colStatus'), width: '110px' },
+  { key: 'updatedAt', label: t('video.transcode.colUpdatedAt'), width: '155px' },
+  { key: 'actions', label: t('video.catalog.colActions'), width: '130px', align: 'right' },
+])
+
+function transcodeStatusTone(status: TranscodeJobStatus): 'success' | 'warning' | 'danger' | 'info' {
+  if (status === 'ready') return 'success'
+  if (status === 'failed') return 'danger'
+  if (status === 'processing') return 'info'
+  return 'warning'
+}
+
+async function handleRetryTranscode(job: TranscodeJobItem) {
+  const key = `${job.videoUuid}:${job.partId}`
+  if (retryingJobKey.value) return
+  retryingJobKey.value = key
+  try {
+    await api.retryPartTranscode(job.videoUuid, job.partId, {
+      sourceObjectKey: job.sourceObjectKey,
+      codecs: job.codecs,
+      maxHeight: job.maxHeight,
+      preserveHdr: job.preserveHdr,
+      normalizeLoudness: job.normalizeLoudness,
+      emitAudioOnly: job.emitAudioOnly,
+    })
+    toast.success(t('video.transcode.retrySuccess', { partId: job.partId }))
+    await transcodeJobsQuery.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.transcode.retryFailed'))
+  } finally {
+    retryingJobKey.value = null
   }
-  openDeleteDialog(uuid, uuid)
+}
+
+function jumpQueryToCatalog() {
+  const q = table.state.q.trim()
+  activeTab.value = 'catalog'
+  if (q) {
+    catalogState.q = q
+    catalogState.page = 1
+  }
+}
+
+function resetCatalogFilters() {
+  catalogState.q = ''
+  catalogState.status = 'all'
+  catalogState.visibility = 'all'
+  catalogState.format = ''
+  catalogState.ageRating = ''
+  catalogState.authorUid = ''
+  catalogState.page = 1
+}
+
+function resetTranscodeFilters() {
+  transcodeState.status = 'all'
+  transcodeState.videoUuid = ''
+  transcodeState.page = 1
 }
 
 function openAuthorProfile(uid?: number) {
@@ -493,6 +793,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeydown)
   disposeMediaElement(playerRef.value?.videoElRef)
+  disposeMediaElement(drawerPlayerRef.value?.videoElRef)
 })
 </script>
 
@@ -532,7 +833,27 @@ onBeforeUnmount(() => {
             :options="ageRatingOptions"
           />
           <template #actions>
-            <DkBadge tone="neutral" icon="command" size="sm">
+            <DkStack v-if="selectedQueueUuids.length > 0" direction="row" gap="xs" align="center" wrap>
+              <DkButton
+                variant="filled"
+                size="sm"
+                icon="check"
+                :loading="batchBusy"
+                @click="runBatchApprove"
+              >
+                {{ t('video.pending.batchApproveBtn', { count: selectedQueueUuids.length }) }}
+              </DkButton>
+              <DkButton
+                variant="danger"
+                size="sm"
+                icon="x"
+                :loading="batchBusy"
+                @click="batchRejectDialogOpen = true"
+              >
+                {{ t('video.pending.batchRejectBtn', { count: selectedQueueUuids.length }) }}
+              </DkButton>
+            </DkStack>
+            <DkBadge v-else tone="neutral" icon="command" size="sm">
               {{ t('video.pending.keyboardHint') }}
             </DkBadge>
           </template>
@@ -556,9 +877,18 @@ onBeforeUnmount(() => {
           <template #master>
             <DkElevatedCard padding="sm" class="dk-queue-panel">
               <div class="dk-queue-panel__head">
-                <span class="dk-queue-panel__count dk-tabular">
-                  {{ t('video.pending.queueCount', { shown: filteredItems.length, total: totalPending }) }}
-                </span>
+                <DkStack direction="row" gap="sm" align="center">
+                  <DkCheckbox
+                    v-if="filteredItems.length > 0"
+                    :model-value="allQueueSelected"
+                    :indeterminate="selectedQueueUuids.length > 0 && !allQueueSelected"
+                    :label="t('video.pending.selectPage')"
+                    @update:model-value="toggleQueueSelectAll"
+                  />
+                  <span class="dk-queue-panel__count dk-tabular">
+                    {{ t('video.pending.queueCount', { shown: filteredItems.length, total: totalPending }) }}
+                  </span>
+                </DkStack>
                 <div class="dk-queue-panel__nav">
                   <DkButton
                     variant="text"
@@ -600,7 +930,7 @@ onBeforeUnmount(() => {
                       variant="tonal"
                       size="sm"
                       icon="search"
-                      @click="jumpQueryToArchive"
+                      @click="jumpQueryToCatalog"
                     >
                       {{ t('video.pending.inspectInArchive', { q: table.state.q.trim() }) }}
                     </DkButton>
@@ -611,12 +941,16 @@ onBeforeUnmount(() => {
                   <DkQueueItem
                     v-for="item in filteredItems"
                     :key="item.videoUuid"
+                    selectable
+                    :selected="selectedQueueSet.has(item.videoUuid)"
+                    :select-label="item.title"
                     :active="activeVideo?.videoUuid === item.videoUuid"
                     :title="item.title"
                     :action-label="item.title"
                     class="dk-queue-row"
                     :class="{ 'dk-queue-row--active': activeVideo?.videoUuid === item.videoUuid }"
                     @select="selectVideo(item)"
+                    @update:selected="checked => toggleQueueItem(item.videoUuid, checked)"
                   >
                     <template #media>
                       <DkMediaThumb
@@ -788,7 +1122,7 @@ onBeforeUnmount(() => {
                         variant="tonal" size="sm" icon="tag"
                         @click="openTagDetail(tagId)"
                       >
-                        <span class="dk-tabular">#{{ tagId }}</span>
+                        <span class="dk-tabular">{{ tagLabel(tagId) }}</span>
                       </DkButton>
                     </DkStack>
                   </DkStack>
@@ -813,26 +1147,35 @@ onBeforeUnmount(() => {
                     </DkButton>
                   </template>
 
-                  <!-- Approve block -->
+                  <!-- Approve block with tucked advanced ID override -->
                   <div class="dk-decision-block">
-                    <div class="dk-approve-row">
-                      <DkField
-                        v-model="assignVideoIdInput"
-                        type="number"
-                        :label="t('video.pending.assignVideoIdLabel')"
-                        :placeholder="t('video.pending.assignVideoIdPlaceholder')"
-                        :supporting-text="t('video.pending.assignVideoIdHint')"
-                      />
+                    <DkStack direction="row" justify="between" align="center" wrap gap="sm">
+                      <DkButton
+                        variant="text"
+                        size="sm"
+                        icon="sliders"
+                        @click="showAdvancedAssign = !showAdvancedAssign"
+                      >
+                        {{ t('video.pending.advancedAssignToggle') }}
+                      </DkButton>
                       <DkButton
                         variant="filled"
                         icon="check-circle"
                         :loading="approving"
-                        class="dk-approve-btn"
                         @click="handleApprove"
                       >
                         {{ t('video.pending.approveAction') }}
                       </DkButton>
-                    </div>
+                    </DkStack>
+
+                    <DkField
+                      v-if="showAdvancedAssign"
+                      v-model="assignVideoIdInput"
+                      type="number"
+                      :label="t('video.pending.assignVideoIdLabel')"
+                      :placeholder="t('video.pending.assignVideoIdPlaceholder')"
+                      :supporting-text="t('video.pending.assignVideoIdHint')"
+                    />
                   </div>
 
                   <!-- Reject block -->
@@ -879,224 +1222,316 @@ onBeforeUnmount(() => {
         </DkMasterDetailLayout>
       </template>
 
-      <!-- TAB 2: Archive Lookup & Force Deletion -->
-      <template v-else>
-        <DkGrid :cols="2" gap="lg">
-          <DkSection :description="t('video.archive.lookupDesc')" :busy="archiveLookingUp">
-            <template #header>
-              <DkStack direction="row" gap="sm" align="center">
-                <DkIcon name="search" :size="17" />
-                <DkText as="h2" variant="section-title">{{ t('video.archive.lookupTitle') }}</DkText>
-              </DkStack>
-            </template>
-
-            <div class="dk-inline-form">
-              <DkField
-                v-model="archiveLookupInput"
-                :label="t('video.archive.refLabel')"
-                :placeholder="t('video.archive.refPlaceholder')"
-                @enter="runArchiveLookup()"
+      <!-- TAB 2: Multi-State Video Catalog & Governance -->
+      <template v-else-if="activeTab === 'catalog'">
+        <DkDataTable
+          :rows="adminCatalogQuery.data.value?.items ?? []"
+          :columns="catalogColumns"
+          row-key="videoUuid"
+          :failed="adminCatalogQuery.isError.value"
+          :loading="adminCatalogQuery.isFetching.value"
+          :stale="adminCatalogQuery.isPlaceholderData.value"
+          :active-key="governVideo?.videoUuid ?? null"
+          :page="catalogState.page"
+          :page-size="catalogState.pageSize"
+          :page-meta="adminCatalogQuery.data.value ? {
+            page: adminCatalogQuery.data.value.page,
+            pageSize: adminCatalogQuery.data.value.pageSize,
+            total: adminCatalogQuery.data.value.total,
+            hasMore: adminCatalogQuery.data.value.hasMore,
+          } : null"
+          :empty-title="t('video.archive.catalogEmpty')"
+          :row-action-label="t('video.catalog.governAction')"
+          @retry="adminCatalogQuery.refetch()"
+          @row-click="openGovernanceDrawer"
+          @update:page="p => { catalogState.page = p }"
+          @update:page-size="s => { catalogState.pageSize = s; catalogState.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="catalogState.q"
+              :search-placeholder="t('video.catalog.searchPlaceholder')"
+              :show-reset="Boolean(catalogState.q || catalogState.status !== 'all' || catalogState.visibility !== 'all' || catalogState.format || catalogState.ageRating || catalogState.authorUid)"
+              :loading="adminCatalogQuery.isFetching.value"
+              :reset-label="t('video.common.reset')"
+              :refresh-label="t('video.common.refresh')"
+              @reset="resetCatalogFilters"
+              @refresh="adminCatalogQuery.refetch()"
+            >
+              <DkSelect
+                v-model="catalogState.status"
+                :options="catalogStatusOptions"
+                @update:model-value="catalogState.page = 1"
               />
-              <DkButton
-                variant="filled"
-                icon="search"
-                :loading="archiveLookingUp"
-                @click="runArchiveLookup()"
-              >
-                {{ t('video.archive.lookupAction') }}
-              </DkButton>
-            </div>
+              <DkSelect
+                v-model="catalogState.visibility"
+                :options="catalogVisibilityOptions"
+                @update:model-value="catalogState.page = 1"
+              />
+              <DkSelect
+                v-model="catalogState.format"
+                :options="formatOptions"
+                @update:model-value="catalogState.page = 1"
+              />
+              <DkSelect
+                v-model="catalogState.ageRating"
+                :options="ageRatingOptions"
+                @update:model-value="catalogState.page = 1"
+              />
+              <DkField
+                v-model="catalogState.authorUid"
+                type="number"
+                :placeholder="t('video.catalog.authorUidPlaceholder')"
+                @enter="catalogState.page = 1"
+              />
+            </DkFilterBar>
+          </template>
 
-            <DkBanner v-if="archiveLookupError" tone="danger">{{ archiveLookupError }}</DkBanner>
-
-            <DkSkeletonKeyValue
-              v-if="archiveLookingUp && !inspectedArchiveVideo"
-              :items="4"
-              :columns="2"
-            />
-            <div v-else-if="inspectedArchiveVideo" class="dk-inspected-box">
-              <div class="dk-inspected-box__top">
+          <template #cell-title="{ row }">
+            <DkCellMeta
+              :primary="row.title"
+              :secondary="`${row.shortCode || row.videoUuid} · ${formatVideoDuration(row.duration)} · ${formatNumber(row.watchedCount)}`"
+              tabular
+            >
+              <template #leading>
                 <DkMediaThumb
-                  :src="inspectedArchiveVideo.cover"
-                  :alt="inspectedArchiveVideo.title"
-                  :width="112"
-                  :height="64"
+                  :src="row.cover"
+                  :alt="row.title"
+                  :width="72"
+                  :height="42"
                   rounded="sm"
                 />
-                <DkStack gap="xs">
-                  <DkText as="h3" variant="card-title">{{ inspectedArchiveVideo.title }}</DkText>
-                  <DkStack direction="row" gap="xs" align="center" wrap>
-                    <DkBadge tone="primary" size="sm">{{ te(null, inspectedArchiveVideo.status) }}</DkBadge>
-                    <DkBadge v-if="inspectedArchiveVideo.shortCode" tone="neutral" size="sm" class="dk-tabular">
-                      {{ inspectedArchiveVideo.shortCode }}
-                    </DkBadge>
-                    <DkBadge v-if="inspectedArchiveVideo.videoId" tone="neutral" size="sm" class="dk-tabular">
-                      #{{ inspectedArchiveVideo.videoId }}
-                    </DkBadge>
-                    <DkBadge tone="neutral" icon="clock" size="sm" class="dk-tabular">
-                      {{ formatVideoDuration(inspectedArchiveVideo.duration) }}
-                    </DkBadge>
-                  </DkStack>
-                  <DkText variant="caption" tone="muted" class="dk-break-all">
-                    UUID: {{ inspectedArchiveVideo.videoUuid }} · UID {{ inspectedArchiveVideo.author.uid }}
-                    · {{ formatNumber(inspectedArchiveVideo.watchedCount) }}
-                  </DkText>
-                </DkStack>
-              </div>
-
-              <DkStack direction="row" gap="sm" justify="end" wrap>
-                <DkButton
-                  variant="tonal"
-                  size="sm"
-                  icon="user"
-                  @click="openAuthorProfile(inspectedArchiveVideo.author.uid)"
-                >
-                  UID {{ inspectedArchiveVideo.author.uid }}
-                </DkButton>
-                <DkButton
-                  variant="tonal"
-                  size="sm"
-                  icon="message-square"
-                  @click="openInPatrol(inspectedArchiveVideo)"
-                >
-                  {{ t('video.pending.openPatrol') }}
-                </DkButton>
-                <DkButton
-                  variant="danger"
-                  size="sm"
-                  icon="trash"
-                  @click="openDeleteDialog(inspectedArchiveVideo.videoUuid, inspectedArchiveVideo.title)"
-                >
-                  {{ t('video.pending.forceDeleteAction') }}
-                </DkButton>
-              </DkStack>
-            </div>
-          </DkSection>
-
-          <DkSection :description="t('video.archive.directDeleteDesc')">
-            <template #header>
-              <DkStack direction="row" gap="sm" align="center">
-                <DkIcon name="trash" :size="17" />
-                <DkText as="h2" variant="section-title">{{ t('video.archive.directDeleteTitle') }}</DkText>
-              </DkStack>
-            </template>
-            <template #actions>
-              <DkBadge tone="danger" size="sm">DELETE</DkBadge>
-            </template>
-
-            <div class="dk-inline-form">
-              <DkField
-                v-model="directDeleteUuidInput"
-                :label="t('video.archive.uuidLabel')"
-                :placeholder="t('video.archive.uuidPlaceholder')"
-                @enter="requestDirectUuidDelete"
-              />
-              <DkButton
-                variant="danger"
-                icon="trash"
-                :disabled="!directDeleteUuidInput.trim()"
-                @click="requestDirectUuidDelete"
-              >
-                {{ t('video.pending.forceDeleteAction') }}
-              </DkButton>
-            </div>
-          </DkSection>
-        </DkGrid>
-
-        <!-- Published Archive Catalog Search -->
-        <DkSection
-          class="dk-catalog-card"
-          :busy="archiveCatalogQuery.isFetching.value && archiveCatalogQuery.data.value !== undefined"
-        >
-          <template #header>
-            <DkStack direction="row" gap="sm" align="center">
-              <DkIcon name="film" :size="17" />
-              <DkText as="h2" variant="section-title">{{ t('video.archive.catalogTitle') }}</DkText>
-            </DkStack>
+              </template>
+            </DkCellMeta>
           </template>
-          <template #actions>
-            <DkBadge tone="neutral" size="sm" class="dk-tabular">
-              {{ formatNumber(archiveCatalogQuery.data.value?.total ?? 0) }}
+
+          <template #cell-author="{ row }">
+            <DkButton variant="text" size="sm" @click.stop="openAuthorProfile(row.author.uid)">
+              {{ row.author.nickname || row.author.username || `UID ${row.author.uid}` }}
+            </DkButton>
+          </template>
+
+          <template #cell-status="{ row }">
+            <DkBadge :tone="videoStatusTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
+          </template>
+
+          <template #cell-visibility="{ row }">
+            <DkBadge tone="neutral" size="sm">{{ te(null, row.visibility || 'public') }}</DkBadge>
+          </template>
+
+          <template #cell-ageRating="{ row }">
+            <DkBadge :tone="(row.ageRating || 'all') === 'all' ? 'success' : 'warning'" size="sm">
+              {{ te(null, row.ageRating || 'all') }}
             </DkBadge>
           </template>
 
-          <DkFilterBar
-            v-model:search="archiveSearchQuery"
-            :search-placeholder="t('video.archive.catalogSearchPlaceholder')"
-            :show-reset="Boolean(archiveSearchQuery.trim())"
-            :loading="archiveCatalogQuery.isFetching.value"
-            :reset-label="t('video.common.reset')"
-            :refresh-label="t('video.common.refresh')"
-            @reset="archiveSearchQuery = ''; archiveCatalogPage = 1"
-            @refresh="archiveCatalogQuery.refetch()"
-          />
+          <template #cell-uploadedAt="{ row }">
+            <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.uploadedAt) }}</DkText>
+          </template>
 
-          <DkStack gap="sm">
-            <DkQueryError v-if="archiveCatalogQuery.isError.value" @retry="archiveCatalogQuery.refetch()" />
-            <DkSkeletonTable
-              v-else-if="archiveCatalogQuery.isPending.value && archiveCatalogQuery.data.value === undefined"
-              :columns="5"
-              :rows="5"
-            />
-            <DkEmptyState
-              v-else-if="(archiveCatalogQuery.data.value?.items ?? []).length === 0"
-              icon="film"
-              :title="t('video.archive.catalogEmpty')"
-            />
-            <DkTonalRow
-              v-for="vid in (archiveCatalogQuery.data.value?.items ?? [])"
-              :key="vid.videoUuid"
+          <template #cell-actions="{ row }">
+            <DkStack direction="row" gap="xs" justify="end" @click.stop>
+              <DkButton variant="tonal" size="sm" icon="sliders" @click="openGovernanceDrawer(row)">
+                {{ t('video.catalog.governAction') }}
+              </DkButton>
+            </DkStack>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- TAB 3: Global Transcode Jobs Monitor -->
+      <template v-else>
+        <DkDataTable
+          :rows="transcodeJobsQuery.data.value?.items ?? []"
+          :columns="transcodeColumns"
+          row-key="jobId"
+          :failed="transcodeJobsQuery.isError.value"
+          :loading="transcodeJobsQuery.isFetching.value"
+          :stale="transcodeJobsQuery.isPlaceholderData.value"
+          :page="transcodeState.page"
+          :page-size="transcodeState.pageSize"
+          :page-meta="transcodeJobsQuery.data.value ? {
+            page: transcodeJobsQuery.data.value.page,
+            pageSize: transcodeJobsQuery.data.value.pageSize,
+            total: transcodeJobsQuery.data.value.total,
+            hasMore: transcodeJobsQuery.data.value.hasMore,
+          } : null"
+          :empty-title="t('video.transcode.emptyTitle')"
+          :empty-description="t('video.transcode.emptyDesc')"
+          @retry="transcodeJobsQuery.refetch()"
+          @update:page="p => { transcodeState.page = p }"
+          @update:page-size="s => { transcodeState.pageSize = s; transcodeState.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="transcodeState.videoUuid"
+              :search-placeholder="t('video.transcode.searchPlaceholder')"
+              :show-reset="Boolean(transcodeState.videoUuid || transcodeState.status !== 'all')"
+              :loading="transcodeJobsQuery.isFetching.value"
+              :reset-label="t('video.common.reset')"
+              :refresh-label="t('video.common.refresh')"
+              @reset="resetTranscodeFilters"
+              @refresh="transcodeJobsQuery.refetch()"
             >
-              <DkCellMeta :primary="vid.title">
-                <template #leading>
-                  <DkMediaThumb
-                    :src="vid.cover"
-                    :alt="vid.title"
-                    :width="76"
-                    :height="44"
-                    rounded="sm"
-                  />
-                </template>
-                <template #secondary>
-                  {{ vid.shortCode || vid.videoUuid }} · UID {{ vid.author.uid }}
-                  · {{ formatVideoDuration(vid.duration) }}
-                  <template v-if="vid.uploadedAt"> · {{ formatDateTime(vid.uploadedAt) }}</template>
-                </template>
-              </DkCellMeta>
-              <DkStack direction="row" gap="xs" align="center">
-                <DkButton
-                  variant="text"
-                  size="sm"
-                  icon="eye"
-                  @click="runArchiveLookup(vid.shortCode || vid.videoUuid)"
-                >
-                  {{ t('video.archive.inspectAction') }}
-                </DkButton>
-                <DkButton
-                  variant="danger"
-                  size="sm"
-                  icon="trash"
-                  @click="openDeleteDialog(vid.videoUuid, vid.title)"
-                >
-                  {{ t('video.common.delete') }}
-                </DkButton>
-              </DkStack>
-            </DkTonalRow>
-          </DkStack>
+              <DkSelect
+                v-model="transcodeState.status"
+                :options="transcodeStatusOptions"
+                @update:model-value="transcodeState.page = 1"
+              />
+            </DkFilterBar>
+          </template>
 
-          <DkPagination
-            v-if="archiveCatalogPage > 1 || archiveCatalogQuery.data.value?.hasMore"
-            compact
-            :page="archiveCatalogPage"
-            :has-more="Boolean(archiveCatalogQuery.data.value?.hasMore)"
-            :busy="archiveCatalogQuery.isFetching.value"
-            :previous-label="t('video.common.previousPage')"
-            :next-label="t('video.common.nextPage')"
-            @update:page="p => { archiveCatalogPage = p }"
-          />
-        </DkSection>
+          <template #cell-videoUuid="{ row }">
+            <DkCellMeta :primary="row.videoUuid" :secondary="`P${row.partId} · ${row.jobId}`" tabular />
+          </template>
+
+          <template #cell-codecs="{ row }">
+            <DkText variant="mono" tabular>{{ row.codecs.join('+') }} · {{ row.maxHeight }}p</DkText>
+          </template>
+
+          <template #cell-stage="{ row }">
+            <DkStack gap="xs">
+              <DkText variant="body">{{ row.stage || '—' }}</DkText>
+              <DkText v-if="row.errorCode" as="code" variant="mono" tone="danger">{{ row.errorCode }}</DkText>
+            </DkStack>
+          </template>
+
+          <template #cell-progressPct="{ row }">
+            <DkMeter :value="row.progressPct" :max="100" :value-text="`${row.progressPct}%`" />
+          </template>
+
+          <template #cell-status="{ row }">
+            <DkBadge :tone="transcodeStatusTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
+          </template>
+
+          <template #cell-updatedAt="{ row }">
+            <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
+          </template>
+
+          <template #cell-actions="{ row }">
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="rotate-ccw"
+              :loading="retryingJobKey === `${row.videoUuid}:${row.partId}`"
+              @click.stop="handleRetryTranscode(row)"
+            >
+              {{ t('video.transcode.retryAction') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
       </template>
     </DkStageTransition>
+
+    <!-- Video Governance Edit Drawer -->
+    <DkDrawer
+      v-model:open="governDrawerOpen"
+      :title="governVideo?.title || t('video.catalog.drawerTitle')"
+      :subtitle="governVideo ? `${governVideo.shortCode || governVideo.videoUuid} · UID ${governVideo.author.uid}` : undefined"
+      width="xl"
+    >
+      <template v-if="governVideo" #header-actions>
+        <DkButton variant="text" size="sm" icon="user" @click="openAuthorProfile(governVideo.author.uid)">
+          UID {{ governVideo.author.uid }}
+        </DkButton>
+        <DkButton variant="tonal" size="sm" icon="message-square" @click="openInPatrol(governVideo)">
+          {{ t('video.pending.openPatrol') }}
+        </DkButton>
+      </template>
+
+      <DkStack v-if="governVideo" gap="md">
+        <VideoPreviewPlayer
+          ref="drawerPlayerRef"
+          :video="governVideo"
+          :labels="playerLabels"
+        />
+
+        <DkSection :title="t('video.catalog.governanceHeading')">
+          <DkStack gap="md">
+            <DkGrid :cols="2" gap="md">
+              <DkSelect
+                v-model="governForm.status"
+                :label="t('video.catalog.colStatus')"
+                :options="editStatusOptions"
+              />
+              <DkSelect
+                v-model="governForm.visibility"
+                :label="t('video.catalog.colVisibility')"
+                :options="editVisibilityOptions"
+              />
+              <DkField
+                v-model="governForm.partition"
+                :label="t('video.catalog.partitionLabel')"
+              />
+              <DkField
+                v-model="governForm.subPartition"
+                :label="t('video.catalog.subPartitionLabel')"
+              />
+              <DkField
+                v-model="governForm.category"
+                :label="t('video.catalog.categoryLabel')"
+              />
+              <DkSelect
+                v-model="governForm.ageRating"
+                :label="t('video.catalog.colAge')"
+                :options="editAgeRatingOptions"
+              />
+              <DkSelect
+                v-model="governForm.commentPolicyMode"
+                :label="t('video.pending.commentPolicy')"
+                :options="commentPolicyModeOptions"
+              />
+              <DkSwitch
+                v-model="governForm.youthPoolApproved"
+                :label="t('video.catalog.youthPoolLabel')"
+              />
+            </DkGrid>
+
+            <DkField
+              v-if="governForm.status === 'rejected'"
+              v-model="governForm.rejectReason"
+              type="textarea"
+              :rows="2"
+              :label="t('video.pending.rejectReasonLabel')"
+              :placeholder="t('video.pending.rejectReasonPlaceholder')"
+              :maxlength="500"
+            />
+          </DkStack>
+
+          <template #footer>
+            <DkButton
+              variant="danger"
+              icon="trash"
+              @click="openDeleteDialog(governVideo.videoUuid, governVideo.title)"
+            >
+              {{ t('video.pending.forceDeleteAction') }}
+            </DkButton>
+            <DkButton
+              variant="filled"
+              icon="check"
+              :loading="savingGovern"
+              @click="saveVideoGovernance"
+            >
+              {{ t('video.catalog.saveGovernance') }}
+            </DkButton>
+          </template>
+        </DkSection>
+      </DkStack>
+    </DkDrawer>
+
+    <!-- Batch Reject Confirmation -->
+    <DkConfirmDangerDialog
+      v-model:open="batchRejectDialogOpen"
+      :title="t('video.pending.batchRejectConfirmTitle')"
+      :impact-summary="t('video.pending.batchRejectConfirmImpact', { count: selectedQueueUuids.length })"
+      :require-reason="true"
+      :reason-label="t('video.pending.rejectReasonLabel')"
+      :reason-placeholder="t('video.pending.rejectReasonPlaceholder')"
+      :confirm-label="t('video.pending.rejectAction')"
+      :cancel-label="t('video.common.cancel')"
+      :loading="batchBusy"
+      @confirm="confirmBatchReject"
+    />
 
     <DkConfirmDangerDialog
       v-model:open="rejectOpen"
@@ -1110,6 +1545,7 @@ onBeforeUnmount(() => {
     >
       <p v-if="rejectTarget?.reason">{{ rejectTarget.reason }}</p>
     </DkConfirmDangerDialog>
+
     <!-- Force Delete Video Danger Confirmation Dialog -->
     <DkConfirmDangerDialog
       v-model:open="deleteDialogOpen"
@@ -1244,46 +1680,5 @@ onBeforeUnmount(() => {
   padding: 14px;
   border-radius: var(--dk-radius-md);
   background: var(--dk-surface-subtle);
-}
-
-.dk-approve-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.dk-approve-row > :first-child {
-  flex: 1 1 240px;
-}
-
-.dk-approve-btn {
-  margin-top: 4px;
-}
-
-.dk-inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.dk-inline-form > :first-child {
-  flex: 1 1 220px;
-}
-
-.dk-inspected-box {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-radius: var(--dk-radius-md);
-  background: var(--dk-surface-subtle);
-}
-
-.dk-inspected-box__top {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
 }
 </style>

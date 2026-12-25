@@ -132,7 +132,10 @@
             "GET /api/v1/videos/{videoRef}/playback-manifest",
             "GET /api/v1/videos/{videoUuid}/candidate-covers",
             "GET /api/v1/videos/{videoRef}/parts/{partId}/sprites",
-            "GET /api/v1/videos/stream/{token}/{subpath...}"
+            "GET /api/v1/videos/stream/{token}/{subpath...}",
+            "GET /api/v1/admin/videos/{videoRef}/playback",
+            "GET /api/v1/admin/transcode/jobs",
+            "POST /api/v1/admin/videos/{videoUuid}/parts/{partId}/transcode"
           ],
           "to": "in.Routes"
         }

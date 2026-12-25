@@ -28,6 +28,7 @@ type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type ListGuard interface {
@@ -80,6 +81,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPut, Path: "/api/v1/me/favorites/{favoriteId}/collaborators/{uid}", Handle: h.Guard.RequireActiveSession(h.upsertCollaborator)},
 		{Method: http.MethodDelete, Path: "/api/v1/me/favorites/{favoriteId}/collaborators/{uid}", Handle: h.Guard.RequireSession(h.removeCollaborator)},
 		{Method: http.MethodGet, Path: "/api/v1/favorites/{favoriteId}/activity-logs", Handle: h.Guard.Optional(h.listActivityLogs)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/favorites", Permission: permModerateFavorites, Handle: h.Guard.RequirePermission(permModerateFavorites, h.adminListFolders)},
+		{Method: http.MethodPatch, Path: "/api/v1/admin/favorites/{favoriteId}", Permission: permModerateFavorites, Handle: h.Guard.RequirePermission(permModerateFavorites, h.adminUpdateFolder)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "favorites"

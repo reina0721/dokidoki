@@ -102,6 +102,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/admin/users/blocked", Permission: "admin.users.read", Handle: h.Guard.RequirePermission("admin.users.read", h.adminListUsers(true))},
 		{Method: http.MethodPatch, Path: "/api/v1/admin/users/{uid}/profile", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminPatchProfile)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/profile/approve", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminApprove)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/profile/reject", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminReject)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/profile/clear", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminClear)},
 		{Method: http.MethodGet, Path: "/api/v1/onboarding/recommendations", Handle: h.Guard.Optional(h.getOnboardingRecommendations)},
 		{Method: http.MethodPut, Path: "/api/v1/me/onboarding", Handle: h.Guard.RequireActiveSession(h.completeOnboarding)},
@@ -913,12 +914,20 @@ func (h Handlers) adminListUsers(blockedOnly bool) func(http.ResponseWriter, *ht
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
 			return
 		}
+		rawStatus := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
+		switch rawStatus {
+		case "", "normal", "muted", "banned", "deactivating", "memorialized", "pending_review":
+		default:
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
 		q := api.AdminUsersQuery{
 			Page:        pg.Page,
 			PageSize:    pg.PageSize,
 			SortBy:      pg.SortBy,
 			SortOrder:   pg.SortOrder,
 			Query:       rawSearch,
+			Status:      rawStatus,
 			PendingOnly: r.URL.Query().Get("pendingOnly") == "true",
 			BlockedOnly: blockedOnly,
 		}
@@ -1057,12 +1066,57 @@ func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.
 	h.Responder.OK(w, r, map[string]any{"uid": uid, "approved": true})
 }
 
+func (h Handlers) adminReject(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	uid, err := strconv.ParseInt(r.PathValue("uid"), 10, 64)
+	if err != nil || uid <= 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_uid")
+		return
+	}
+	var in AdminProfileModerationRequest
+	if r.Body != nil && r.ContentLength != 0 {
+		if !h.Responder.Decode(w, r, &in) {
+			return
+		}
+		if utf8.RuneCountInString(strings.TrimSpace(in.Reason)) > 300 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
+	}
+	err = h.Store.AdminRejectProfile(r.Context(), uid, p.AccountID, clock.Now(h.Clock).UnixMilli())
+	event := audit.Event{Action: audit.Define("profiles.admin.reject"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("user", strconv.FormatInt(uid, 10)), Outcome: audit.Succeeded}
+	if errors.Is(err, api.ErrNotFound) {
+		event.Outcome = audit.Denied
+		audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "profiles.not_found")
+		return
+	}
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	audit.Emit(r.Context(), h.Audit, event)
+	h.Responder.OK(w, r, map[string]any{"uid": uid, "rejected": true})
+}
+
 func (h Handlers) adminClear(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	uid, err := strconv.ParseInt(r.PathValue("uid"), 10, 64)
 	if err != nil || uid <= 0 {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_uid")
 		return
+	}
+	var in AdminProfileModerationRequest
+	if r.Body != nil && r.ContentLength != 0 {
+		if !h.Responder.Decode(w, r, &in) {
+			return
+		}
+		if utf8.RuneCountInString(strings.TrimSpace(in.Reason)) > 300 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
 	}
 	if !h.checkGovernance(w, r, p.AccountID, uid, "profile_clear", audit.Define("profiles.admin.clear")) {
 		return

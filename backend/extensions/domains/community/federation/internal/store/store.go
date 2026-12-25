@@ -105,6 +105,81 @@ func (s *FederationStore) GetActorByHandle(ctx context.Context, handle string) (
 	return doc.toAPI(), true, nil
 }
 
+func (s *FederationStore) ListActors(ctx context.Context, q api.AdminListActorsQuery) ([]api.ActorRecord, int64, error) {
+	if err := s.requireStore(); err != nil {
+		return nil, 0, err
+	}
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	var conds []datastore.Filter
+	if q.Enabled != nil {
+		conds = append(conds, datastore.Eq("enabled", *q.Enabled))
+	}
+	if needle := strings.TrimSpace(q.Query); needle != "" {
+		conds = append(conds, datastore.Or(
+			datastore.Contains("handleLower", strings.ToLower(needle), true),
+			datastore.Contains("displayName", needle, true),
+			datastore.Contains("accountId", needle, true),
+		))
+	}
+	filter := datastore.All()
+	if len(conds) > 0 {
+		filter = datastore.And(conds...)
+	}
+	total, err := s.col(colActors).Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	var rows []actorDoc
+	if err := s.col(colActors).Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Asc("handleLower")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &rows); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.ActorRecord, 0, len(rows))
+	for _, row := range rows {
+		rec := row.toAPI()
+		rec.PrivateKeyPEM = ""
+		out = append(out, rec)
+	}
+	return out, total, nil
+}
+
+func (s *FederationStore) DisableActorByHandle(ctx context.Context, handle string, now int64) (api.ActorRecord, error) {
+	if err := s.requireStore(); err != nil {
+		return api.ActorRecord{}, err
+	}
+	lower := strings.ToLower(strings.TrimSpace(handle))
+	if lower == "" {
+		return api.ActorRecord{}, api.ErrNotFound
+	}
+	var doc actorDoc
+	err := s.col(colActors).FindOneAndUpdate(
+		ctx,
+		datastore.Eq("handleLower", lower),
+		datastore.NewMutation().Set("enabled", false).Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.ActorRecord{}, api.ErrNotFound
+	}
+	if err != nil {
+		return api.ActorRecord{}, err
+	}
+	rec := doc.toAPI()
+	rec.PrivateKeyPEM = ""
+	return rec, nil
+}
+
 // --- Followers ---
 
 func (s *FederationStore) UpsertFollower(ctx context.Context, rec api.FollowerRecord) error {

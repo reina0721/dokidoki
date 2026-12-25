@@ -124,9 +124,9 @@ body {
 :root[data-reduced-motion='true'] *,
 :root[data-reduced-motion='true'] *::before,
 :root[data-reduced-motion='true'] *::after {
-  animation-duration: 0s !important;
-  animation-delay: 0s !important;
-  animation-iteration-count: 1 !important;
+  /* Use animation: none (not duration: 0s) so presence-driven portals (reka-ui usePresence)
+     see animationName === 'none' and unmount synchronously without hanging in unmountSuspended. */
+  animation: none !important;
   transition-duration: 0s !important;
   transition-delay: 0s !important;
   scroll-behavior: auto !important;
@@ -144,9 +144,7 @@ body {
     --dk-motion-scale-overlay: 1;
   }
   *, *::before, *::after {
-    animation-duration: 0s !important;
-    animation-delay: 0s !important;
-    animation-iteration-count: 1 !important;
+    animation: none !important;
     transition-duration: 0s !important;
     transition-delay: 0s !important;
     scroll-behavior: auto !important;

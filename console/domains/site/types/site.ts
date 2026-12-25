@@ -34,7 +34,7 @@ export const SITE_ADMIN_ROUTES = [
 
   // 2. Dynamic Storage Topology, Autonomous Pools, Backups, Clones & Explorer (24)
   { id: 'topology.get', method: 'GET', path: '/api/v1/admin/runtime-config/topology', highSec: false, page: '/site/storage-topology' },
-  { id: 'topology.probeStore', method: 'POST', path: '/api/v1/admin/runtime-config/stores/probe', highSec: false, page: '/site/storage-topology' },
+  { id: 'topology.probeStore', method: 'POST', path: '/api/v1/admin/runtime-config/stores/probe', highSec: true, page: '/site/storage-topology' },
   { id: 'topology.upsertStore', method: 'PUT', path: '/api/v1/admin/runtime-config/stores/{storeId}', highSec: true, page: '/site/storage-topology' },
   { id: 'topology.deleteStore', method: 'DELETE', path: '/api/v1/admin/runtime-config/stores/{storeId}', highSec: true, page: '/site/storage-topology' },
   { id: 'topology.cordonStore', method: 'POST', path: '/api/v1/admin/runtime-config/stores/{storeId}/cordon', highSec: true, page: '/site/storage-topology' },
@@ -86,7 +86,8 @@ export const SITE_ADMIN_ROUTES = [
   { id: 'systemUpdate.stage', method: 'POST', path: '/api/v1/admin/system-update/stage', highSec: true, page: '/site/system-update' },
   { id: 'systemUpdate.apply', method: 'POST', path: '/api/v1/admin/system-update/apply', highSec: true, page: '/site/system-update' },
 
-  // 6. Secrets Viewer (1 — High-Sec RequireBearerOnly)
+  // 6. Secrets Viewer (2 — resource value read is High-Sec RequireBearerOnly)
+  { id: 'secrets.list', method: 'GET', path: '/api/v1/admin/secrets', highSec: false, page: '/site/secrets' },
   { id: 'secrets.read', method: 'GET', path: '/api/v1/admin/secrets/{resource}', highSec: true, page: '/site/secrets' },
 
   // 7. Site Operations: Placements (4)
@@ -120,6 +121,21 @@ export const SITE_ADMIN_ROUTES = [
   { id: 'ops.incidents.create', method: 'POST', path: '/api/v1/admin/status/incidents', highSec: false, page: '/site/operations' },
   { id: 'ops.incidents.update', method: 'PATCH', path: '/api/v1/admin/status/incidents/{incidentId}', highSec: false, page: '/site/operations' },
   { id: 'ops.incidents.addUpdate', method: 'POST', path: '/api/v1/admin/status/incidents/{incidentId}/updates', highSec: false, page: '/site/operations' },
+
+  // 12. System SRE Queues, Maintenance, HotCache & Mail Receipts (13 — 6 mutating routes High-Sec)
+  { id: 'ops.system.jobs.list', method: 'GET', path: '/api/v1/admin/system/jobs', highSec: false, page: '/site/operations' },
+  { id: 'ops.system.jobs.retry', method: 'POST', path: '/api/v1/admin/system/jobs/{jobId}/retry', highSec: true, page: '/site/operations' },
+  { id: 'ops.system.jobs.cancel', method: 'POST', path: '/api/v1/admin/system/jobs/{jobId}/cancel', highSec: true, page: '/site/operations' },
+  { id: 'ops.system.schedules.list', method: 'GET', path: '/api/v1/admin/system/job-schedules', highSec: false, page: '/site/operations' },
+  { id: 'ops.system.schedules.trigger', method: 'POST', path: '/api/v1/admin/system/job-schedules/{scheduleId}/trigger', highSec: true, page: '/site/operations' },
+  { id: 'ops.system.outbox.list', method: 'GET', path: '/api/v1/admin/system/outbox', highSec: false, page: '/site/operations' },
+  { id: 'ops.system.outbox.replay', method: 'POST', path: '/api/v1/admin/system/outbox/replay', highSec: true, page: '/site/operations' },
+  { id: 'ops.system.maintenance.catalog', method: 'GET', path: '/api/v1/admin/system/maintenance', highSec: false, page: '/site/operations' },
+  { id: 'ops.system.maintenance.run', method: 'POST', path: '/api/v1/admin/system/maintenance', highSec: true, page: '/site/operations' },
+  { id: 'ops.system.hotcache.stats', method: 'GET', path: '/api/v1/admin/system/hotcache', highSec: false, page: '/site/operations' },
+  { id: 'ops.system.hotcache.flush', method: 'POST', path: '/api/v1/admin/system/hotcache', highSec: true, page: '/site/operations' },
+  { id: 'ops.mail.list', method: 'GET', path: '/api/v1/admin/mail-deliveries', highSec: false, page: '/site/operations' },
+  { id: 'ops.mail.ack', method: 'POST', path: '/api/v1/admin/mail-deliveries/{deliveryId}/ack', highSec: false, page: '/site/operations' },
 ] as const satisfies readonly SiteAdminRouteSpec[]
 
 // --- Runtime Config (Derived from OpenAPI) ---
@@ -234,6 +250,8 @@ export type RuntimeConfigFeatureFlag = ApiSchemas['RuntimeConfigFeatureFlag']
 export type RuntimeConfigCreateFeatureFlagInput = ApiSchemas['RuntimeConfigCreateFeatureFlagInput']
 export type RuntimeConfigPatchFeatureFlagInput = ApiSchemas['RuntimeConfigPatchFeatureFlagInput']
 export type RuntimeConfigFeatureFlagKillSwitchInput = ApiSchemas['RuntimeConfigFeatureFlagKillSwitchInput']
+export type RuntimeConfigFeatureFlagEvaluationBatch = ApiSchemas['RuntimeConfigFeatureFlagEvaluationBatch']
+export type RuntimeConfigFeatureFlagEvaluationResult = ApiSchemas['RuntimeConfigFeatureFlagEvaluationResult']
 
 // --- Audit Logs (Derived from OpenAPI) ---
 
@@ -280,6 +298,9 @@ export type SystemUpdateStreamFrame = ApiSchemas['SystemUpdateStreamFrame']
 
 // --- Secrets Viewer (Derived from OpenAPI) ---
 
+export type AdminSecretInventory =
+  operations['listAdminSecretResources']['responses'][200]['content']['application/json']['data']
+export type AdminSecretInventoryItem = AdminSecretInventory['items'][number]
 export type AdminSecretResource =
   operations['readAdminSecretResource']['responses'][200]['content']['application/json']['data']
 
@@ -330,3 +351,27 @@ export type SiteOperationsStatusSummary = ApiSchemas['SiteOperationsStatusSummar
 export type SiteOperationsCreateIncidentInput = ApiSchemas['SiteOperationsCreateIncidentInput']
 export type SiteOperationsUpdateIncidentInput = ApiSchemas['SiteOperationsUpdateIncidentInput']
 export type SiteOperationsAddIncidentUpdateInput = ApiSchemas['SiteOperationsAddIncidentUpdateInput']
+
+// --- System SRE Workbench & Mail Deliveries (Derived from OpenAPI) ---
+
+export type SiteSystemJob = ApiSchemas['SiteSystemJob']
+export type SiteSystemQueueStats = ApiSchemas['SiteSystemQueueStats']
+export type SiteSystemJobsListData = ApiSchemas['SiteSystemJobsListData']
+export type SiteSystemJobSchedule = ApiSchemas['SiteSystemJobSchedule']
+export type SiteSystemTriggerScheduleData = ApiSchemas['SiteSystemTriggerScheduleData']
+export type SiteSystemOutboxRecord = ApiSchemas['SiteSystemOutboxRecord']
+export type SiteSystemOutboxStats = ApiSchemas['SiteSystemOutboxStats']
+export type SiteSystemOutboxListData = ApiSchemas['SiteSystemOutboxListData']
+export type SiteSystemOutboxReplayInput = ApiSchemas['SiteSystemOutboxReplayInput']
+export type SiteSystemOutboxReplayData = ApiSchemas['SiteSystemOutboxReplayData']
+export type SiteSystemMaintenanceCatalog = ApiSchemas['SiteSystemMaintenanceCatalog']
+export type SiteSystemMaintenanceRunInput = ApiSchemas['SiteSystemMaintenanceRunInput']
+export type SiteSystemMaintenanceReport = ApiSchemas['SiteSystemMaintenanceReport']
+export type SiteSystemHotCacheNamespaceStats = ApiSchemas['SiteSystemHotCacheNamespaceStats']
+export type SiteSystemHotCacheStats = ApiSchemas['SiteSystemHotCacheStats']
+export type SiteSystemHotCacheFlushInput = ApiSchemas['SiteSystemHotCacheFlushInput']
+export type SiteSystemHotCacheFlushData = ApiSchemas['SiteSystemHotCacheFlushData']
+export type VerificationDeliveryReceipt = ApiSchemas['VerificationDeliveryReceiptData']
+export type VerificationDeliveryReceiptsList = ApiSchemas['VerificationDeliveryReceiptsListData']
+export type VerificationAckDeliveryInput = ApiSchemas['VerificationAckDeliveryRequest']
+export type VerificationAckDeliveryData = ApiSchemas['VerificationAckDeliveryData']

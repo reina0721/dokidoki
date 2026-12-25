@@ -30,6 +30,8 @@
 | `PUT /api/v1/me/favorites/{favoriteId}/collaborators/{uid}` | `RequireActiveSession`（仅夹主 `owner`） | 幂等 · `Guarded` 限流 | 按目标用户 `uid` 添加协作者或修改其角色（`editor` / `viewer`） |
 | `DELETE /api/v1/me/favorites/{favoriteId}/collaborators/{uid}` | `RequireSession`（夹主移除他人，或协作者本人退出） | 幂等 · `Guarded` 限流 | 移除指定协作者，或由协作者传入自身 `uid` 主动退出协作 |
 | `GET /api/v1/favorites/{favoriteId}/activity-logs` | `Optional`（校验可见性、隐私与屏蔽关系） | 只读 · 有界列表 · `Cache-Control: no-store` | 分页读取收藏夹内条目增删、重排、跨夹转移与协作者变更的不可变审计日志 |
+| `GET /api/v1/admin/favorites` | `RequirePermission("admin.moderation.cases.review")` | 只读 · `Cache-Control: no-store` | 按可见性、夹主 `ownerUid` 与关键词 `q` 全局分页检索收藏夹 |
+| `PATCH /api/v1/admin/favorites/{favoriteId}` | `RequirePermission("admin.moderation.cases.review")` | 幂等 | 管理员强制将公开收藏夹转为私密或清空违规封面/修正标题 |
 
 ## 能力详解与调用示例
 

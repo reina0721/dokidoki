@@ -45,6 +45,71 @@ type AdminCreditWalletRequest struct {
 	IdempotencyKey string `json:"idempotencyKey"`
 }
 
+// UserBadgeData carries lightweight hydrated user identity for admin finance tables.
+type UserBadgeData struct {
+	AccountID string `json:"accountId"`
+	UID       int64  `json:"uid,omitempty"`
+	Username  string `json:"username,omitempty"`
+	Nickname  string `json:"nickname,omitempty"`
+	Avatar    string `json:"avatar,omitempty"`
+}
+
+// AdminWalletPageData pairs a target user identity, wallet summary, and recent ledger entries.
+type AdminWalletPageData struct {
+	User    *UserBadgeData    `json:"user,omitempty"`
+	Wallet  WalletData        `json:"wallet"`
+	Entries []LedgerEntryData `json:"entries"`
+}
+
+// AdminDebitWalletRequest is the admin wallet reversal / clawback request body.
+type AdminDebitWalletRequest struct {
+	AmountCents      int64  `json:"amountCents"`
+	Currency         string `json:"currency"`
+	ReferenceOrderID string `json:"referenceOrderId"`
+	Reason           string `json:"reason"`
+	IdempotencyKey   string `json:"idempotencyKey"`
+}
+
+// AdminDebitWalletData summarizes an admin wallet reversal / clawback outcome.
+type AdminDebitWalletData struct {
+	TxID             string `json:"txId"`
+	OrderID          string `json:"orderId"`
+	ReferenceOrderID string `json:"referenceOrderId"`
+	AccountID        string `json:"accountId"`
+	UID              int64  `json:"uid"`
+	Currency         string `json:"currency"`
+	AmountCents      int64  `json:"amountCents"`
+	BalanceAfter     int64  `json:"balanceAfter"`
+	Idempotent       bool   `json:"idempotent"`
+	CreatedAt        int64  `json:"createdAt"`
+}
+
+// AdminPaymentOrderData summarizes a commerce payment or adjustment order for finance inspection.
+type AdminPaymentOrderData struct {
+	OrderID            string         `json:"orderId"`
+	TxID               string         `json:"txId,omitempty"`
+	BuyerAccountID     string         `json:"buyerAccountId"`
+	Buyer              *UserBadgeData `json:"buyer,omitempty"`
+	RecipientAccountID string         `json:"recipientAccountId"`
+	Recipient          *UserBadgeData `json:"recipient,omitempty"`
+	WorkKind           string         `json:"workKind,omitempty"`
+	WorkID             string         `json:"workId,omitempty"`
+	Category           string         `json:"category"`
+	PayMode            string         `json:"payMode"`
+	Status             string         `json:"status"`
+	GrossCents         int64          `json:"grossCents"`
+	PlatformFeeCents   int64          `json:"platformFeeCents"`
+	NetCents           int64          `json:"netCents"`
+	Currency           string         `json:"currency"`
+	SplitApplied       bool           `json:"splitApplied"`
+	Provider           string         `json:"provider,omitempty"`
+	ProviderTxID       string         `json:"providerTxId,omitempty"`
+	DisputeReason      string         `json:"disputeReason,omitempty"`
+	CreatedAt          int64          `json:"createdAt"`
+	SettledAt          int64          `json:"settledAt,omitempty"`
+	UpdatedAt          int64          `json:"updatedAt"`
+}
+
 // AdminCreditWalletData summarizes an admin/sandbox prepaid wallet top-up.
 type AdminCreditWalletData struct {
 	TxID         string `json:"txId"`
@@ -75,11 +140,13 @@ type PaymentCallbackData struct {
 
 // RefundDisputeOrderData describes one settled order awaiting manual refund dispute review.
 type RefundDisputeOrderData struct {
-	OrderID            string `json:"orderId"`
-	TxID               string `json:"txId,omitempty"`
-	BuyerAccountID     string `json:"buyerAccountId"`
-	RecipientAccountID string `json:"recipientAccountId"`
-	Category           string `json:"category"`
+	OrderID            string         `json:"orderId"`
+	TxID               string         `json:"txId,omitempty"`
+	BuyerAccountID     string         `json:"buyerAccountId"`
+	Buyer              *UserBadgeData `json:"buyer,omitempty"`
+	RecipientAccountID string         `json:"recipientAccountId"`
+	Recipient          *UserBadgeData `json:"recipient,omitempty"`
+	Category           string         `json:"category"`
 	WorkKind           string `json:"workKind,omitempty"`
 	WorkID             string `json:"workId,omitempty"`
 	Status             string `json:"status"`
@@ -301,27 +368,30 @@ type IngestTelemetryData struct {
 	Upserted  int    `json:"upserted"`
 }
 
-// TriggerIncentiveRunRequest manually triggers periodic incentive settlement for a period.
+// TriggerIncentiveRunRequest manually triggers periodic incentive settlement or dry-run preview.
 type TriggerIncentiveRunRequest struct {
 	PeriodKey string `json:"periodKey"`
+	DryRun    bool   `json:"dryRun,omitempty"`
 }
 
-// IncentiveRunData summarizes one periodic creator incentive settlement run.
+// IncentiveRunData summarizes one periodic creator incentive settlement run or dry-run preview.
 type IncentiveRunData struct {
-	RunID               string  `json:"runId"`
-	PeriodKey           string  `json:"periodKey"`
-	PoolBudgetCents     int64   `json:"poolBudgetCents"`
-	Currency            string  `json:"currency"`
-	DistributedCents    int64   `json:"distributedCents"`
-	TotalQualityScore   float64 `json:"totalQualityScore"`
-	EligibleWorkCount   int     `json:"eligibleWorkCount"`
-	ExcludedWorkCount   int     `json:"excludedWorkCount"`
-	SettledCreatorCount int     `json:"settledCreatorCount"`
-	Status              string  `json:"status"`
-	TriggeredBy         string  `json:"triggeredBy"`
-	Idempotent          bool    `json:"idempotent"`
-	StartedAt           int64   `json:"startedAt"`
-	CompletedAt         int64   `json:"completedAt,omitempty"`
+	RunID               string                   `json:"runId"`
+	PeriodKey           string                   `json:"periodKey"`
+	PoolBudgetCents     int64                    `json:"poolBudgetCents"`
+	Currency            string                   `json:"currency"`
+	DistributedCents    int64                    `json:"distributedCents"`
+	TotalQualityScore   float64                  `json:"totalQualityScore"`
+	EligibleWorkCount   int                      `json:"eligibleWorkCount"`
+	ExcludedWorkCount   int                      `json:"excludedWorkCount"`
+	SettledCreatorCount int                      `json:"settledCreatorCount"`
+	Status              string                   `json:"status"`
+	TriggeredBy         string                   `json:"triggeredBy"`
+	Idempotent          bool                     `json:"idempotent"`
+	DryRun              bool                     `json:"dryRun,omitempty"`
+	PreviewStatements   []IncentiveStatementData `json:"previewStatements,omitempty"`
+	StartedAt           int64                    `json:"startedAt"`
+	CompletedAt         int64                    `json:"completedAt,omitempty"`
 }
 
 // IncentiveWorkLineData shows one work's anti-fraud score and creator payout line.
@@ -342,6 +412,8 @@ type IncentiveStatementData struct {
 	StatementID        string                  `json:"statementId"`
 	RunID              string                  `json:"runId"`
 	PeriodKey          string                  `json:"periodKey"`
+	CreatorAccountID   string                  `json:"creatorAccountId,omitempty"`
+	Creator            *UserBadgeData          `json:"creator,omitempty"`
 	Currency           string                  `json:"currency"`
 	TotalPayoutCents   int64                   `json:"totalPayoutCents"`
 	TotalAdjustedScore float64                 `json:"totalAdjustedScore"`

@@ -842,6 +842,114 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/comments:
+    get:
+      operationId: commentsAdminList
+      tags: [video, comments, admin]
+      summary: Search and patrol global comments across all polymorphic targets
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: targetType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: targetId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: authorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, approved, pending, rejected]
+            default: all
+        - name: includeTombstoned
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated global comments patrol stream
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsOffsetPageResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/comments/batch-delete:
+    post:
+      operationId: commentsAdminBatchDelete
+      tags: [video, comments, admin]
+      summary: Batch delete or tombstone up to 100 comments as moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentsAdminBatchDeleteRequest'
+      responses:
+        "200":
+          description: Batch comment deletion summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsAdminBatchDeleteEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     CommentsCreateRequest:
@@ -1163,3 +1271,34 @@ components:
           properties:
             page:
               $ref: '#/components/schemas/CommentsCursorPageMeta'
+    CommentsAdminBatchDeleteRequest:
+      type: object
+      required: [commentIds]
+      additionalProperties: false
+      properties:
+        commentIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+    CommentsAdminBatchDeleteResult:
+      type: object
+      required: [requestedCount, deletedCount, notFoundIds]
+      properties:
+        requestedCount:
+          type: integer
+        deletedCount:
+          type: integer
+        notFoundIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    CommentsAdminBatchDeleteEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CommentsAdminBatchDeleteResult'

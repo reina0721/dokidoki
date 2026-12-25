@@ -1,5 +1,6 @@
 {
   "decorations.grant_not_found": "User does not hold the specified decoration item.",
+  "decorations.invalid_active": "Active filter must be all, true, or false.",
   "decorations.invalid_asset_key": "Decoration asset key is invalid.",
   "decorations.invalid_color_hex": "Color hex value must use #RGB, #RRGGBB, or #RRGGBBAA format.",
   "decorations.invalid_description": "Decoration description must be at most 500 characters.",

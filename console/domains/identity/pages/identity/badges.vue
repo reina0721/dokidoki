@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminAssetPreview, AdminUserPicker, reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
@@ -15,7 +15,9 @@ import {
   DkField,
   DkFilterBar,
   DkSelect,
+  DkStageTransition,
   DkTabs,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -24,11 +26,13 @@ import {
 } from '~/ui'
 import { computed, reactive, ref } from 'vue'
 import type {
+  OfficialVerificationData,
   VerificationApplication,
   VerificationApplicationStatus,
   VerificationTier,
 } from '../../api/identityApi.ts'
 import {
+  useActiveVerificationsPagedQuery,
   useIdentityApi,
   useVerificationApplicationsPagedQuery,
 } from '../../composables/useIdentityQueries.ts'
@@ -44,7 +48,22 @@ const canWrite = computed(() => can({ allOf: ['admin.verifications.write'] }))
 const table = useUrlTableState({
   pageSize: 20,
   filters: {
+    tab: 'applications',
     status: 'pending',
+    tier: '',
+  },
+})
+
+const viewTabs = computed<DkTabItem[]>(() => [
+  { id: 'applications', label: t('identity.badges.tabApplications'), icon: 'clock' },
+  { id: 'holders', label: t('identity.badges.tabHolders'), icon: 'award' },
+])
+
+const activeTab = computed({
+  get: () => (table.state.filters.tab === 'holders' ? 'holders' : 'applications'),
+  set: (v: string) => {
+    table.state.filters.tab = v === 'holders' ? 'holders' : 'applications'
+    table.state.page = 1
   },
 })
 
@@ -61,40 +80,44 @@ const statusFilter = computed<VerificationApplicationStatus | ''>(() => {
   return ''
 })
 
+const tierFilter = computed<VerificationTier | ''>({
+  get: () => {
+    const v = table.state.filters.tier
+    if (v === 'creator_yellow' || v === 'organization_blue' || v === 'domain_expert') return v
+    return ''
+  },
+  set: (v) => {
+    table.state.filters.tier = v
+    table.state.page = 1
+  },
+})
+
 const appsQ = useVerificationApplicationsPagedQuery({
   status: statusFilter,
+  tier: tierFilter,
+  q: () => table.state.q,
   page: () => table.state.page,
   pageSize: () => table.state.pageSize,
+  enabled: () => activeTab.value === 'applications',
 })
 
-const filteredRows = computed<readonly VerificationApplication[]>(() => {
-  const items = appsQ.data.value?.items ?? []
-  const q = table.state.q.trim().toLowerCase()
-  if (!q) return items
-  return items.filter(
-    a =>
-      String(a.uid).includes(q) ||
-      a.title.toLowerCase().includes(q) ||
-      (a.category?.toLowerCase().includes(q) ?? false) ||
-      a.applicationId.toLowerCase().includes(q),
-  )
-})
-
-const pageMeta = computed(() => {
-  const data = appsQ.data.value
-  if (!data) return null
-  return {
-    page: data.page,
-    pageSize: data.pageSize,
-    total: data.total,
-    hasMore: data.hasMore,
-  }
+const holdersQ = useActiveVerificationsPagedQuery({
+  tier: tierFilter,
+  q: () => table.state.q,
+  page: () => table.state.page,
+  pageSize: () => table.state.pageSize,
+  enabled: () => activeTab.value === 'holders',
 })
 
 const tierOptions = computed<DkSelectOption[]>(() => [
   { value: 'creator_yellow', label: t('identity.badges.tierCreatorYellow') },
   { value: 'organization_blue', label: t('identity.badges.tierOrgBlue') },
   { value: 'domain_expert', label: t('identity.badges.tierDomainExpert') },
+])
+
+const tierFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('identity.badges.allTiers') },
+  ...tierOptions.value,
 ])
 
 function tierLabel(tier: VerificationTier): string {
@@ -125,13 +148,22 @@ function statusTone(status: VerificationApplicationStatus): 'warning' | 'success
   return 'warning'
 }
 
-const columns = computed<DkTableColumn<VerificationApplication>[]>(() => [
+const appColumns = computed<DkTableColumn<VerificationApplication>[]>(() => [
   { key: 'uid', label: t('identity.users.colUid'), width: '96px' },
   { key: 'tier', label: t('identity.badges.colTier'), width: '165px' },
   { key: 'title', label: t('identity.badges.colTitle'), minWidth: '200px' },
   { key: 'status', label: t('identity.badges.colStatus'), width: '120px' },
   { key: 'createdAt', label: t('identity.users.colCreated'), width: '165px' },
   { key: 'actions', label: t('identity.common.actions'), width: '110px', align: 'right' },
+])
+
+const holderColumns = computed<DkTableColumn<OfficialVerificationData>[]>(() => [
+  { key: 'uid', label: t('identity.users.colUid'), width: '96px' },
+  { key: 'tier', label: t('identity.badges.colTier'), width: '165px' },
+  { key: 'title', label: t('identity.badges.colTitle'), minWidth: '200px' },
+  { key: 'grantedAt', label: t('identity.badges.colGrantedAt'), width: '165px' },
+  { key: 'expiresAt', label: t('identity.badges.colExpiresAt'), width: '165px' },
+  { key: 'actions', label: t('identity.common.actions'), width: '160px', align: 'right' },
 ])
 
 // --- Application Review Drawer ---
@@ -169,6 +201,7 @@ async function approveActiveApplication() {
     toast.success(t('identity.badges.approveSuccess', { uid: app.uid }))
     reviewDrawerOpen.value = false
     void appsQ.refetch()
+    void holdersQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('identity.badges.approveFailed'))
   } finally {
@@ -195,11 +228,11 @@ async function rejectActiveApplication() {
   }
 }
 
-// --- Direct Grant / Update Verification Dialog ---
+// --- Direct Grant / Update Verification Dialog (AdminUserPicker) ---
 const grantOpen = ref(false)
 const grantSubmitting = ref(false)
 const grantForm = reactive({
-  uid: '',
+  uid: null as number | null,
   tier: 'creator_yellow' as VerificationTier,
   title: '',
   category: '',
@@ -207,8 +240,8 @@ const grantForm = reactive({
 })
 
 async function submitDirectGrant() {
-  const uid = Number.parseInt(grantForm.uid.trim(), 10)
-  if (!Number.isSafeInteger(uid) || uid <= 0) {
+  const uid = grantForm.uid
+  if (!uid || uid <= 0) {
     toast.warning(t('identity.common.invalidUid'))
     return
   }
@@ -224,10 +257,11 @@ async function submitDirectGrant() {
     })
     toast.success(t('identity.badges.grantSuccess', { uid }))
     grantOpen.value = false
-    grantForm.uid = ''
+    grantForm.uid = null
     grantForm.title = ''
     grantForm.category = ''
     grantForm.expiresLocal = ''
+    void holdersQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('identity.badges.grantFailed'))
   } finally {
@@ -235,14 +269,27 @@ async function submitDirectGrant() {
   }
 }
 
-// --- Direct Revoke Verification Dialog ---
+// --- Revoke Verification (inline from Holders table OR via picker dialog) ---
 const revokeOpen = ref(false)
-const revokeUid = ref('')
+const revokeTargetUid = ref<number | null>(null)
+const revokeLockedUid = ref(false)
 const revokeSubmitting = ref(false)
 
+function openDirectRevokeDialog() {
+  revokeTargetUid.value = null
+  revokeLockedUid.value = false
+  revokeOpen.value = true
+}
+
+function promptRevokeHolder(holder: OfficialVerificationData) {
+  revokeTargetUid.value = holder.uid
+  revokeLockedUid.value = true
+  revokeOpen.value = true
+}
+
 async function confirmDirectRevoke() {
-  const uid = Number.parseInt(revokeUid.value.trim(), 10)
-  if (!Number.isSafeInteger(uid) || uid <= 0) {
+  const uid = revokeTargetUid.value
+  if (!uid || uid <= 0) {
     toast.warning(t('identity.common.invalidUid'))
     return
   }
@@ -251,7 +298,8 @@ async function confirmDirectRevoke() {
     await api.revokeUserVerification(uid)
     toast.success(t('identity.badges.revokeSuccess', { uid }))
     revokeOpen.value = false
-    revokeUid.value = ''
+    revokeTargetUid.value = null
+    void holdersQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('identity.badges.revokeFailed'))
   } finally {
@@ -264,7 +312,7 @@ async function confirmDirectRevoke() {
   <DkWorkPage class="dk-badges-page" :title="t('identity.badges.title')" :description="t('identity.badges.subtitle')">
     <template #actions>
       <div v-if="canWrite" class="dk-page-actions">
-        <DkButton variant="tonal" size="sm" icon="user-x" @click="revokeOpen = true">
+        <DkButton variant="tonal" size="sm" icon="user-x" @click="openDirectRevokeDialog">
           {{ t('identity.badges.revokeDirect') }}
         </DkButton>
         <DkButton variant="filled" size="sm" icon="award" @click="grantOpen = true">
@@ -273,79 +321,181 @@ async function confirmDirectRevoke() {
       </div>
     </template>
 
-    <DkTabs
-      :model-value="table.state.filters.status || 'all'"
-      :items="statusTabs"
-      :label="t('identity.badges.colStatus')"
-      @update:model-value="s => { table.state.filters.status = s; table.state.page = 1 }"
-    />
+    <DkTabs v-model="activeTab" :items="viewTabs" :label="t('identity.badges.title')" />
 
-    <DkDataTable
-      :rows="filteredRows"
-      :columns="columns"
-      row-key="applicationId"
-      :loading="appsQ.isFetching.value"
-      :stale="appsQ.isPlaceholderData.value"
-      :failed="appsQ.isError.value"
-      @retry="appsQ.refetch()"
-      :active-key="activeApp?.applicationId ?? null"
-      :page-meta="pageMeta"
-      :page="table.state.page"
-      :page-size="table.state.pageSize"
-      :empty-title="t('identity.badges.emptyTitle')"
-      :empty-description="t('identity.badges.emptyDesc')"
-      :row-action-label="t('identity.badges.reviewAction')"
-      @row-click="openReviewDrawer"
-      @update:page="p => { table.state.page = p }"
-      @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
-    >
-      <template #toolbar>
-        <DkFilterBar
-          v-model:search="table.state.q"
-          :search-placeholder="t('identity.badges.searchPlaceholder')"
-          :show-reset="Boolean(table.state.q)"
-          :loading="appsQ.isFetching.value"
-          :reset-label="t('identity.common.reset')"
-          :refresh-label="t('identity.common.refresh')"
-          @reset="table.state.q = ''"
-          @refresh="appsQ.refetch()"
-        />
-      </template>
-      <template #cell-uid="{ row }">
-        <span class="dk-tabular dk-uid-link">#{{ row.uid }}</span>
-      </template>
-
-      <template #cell-tier="{ row }">
-        <DkBadge :tone="tierTone(row.tier)" icon="award" size="sm">
-          {{ tierLabel(row.tier) }}
-        </DkBadge>
-      </template>
-
-      <template #cell-title="{ row }">
-        <div class="dk-title-cell">
-          <strong>{{ row.title }}</strong>
-          <span v-if="row.category" class="dk-muted-copy">{{ row.category }}</span>
+    <DkStageTransition :stage-key="activeTab" :order="viewTabs.map(t => t.id)">
+      <!-- TAB 1: Verification Applications Queue -->
+      <template v-if="activeTab === 'applications'">
+        <div class="dk-sub-tabs">
+          <DkTabs
+            :model-value="table.state.filters.status || 'all'"
+            :items="statusTabs"
+            :label="t('identity.badges.colStatus')"
+            @update:model-value="s => { table.state.filters.status = s; table.state.page = 1 }"
+          />
         </div>
+
+        <DkDataTable
+          :rows="appsQ.data.value?.items ?? []"
+          :columns="appColumns"
+          row-key="applicationId"
+          :loading="appsQ.isFetching.value"
+          :stale="appsQ.isPlaceholderData.value"
+          :failed="appsQ.isError.value"
+          @retry="appsQ.refetch()"
+          :active-key="activeApp?.applicationId ?? null"
+          :page-meta="appsQ.data.value ? { page: appsQ.data.value.page, pageSize: appsQ.data.value.pageSize, total: appsQ.data.value.total, hasMore: appsQ.data.value.hasMore } : null"
+          :page="table.state.page"
+          :page-size="table.state.pageSize"
+          :empty-title="t('identity.badges.emptyTitle')"
+          :empty-description="t('identity.badges.emptyDesc')"
+          :row-action-label="t('identity.badges.reviewAction')"
+          @row-click="openReviewDrawer"
+          @update:page="p => { table.state.page = p }"
+          @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="table.state.q"
+              :search-placeholder="t('identity.badges.searchPlaceholder')"
+              :show-reset="Boolean(table.state.q || tierFilter)"
+              :loading="appsQ.isFetching.value"
+              :reset-label="t('identity.common.reset')"
+              :refresh-label="t('identity.common.refresh')"
+              @reset="() => { table.state.q = ''; tierFilter = '' }"
+              @refresh="appsQ.refetch()"
+            >
+              <DkSelect v-model="tierFilter" :options="tierFilterOptions" class="dk-tier-select" />
+            </DkFilterBar>
+          </template>
+          <template #cell-uid="{ row }">
+            <span class="dk-tabular dk-uid-link">#{{ row.uid }}</span>
+          </template>
+
+          <template #cell-tier="{ row }">
+            <DkBadge :tone="tierTone(row.tier)" icon="award" size="sm">
+              {{ tierLabel(row.tier) }}
+            </DkBadge>
+          </template>
+
+          <template #cell-title="{ row }">
+            <div class="dk-title-cell">
+              <strong>{{ row.title }}</strong>
+              <span v-if="row.category" class="dk-muted-copy">{{ row.category }}</span>
+            </div>
+          </template>
+
+          <template #cell-status="{ row }">
+            <DkBadge :tone="statusTone(row.status)" size="sm">
+              {{ te(null, row.status) }}
+            </DkBadge>
+          </template>
+
+          <template #cell-createdAt="{ row }">
+            <span class="dk-muted-copy">{{ formatDateTime(row.createdAt) }}</span>
+          </template>
+
+          <template #cell-actions="{ row }">
+            <DkButton variant="text" size="sm" icon="eye" @click.stop="openReviewDrawer(row)">
+              {{ t('identity.badges.reviewAction') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
       </template>
 
-      <template #cell-status="{ row }">
-        <DkBadge :tone="statusTone(row.status)" size="sm">
-          {{ te(null, row.status) }}
-        </DkBadge>
-      </template>
+      <!-- TAB 2: Active Verified Holders -->
+      <template v-else>
+        <DkDataTable
+          :rows="holdersQ.data.value?.items ?? []"
+          :columns="holderColumns"
+          row-key="accountId"
+          :loading="holdersQ.isFetching.value"
+          :stale="holdersQ.isPlaceholderData.value"
+          :failed="holdersQ.isError.value"
+          @retry="holdersQ.refetch()"
+          :page-meta="holdersQ.data.value ? { page: holdersQ.data.value.page, pageSize: holdersQ.data.value.pageSize, total: holdersQ.data.value.total, hasMore: holdersQ.data.value.hasMore } : null"
+          :page="table.state.page"
+          :page-size="table.state.pageSize"
+          :empty-title="t('identity.badges.holdersEmpty')"
+          :empty-description="t('identity.badges.holdersEmptyDesc')"
+          @update:page="p => { table.state.page = p }"
+          @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="table.state.q"
+              :search-placeholder="t('identity.badges.searchPlaceholder')"
+              :show-reset="Boolean(table.state.q || tierFilter)"
+              :loading="holdersQ.isFetching.value"
+              :reset-label="t('identity.common.reset')"
+              :refresh-label="t('identity.common.refresh')"
+              @reset="() => { table.state.q = ''; tierFilter = '' }"
+              @refresh="holdersQ.refetch()"
+            >
+              <DkSelect v-model="tierFilter" :options="tierFilterOptions" class="dk-tier-select" />
+            </DkFilterBar>
+          </template>
 
-      <template #cell-createdAt="{ row }">
-        <span class="dk-muted-copy">{{ formatDateTime(row.createdAt) }}</span>
-      </template>
+          <template #cell-uid="{ row }">
+            <DkButton
+              variant="text"
+              size="sm"
+              @click.stop="navigateToEntity({ kind: 'account', uid: row.uid, accountId: row.accountId })"
+            >
+              #{{ row.uid }}
+            </DkButton>
+          </template>
 
-      <template #cell-actions="{ row }">
-        <DkButton variant="text" size="sm" icon="eye" @click.stop="openReviewDrawer(row)">
-          {{ t('identity.badges.reviewAction') }}
-        </DkButton>
-      </template>
-    </DkDataTable>
+          <template #cell-tier="{ row }">
+            <DkBadge :tone="tierTone(row.tier)" icon="award" size="sm">
+              {{ tierLabel(row.tier) }}
+            </DkBadge>
+          </template>
 
-    <!-- Application Review Drawer -->
+          <template #cell-title="{ row }">
+            <div class="dk-title-cell">
+              <strong>{{ row.title }}</strong>
+              <span v-if="row.category" class="dk-muted-copy">{{ row.category }}</span>
+            </div>
+          </template>
+
+          <template #cell-grantedAt="{ row }">
+            <span class="dk-muted-copy">{{ formatDateTime(row.grantedAt) }}</span>
+          </template>
+
+          <template #cell-expiresAt="{ row }">
+            <DkText v-if="row.expiresAt" variant="caption" tone="muted" tabular>
+              {{ formatDateTime(row.expiresAt) }}
+            </DkText>
+            <DkBadge v-else tone="success" size="sm">{{ t('identity.badges.permanentLabel') }}</DkBadge>
+          </template>
+
+          <template #cell-actions="{ row }">
+            <div class="dk-page-actions">
+              <DkButton
+                variant="text"
+                size="sm"
+                icon="external-link"
+                @click.stop="navigateToEntity({ kind: 'account', uid: row.uid, accountId: row.accountId })"
+              >
+                {{ t('identity.users.inspect') }}
+              </DkButton>
+              <DkButton
+                v-if="canWrite"
+                variant="text"
+                size="sm"
+                icon="trash"
+                @click.stop="promptRevokeHolder(row)"
+              >
+                {{ t('identity.badges.revokeConfirm') }}
+              </DkButton>
+            </div>
+          </template>
+        </DkDataTable>
+      </template>
+    </DkStageTransition>
+
+    <!-- Application Review Drawer (with real AdminAssetPreview) -->
     <DkDrawer
       v-model:open="reviewDrawerOpen"
       :title="activeApp ? `${activeApp.title} (UID ${activeApp.uid})` : t('identity.badges.reviewDrawerTitle')"
@@ -399,9 +549,7 @@ async function confirmDirectRevoke() {
           <p class="dk-evidence-note">{{ activeApp.evidenceNote }}</p>
           <div v-if="activeApp.evidenceAssetKeys.length > 0" class="dk-asset-keys">
             <span class="dk-muted-copy">{{ t('identity.badges.evidenceAssets') }}</span>
-            <DkTonalRow v-for="asset in activeApp.evidenceAssetKeys" :key="asset">
-              <code class="dk-asset-code">{{ asset }}</code>
-            </DkTonalRow>
+            <AdminAssetPreview :assets="activeApp.evidenceAssetKeys" />
           </div>
         </DkElevatedCard>
 
@@ -445,10 +593,10 @@ async function confirmDirectRevoke() {
       </div>
     </DkDrawer>
 
-    <!-- Direct Grant Dialog -->
+    <!-- Direct Grant Dialog (AdminUserPicker) -->
     <DkDialog v-model:open="grantOpen" :title="t('identity.badges.grantDirect')" size="md">
       <div class="dk-dialog-form">
-        <DkField v-model="grantForm.uid" type="number" :label="t('identity.users.colUid')" :required="true" />
+        <AdminUserPicker v-model="grantForm.uid" :label="t('identity.rbac.pickUserLabel')" />
         <DkSelect v-model="grantForm.tier" :label="t('identity.badges.colTier')" :options="tierOptions" />
         <DkField v-model="grantForm.title" :label="t('identity.badges.colTitle')" :required="true" :maxlength="100" />
         <DkField v-model="grantForm.category" :label="t('identity.rbac.colCategory')" :maxlength="64" />
@@ -463,7 +611,7 @@ async function confirmDirectRevoke() {
         <DkButton variant="text" @click="grantOpen = false">{{ t('identity.common.cancel') }}</DkButton>
         <DkButton
           variant="filled"
-          :disabled="!grantForm.uid.trim() || !grantForm.title.trim()"
+          :disabled="!grantForm.uid || !grantForm.title.trim()"
           :loading="grantSubmitting"
           @click="submitDirectGrant"
         >
@@ -476,25 +624,30 @@ async function confirmDirectRevoke() {
     <DkConfirmDangerDialog
       v-model:open="revokeOpen"
       :title="t('identity.badges.revokeDirect')"
-      :impact-summary="t('identity.badges.revokeImpact')"
+      :impact-summary="revokeLockedUid && revokeTargetUid ? t('identity.badges.revokeHolderImpact', { uid: revokeTargetUid }) : t('identity.badges.revokeImpact')"
       :require-reason="false"
       :confirm-label="t('identity.badges.revokeConfirm')"
       :cancel-label="t('identity.common.cancel')"
       :loading="revokeSubmitting"
       @confirm="confirmDirectRevoke"
     >
-      <DkField
-        v-model="revokeUid"
-        type="number"
-        :label="t('identity.users.colUid')"
-        :placeholder="t('identity.rbac.lookupUidPlaceholder')"
-        :required="true"
+      <AdminUserPicker
+        v-if="!revokeLockedUid"
+        v-model="revokeTargetUid"
+        :label="t('identity.rbac.pickUserLabel')"
       />
     </DkConfirmDangerDialog>
   </DkWorkPage>
 </template>
 
 <style scoped>
+.dk-sub-tabs {
+  margin-bottom: 12px;
+}
+
+.dk-tier-select {
+  min-width: 165px;
+}
 
 .dk-page-actions {
   display: flex;
@@ -547,13 +700,7 @@ async function confirmDirectRevoke() {
   margin-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-
-.dk-asset-code {
-  font-family: var(--dk-font-mono);
-  font-size: var(--dk-text-xs);
-  word-break: break-all;
+  gap: 8px;
 }
 
 .dk-dialog-form {

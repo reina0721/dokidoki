@@ -932,6 +932,66 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/articles:
+    get:
+      operationId: articlesAdminList
+      tags: [community, articles, admin]
+      summary: Search and paginate articles across all statuses (draft, pending, published, rejected, archived)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, draft, pending, published, rejected, archived]
+            default: all
+        - name: authorUid
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: tag
+          in: query
+          schema:
+            type: string
+            maxLength: 40
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated articles across statuses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesSummaryListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/articles/pending:
     get:
       operationId: articlesAdminListPending
@@ -1095,6 +1155,35 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/articles/{articleId}:
+    get:
+      operationId: articlesAdminGet
+      tags: [community, articles, admin]
+      summary: Read full article detail regardless of moderation or archive status
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Full article detail for administrators
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
       operationId: articlesAdminDelete
       tags: [community, articles, admin]

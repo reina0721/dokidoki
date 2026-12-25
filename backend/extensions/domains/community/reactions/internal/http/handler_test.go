@@ -137,8 +137,9 @@ type fakeStore struct {
 	remReactionFn  func(context.Context, api.ReactionMutationInput) (api.ReactionMutationResult, error)
 	tipCoinsFn     func(context.Context, api.TipCoinsInput) (api.TipCoinsResult, error)
 	tripleFn       func(context.Context, api.TripleInput) (api.TripleResult, error)
-	getWalletFn    func(context.Context, string, int64, int64) (api.CoinWallet, error)
-	dailyGrantFn   func(context.Context, string, int64, int64) (api.DailyGrantResult, error)
+	getWalletFn      func(context.Context, string, int64, int64) (api.CoinWallet, error)
+	getWalletByUIDFn func(context.Context, int64, int64) (api.CoinWallet, error)
+	dailyGrantFn     func(context.Context, string, int64, int64) (api.DailyGrantResult, error)
 	adminGrantFn   func(context.Context, api.AdminGrantInput) (api.AdminGrantResult, error)
 	listMyLikesFn  func(context.Context, api.SelfHistoryQuery) ([]api.LikedWorkItem, int64, error)
 	listUserLikeFn func(context.Context, api.PublicHistoryQuery) ([]api.LikedWorkItem, int64, error)
@@ -163,6 +164,12 @@ func (f *fakeStore) Triple(ctx context.Context, in api.TripleInput) (api.TripleR
 }
 func (f *fakeStore) GetWallet(ctx context.Context, acct string, uid, now int64) (api.CoinWallet, error) {
 	return f.getWalletFn(ctx, acct, uid, now)
+}
+func (f *fakeStore) GetWalletByUID(ctx context.Context, uid, now int64) (api.CoinWallet, error) {
+	if f.getWalletByUIDFn != nil {
+		return f.getWalletByUIDFn(ctx, uid, now)
+	}
+	return f.getWalletFn(ctx, "acct-by-uid", uid, now)
 }
 func (f *fakeStore) ClaimDailyGrant(ctx context.Context, acct string, uid, now int64) (api.DailyGrantResult, error) {
 	return f.dailyGrantFn(ctx, acct, uid, now)
@@ -318,8 +325,8 @@ func TestRouteRegistrationAndMuxDispatch(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatalf("Register failed: %v", err)
 	}
-	if len(routes.routes) != 12 {
-		t.Fatalf("expected 12 registered routes, got %d", len(routes.routes))
+	if len(routes.routes) != 13 {
+		t.Fatalf("expected 13 registered routes, got %d", len(routes.routes))
 	}
 	adminRoute := routes.routes["POST /api/v1/admin/users/{uid}/coins/grant"]
 	if adminRoute.Permission != "admin.users.write" || adminRoute.OperationOwner != "reactions" {

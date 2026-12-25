@@ -181,10 +181,50 @@ type HotBoardResponseDTO struct {
 }
 
 type SchemaSyncResponseDTO struct {
-	Synced             bool `json:"synced"`
-	SynonymRulesCount  int  `json:"synonymRulesCount"`
-	ReindexedDocuments int  `json:"reindexedDocuments,omitempty"`
-	QueuedRetries      int  `json:"queuedRetries,omitempty"`
+	Synced             bool   `json:"synced"`
+	Mode               string `json:"mode,omitempty"`
+	SynonymRulesCount  int    `json:"synonymRulesCount"`
+	ReindexedDocuments int    `json:"reindexedDocuments,omitempty"`
+	QueuedRetries      int    `json:"queuedRetries,omitempty"`
+}
+
+type SearchKindStatDTO struct {
+	Kind             string `json:"kind"`
+	Documents        int64  `json:"documents"`
+	WithEmbedding    int64  `json:"withEmbedding"`
+	WithImageHash    int64  `json:"withImageHash"`
+	SourceRegistered bool   `json:"sourceRegistered"`
+}
+
+type SearchAdminStatsDTO struct {
+	EngineMode             string              `json:"engineMode"`
+	EmbedderEnabled        bool                `json:"embedderEnabled"`
+	DegradeToLocal         bool                `json:"degradeToLocal"`
+	AutoEmbedOnIndex       bool                `json:"autoEmbedOnIndex"`
+	TotalDocuments         int64               `json:"totalDocuments"`
+	VectorCoveredDocuments int64               `json:"vectorCoveredDocuments"`
+	ImageCoveredDocuments  int64               `json:"imageCoveredDocuments"`
+	SynonymGroupsCount     int                 `json:"synonymGroupsCount"`
+	HotTermsCount          int                 `json:"hotTermsCount"`
+	BlockedHotTermsCount   int                 `json:"blockedHotTermsCount"`
+	RegisteredSources      []string            `json:"registeredSources"`
+	ByKind                 []SearchKindStatDTO `json:"byKind"`
+}
+
+type SearchAdminDocumentDTO struct {
+	DocKey          string   `json:"docKey"`
+	ID              string   `json:"id"`
+	Kind            string   `json:"kind"`
+	ShortCode       string   `json:"shortCode,omitempty"`
+	Title           string   `json:"title"`
+	AuthorUID       int64    `json:"authorUid,omitempty"`
+	Partition       string   `json:"partition,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	Views           int64    `json:"views,omitempty"`
+	HasEmbedding    bool     `json:"hasEmbedding"`
+	HasImageHash    bool     `json:"hasImageHash"`
+	PublishedAt     string   `json:"publishedAt,omitempty"`
+	UpdatedAt       string   `json:"updatedAt,omitempty"`
 }
 
 type SynonymGroupDTO struct {
@@ -251,12 +291,13 @@ type UpsertDocumentRequest struct {
 }
 
 type UpsertDocumentResponseDTO struct {
-	Indexed bool   `json:"indexed"`
-	Queued  bool   `json:"queued,omitempty"`
-	JobID   string `json:"jobId,omitempty"`
-	DocKey  string `json:"docKey"`
-	Kind    string `json:"kind"`
-	ID      string `json:"id"`
+	Indexed         bool   `json:"indexed"`
+	SourceRefreshed bool   `json:"sourceRefreshed,omitempty"`
+	Queued          bool   `json:"queued,omitempty"`
+	JobID           string `json:"jobId,omitempty"`
+	DocKey          string `json:"docKey"`
+	Kind            string `json:"kind"`
+	ID              string `json:"id"`
 }
 
 func formatTime(ms int64) string {

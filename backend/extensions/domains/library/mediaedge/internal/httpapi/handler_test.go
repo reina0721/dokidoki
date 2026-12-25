@@ -26,6 +26,11 @@ func (stubGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Reque
 		next(w, r, access.Principal{AccountID: "acc-1", UID: 10})
 	}
 }
+func (stubGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		next(w, r, access.Principal{AccountID: "acc-admin", UID: 1})
+	}
+}
 
 type stubResponder struct{}
 
@@ -153,6 +158,7 @@ func TestMediaEdgeEndpoints(t *testing.T) {
 	mux.HandleFunc("PUT /api/v1/media/direct/{token}", h.DirectUpload())
 	mux.HandleFunc("GET /api/v1/media/objects/{token}", h.DownloadObject())
 	mux.HandleFunc("GET /api/v1/media/assets/{assetKey}", h.GetAssetMetadata())
+	mux.HandleFunc("GET /api/v1/admin/media/preview", h.AdminPreviewAsset())
 	r := mux
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/media/multipart-uploads", strings.NewReader(`{"purpose":"video-stream","contentType":"video/mp4","fileSizeBytes":1024}`))
@@ -229,5 +235,21 @@ func TestMediaEdgeEndpoints(t *testing.T) {
 	r.ServeHTTP(recForbidden, reqForbidden)
 	if recForbidden.Code != http.StatusForbidden || !strings.Contains(recForbidden.Body.String(), "mediaedge.forbidden") {
 		t.Fatalf("expected 403 forbidden on cross-account multipart status, got status=%d body=%s", recForbidden.Code, recForbidden.Body.String())
+	}
+
+	// Verify admin preview streams stored objects with Range support and rejects traversal keys.
+	reqPreview := httptest.NewRequest(http.MethodGet, "/api/v1/admin/media/preview?assetKey=k-1&variant=original", nil)
+	reqPreview.Header.Set("Range", "bytes=0-3")
+	recPreview := httptest.NewRecorder()
+	r.ServeHTTP(recPreview, reqPreview)
+	if recPreview.Code != http.StatusPartialContent || recPreview.Body.String() != "0123" || recPreview.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("admin preview range status=%d body=%q nosniff=%q", recPreview.Code, recPreview.Body.String(), recPreview.Header().Get("X-Content-Type-Options"))
+	}
+
+	reqBadKey := httptest.NewRequest(http.MethodGet, "/api/v1/admin/media/preview?assetKey=../secret", nil)
+	recBadKey := httptest.NewRecorder()
+	r.ServeHTTP(recBadKey, reqBadKey)
+	if recBadKey.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 on invalid assetKey, got status=%d body=%s", recBadKey.Code, recBadKey.Body.String())
 	}
 }

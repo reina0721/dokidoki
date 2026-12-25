@@ -498,6 +498,65 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/notifications/system:
+    get:
+      operationId: notificationsAdminListSystemNotices
+      tags: [community, notifications, admin]
+      summary: List paginated history of dispatched system notices and site-wide broadcasts (admin.notifications.send)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated system broadcast history ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationsSystemBroadcast'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        type: object
+                        properties:
+                          page:
+                            type: integer
+                          pageSize:
+                            type: integer
+                          total:
+                            type: integer
+                            format: int64
+                          hasMore:
+                            type: boolean
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
       operationId: notificationsAdminSendSystemNotice
       tags: [community, notifications, admin]
@@ -531,6 +590,40 @@ paths:
         "422":
           $ref: '#/components/responses/Error'
         "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/notifications/system/{broadcastId}:
+    delete:
+      operationId: notificationsAdminRecallSystemNotice
+      tags: [community, notifications, admin]
+      summary: Recall a dispatched system notice or broadcast and remove delivered records from recipient inboxes (admin.notifications.send)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: broadcastId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Broadcast recalled with removed count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsSystemBroadcast'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
           $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'
@@ -894,7 +987,51 @@ components:
       type: object
       required: [delivered, broadcast]
       properties:
+        broadcastId:
+          type: string
         delivered:
           type: integer
         broadcast:
           type: boolean
+    NotificationsSystemBroadcast:
+      type: object
+      required: [broadcastId, eventType, title, broadcast, recipientCount, delivered, createdAt, recalled]
+      properties:
+        broadcastId:
+          type: string
+        eventType:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        linkPath:
+          type: string
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        broadcast:
+          type: boolean
+        recipientCount:
+          type: integer
+        delivered:
+          type: integer
+        actorAccountId:
+          type: string
+        actorUid:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        recalled:
+          type: boolean
+        recalledAt:
+          type: integer
+          format: int64
+        recalledBy:
+          type: string
+        recalledCount:
+          type: integer
+          format: int64

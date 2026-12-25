@@ -313,6 +313,10 @@ func (e *DeliveryEngine) Notify(ctx context.Context, raw api.NoticeEvent) error 
 // frames, and schedules external Web Push / APNs / FCM delivery for one notification event.
 // Returns (outcome, delivered, error). delivered is false when filtered by self/block/privacy/prefs.
 func (e *DeliveryEngine) DeliverImmediate(ctx context.Context, raw api.NoticeEvent) (api.PersistOutcome, bool, error) {
+	return e.deliverImmediateTagged(ctx, raw, "")
+}
+
+func (e *DeliveryEngine) deliverImmediateTagged(ctx context.Context, raw api.NoticeEvent, broadcastID string) (api.PersistOutcome, bool, error) {
 	if e == nil || e.store == nil {
 		return api.PersistOutcome{}, false, api.ErrUnavailable
 	}
@@ -361,6 +365,7 @@ func (e *DeliveryEngine) DeliverImmediate(ctx context.Context, raw api.NoticeEve
 		Summary:            ev.Summary,
 		LinkPath:           ev.LinkPath,
 		Priority:           ev.Priority,
+		BroadcastID:        broadcastID,
 		Foldable:           api.IsFoldableEvent(ev.EventType) && ev.TargetID != "",
 		FoldWindowMillis:   int64(cfg.FoldWindowSeconds) * 1000,
 		MaxRecentActors:    cfg.FoldRecentActors,
@@ -743,6 +748,25 @@ func (e *DeliveryEngine) SendSystemNotice(ctx context.Context, in api.SystemNoti
 		return api.SystemNoticeOutcome{}, api.ErrInvalidEventType
 	}
 
+	nowMs := clock.Now(e.clock).UnixMilli()
+	record, err := e.store.SaveSystemBroadcast(ctx, api.SystemBroadcast{
+		EventType:      eventType,
+		Title:          strings.TrimSpace(in.Title),
+		Summary:        strings.TrimSpace(in.Summary),
+		LinkPath:       strings.TrimSpace(in.LinkPath),
+		TargetKind:     strings.TrimSpace(in.TargetKind),
+		TargetID:       strings.TrimSpace(in.TargetID),
+		Broadcast:      in.Broadcast,
+		RecipientCount: len(in.RecipientAccountIDs),
+		ActorAccountID: strings.TrimSpace(in.ActorAccountID),
+		ActorUID:       in.ActorUID,
+		CreatedAt:      nowMs,
+	})
+	if err != nil {
+		return api.SystemNoticeOutcome{}, err
+	}
+	broadcastID := record.BroadcastID
+
 	seen := make(map[string]struct{})
 	delivered := 0
 	sendTo := func(recipientID string) error {
@@ -754,7 +778,7 @@ func (e *DeliveryEngine) SendSystemNotice(ctx context.Context, in api.SystemNoti
 			return nil
 		}
 		seen[recipientID] = struct{}{}
-		_, ok, err := e.DeliverImmediate(ctx, api.NoticeEvent{
+		_, ok, err := e.deliverImmediateTagged(ctx, api.NoticeEvent{
 			RecipientAccountID: recipientID,
 			Category:           api.CategorySystem,
 			EventType:          eventType,
@@ -766,7 +790,7 @@ func (e *DeliveryEngine) SendSystemNotice(ctx context.Context, in api.SystemNoti
 			Summary:            strings.TrimSpace(in.Summary),
 			LinkPath:           strings.TrimSpace(in.LinkPath),
 			Priority:           api.PriorityCritical,
-		})
+		}, broadcastID)
 		if err != nil {
 			return err
 		}
@@ -779,10 +803,15 @@ func (e *DeliveryEngine) SendSystemNotice(ctx context.Context, in api.SystemNoti
 	if !in.Broadcast {
 		for _, id := range in.RecipientAccountIDs {
 			if err := sendTo(id); err != nil {
-				return api.SystemNoticeOutcome{Delivered: delivered, Broadcast: false}, err
+				record.Delivered = delivered
+				_, _ = e.store.SaveSystemBroadcast(ctx, record)
+				return api.SystemNoticeOutcome{BroadcastID: broadcastID, Delivered: delivered, Broadcast: false}, err
 			}
 		}
-		return api.SystemNoticeOutcome{Delivered: delivered, Broadcast: false}, nil
+		record.Delivered = delivered
+		record.RecipientCount = len(seen)
+		_, _ = e.store.SaveSystemBroadcast(ctx, record)
+		return api.SystemNoticeOutcome{BroadcastID: broadcastID, Delivered: delivered, Broadcast: false}, nil
 	}
 
 	cfg := config.Load(ctx, e.runtimeCfg)
@@ -793,18 +822,24 @@ func (e *DeliveryEngine) SendSystemNotice(ctx context.Context, in api.SystemNoti
 	cursor := ""
 	for {
 		if err := ctx.Err(); err != nil {
-			return api.SystemNoticeOutcome{Delivered: delivered, Broadcast: true}, err
+			record.Delivered = delivered
+			_, _ = e.store.SaveSystemBroadcast(ctx, record)
+			return api.SystemNoticeOutcome{BroadcastID: broadcastID, Delivered: delivered, Broadcast: true}, err
 		}
 		ids, err := e.store.ListKnownAccountIDs(ctx, cursor, chunkSize)
 		if err != nil {
-			return api.SystemNoticeOutcome{Delivered: delivered, Broadcast: true}, err
+			record.Delivered = delivered
+			_, _ = e.store.SaveSystemBroadcast(ctx, record)
+			return api.SystemNoticeOutcome{BroadcastID: broadcastID, Delivered: delivered, Broadcast: true}, err
 		}
 		if len(ids) == 0 {
 			break
 		}
 		for _, id := range ids {
 			if err := sendTo(id); err != nil {
-				return api.SystemNoticeOutcome{Delivered: delivered, Broadcast: true}, err
+				record.Delivered = delivered
+				_, _ = e.store.SaveSystemBroadcast(ctx, record)
+				return api.SystemNoticeOutcome{BroadcastID: broadcastID, Delivered: delivered, Broadcast: true}, err
 			}
 		}
 		last := ids[len(ids)-1]
@@ -813,7 +848,10 @@ func (e *DeliveryEngine) SendSystemNotice(ctx context.Context, in api.SystemNoti
 		}
 		cursor = last
 	}
-	return api.SystemNoticeOutcome{Delivered: delivered, Broadcast: true}, nil
+	record.Delivered = delivered
+	record.RecipientCount = len(seen)
+	_, _ = e.store.SaveSystemBroadcast(ctx, record)
+	return api.SystemNoticeOutcome{BroadcastID: broadcastID, Delivered: delivered, Broadcast: true}, nil
 }
 
 // PreviewDigest renders a localized offline email digest preview for accountID without

@@ -22,6 +22,13 @@ type SetupInput struct {
 	SessionMeta                          SessionMeta `json:"-"`
 }
 
+// AdminCreateInput carries administrator-provisioned account creation parameters.
+type AdminCreateInput struct {
+	Email, Username, Password string   `json:"-"`
+	Nickname                  *string  `json:"-"`
+	Roles                     []string `json:"-"`
+}
+
 // RegistrationState identifies the decision reached by the registration owner.
 type RegistrationState uint8
 
@@ -36,6 +43,7 @@ const (
 	InvitationUnavailable
 	QuizPassUnavailable
 	RegistrationEmailTaken
+	RegistrationUsernameTaken
 	RegistrationEmailCheckFailed
 	HashReservationFailed
 	RegistrationProofFailed

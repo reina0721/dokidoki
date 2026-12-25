@@ -4,6 +4,7 @@
   "accounts.rate_limited": "계정 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
   "accounts.invitation_unavailable": "초대 코드가 유효하지 않거나 이미 사용되었습니다.",
   "accounts.email_taken": "이미 등록된 이메일 주소입니다.",
+  "accounts.username_taken": "이미 사용 중인 사용자 이름입니다.",
   "accounts.verification_failed": "인증 코드가 유효하지 않거나 만료되었습니다.",
   "accounts.invalid_credentials": "이메일 주소 또는 비밀번호가 올바르지 않습니다.",
   "accounts.account_banned": "이 계정은 정지되어 로그인할 수 없습니다.",

@@ -114,6 +114,7 @@ func (f *fakeStore) AdminListUsers(context.Context, api.AdminUsersQuery) ([]api.
 	return []api.Profile{}, 0, nil
 }
 func (f *fakeStore) AdminApproveProfile(context.Context, int64, string, int64) error { return nil }
+func (f *fakeStore) AdminRejectProfile(context.Context, int64, string, int64) error  { return nil }
 func (f *fakeStore) AdminClearProfile(context.Context, int64, string, int64) error   { return nil }
 func (f *fakeStore) GetOnboardingRecommendations(context.Context, string) (api.OnboardingRecommendations, error) {
 	return api.OnboardingRecommendations{
@@ -229,8 +230,8 @@ func TestProfilesModernSettingsReducedMotionAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 27 {
-		t.Fatalf("expected 27 modern profiles routes, got %d", len(routes))
+	if len(routes) != 28 {
+		t.Fatalf("expected 28 modern profiles routes, got %d", len(routes))
 	}
 
 	// 1. PATCH /api/v1/me/settings emits dotted privacy keys so partial patches never clobber!

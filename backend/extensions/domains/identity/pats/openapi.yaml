@@ -125,6 +125,81 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/users/{uid}/tokens:
+    get:
+      operationId: patsAdminListUserTokens
+      tags: [identity, pats, admin]
+      summary: List all Personal Access Tokens belonging to a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: User Personal Access Tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PatsTokenListData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/tokens/{tokenId}:
+    delete:
+      operationId: patsAdminRevokeUserToken
+      tags: [identity, pats, admin]
+      summary: Force-revoke one Personal Access Token belonging to a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: tokenId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Personal Access Token revoked
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     PatsCreateTokenRequest:

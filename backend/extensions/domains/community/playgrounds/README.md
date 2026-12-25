@@ -11,6 +11,7 @@
 | `GET /api/v1/achievements` | `Optional` | 只读 | 获取公开启用的成就目录、全站累计解锁人数与稀有度解锁率 |
 | `GET /api/v1/users/{uid}/achievements` | `Optional` | 只读 | 按公开正整数 `uid` 查询用户的成就证书展示墙及全局唯一证书编号（如 `FOUNDER-#0001`） |
 | `POST /api/v1/me/achievements/{achievementId}/claim` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 单账号单成就唯一 · `admission.Interaction` 限流 | 校验解锁条件并原子签发下一枚全局递增证书编号 |
+| `GET /api/v1/admin/achievements` | `RequirePermission` + `admin.playgrounds.manage` | 只读 | 管理端列出全量成就定义（含 `enabled=false` 已停用项） |
 | `POST /api/v1/admin/achievements` | `RequirePermission` + `admin.playgrounds.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 创建新的成就定义（含解锁条件、限量库存 `maxSupply` 与隐藏彩蛋标记） |
 | `PATCH /api/v1/admin/achievements/{achievementId}` | `RequirePermission` + `admin.playgrounds.manage`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 局部更新成就标题、线索文案、证书前缀、解锁门槛或启停状态 |
 | `DELETE /api/v1/admin/achievements/{achievementId}` | `RequirePermission` + `admin.playgrounds.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 删除指定 `achievementId` 成就定义 |
@@ -18,6 +19,7 @@
 | `POST /api/v1/raffles` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 绑定视频、动态、专栏或话题创建可验证评论踩楼抽奖活动 |
 | `GET /api/v1/raffles/{raffleId}` | `Optional` | 只读 | 查询踩楼抽奖规则、开奖状态、不可变中奖名单及 SHA-256 摘要证明 |
 | `POST /api/v1/raffles/{raffleId}/draw` | `RequireActiveSession`（仅发起人或管理员可调用；Cookie 写校验 `Origin`） | 单次冻结 · `admission.Interaction` 限流 · 写审计 | 执行确定性反小号过滤与开奖计算，永久冻结中奖楼层与验证哈希 |
+| `GET /api/v1/admin/raffles` | `RequirePermission` + `admin.playgrounds.manage` | 只读 | 管理端分页检索全站踩楼抽奖活动及其开奖结果摘要 |
 | `GET /api/v1/site/festival-theme` | `Optional` | 只读 · `ETag` / `304` · L1 缓存（灰度预览时 `private, no-store`） | 获取当前时刻命中的最高优先级节日主题皮肤与粒子配置，支持全局与单主题紧急熔断 |
 | `GET /api/v1/admin/site/festival-themes` | `RequirePermission` + `admin.playgrounds.manage` | 只读 | 列出全部已编排的定时节日主题 |
 | `POST /api/v1/admin/site/festival-themes` | `RequirePermission` + `admin.playgrounds.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 创建定时节日主题（支持 `previewOnly` + `previewAllowUids` 白名单灰度验收）并清空主题缓存 |
@@ -31,6 +33,8 @@
 | `POST /api/v1/time-capsules` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 封存一枚未来定时开启的时间胶囊（支持 `private` 私密与 `public` 公开两种可见性） |
 | `GET /api/v1/me/time-capsules` | `RequireSession` | 只读 | 列出当前账号创建的全部时间胶囊（未到 `unlockAt` 前响应严格省略 `content` 正文） |
 | `GET /api/v1/time-capsules/{capsuleId}` | `Optional`（`private` 胶囊仅创建者本人可读） | 只读 | 读取单枚时间胶囊详情与剩余倒计时秒数，到达 `unlockAt` 后自动揭晓 `content` |
+| `GET /api/v1/admin/time-capsules` | `RequirePermission` + `admin.playgrounds.manage` | 只读 | 管理端分页巡检全站时间胶囊元数据与公开摘要（未到期胶囊仍严格脱敏 `content`） |
+| `DELETE /api/v1/admin/time-capsules/{capsuleId}` | `RequirePermission` + `admin.playgrounds.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 下架删除违规公开或私密时间胶囊 |
 
 ## 能力详解与调用示例
 

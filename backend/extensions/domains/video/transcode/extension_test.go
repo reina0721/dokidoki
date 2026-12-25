@@ -60,6 +60,9 @@ func (g *dynamicGuard) RequireSession(next func(http.ResponseWriter, *http.Reque
 func (g *dynamicGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return g.RequireSession(next)
 }
+func (g *dynamicGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
 func (g *dynamicGuard) CheckCompliance(w http.ResponseWriter, _ *http.Request, _ *access.Principal, contentRating string, _ bool) (access.ComplianceDecision, bool) {
 	if g.complianceDenied || contentRating == access.RatingAdult {
 		w.WriteHeader(http.StatusForbidden)

@@ -554,8 +554,8 @@ func TestHTTPHandlersUploadCreateHydrationDownloadYouthAndModeration(t *testing.
 	if err := h.Register(routes); err != nil {
 		t.Fatalf("Register routes failed: %v", err)
 	}
-	if len(routes) != 18 {
-		t.Fatalf("expected 18 registered routes, got %d", len(routes))
+	if len(routes) != 19 {
+		t.Fatalf("expected 19 registered routes, got %d", len(routes))
 	}
 
 	// 1. Upload session enforces runtimecfg maxOriginalFileBytes (10MB).

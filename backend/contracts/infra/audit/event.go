@@ -107,14 +107,16 @@ type Sink interface {
 
 // QueryFilter specifies multi-dimensional filter criteria for querying durable audit records.
 type QueryFilter struct {
-	Action   string
-	Actor    string
-	Object   string
-	Outcome  string
-	From     *time.Time
-	To       *time.Time
-	Page     int
-	PageSize int
+	ID            string
+	CorrelationID string
+	Action        string
+	Actor         string
+	Object        string
+	Outcome       string
+	From          *time.Time
+	To            *time.Time
+	Page          int
+	PageSize      int
 }
 
 // QueryPage holds a paginated result slice of immutable audit facts.

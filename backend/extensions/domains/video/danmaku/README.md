@@ -13,6 +13,8 @@
 | `GET /api/v1/videos/{videoRef}/parts/{partId}/danmaku` | `Optional`（过滤观众个人拉黑与关键词/正则屏蔽） | 只读 | 拉取指定分P `{partId}`（`1–10000`）隔离池内的时间序弹幕列表 |
 | `POST /api/v1/videos/{videoRef}/parts/{partId}/danmaku` | `RequireActiveSession`（非禁言；双向拉黑、内容风控与高级池权限守卫；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 向指定分P `{partId}` 弹幕池发送弹幕并触发同房间实时广播 |
 | `DELETE /api/v1/danmaku/{danmakuId}` | `RequireSession`（仅弹幕发送者本人或目标视频作者；Cookie 写校验 `Origin`） | 非幂等（重复删除返回 `404`）· `admission.Guarded` 限流 · `Cache-Control: no-store` | 撤回自身发送的弹幕或清理本人稿件下的弹幕，归档至 `removed-danmakus` |
+| `GET /api/v1/admin/danmaku` | `RequirePermission("admin.danmaku.moderate")`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 管理端全站弹幕巡查流（含发送者 `authorUid`，支持按稿件、分P、池类别、用户与关键词筛选） |
+| `POST /api/v1/admin/danmaku/batch-delete` | `RequirePermission("admin.danmaku.moderate")`（Cookie / 会话 Bearer） | 非幂等（单批 `1–100` 条）· `Cache-Control: no-store` | 管理端跨稿件批量删除违规弹幕并归档至 `removed-danmakus`，写入 `danmaku.admin.batch_delete` 审计 |
 | `DELETE /api/v1/admin/danmaku/{danmakuId}` | `RequirePermission("admin.danmaku.moderate")`（Cookie / 会话 Bearer） | 非幂等 · `Cache-Control: no-store` | 管理端删除任意弹幕并写入 `danmaku.admin.delete` 审计记录 |
 | `POST /api/v1/admin/danmaku/migrate-parts` | `RequirePermission("admin.danmaku.moderate")`（Cookie / 会话 Bearer） | 幂等批处理 · `Cache-Control: no-store` | 将缺失 `partId` 的存量弹幕分批回填为 `partId = 1`，记录 `danmaku.admin.migrate_parts` 审计 |
 | `PUT /api/v1/danmaku/{danmakuId}/upvote` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 幂等 `+1` · `admission.Interaction` 限流 · `Cache-Control: no-store` | 对弹幕幂等点赞（`+1`），返回最新 `upvoteCount` 与 `highWeight` 标记 |

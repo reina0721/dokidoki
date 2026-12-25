@@ -72,6 +72,12 @@ func (g *testGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Re
 	}
 }
 
+func (g *testGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		next(w, r, g.current())
+	}
+}
+
 type testResponder struct{}
 
 func (testResponder) OK(w http.ResponseWriter, _ *http.Request, data any, meta ...*transport.Meta) {

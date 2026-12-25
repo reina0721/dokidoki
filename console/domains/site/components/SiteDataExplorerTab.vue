@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { HighSecSessionBanner, useHighSec } from '~/platform/auth'
+import { useHighSec } from '~/platform/auth'
 import { reportApiErrorToast } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
@@ -58,11 +58,9 @@ function purgeMemory() {
 }
 
 watch(
-  () => highSec.elevated.value,
-  (elevated) => {
-    if (!elevated) {
-      purgeMemory()
-    }
+  () => highSec.explicitLockCount.value,
+  () => {
+    purgeMemory()
   },
 )
 
@@ -164,8 +162,6 @@ function openRecordInspector(rec: Record<string, unknown>) {
 
 <template>
   <DkStack gap="lg">
-    <HighSecSessionBanner :description="t('site.explorer.highSecDesc')" />
-
     <DkSection
       padding="lg"
       :title="t('site.explorer.title')"

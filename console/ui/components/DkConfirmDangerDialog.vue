@@ -74,6 +74,7 @@ function submit() {
     :title="title"
     :description="description"
     size="md"
+    tier="confirm"
     alert
     :dismissible="!loading"
     @update:open="v => emit('update:open', v)"

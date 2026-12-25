@@ -228,3 +228,37 @@ test('Escape dismisses a rollup confirmation before its maintenance drawer', asy
   await expect(drawer).toHaveCount(0)
   expect(writes).toEqual([])
 })
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`nested drawer + dialog + route jump leaves zero scroll or pointer lock (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion })
+    await mockConsole(page, 'authenticated')
+    await page.setViewportSize({ width: 900, height: 700 })
+    await page.goto('/overview/analytics')
+
+    const maintenance = page.getByRole('button', { name: 'Maintenance', exact: true })
+    await maintenance.click()
+    await expect(page.locator('.dk-drawer__panel')).toBeVisible()
+    await page.locator('.dk-drawer__panel').getByRole('button', { name: 'Run BI Rollup', exact: true }).click()
+    await expect(page.locator('.dk-dialog[data-state="open"]')).toBeVisible()
+
+    // Dismiss nested stack via Escape then immediately navigate to another route
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.dk-dialog[data-state="open"]')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.dk-drawer__panel')).toHaveCount(0)
+
+    await page.goto('/site/operations?tab=placements')
+    await expect.poll(async () => page.evaluate(() => ({
+      bodyOverflow: document.body.style.overflow,
+      bodyPointer: document.body.style.pointerEvents,
+      htmlOverflow: document.documentElement.style.overflow,
+      scrollLocked: document.body.hasAttribute('data-scroll-locked'),
+    }))).toEqual({
+      bodyOverflow: '',
+      bodyPointer: '',
+      htmlOverflow: '',
+      scrollLocked: false,
+    })
+  })
+}

@@ -61,6 +61,7 @@ type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type Handlers struct {
@@ -87,6 +88,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodDelete, Path: "/api/v1/video-collections/{collectionId}/subscription", Handle: h.Guard.RequireActiveSession(h.unsubscribe)},
 		{Method: http.MethodGet, Path: "/api/v1/me/video-collection-subscriptions", Handle: h.Guard.RequireSession(h.listMySubscriptions)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/video-collections", Handle: h.Guard.Optional(h.listUserCollections)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/video-collections", Permission: permModerateVideos, Handle: h.Guard.RequirePermission(permModerateVideos, h.adminListCollections)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/video-collections/{collectionId}", Permission: permModerateVideos, Handle: h.Guard.RequirePermission(permModerateVideos, h.adminDeleteCollection)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "collections"

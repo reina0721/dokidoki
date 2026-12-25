@@ -96,6 +96,9 @@ func (noopGuard) RequireSession(fn func(http.ResponseWriter, *http.Request, acce
 func (noopGuard) RequireActiveSession(fn func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, access.Principal{}) }
 }
+func (noopGuard) RequirePermission(_ string, fn func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, access.Principal{}) }
+}
 func (noopGuard) RequireBearerOnly(_ string, fn func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, access.Principal{}) }
 }
@@ -270,8 +273,8 @@ func TestAllTenUnitRegistrationsAndStructuralPorts(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes.ids) != 28 {
-		t.Fatalf("expected 28 HTTP routes, got %d", len(routes.ids))
+	if len(routes.ids) != 33 {
+		t.Fatalf("expected 33 HTTP routes, got %d", len(routes.ids))
 	}
 
 	// 6. Worker
@@ -380,8 +383,8 @@ func TestManifestOpenAPIAndAllFiveLocalesParity(t *testing.T) {
 			}
 		}
 	}
-	if len(declared) != 28 {
-		t.Fatalf("expected 28 declared HTTP routes, got %d", len(declared))
+	if len(declared) != 33 {
+		t.Fatalf("expected 33 declared HTTP routes, got %d", len(declared))
 	}
 
 	rawSpec, err := os.ReadFile("openapi.yaml")

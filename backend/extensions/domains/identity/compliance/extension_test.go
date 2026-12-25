@@ -37,6 +37,12 @@ func (g testGuard) RequireSession(next func(http.ResponseWriter, *http.Request, 
 		next(w, r, g.principal)
 	}
 }
+func (g testGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
+func (g testGuard) RequireBearerOnly(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
 
 type testResponder struct{}
 

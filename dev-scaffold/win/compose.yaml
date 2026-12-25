@@ -72,6 +72,7 @@ services:
       DOKIDOKI_BACKEND_INSECURE_TLS: "1"
       DOKIDOKI_COMMUNITY_URL: ${COMMUNITY_PUBLIC_ORIGIN:-http://localhost:3000}
       DOKIDOKI_DEFAULT_LOCALE: ${DOKIDOKI_DEFAULT_LOCALE:-zh-Hans}
+      DOKIDOKI_HIGHSEC_SECRET: ${DOKIDOKI_HIGHSEC_SECRET:-dokidoki-dev-highsec-local-secret-32b!!}
     volumes:
       - ../../console:/mnt/host-src:ro
     networks:

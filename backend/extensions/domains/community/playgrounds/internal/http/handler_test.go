@@ -495,6 +495,27 @@ func (s *memPlaygroundsStore) GetRaffle(_ context.Context, id string) (api.Floor
 	}
 	return r, nil, true, nil
 }
+func (s *memPlaygroundsStore) ListRaffles(_ context.Context, status string, page, pageSize int) ([]api.FloorRaffle, map[string]api.FloorRaffleOutcome, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []api.FloorRaffle
+	outcomes := map[string]api.FloorRaffleOutcome{}
+	for _, r := range s.raffles {
+		if status != "" && status != "all" && r.Status != status {
+			continue
+		}
+		out = append(out, r)
+		if oc, ok := s.raffleResults[r.RaffleID]; ok {
+			outcomes[r.RaffleID] = oc
+		}
+	}
+	total := int64(len(out))
+	start := (page - 1) * pageSize
+	if start > len(out) {
+		start = len(out)
+	}
+	return out[start:min(start+pageSize, len(out))], outcomes, total, nil
+}
 func (s *memPlaygroundsStore) SaveRaffleOutcome(_ context.Context, outcome api.FloorRaffleOutcome) (api.FloorRaffleOutcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -763,6 +784,36 @@ func (s *memPlaygroundsStore) GetTimeCapsule(_ context.Context, id string) (api.
 	defer s.mu.Unlock()
 	tc, ok := s.capsules[id]
 	return tc, ok, nil
+}
+func (s *memPlaygroundsStore) ListAdminTimeCapsules(_ context.Context, visibility, query string, page, pageSize int) ([]api.TimeCapsule, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []api.TimeCapsule
+	q := strings.ToLower(strings.TrimSpace(query))
+	for _, tc := range s.capsules {
+		if visibility != "" && visibility != "all" && tc.Visibility != visibility {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(tc.Title+" "+tc.SealedSummary), q) {
+			continue
+		}
+		out = append(out, tc)
+	}
+	total := int64(len(out))
+	start := (page - 1) * pageSize
+	if start > len(out) {
+		start = len(out)
+	}
+	return out[start:min(start+pageSize, len(out))], total, nil
+}
+func (s *memPlaygroundsStore) AdminDeleteTimeCapsule(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.capsules[id]; !ok {
+		return api.ErrNotFound
+	}
+	delete(s.capsules, id)
+	return nil
 }
 func (s *memPlaygroundsStore) ExportAccountData(ctx context.Context, accID string) (api.ExportBundle, error) {
 	unlocks, _ := s.ListUserAchievements(ctx, accID)

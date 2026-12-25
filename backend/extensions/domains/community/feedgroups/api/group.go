@@ -50,6 +50,13 @@ type ListQuery struct {
 	PageSize       int
 }
 
+type AdminRejectInput struct {
+	GroupID    string
+	ClearCover bool
+	ResetName  bool
+	Now        int64
+}
+
 type Repository interface {
 	Create(ctx context.Context, in CreateInput) (Group, error)
 	List(ctx context.Context, q ListQuery) ([]Group, int64, error)
@@ -58,6 +65,7 @@ type Repository interface {
 	AddMembers(ctx context.Context, ownerAccountID, groupID string, uids []int64, now int64) (Group, error)
 	RemoveMember(ctx context.Context, ownerAccountID, groupID string, uid int64, now int64) error
 	AdminApprove(ctx context.Context, groupID string, now int64) error
+	AdminReject(ctx context.Context, in AdminRejectInput) (Group, error)
 	AdminDelete(ctx context.Context, groupID string) error
 	ListPending(ctx context.Context, page, pageSize int) ([]Group, int64, error)
 }

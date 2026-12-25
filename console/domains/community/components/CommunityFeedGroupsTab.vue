@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminAssetPreview, reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
@@ -8,15 +8,19 @@ import {
   DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
+  DkDialog,
+  DkField,
   DkFilterBar,
   DkIconButton,
+  DkMediaThumb,
   DkStack,
+  DkSwitch,
   DkText,
   useToast,
   type DkTableColumn,
 } from '~/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { computed, ref, toRef } from 'vue'
+import { computed, reactive, ref, toRef } from 'vue'
 import type { FeedGroupsGroup } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
@@ -45,15 +49,21 @@ const filteredRows = computed<readonly FeedGroupsGroup[]>(() => {
   const items = pendingQ.data.value?.items ?? []
   const q = search.value.trim().toLowerCase()
   if (!q) return items
-  return items.filter(g => g.name.toLowerCase().includes(q) || g.groupId.toLowerCase().includes(q))
+  return items.filter(g =>
+    g.name.toLowerCase().includes(q)
+    || g.groupId.toLowerCase().includes(q)
+    || (g.ownerAccountId?.toLowerCase().includes(q) ?? false),
+  )
 })
 
 const columns = computed<DkTableColumn<FeedGroupsGroup>[]>(() => [
-  { key: 'name', label: t('community.feedGroups.colName'), minWidth: '220px' },
-  { key: 'members', label: t('community.feedGroups.colMembers'), width: '110px', align: 'right' },
-  { key: 'pendingReview', label: t('community.common.status'), width: '120px' },
-  { key: 'updatedAt', label: t('community.common.updatedAt'), width: '160px' },
-  { key: 'actions', label: t('community.common.actions'), width: '180px', align: 'right' },
+  { key: 'cover', label: t('community.feedGroups.colCover'), width: '90px' },
+  { key: 'name', label: t('community.feedGroups.colName'), minWidth: '210px' },
+  { key: 'ownerAccountId', label: t('community.feedGroups.colOwner'), width: '170px' },
+  { key: 'members', label: t('community.feedGroups.colMembers'), width: '90px', align: 'right' },
+  { key: 'pendingReview', label: t('community.common.status'), width: '110px' },
+  { key: 'updatedAt', label: t('community.common.updatedAt'), width: '155px' },
+  { key: 'actions', label: t('community.common.actions'), width: '250px', align: 'right' },
 ])
 
 const actionPending = ref(false)
@@ -68,6 +78,44 @@ async function approveRow(group: FeedGroupsGroup) {
     reportApiErrorToast(err, t('community.feedGroups.approveFailed'))
   } finally {
     actionPending.value = false
+  }
+}
+
+// Non-destructive Reject Cover / Name Dialog (POST /api/v1/admin/feed-groups/{groupId}/reject)
+const rejectOpen = ref(false)
+const rejectTarget = ref<FeedGroupsGroup | null>(null)
+const rejecting = ref(false)
+const rejectForm = reactive({
+  clearCover: true,
+  resetName: false,
+  reason: '',
+})
+
+function openRejectDialog(group: FeedGroupsGroup) {
+  rejectTarget.value = group
+  rejectForm.clearCover = Boolean(group.cover)
+  rejectForm.resetName = !group.cover
+  rejectForm.reason = ''
+  rejectOpen.value = true
+}
+
+async function submitReject() {
+  if (!rejectTarget.value || (!rejectForm.clearCover && !rejectForm.resetName)) return
+  rejecting.value = true
+  try {
+    await api.rejectFeedGroup(rejectTarget.value.groupId, {
+      clearCover: rejectForm.clearCover,
+      resetName: rejectForm.resetName,
+      reason: rejectForm.reason.trim() || undefined,
+    })
+    toast.success(t('community.feedGroups.rejectSuccess', { name: rejectTarget.value.name }))
+    rejectOpen.value = false
+    rejectTarget.value = null
+    await pendingQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.feedGroups.rejectFailed'))
+  } finally {
+    rejecting.value = false
   }
 }
 
@@ -132,8 +180,27 @@ async function confirmDelete() {
         />
       </template>
 
+      <template #cell-cover="{ row }">
+        <DkMediaThumb
+          v-if="row.cover"
+          :src="row.cover"
+          :alt="row.name"
+          :width="56"
+          :height="40"
+          rounded="sm"
+        />
+        <DkText v-else variant="caption" tone="muted">—</DkText>
+      </template>
+
       <template #cell-name="{ row }">
         <DkCellMeta :primary="row.name" :secondary="row.groupId" mono-secondary />
+      </template>
+
+      <template #cell-ownerAccountId="{ row }">
+        <DkText v-if="row.ownerAccountId" as="code" variant="mono" tone="muted" truncate>
+          {{ row.ownerAccountId }}
+        </DkText>
+        <DkText v-else variant="caption" tone="muted">—</DkText>
       </template>
 
       <template #cell-members="{ row }">
@@ -155,10 +222,47 @@ async function confirmDelete() {
           <DkButton variant="filled" size="sm" icon="check" :loading="actionPending" @click="approveRow(row)">
             {{ t('community.common.approve') }}
           </DkButton>
+          <DkButton variant="tonal" size="sm" icon="shield-alert" @click="openRejectDialog(row)">
+            {{ t('community.feedGroups.sanitizeBtn') }}
+          </DkButton>
           <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
         </DkStack>
       </template>
     </DkDataTable>
+
+    <!-- Non-Destructive Reject Cover / Name Dialog -->
+    <DkDialog
+      v-model:open="rejectOpen"
+      :title="t('community.feedGroups.rejectDialogTitle')"
+      :description="rejectTarget?.name"
+      size="md"
+    >
+      <DkStack v-if="rejectTarget" gap="md">
+        <AdminAssetPreview v-if="rejectTarget.cover" :assets="[rejectTarget.cover]" />
+        <DkSwitch v-model="rejectForm.clearCover" :label="t('community.feedGroups.clearCoverLabel')" :disabled="!rejectTarget.cover" />
+        <DkSwitch v-model="rejectForm.resetName" :label="t('community.feedGroups.resetNameLabel')" />
+        <DkField
+          v-model="rejectForm.reason"
+          type="textarea"
+          :rows="2"
+          :label="t('community.common.reason')"
+          :placeholder="t('community.common.rejectReasonPlaceholder')"
+          :maxlength="500"
+        />
+      </DkStack>
+      <template #footer>
+        <DkButton variant="text" @click="rejectOpen = false">{{ t('community.common.cancel') }}</DkButton>
+        <DkButton
+          variant="filled"
+          icon="check"
+          :loading="rejecting"
+          :disabled="!rejectForm.clearCover && !rejectForm.resetName"
+          @click="submitReject"
+        >
+          {{ t('community.feedGroups.sanitizeBtn') }}
+        </DkButton>
+      </template>
+    </DkDialog>
 
     <DkConfirmDangerDialog
       v-model:open="deleteOpen"

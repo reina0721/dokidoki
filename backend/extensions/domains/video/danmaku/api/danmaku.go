@@ -88,6 +88,7 @@ type Item struct {
 	VideoID       int64
 	PartID        int
 	AccountID     string
+	UID           int64
 	TimeSeconds   float64
 	Text          string
 	Color         string
@@ -223,6 +224,17 @@ type StudioSearchQuery struct {
 	ActorAccountID      string
 	VideoRef            string
 	PartID              int
+	Query               string
+	Pool                string
+	Page                int
+	PageSize            int
+	HighUpvoteThreshold int
+}
+
+type AdminSearchQuery struct {
+	VideoRef            string
+	PartID              int
+	AuthorUID           *int64
 	Query               string
 	Pool                string
 	Page                int

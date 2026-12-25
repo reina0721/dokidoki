@@ -2,9 +2,9 @@
 import { usePermission } from '~/platform/auth'
 import { reportApiErrorToast, useApiClient } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
-import { DkButton, DkDialog, DkDrawer, DkField, useToast } from '~/ui'
+import { DkButton, DkDialog, DkDrawer, DkField, DkGrid, DkSegmentedControl, DkSelect, useToast, type DkSegmentOption, type DkSelectOption } from '~/ui'
 import { useQueryClient } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { biManage } from '../access.ts'
 import { policyLimit, validRange } from '../composables/biReportState.ts'
 import { type EventItem, type IngestResult, type RollupResult } from '../composables/useOverviewQueries.ts'
@@ -18,9 +18,36 @@ const cache = useQueryClient()
 const toast = useToast()
 const open = ref(false)
 const confirm = ref(false)
+const ingestMode = ref<'form' | 'json'>('form')
 const batch = ref('')
 const exampleBatch = '[{ "category": "activity", "metric": "active" }]'
 const busy = ref<'rollup' | 'events' | null>(null)
+
+const ingestModeOptions = computed<DkSegmentOption[]>(() => [
+  { value: 'form', label: t('overview.bi.modeForm') },
+  { value: 'json', label: t('overview.bi.modeJson') },
+])
+
+const eventForm = reactive({
+  category: 'activity' as EventItem['category'],
+  metric: 'active',
+  dimension: '',
+  value: '1',
+})
+
+const categoryOptions = computed<DkSelectOption[]>(() => [
+  { value: 'activity', label: 'activity' },
+  { value: 'content_created', label: 'content_created' },
+  { value: 'content_consumed', label: 'content_consumed' },
+  { value: 'interaction', label: 'interaction' },
+  { value: 'moderation', label: 'moderation' },
+  { value: 'revenue', label: 'revenue' },
+])
+
+const formEventValid = computed(() => {
+  const v = Number.parseInt(eventForm.value || '1', 10)
+  return eventForm.metric.trim().length > 0 && Number.isSafeInteger(v) && v >= 0
+})
 const categories = new Set(['activity', 'content_created', 'content_consumed', 'interaction', 'moderation', 'revenue'])
 const eventList = computed<EventItem[] | null>(() => {
   try {
@@ -61,10 +88,21 @@ async function recompute() {
 }
 
 async function ingest() {
-  if (busy.value || !can(biManage) || !eventList.value) return
+  const payloadEvents: EventItem[] | null =
+    ingestMode.value === 'form'
+      ? (formEventValid.value
+        ? [{
+          category: eventForm.category,
+          metric: eventForm.metric.trim(),
+          dimension: eventForm.dimension.trim() || undefined,
+          value: Number.parseInt(eventForm.value || '1', 10),
+        }]
+        : null)
+      : eventList.value
+  if (busy.value || !can(biManage) || !payloadEvents) return
   busy.value = 'events'
   try {
-    const result = await api.requestData<IngestResult>('/api/v1/admin/bi/events', { method: 'POST', body: { events: eventList.value } })
+    const result = await api.requestData<IngestResult>('/api/v1/admin/bi/events', { method: 'POST', body: { events: payloadEvents } })
     batch.value = ''
     toast.success(t('overview.bi.ingestSuccess'), t('overview.report.acceptedCount', { count: formatNumber(result.accepted) }))
   } catch (err) { reportApiErrorToast(err, t('overview.bi.ingestFailed')) }
@@ -84,8 +122,27 @@ async function ingest() {
       </section>
       <section>
         <h3>{{ t('overview.bi.ingestEvents') }}</h3><p>{{ t('overview.report.ingestInfo') }}</p>
-        <DkField v-model="batch" type="textarea" :rows="5" :placeholder="exampleBatch" :label="t('overview.bi.eventsJsonLabel')" :error="batch.trim() && !eventList ? t('overview.report.batchError') : undefined" />
-        <DkButton variant="maintenance" icon="upload" :loading="busy === 'events'" :disabled="!eventList || !!busy" @click="ingest">{{ t('overview.bi.submitEvents') }}</DkButton>
+        <DkSegmentedControl v-model="ingestMode" :options="ingestModeOptions" />
+        <template v-if="ingestMode === 'form'">
+          <DkGrid :cols="2" gap="sm">
+            <DkSelect v-model="eventForm.category" :label="t('overview.bi.fieldCategory')" :options="categoryOptions" />
+            <DkField v-model="eventForm.metric" :label="t('overview.bi.fieldMetric')" placeholder="active" :required="true" />
+          </DkGrid>
+          <DkGrid :cols="2" gap="sm">
+            <DkField v-model="eventForm.dimension" :label="t('overview.bi.fieldDimension')" placeholder="optional" />
+            <DkField v-model="eventForm.value" type="number" :label="t('overview.bi.fieldValue')" placeholder="1" />
+          </DkGrid>
+        </template>
+        <DkField v-else v-model="batch" type="textarea" :rows="5" :placeholder="exampleBatch" :label="t('overview.bi.eventsJsonLabel')" :error="batch.trim() && !eventList ? t('overview.report.batchError') : undefined" />
+        <DkButton
+          variant="maintenance"
+          icon="upload"
+          :loading="busy === 'events'"
+          :disabled="(ingestMode === 'form' ? !formEventValid : !eventList) || !!busy"
+          @click="ingest"
+        >
+          {{ t('overview.bi.submitEvents') }}
+        </DkButton>
       </section>
     </div>
     <DkDialog v-model:open="confirm" :title="t('overview.bi.triggerRollup')" :description="t('overview.report.rollupInfo')" size="sm" :dismissible="!busy">

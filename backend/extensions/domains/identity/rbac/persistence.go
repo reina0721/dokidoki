@@ -24,5 +24,6 @@ func BindRepository(in RepositoryInputs) (result Repository, err error) {
 		Accounts: in.Accounts,
 		Observer: in.Observer,
 		Cache:    in.Cache,
+		AutoSeed: true,
 	}}, nil
 }

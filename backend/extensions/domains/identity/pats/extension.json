@@ -127,6 +127,20 @@
           "to": "in.Store"
         },
         {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "accounts.governance-guard",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Governance"
+        },
+        {
           "name": "runtimecfg.reader",
           "range": "1.0",
           "optional": true,
@@ -180,7 +194,9 @@
             "GET /api/v1/me/tokens",
             "POST /api/v1/me/tokens",
             "DELETE /api/v1/me/tokens/{tokenId}",
-            "GET /api/v1/pats/scopes"
+            "GET /api/v1/pats/scopes",
+            "GET /api/v1/admin/users/{uid}/tokens",
+            "DELETE /api/v1/admin/users/{uid}/tokens/{tokenId}"
           ],
           "to": "in.Routes"
         }

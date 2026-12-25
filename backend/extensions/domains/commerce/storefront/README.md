@@ -13,6 +13,12 @@
 | `POST /api/v1/admin/vip/plans` | `RequirePermission` + `admin.commerce.vip.write`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 创建大会员套餐定义 |
 | `PATCH /api/v1/admin/vip/plans/{planId}` | `RequirePermission` + `admin.commerce.vip.write`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 局部更新大会员套餐价格、月度权益或启停状态 |
 | `DELETE /api/v1/admin/vip/plans/{planId}` | `RequirePermission` + `admin.commerce.vip.write`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 删除指定大会员套餐 |
+| `GET /api/v1/admin/vip/subscriptions/{uid}` | `RequirePermission` + `admin.commerce.vip.write` | 只读 · `Cache-Control: no-store` | 管理端按 UID 查询指定用户大会员订阅与权益状态 |
+| `POST /api/v1/admin/vip/subscriptions/{uid}/grant` | `RequireBearerOnly` + `admin.commerce.vip.write`（高危） | 非幂等 · 写审计 | 客服发放、顺延或撤销指定用户大会员权益 |
+| `GET /api/v1/admin/paid-offerings` | `RequirePermission` + `admin.commerce.mall.write` | 只读 · `Cache-Control: no-store` | 管理端分页浏览全部创作者付费内容 |
+| `POST /api/v1/admin/paid-offerings/{offeringId}/takedown` | `RequirePermission` + `admin.commerce.mall.write`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 下架归档违规付费内容并保全已购用户权益 |
+| `GET /api/v1/admin/showcase/products` | `RequirePermission` + `admin.commerce.mall.write` | 只读 · `Cache-Control: no-store` | 管理端分页浏览全部创作者橱窗商品 |
+| `POST /api/v1/admin/showcase/products/{productId}/takedown` | `RequirePermission` + `admin.commerce.mall.write`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 强制下架违规创作者橱窗商品 |
 | `GET /api/v1/me/vip` | `RequireSession` | 只读 · `Cache-Control: no-store` | 查询当前账号大会员订阅状态及生效播放画质策略 |
 | `POST /api/v1/me/vip/subscribe` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 凭 `idempotencyKey` 幂等 · `admission.Guarded` · 写审计 | 开通或续期大会员并触发当月硬币与优惠券发放 |
 | `POST /api/v1/me/vip/cancel` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 关闭自动续费（默认保留已购周期至到期，传 `immediate=true` 立即失效） |

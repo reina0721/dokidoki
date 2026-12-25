@@ -46,8 +46,10 @@ var (
 	auditBotCreate      = audit.Define("openplatform.bot.create")
 	auditBotUpdate      = audit.Define("openplatform.bot.update")
 	auditBotDelete      = audit.Define("openplatform.bot.delete")
-	auditBotCommand     = audit.Define("openplatform.bot.command")
-	auditFeedItemCreate = audit.Define("openplatform.feed_item.create")
+	auditBotCommand         = audit.Define("openplatform.bot.command")
+	auditFeedItemCreate     = audit.Define("openplatform.feed_item.create")
+	auditFeedItemDelete     = audit.Define("openplatform.feed_item.delete")
+	auditAdminWebhookUpdate = audit.Define("openplatform.admin.webhook.update")
 )
 
 // Guard structurally matches sessionguard.decisions@1.
@@ -89,6 +91,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodDelete, Path: "/api/v1/circles/{circleId}/webhooks/{webhookId}", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.deleteCircleWebhook)},
 
 		// Official Bots & Slash-Command Gateway
+		{Method: http.MethodGet, Path: "/api/v1/admin/webhooks", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminListWebhooks)},
+		{Method: http.MethodPatch, Path: "/api/v1/admin/webhooks/{webhookId}", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminPatchWebhook)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/bots", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminListBots)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/bots", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminCreateBot)},
 		{Method: http.MethodPatch, Path: "/api/v1/admin/bots/{botId}", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminPatchBot)},
@@ -101,7 +105,9 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/feeds/anthologies/{anthologyId}/{format}", Handle: h.Guard.Optional(h.getAnthologyFeed)},
 		{Method: http.MethodGet, Path: "/api/v1/feeds/circles/{circleId}/{format}", Handle: h.Guard.Optional(h.getCircleFeed)},
 		{Method: http.MethodGet, Path: "/api/v1/feeds/tags/{tagId}/{format}", Handle: h.Guard.Optional(h.getTagFeed)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/feeds/items", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminListFeedItems)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/feeds/items", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminUpsertFeedItem)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/feeds/items/{itemId}", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminDeleteFeedItem)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "openplatform"
@@ -737,6 +743,16 @@ func (h Handlers) adminPatchBot(w http.ResponseWriter, r *http.Request, p access
 	if req.Active != nil {
 		upd.Active = req.Active
 	}
+	var rotatedSecret string
+	if req.RotateSecret {
+		sec, genErr := dispatcher.GenerateSigningSecret(h.Random)
+		if genErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+			return
+		}
+		rotatedSecret = sec
+		upd.SigningSecret = &sec
+	}
 
 	rec, err := h.Store.UpdateBot(r.Context(), botID, upd)
 	if err != nil {
@@ -755,7 +771,11 @@ func (h Handlers) adminPatchBot(w http.ResponseWriter, r *http.Request, p access
 		Object:  audit.Ref("bot", rec.BotID),
 		Outcome: audit.Succeeded,
 	})
-	h.Responder.OK(w, r, toBotDTO(rec, true))
+	dto := toBotDTO(rec, true)
+	if rotatedSecret != "" {
+		dto.SigningSecret = rotatedSecret
+	}
+	h.Responder.OK(w, r, dto)
 }
 
 func (h Handlers) adminDeleteBot(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -995,4 +1015,198 @@ func (h Handlers) adminUpsertFeedItem(w http.ResponseWriter, r *http.Request, p 
 		LinkPath:    rec.LinkPath,
 		PublishedAt: rec.PublishedAt,
 	})
+}
+
+func (h Handlers) adminListWebhooks(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return
+	}
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "openplatform.invalid_input", errs...)
+		return
+	}
+	ownerType := strings.ToLower(strings.TrimSpace(q.Get("ownerType")))
+	switch ownerType {
+	case "", "all", api.OwnerCreator, api.OwnerCircle:
+	default:
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "openplatform.invalid_input")
+		return
+	}
+	var enabledPtr *bool
+	if raw := strings.ToLower(strings.TrimSpace(q.Get("enabled"))); raw != "" {
+		switch raw {
+		case "true", "1":
+			v := true
+			enabledPtr = &v
+		case "false", "0":
+			v := false
+			enabledPtr = &v
+		default:
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "openplatform.invalid_input")
+			return
+		}
+	}
+	hooks, total, err := h.Store.ListAdminWebhooks(r.Context(), api.AdminListWebhooksQuery{
+		OwnerType: ownerType,
+		Enabled:   enabledPtr,
+		Query:     strings.TrimSpace(q.Get("q")),
+		Page:      pg.Page,
+		PageSize:  pg.PageSize,
+	})
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return
+	}
+	items := make([]adminWebhookDTO, 0, len(hooks))
+	for _, hk := range hooks {
+		dto := adminWebhookDTO{webhookDTO: toWebhookDTO(hk)}
+		if dels, dErr := h.Store.ListDeliveries(r.Context(), hk.WebhookID, 20); dErr == nil && len(dels) > 0 {
+			dto.LastDeliveryStatus = dels[0].Status
+			dto.LastStatusCode = dels[0].StatusCode
+			dto.LastDeliveredAt = dels[0].DeliveredAt
+			for _, d := range dels {
+				switch d.Status {
+				case api.DeliveryStatusFailed:
+					dto.FailedCount++
+				case api.DeliveryStatusRetrying:
+					dto.RetryingCount++
+				case api.DeliveryStatusSucceeded:
+					dto.SucceededCount++
+				}
+			}
+		}
+		items = append(items, dto)
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminPatchWebhook(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return
+	}
+	webhookID := strings.TrimSpace(r.PathValue("webhookId"))
+	if webhookID == "" {
+		h.writeErr(w, r, http.StatusBadRequest, "openplatform.invalid_input")
+		return
+	}
+	var req adminPatchWebhookRequest
+	if !h.decodeRequiredJSON(w, r, &req) {
+		return
+	}
+	if req.Enabled == nil {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "openplatform.invalid_input")
+		return
+	}
+	rec, err := h.Store.AdminUpdateWebhookEnabled(r.Context(), webhookID, *req.Enabled, h.nowMillis())
+	if err != nil {
+		if errors.Is(err, api.ErrNotFound) {
+			h.writeErr(w, r, http.StatusNotFound, "openplatform.not_found")
+			return
+		}
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return
+	}
+	_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+		Action:  auditAdminWebhookUpdate,
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("webhook", rec.WebhookID),
+		Outcome: audit.Succeeded,
+	})
+	h.Responder.OK(w, r, toWebhookDTO(rec))
+}
+
+func (h Handlers) adminListFeedItems(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return
+	}
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "openplatform.invalid_input", errs...)
+		return
+	}
+	scope := strings.ToLower(strings.TrimSpace(q.Get("scope")))
+	switch scope {
+	case "", "all", api.FeedScopeUser, api.FeedScopeAnthology, api.FeedScopeCircle, api.FeedScopeTag:
+	default:
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "openplatform.invalid_input")
+		return
+	}
+	rows, total, err := h.Store.ListAdminSyndicationItems(r.Context(), api.AdminListFeedItemsQuery{
+		Scope:    scope,
+		ScopeRef: strings.TrimSpace(q.Get("scopeRef")),
+		Query:    strings.TrimSpace(q.Get("q")),
+		Page:     pg.Page,
+		PageSize: pg.PageSize,
+	})
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return
+	}
+	items := make([]feedItemDTO, 0, len(rows))
+	for _, rec := range rows {
+		items = append(items, feedItemDTO{
+			ItemID:      rec.ItemID,
+			Scope:       rec.Scope,
+			ScopeRef:    rec.ScopeRef,
+			Title:       rec.Title,
+			Summary:     rec.Summary,
+			LinkPath:    rec.LinkPath,
+			AuthorName:  rec.AuthorName,
+			VideoRef:    rec.VideoRef,
+			PublishedAt: rec.PublishedAt,
+			UpdatedAt:   rec.UpdatedAt,
+		})
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminDeleteFeedItem(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return
+	}
+	itemID := strings.TrimSpace(r.PathValue("itemId"))
+	if itemID == "" {
+		h.writeErr(w, r, http.StatusBadRequest, "openplatform.invalid_input")
+		return
+	}
+	if err := h.Store.DeleteSyndicationItem(r.Context(), itemID); err != nil {
+		if errors.Is(err, api.ErrNotFound) {
+			h.writeErr(w, r, http.StatusNotFound, "openplatform.not_found")
+			return
+		}
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return
+	}
+	_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+		Action:  auditFeedItemDelete,
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("feed_item", itemID),
+		Outcome: audit.Succeeded,
+	})
+	h.Responder.NoContent(w, r)
 }

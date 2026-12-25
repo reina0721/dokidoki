@@ -53,7 +53,9 @@
 | `POST /api/v1/copyright/claims` | `RequireActiveSession` | 非幂等 · `admission.Interaction` | 提交含不可变证据快照与附件键的 DMCA 版权侵权下架申诉单 |
 | `GET /api/v1/me/copyright/claims` | `RequireSession` | 只读 | 分页查看当前账号发起的 DMCA 版权申诉进度与裁决备注 |
 | `GET /api/v1/admin/copyright/claims` | `RequirePermission` + `admin.copyright.moderate` | 只读 | 后台分页查询全站 DMCA 版权投诉裁决队列 |
-| `POST /api/v1/admin/copyright/claims/{claimId}/resolve` | `RequirePermission` + `admin.copyright.moderate` | 非幂等（非 `open` 返回 `409`） | 后台裁决 DMCA 版权申诉（`upheld` / `rejected` / `counter_noticed`）并写入审计事件 |
+| `POST /api/v1/admin/copyright/claims/{claimId}/resolve` | `RequirePermission` + `admin.copyright.moderate` | 非幂等（按状态机推进） | 后台裁决与流转 DMCA 申诉（`open -> upheld/rejected/counter_noticed -> restored/upheld_final`），联动下架/恢复视频并写审计 |
+| `GET /api/v1/admin/copyright/alerts` | `RequirePermission` + `admin.copyright.moderate` | 只读 | 后台分页巡检全站感知指纹撞车预警队列 |
+| `PATCH /api/v1/admin/copyright/alerts/{alertId}` | `RequirePermission` + `admin.copyright.moderate` | 幂等 | 后台更新指纹撞车预警状态（`open` / `acknowledged` / `dismissed`）并记录审计 |
 
 ## 能力详解与调用示例
 

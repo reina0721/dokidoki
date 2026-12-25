@@ -179,7 +179,7 @@ func (s *PromotionStore) ListBriefs(ctx context.Context, q api.ListBriefsQuery) 
 			return api.BrandBriefPage{}, api.ErrInvalidInput
 		}
 		conds = append(conds, datastore.Eq("status", st))
-	} else if strings.TrimSpace(q.BrandAccountID) == "" {
+	} else if !q.IncludeAll && strings.TrimSpace(q.BrandAccountID) == "" {
 		conds = append(conds, datastore.Eq("status", api.BriefStatusOpen))
 	}
 	if owner := strings.TrimSpace(q.BrandAccountID); owner != "" {
@@ -195,6 +195,32 @@ func (s *PromotionStore) ListBriefs(ctx context.Context, q api.ListBriefsQuery) 
 		conds = append(conds, datastore.Eq("targetKinds", kind))
 	}
 	filter := datastore.And(conds...)
+
+	keyword := strings.ToLower(strings.TrimSpace(q.Query))
+	if keyword != "" {
+		var allDocs []brandBriefDoc
+		if err := col.Find(ctx, filter, datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("briefId")},
+			Limit: 1000,
+		}, &allDocs); err != nil {
+			return api.BrandBriefPage{}, err
+		}
+		matched := make([]api.BrandBrief, 0, len(allDocs))
+		for _, d := range allDocs {
+			if strings.Contains(strings.ToLower(d.Title), keyword) ||
+				strings.Contains(strings.ToLower(d.BrandName), keyword) ||
+				strings.Contains(strings.ToLower(d.BriefID), keyword) {
+				matched = append(matched, d.toAPI())
+			}
+		}
+		total := int64(len(matched))
+		skip := (page - 1) * pageSize
+		if skip >= len(matched) {
+			return api.BrandBriefPage{Items: []api.BrandBrief{}, Total: total}, nil
+		}
+		end := min(skip+pageSize, len(matched))
+		return api.BrandBriefPage{Items: matched[skip:end], Total: total}, nil
+	}
 
 	total, err := col.Count(ctx, filter)
 	if err != nil {

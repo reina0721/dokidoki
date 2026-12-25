@@ -49,6 +49,9 @@ func (s *stubStore) ListMyLikes(context.Context, api.SelfHistoryQuery) ([]api.Li
 func (s *stubStore) ListUserLikes(context.Context, api.PublicHistoryQuery) ([]api.LikedWorkItem, int64, error) {
 	return nil, 0, nil
 }
+func (s *stubStore) GetWalletByUID(context.Context, int64, int64) (api.CoinWallet, error) {
+	return api.CoinWallet{}, nil
+}
 func (s *stubStore) ListMyCoinHistory(context.Context, api.SelfHistoryQuery) ([]api.CoinHistoryItem, int64, error) {
 	return nil, 0, nil
 }
@@ -219,8 +222,8 @@ func TestManifestAndOpenAPIRouteParity(t *testing.T) {
 			}
 		}
 	}
-	if len(declared) != 12 {
-		t.Fatalf("expected 12 declared routes, got %d: %v", len(declared), declared)
+	if len(declared) != 13 {
+		t.Fatalf("expected 13 declared routes, got %d: %v", len(declared), declared)
 	}
 
 	rawSpec, err := os.ReadFile("openapi.yaml")

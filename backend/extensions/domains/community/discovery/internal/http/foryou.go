@@ -389,6 +389,89 @@ func (h Handlers) adminUpsertItem(w http.ResponseWriter, r *http.Request, p acce
 	h.Responder.OK(w, r, toDiscoveryItemDTO(saved, nil))
 }
 
+func (h Handlers) adminListItems(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "discovery.invalid_pagination", errs...)
+		return
+	}
+	kind := strings.ToLower(strings.TrimSpace(q.Get("kind")))
+	if kind != "" && !isValidKind(kind) {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "discovery.invalid_input")
+		return
+	}
+	status := strings.ToLower(strings.TrimSpace(q.Get("status")))
+	if status != "" && status != "all" && status != api.ItemStatusActive && status != api.ItemStatusHidden && status != api.ItemStatusArchived {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "discovery.invalid_input")
+		return
+	}
+	rows, total, err := h.Store.ListAdminItems(r.Context(), api.AdminItemQuery{
+		Kind:      kind,
+		Partition: strings.ToLower(strings.TrimSpace(q.Get("partition"))),
+		Status:    status,
+		Query:     strings.TrimSpace(q.Get("q")),
+		Page:      pg.Page,
+		PageSize:  pg.PageSize,
+	})
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "discovery.service_unavailable")
+		return
+	}
+	authorIDs := make([]string, 0, len(rows))
+	for _, it := range rows {
+		authorIDs = append(authorIDs, it.AuthorAccountID)
+	}
+	cards := h.fetchProfileMap(r.Context(), authorIDs)
+	items := make([]DiscoveryItemDTO, 0, len(rows))
+	for _, it := range rows {
+		card, hasCard := cards[it.AuthorAccountID]
+		items = append(items, toDiscoveryItemDTO(it, toAuthorCard(card, hasCard)))
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminDeleteItem(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	kind := strings.ToLower(strings.TrimSpace(r.PathValue("kind")))
+	targetID := strings.TrimSpace(r.PathValue("targetId"))
+	if !isValidKind(kind) || targetID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "discovery.invalid_input")
+		return
+	}
+	itemKey := api.MakeItemKey(kind, targetID)
+	err := h.Store.DeleteItem(r.Context(), kind, targetID)
+	event := audit.Event{
+		Action:  audit.Define("discovery.item.delete"),
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("discovery_item", itemKey),
+		Outcome: audit.Succeeded,
+	}
+	if errIsNotFound(err, api.ErrItemNotFound) {
+		event.Outcome = audit.Denied
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "discovery.item_not_found")
+		return
+	}
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "discovery.service_unavailable")
+		return
+	}
+	_ = audit.Emit(r.Context(), h.Audit, event)
+	h.purgeRankingsCache()
+	h.Responder.NoContent(w, r)
+}
+
 func (h Handlers) relatedItems(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	youthOnly, ok := h.checkListCompliance(w, r, viewer)

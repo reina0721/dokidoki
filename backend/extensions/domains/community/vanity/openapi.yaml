@@ -429,6 +429,63 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/vanity/vouchers:
+    get:
+      operationId: vanityAdminListVouchers
+      tags: [community, vanity, admin]
+      summary: List issued vanity UID claim vouchers with status and query filters (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, active, redeemed, revoked]
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated vouchers ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VanityVoucher'
+                  meta:
+                    $ref: '#/components/schemas/VanityResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
       operationId: vanityAdminIssueVoucher
       tags: [community, vanity, admin]
@@ -462,6 +519,74 @@ paths:
         "404":
           $ref: '#/components/responses/Error'
         "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/vanity/vouchers/{code}/revoke:
+    post:
+      operationId: vanityAdminRevokeVoucher
+      tags: [community, vanity, admin]
+      summary: Revoke an unredeemed vanity UID claim voucher by voucherCode or voucherId (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Voucher revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VanityVoucher'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/vanity/handles/{handle}:
+    delete:
+      operationId: vanityAdminReleaseHandle
+      tags: [community, vanity, admin]
+      summary: Force-release an infringing or squatted personal @handle and invalidate L1 short-link cache (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 64
+      responses:
+        "204":
+          description: Handle forcibly released
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'

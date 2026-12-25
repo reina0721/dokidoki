@@ -229,7 +229,9 @@
             "GET /api/v1/circles/{circleId}/ranks",
             "PUT /api/v1/circles/{circleId}/ranks",
             "GET /api/v1/circles/{circleId}/essence",
+            "GET /api/v1/admin/circles",
             "GET /api/v1/admin/circles/pending",
+            "PATCH /api/v1/admin/circles/{circleId}",
             "POST /api/v1/admin/circles/{circleId}/approve",
             "POST /api/v1/admin/circles/{circleId}/reject"
           ],

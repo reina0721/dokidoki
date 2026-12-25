@@ -50,9 +50,13 @@ type auditFactDTO struct {
 	ID            string `json:"id"`
 	CorrelationID string `json:"correlationId"`
 	Action        string `json:"action"`
+	Domain        string `json:"domain"`
 	Actor         string `json:"actor"`
+	ActorKind     string `json:"actorKind,omitempty"`
 	Object        string `json:"object"`
+	ObjectKind    string `json:"objectKind,omitempty"`
 	Outcome       string `json:"outcome"`
+	Summary       string `json:"summary"`
 	OccurredAt    string `json:"occurredAt"`
 }
 
@@ -86,15 +90,17 @@ func (f *flexibleTimestamp) UnmarshalJSON(data []byte) error {
 }
 
 type exportRequest struct {
-	Format     string            `json:"format"`
-	Action     string            `json:"action"`
-	Actor      string            `json:"actor"`
-	Object     string            `json:"object"`
-	Outcome    string            `json:"outcome"`
-	From       flexibleTimestamp `json:"from"`
-	To         flexibleTimestamp `json:"to"`
-	MaxRecords int               `json:"maxRecords"`
-	Reason     string            `json:"reason"`
+	Format        string            `json:"format"`
+	ID            string            `json:"id"`
+	CorrelationID string            `json:"correlationId"`
+	Action        string            `json:"action"`
+	Actor         string            `json:"actor"`
+	Object        string            `json:"object"`
+	Outcome       string            `json:"outcome"`
+	From          flexibleTimestamp `json:"from"`
+	To            flexibleTimestamp `json:"to"`
+	MaxRecords    int               `json:"maxRecords"`
+	Reason        string            `json:"reason"`
 }
 
 // Register contributes all Bearer-only HTTP routes owned by domains.auditquery.
@@ -165,12 +171,14 @@ func (h Handlers) listLogs(w http.ResponseWriter, r *http.Request, principal acc
 	}
 
 	filter, err := query.NormalizeFilter(query.FilterInput{
-		Action:  q.Get("action"),
-		Actor:   q.Get("actor"),
-		Object:  q.Get("object"),
-		Outcome: q.Get("outcome"),
-		FromRaw: q.Get("from"),
-		ToRaw:   q.Get("to"),
+		ID:            q.Get("id"),
+		CorrelationID: q.Get("correlationId"),
+		Action:        q.Get("action"),
+		Actor:         q.Get("actor"),
+		Object:        q.Get("object"),
+		Outcome:       q.Get("outcome"),
+		FromRaw:       q.Get("from"),
+		ToRaw:         q.Get("to"),
 	}, cfg, now)
 	if err != nil {
 		h.writeDomainErr(w, r, cfg, err)
@@ -229,12 +237,14 @@ func (h Handlers) exportLogs(w http.ResponseWriter, r *http.Request, principal a
 
 	out, err := query.CollectExport(r.Context(), h.Reader, query.ExportInput{
 		Filter: query.FilterInput{
-			Action:  req.Action,
-			Actor:   req.Actor,
-			Object:  req.Object,
-			Outcome: req.Outcome,
-			FromRaw: string(req.From),
-			ToRaw:   string(req.To),
+			ID:            req.ID,
+			CorrelationID: req.CorrelationID,
+			Action:        req.Action,
+			Actor:         req.Actor,
+			Object:        req.Object,
+			Outcome:       req.Outcome,
+			FromRaw:       string(req.From),
+			ToRaw:         string(req.To),
 		},
 		Format:     req.Format,
 		MaxRecords: req.MaxRecords,
@@ -295,18 +305,45 @@ func (h Handlers) writeDomainErr(w http.ResponseWriter, r *http.Request, cfg pol
 	}
 }
 
+func refKind(ref string) string {
+	kind, _, ok := strings.Cut(ref, ":")
+	if !ok {
+		return ""
+	}
+	return kind
+}
+
+func actionDomain(action string) string {
+	domain, _, ok := strings.Cut(action, ".")
+	if !ok || domain == "" {
+		return "system"
+	}
+	return domain
+}
+
 func toFactDTO(f audit.Fact) auditFactDTO {
 	occurred := ""
 	if !f.OccurredAt.IsZero() {
 		occurred = f.OccurredAt.UTC().Format(time.RFC3339Nano)
 	}
+	dom := actionDomain(f.Action)
+	actorKind := refKind(f.Actor)
+	objectKind := refKind(f.Object)
+	summary := fmt.Sprintf("%s [%s]", f.Action, f.Outcome)
+	if objectKind != "" {
+		summary = fmt.Sprintf("%s -> %s [%s]", f.Action, objectKind, f.Outcome)
+	}
 	return auditFactDTO{
 		ID:            f.ID,
 		CorrelationID: f.CorrelationID,
 		Action:        f.Action,
+		Domain:        dom,
 		Actor:         f.Actor,
+		ActorKind:     actorKind,
 		Object:        f.Object,
+		ObjectKind:    objectKind,
 		Outcome:       f.Outcome,
+		Summary:       summary,
 		OccurredAt:    occurred,
 	}
 }

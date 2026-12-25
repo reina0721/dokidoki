@@ -168,6 +168,9 @@ func (r *Repository) DisableEmail(ctx context.Context, a api.FactorAccount, toke
 	}
 	return OperationError(r.devices.DisableEmail(ctx, store.FactorAccount(a), token, v, now))
 }
+func (r *Repository) ForceDisableFactor(ctx context.Context, a api.FactorAccount, now int64) error {
+	return OperationError(r.devices.ForceDisableFactor(ctx, store.FactorAccount(a), now))
+}
 
 func adaptCounts(f func(api.EmailChallenge, time.Time) (int, int, bool)) func(store.EmailChallenge, time.Time) (int, int, bool) {
 	return func(c store.EmailChallenge, now time.Time) (int, int, bool) { return f(challengeFact(c), now) }

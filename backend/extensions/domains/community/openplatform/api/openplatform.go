@@ -134,10 +134,29 @@ type UpdateBotInput struct {
 	Name            *string
 	Summary         *string
 	CallbackURL     *string
+	SigningSecret   *string
 	AllowedCommands []string
 	HasCommands     bool
 	Active          *bool
 	Now             int64
+}
+
+// AdminListWebhooksQuery filters platform-wide outbound webhook inspections.
+type AdminListWebhooksQuery struct {
+	OwnerType string
+	Enabled   *bool
+	Query     string
+	Page      int
+	PageSize  int
+}
+
+// AdminListFeedItemsQuery filters manually seeded syndication items.
+type AdminListFeedItemsQuery struct {
+	Scope    string
+	ScopeRef string
+	Query    string
+	Page     int
+	PageSize int
 }
 
 // BotCommandInvocation captures one slash-command execution log.
@@ -222,8 +241,10 @@ type HTTPPoster func(ctx context.Context, targetURL string, headers map[string]s
 type Store interface {
 	CreateWebhook(ctx context.Context, in CreateWebhookInput) (WebhookRecord, error)
 	ListWebhooks(ctx context.Context, ownerType, ownerID string) ([]WebhookRecord, error)
+	ListAdminWebhooks(ctx context.Context, q AdminListWebhooksQuery) ([]WebhookRecord, int64, error)
 	GetWebhook(ctx context.Context, webhookID string) (WebhookRecord, bool, error)
 	UpdateWebhook(ctx context.Context, webhookID, ownerType, ownerID string, in UpdateWebhookInput) (WebhookRecord, error)
+	AdminUpdateWebhookEnabled(ctx context.Context, webhookID string, enabled bool, now int64) (WebhookRecord, error)
 	DeleteWebhook(ctx context.Context, webhookID, ownerType, ownerID string) error
 	CreateDelivery(ctx context.Context, d WebhookDelivery) (WebhookDelivery, error)
 	GetDelivery(ctx context.Context, deliveryID string) (WebhookDelivery, bool, error)
@@ -239,6 +260,8 @@ type Store interface {
 
 	UpsertSyndicationItem(ctx context.Context, rec SyndicationRecord) (SyndicationRecord, error)
 	ListSyndicationItems(ctx context.Context, scope, scopeRef string, limit int) ([]SyndicationRecord, error)
+	ListAdminSyndicationItems(ctx context.Context, q AdminListFeedItemsQuery) ([]SyndicationRecord, int64, error)
+	DeleteSyndicationItem(ctx context.Context, itemID string) error
 
 	ExportAccountData(ctx context.Context, accountID string) (ExportBundle, error)
 	CleanupAccountData(ctx context.Context, accountID string) error

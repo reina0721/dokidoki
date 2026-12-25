@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -299,6 +300,17 @@ func (h Handlers) adminResolveDMCAClaim(w http.ResponseWriter, r *http.Request, 
 	}
 	switch {
 	case err == nil:
+		// Reconcile target work visibility on DMCA takedown or restoration via narrow video studio port.
+		if resolved.TargetWorkKind == api.DraftKindVideo && h.VideoStudio != nil {
+			if dmcaLinker, ok := h.VideoStudio.(videoDMCALinker); ok {
+				switch resolved.Status {
+				case api.DMCAStatusUpheld, api.DMCAStatusUpheldFinal:
+					_ = dmcaLinker.SetDMCAStatus(r.Context(), resolved.TargetWorkRef, true, resolved.ResolutionNote, p.AccountID, h.nowMillis())
+				case api.DMCAStatusRestored:
+					_ = dmcaLinker.SetDMCAStatus(r.Context(), resolved.TargetWorkRef, false, resolved.ResolutionNote, p.AccountID, h.nowMillis())
+				}
+			}
+		}
 		// Audit emission is non-fatal after DMCA claim resolution commits.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.Responder.OK(w, r, toDMCAClaimDTO(resolved))
@@ -310,6 +322,84 @@ func (h Handlers) adminResolveDMCAClaim(w http.ResponseWriter, r *http.Request, 
 	default:
 		event.Outcome = audit.WriteFailure(err)
 		// Audit emission is non-fatal on DMCA persistence errors.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeStoreErr(w, r, err)
+	}
+}
+
+type videoDMCALinker interface {
+	SetDMCAStatus(ctx context.Context, videoRef string, takedown bool, reason, actorID string, now int64) error
+}
+
+type adminCollisionAlertStore interface {
+	ListAdminCollisionAlerts(ctx context.Context, status string, page, pageSize int) ([]api.CollisionAlert, int64, error)
+	UpdateCollisionAlertStatus(ctx context.Context, alertID, status string) (api.CollisionAlert, error)
+}
+
+func (h Handlers) adminListCollisionAlerts(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	as, ok := h.Store.(adminCollisionAlertStore)
+	if !ok {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "studio.service_unavailable")
+		return
+	}
+	pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "studio.invalid_pagination", errs...)
+		return
+	}
+	rows, total, err := as.ListAdminCollisionAlerts(r.Context(), strings.TrimSpace(r.URL.Query().Get("status")), pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	items := make([]CollisionAlertDTO, len(rows))
+	for i, row := range rows {
+		items[i] = toCollisionAlertDTO(row)
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminUpdateCollisionAlert(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	as, ok := h.Store.(adminCollisionAlertStore)
+	if !ok {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "studio.service_unavailable")
+		return
+	}
+	alertID := strings.TrimSpace(r.PathValue("alertId"))
+	if alertID == "" {
+		h.writeErr(w, r, http.StatusNotFound, "studio.not_found")
+		return
+	}
+	var in UpdateCollisionAlertRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	updated, err := as.UpdateCollisionAlertStatus(r.Context(), alertID, in.Status)
+	event := audit.Event{
+		Action:  audit.Define("studio.copyright_alert.update"),
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("collision_alert", alertID),
+		Outcome: audit.Succeeded,
+	}
+	switch {
+	case err == nil:
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.Responder.OK(w, r, toCollisionAlertDTO(updated))
+	case errors.Is(err, api.ErrNotFound), errors.Is(err, api.ErrInvalidInput):
+		event.Outcome = audit.Denied
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeStoreErr(w, r, err)
+	default:
+		event.Outcome = audit.WriteFailure(err)
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeStoreErr(w, r, err)
 	}

@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/dataexport/api"
@@ -12,8 +15,15 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/dataexport/internal/service"
 )
 
+type AccountSummary = domain.AccountSummary
+
+type AccountDirectory interface {
+	ByUID(ctx context.Context, uid int64) (AccountSummary, bool, error)
+}
+
 type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type UseCases interface {
@@ -22,7 +32,16 @@ type UseCases interface {
 	GetDownloadGrant(ctx context.Context, accountID, exportID string) (service.DownloadGrant, error)
 }
 
+type AdminUseCases interface {
+	CooldownStatus(ctx context.Context, accountID string) (bool, int64, error)
+	AdminResetCooldown(ctx context.Context, actorAccountID, targetAccountID string) (int64, error)
+}
+
 func Register(routes transport.Routes, uc UseCases, guard Guard, resp transport.Responder) error {
+	return RegisterWithAdmin(routes, uc, guard, resp, nil)
+}
+
+func RegisterWithAdmin(routes transport.Routes, uc UseCases, guard Guard, resp transport.Responder, accounts AccountDirectory) error {
 	create := guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
 		w.Header().Set("Cache-Control", "no-store")
 		created, err := uc.RequestExport(r.Context(), p.AccountID)
@@ -95,10 +114,119 @@ func Register(routes transport.Routes, uc UseCases, guard Guard, resp transport.
 		})
 	})
 
+	adminListExports := guard.RequirePermission("admin.users.read", func(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+		w.Header().Set("Cache-Control", "no-store")
+		uid, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("uid")), 10, 64)
+		if err != nil || uid <= 0 {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "dataexport.invalid_id", nil)
+			return
+		}
+		if accounts == nil {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "dataexport.service_unavailable", nil)
+			return
+		}
+		pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 50, nil, "", "")
+		if len(errs) > 0 {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "dataexport.invalid_pagination", nil, errs...)
+			return
+		}
+		acc, found, err := accounts.ByUID(r.Context(), uid)
+		if err != nil {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "dataexport.service_unavailable", nil)
+			return
+		}
+		if !found {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusNotFound, "dataexport.not_found", nil)
+			return
+		}
+		res, err := uc.ListExports(r.Context(), acc.AccountID, pg.Skip(), int64(pg.PageSize))
+		if err != nil {
+			writeServiceError(resp, w, r, err)
+			return
+		}
+		items := make([]ExportListItemData, 0, len(res.Items))
+		for _, rec := range res.Items {
+			item := ExportListItemData{
+				ExportID:            rec.ExportID,
+				Status:              rec.Status,
+				FileSizeBytes:       rec.FileSizeBytes,
+				ArchivePasswordHint: rec.ArchivePasswordHint,
+				RequestedAt:         formatMillis(rec.RequestedAt),
+				ErrorCode:           rec.ErrorCode,
+			}
+			if rec.ReadyAt != nil {
+				item.ReadyAt = formatMillis(*rec.ReadyAt)
+			}
+			if rec.ExpiresAt != nil {
+				item.ExpiresAt = formatMillis(*rec.ExpiresAt)
+			}
+			items = append(items, item)
+		}
+		var cooldownActive bool
+		var cooldownEndsAt string
+		if adminUC, ok := uc.(AdminUseCases); ok {
+			active, endsAt, cdErr := adminUC.CooldownStatus(r.Context(), acc.AccountID)
+			if cdErr == nil {
+				cooldownActive = active
+				cooldownEndsAt = formatMillis(endsAt)
+			}
+		}
+		hasMore := int64(pg.Page*pg.PageSize) < res.Total
+		resp.OK(w, r, AdminExportsData{
+			AccountID:      acc.AccountID,
+			UID:            acc.UID,
+			CooldownActive: cooldownActive,
+			CooldownEndsAt: cooldownEndsAt,
+			Items:          items,
+		}, &transport.Meta{
+			Page: &transport.PageMeta{
+				Page:     pg.Page,
+				PageSize: pg.PageSize,
+				Total:    res.Total,
+				HasMore:  hasMore,
+			},
+		})
+	})
+
+	adminResetCooldown := guard.RequirePermission("admin.accounts.moderate", func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		w.Header().Set("Cache-Control", "no-store")
+		uid, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("uid")), 10, 64)
+		if err != nil || uid <= 0 {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "dataexport.invalid_id", nil)
+			return
+		}
+		adminUC, ok := uc.(AdminUseCases)
+		if !ok || accounts == nil {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "dataexport.service_unavailable", nil)
+			return
+		}
+		acc, found, err := accounts.ByUID(r.Context(), uid)
+		if err != nil {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "dataexport.service_unavailable", nil)
+			return
+		}
+		if !found {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusNotFound, "dataexport.not_found", nil)
+			return
+		}
+		cleared, err := adminUC.AdminResetCooldown(r.Context(), p.AccountID, acc.AccountID)
+		if err != nil {
+			writeServiceError(resp, w, r, err)
+			return
+		}
+		resp.OK(w, r, AdminResetCooldownData{
+			AccountID:    acc.AccountID,
+			UID:          acc.UID,
+			ClearedCount: cleared,
+		})
+	})
+
 	for _, rt := range []transport.Route{
 		{Method: http.MethodPost, Path: "/api/v1/me/data-exports", Handle: create},
 		{Method: http.MethodGet, Path: "/api/v1/me/data-exports", Handle: list},
 		{Method: http.MethodGet, Path: "/api/v1/me/data-exports/{exportId}/download", Handle: download},
+		{Method: http.MethodGet, Path: "/api/v1/admin/users/{uid}/data-exports", Permission: "admin.users.read", Handle: adminListExports},
+		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/data-exports/reset-cooldown", Permission: "admin.accounts.moderate", Handle: adminResetCooldown},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "dataexport"

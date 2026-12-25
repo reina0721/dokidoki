@@ -1,4 +1,4 @@
-import { createDokiDokiClient, type DokiDokiClient } from '~/sdk'
+import { createDokiDokiClient, type DokiDokiClient, type HighSecElevationContext } from '~/sdk'
 import type { ApiError } from '~/sdk'
 import { useToast } from '~/ui'
 import { useBatchTasksStore } from '../stores/batchTasks.ts'
@@ -8,6 +8,7 @@ export interface ClientLifecycleHooks {
   getHighSecNonce: () => string | null
   onUnauthorized: (err: ApiError) => void
   onHighSecRequired: (err: ApiError) => void
+  elevateHighSec?: (ctx: HighSecElevationContext) => Promise<boolean>
   onAccountFrozen: (err: ApiError) => void
 }
 
@@ -45,6 +46,8 @@ export function useApiClient(): DokiDokiClient {
       onHighSecRequired: (err) => {
         activeHooks.onHighSecRequired(err)
       },
+      elevateHighSec: (ctx) =>
+        activeHooks.elevateHighSec ? activeHooks.elevateHighSec(ctx) : Promise.resolve(undefined),
       onAccountFrozen: (err) => {
         activeHooks.onAccountFrozen(err)
       },

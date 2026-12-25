@@ -20,8 +20,24 @@ type List struct {
 	Cause error
 }
 
+type adminInvitationLister interface {
+	AdminListInvitations(ctx context.Context, q api.AdminListQuery) (api.InvitationPage, error)
+}
+
 func (s *Accounts) MyInvitations(ctx context.Context, uid int64, page, pageSize int) List {
 	result, err := s.Store.MyInvitations(ctx, uid, page, pageSize)
+	if err != nil {
+		return List{State: ListFailed, Cause: err}
+	}
+	return List{State: Listed, Page: result}
+}
+
+func (s *Accounts) AdminListInvitations(ctx context.Context, q api.AdminListQuery) List {
+	lister, ok := s.Store.(adminInvitationLister)
+	if !ok {
+		return List{State: ListFailed, Cause: errors.New("admin invitation listing unavailable")}
+	}
+	result, err := lister.AdminListInvitations(ctx, q)
 	if err != nil {
 		return List{State: ListFailed, Cause: err}
 	}

@@ -84,6 +84,24 @@ func (g *fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Re
 	return g.RequireSession(next)
 }
 
+func (g *fakeGuard) RequirePermission(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		p := g.principal
+		okPerm := g.permissions[perm]
+		g.mu.Unlock()
+		if p == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if !okPerm {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		next(w, r, *p)
+	}
+}
+
 func (g *fakeGuard) RequireBearerOnly(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
@@ -285,8 +303,8 @@ func TestHTTPEndToEndAllTwentySixRoutes(t *testing.T) {
 	}).Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes.routes) != 28 {
-		t.Fatalf("expected 28 HTTP routes registered, got %d", len(routes.routes))
+	if len(routes.routes) != 33 {
+		t.Fatalf("expected 33 HTTP routes registered, got %d", len(routes.routes))
 	}
 
 	admin := &access.Principal{AccountID: "acct-admin", UID: 1}

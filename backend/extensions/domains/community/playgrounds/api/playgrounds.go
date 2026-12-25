@@ -416,6 +416,7 @@ type Store interface {
 	// Comment Floor Raffles
 	CreateRaffle(ctx context.Context, in CreateRaffleInput) (FloorRaffle, error)
 	GetRaffle(ctx context.Context, raffleID string) (FloorRaffle, *FloorRaffleOutcome, bool, error)
+	ListRaffles(ctx context.Context, status string, page, pageSize int) ([]FloorRaffle, map[string]FloorRaffleOutcome, int64, error)
 	SaveRaffleOutcome(ctx context.Context, outcome FloorRaffleOutcome) (FloorRaffleOutcome, error)
 
 	// Festival Themes
@@ -438,7 +439,9 @@ type Store interface {
 	// Time Capsules
 	CreateTimeCapsule(ctx context.Context, in CreateTimeCapsuleInput) (TimeCapsule, error)
 	ListMyTimeCapsules(ctx context.Context, accountID string) ([]TimeCapsule, error)
+	ListAdminTimeCapsules(ctx context.Context, visibility, query string, page, pageSize int) ([]TimeCapsule, int64, error)
 	GetTimeCapsule(ctx context.Context, capsuleID string) (TimeCapsule, bool, error)
+	AdminDeleteTimeCapsule(ctx context.Context, capsuleID string) error
 
 	// Lifecycle / data portability
 	ExportAccountData(ctx context.Context, accountID string) (ExportBundle, error)

@@ -17,6 +17,7 @@
 | `PUT /api/v1/moments/{momentId}/like` | `RequireActiveSession`（须对当前访问者可见） | 幂等 · `admission.Interaction` 限流 | 点赞指定动态并返回最新 `likeCount` |
 | `DELETE /api/v1/moments/{momentId}/like` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `admission.Interaction` 限流 | 取消对指定动态的点赞并返回最新 `likeCount` |
 | `POST /api/v1/moments/{momentId}/repost` | `RequireActiveSession`（源动态须允许转发） | 非幂等 · `admission.Interaction` 限流 | 对可访问的目标动态执行一键快转（`fast`）或引用转发（`quote`） |
+| `GET /api/v1/admin/moments` | `RequirePermission`（`admin.moments.moderate`） | 只读 · `Cache-Control: no-store` | 管理端按状态（含已归档）、体裁、作者 `authorUid` 与关键词 `q` 检索全部动态 |
 | `GET /api/v1/admin/moments/pending` | `RequirePermission`（`admin.moments.moderate`） | 只读 · `Cache-Control: no-store` | 管理端分页列出待审核（`status=pending`）的图文动态 |
 | `POST /api/v1/admin/moments/{momentId}/approve` | `RequirePermission`（`admin.moments.moderate`） | 非幂等（已发布返回 `409`）· 审计 `moments.admin.approve` | 审核通过待审动态，可同步覆写 `ageRating` 与 `youthPoolApproved` |
 | `POST /api/v1/admin/moments/{momentId}/reject` | `RequirePermission`（`admin.moments.moderate`） | 非幂等（已发布返回 `409`）· 审计 `moments.admin.reject` | 驳回待审动态并记录不超过 `500` 字符的驳回原因 |

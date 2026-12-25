@@ -112,6 +112,7 @@
           "ids": [
             "POST /api/v1/me/official-verification",
             "GET /api/v1/me/official-verification",
+            "GET /api/v1/admin/official-verifications",
             "GET /api/v1/admin/official-verifications/applications",
             "POST /api/v1/admin/official-verifications/applications/{applicationId}/approve",
             "POST /api/v1/admin/official-verifications/applications/{applicationId}/reject",

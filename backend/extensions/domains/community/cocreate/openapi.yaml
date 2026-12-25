@@ -1264,6 +1264,278 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/cocreate/polls:
+    get:
+      operationId: cocreateAdminListPolls
+      tags: [community, cocreate, admin]
+      summary: Search and paginate community polls for moderation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, open, closed]
+        - name: creatorUid
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated admin polls
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreatePoll'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/cocreate/polls/{pollId}:
+    delete:
+      operationId: cocreateAdminDeletePoll
+      tags: [community, cocreate, admin]
+      summary: Force-delete a violating poll and its votes as a moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: pollId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Poll deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/cocreate/debates:
+    get:
+      operationId: cocreateAdminListDebates
+      tags: [community, cocreate, admin]
+      summary: Search and paginate red/blue debates for moderation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, open, settled]
+        - name: creatorUid
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated admin debates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreateDebate'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/cocreate/debates/{debateId}:
+    delete:
+      operationId: cocreateAdminDeleteDebate
+      tags: [community, cocreate, admin]
+      summary: Force-delete a violating debate and its stances, comments, and danmaku
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: debateId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Debate deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/cocreate/forms:
+    get:
+      operationId: cocreateAdminListForms
+      tags: [community, cocreate, admin]
+      summary: Search and paginate questionnaires and registration forms for moderation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [all, questionnaire, event_registration]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, open, closed]
+        - name: ownerUid
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated admin forms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreateForm'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/cocreate/forms/{formId}:
+    delete:
+      operationId: cocreateAdminDeleteForm
+      tags: [community, cocreate, admin]
+      summary: Force-delete a violating form and its submissions and export jobs
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Form deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     CocreateImageUploadSessionRequest:

@@ -5,7 +5,13 @@ import {
   type PageMeta,
 } from './http.ts'
 import { ofetch, type $Fetch } from 'ofetch'
-import { normalizeApiError, parseRetryAfterSeconds } from './errors.ts'
+import { HighSecCancelledError, normalizeApiError, parseRetryAfterSeconds } from './errors.ts'
+
+export interface HighSecElevationContext {
+  readonly force: boolean
+  readonly failedNonce: string | null
+  readonly err: ApiError
+}
 
 export interface DokiDokiClientOptions {
   baseURL?: string
@@ -14,6 +20,7 @@ export interface DokiDokiClientOptions {
   highSecProxyPrefix?: string
   onUnauthorized?: (err: ApiError) => void
   onHighSecRequired?: (err: ApiError) => void
+  elevateHighSec?: (ctx: HighSecElevationContext) => Promise<boolean | undefined>
   onAccountFrozen?: (err: ApiError) => void
   onRateLimited?: (retryAfterSeconds: number, err: ApiError) => void
   fetchImpl?: $Fetch
@@ -139,11 +146,16 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
   ): Promise<T> => {
     const method = options.method ?? 'GET'
     const query = cleanQuery(options.query)
-    const url = resolveUrl(path, options.highSec)
-    const headers = buildHeaders(options)
+    const cleanPath = path.startsWith('/') ? path : `/${path}`
+    const isAdminPath = cleanPath.startsWith('/api/v1/admin/')
     const maxRetryAfter = options.maxRetryAfterSeconds ?? 5
+    let effectiveHighSec = Boolean(options.highSec)
+    let retriedHighSec = false
 
     const runOnce = async (): Promise<T> => {
+      const url = resolveUrl(path, effectiveHighSec)
+      const headers = buildHeaders({ ...options, highSec: effectiveHighSec })
+      const usedNonce = effectiveHighSec ? (headers['X-DokiDoki-Elevation-Nonce'] ?? null) : null
       try {
         const res = await fetcher<T>(url, {
           method,
@@ -162,8 +174,31 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
       } catch (err) {
         const apiErr = normalizeApiError(err, method, path)
         if (apiErr.status === 401) {
-          if (apiErr.code === 'auth.bearer_required' || options.highSec) {
+          if (apiErr.code === 'auth.bearer_required' || effectiveHighSec) {
             apiErr.highSecRequired = true
+            const canReplay =
+              !retriedHighSec
+              && !options.signal?.aborted
+              && Boolean(opts.elevateHighSec)
+              && (effectiveHighSec || isAdminPath)
+            if (canReplay && opts.elevateHighSec) {
+              const elevated = await opts.elevateHighSec({
+                force: Boolean(usedNonce),
+                failedNonce: usedNonce,
+                err: apiErr,
+              })
+              if (elevated === true) {
+                retriedHighSec = true
+                if (options.signal?.aborted) {
+                  throw options.signal.reason ?? new DOMException('Aborted', 'AbortError')
+                }
+                effectiveHighSec = true
+                return runOnce()
+              }
+              if (elevated === false) {
+                throw new HighSecCancelledError()
+              }
+            }
             opts.onHighSecRequired?.(apiErr)
           } else {
             opts.onUnauthorized?.(apiErr)
@@ -188,7 +223,9 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
       return runOnce()
     }
 
-    const dedupKey = `${url}?${stableStringify(query)}|${headers['Accept-Language'] ?? ''}|${options.highSec ? 'hs' : 'std'}`
+    const initialUrl = resolveUrl(path, effectiveHighSec)
+    const initialLocale = options.headers?.['Accept-Language'] ?? opts.getLocale?.() ?? ''
+    const dedupKey = `${initialUrl}?${stableStringify(query)}|${initialLocale}|${effectiveHighSec ? 'hs' : 'std'}`
     const existing = inflightGets.get(dedupKey)
     if (existing) {
       return existing as Promise<T>
@@ -224,41 +261,78 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
 
     async downloadVerifiedStream(path: string, options: RequestOptions = {}): Promise<VerifiedDownloadResult> {
       const method = options.method ?? 'POST'
-      const url = resolveUrl(path, options.highSec)
-      const headers = buildHeaders(options)
-      headers.Accept = '*/*'
+      const cleanPath = path.startsWith('/') ? path : `/${path}`
+      const isAdminPath = cleanPath.startsWith('/api/v1/admin/')
+      let effectiveHighSec = Boolean(options.highSec)
+      let retriedHighSec = false
 
-      const response = await fetch(url, {
-        method,
-        headers: options.body ? { 'Content-Type': 'application/json', ...headers } : headers,
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-        credentials: 'include',
-        signal: options.signal,
-      })
+      const executeDownload = async (): Promise<Response> => {
+        const url = resolveUrl(path, effectiveHighSec)
+        const headers = buildHeaders({ ...options, highSec: effectiveHighSec })
+        const usedNonce = effectiveHighSec ? (headers['X-DokiDoki-Elevation-Nonce'] ?? null) : null
+        headers.Accept = '*/*'
 
-      if (!response.ok) {
-        let data: unknown
-        try {
-          data = await response.json()
-        } catch {
-          data = undefined
-        }
-        const apiErr = normalizeApiError(
-          { status: response.status, response: { status: response.status, headers: response.headers }, data },
+        const response = await fetch(url, {
           method,
-          path,
-        )
-        if (apiErr.status === 401 && (apiErr.code === 'auth.bearer_required' || options.highSec)) {
-          apiErr.highSecRequired = true
-          opts.onHighSecRequired?.(apiErr)
-        } else if (apiErr.status === 403 && FROZEN_ACCOUNT_CODES.has(apiErr.code)) {
-          opts.onAccountFrozen?.(apiErr)
+          headers: options.body ? { 'Content-Type': 'application/json', ...headers } : headers,
+          body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+          credentials: 'include',
+          signal: options.signal,
+        })
+
+        if (!response.ok) {
+          let data: unknown
+          try {
+            data = await response.json()
+          } catch {
+            data = undefined
+          }
+          const apiErr = normalizeApiError(
+            { status: response.status, response: { status: response.status, headers: response.headers }, data },
+            method,
+            path,
+          )
+          if (apiErr.status === 401 && (apiErr.code === 'auth.bearer_required' || effectiveHighSec)) {
+            apiErr.highSecRequired = true
+            const canReplay =
+              !retriedHighSec
+              && !options.signal?.aborted
+              && Boolean(opts.elevateHighSec)
+              && (effectiveHighSec || isAdminPath)
+            if (canReplay && opts.elevateHighSec) {
+              const elevated = await opts.elevateHighSec({
+                force: Boolean(usedNonce),
+                failedNonce: usedNonce,
+                err: apiErr,
+              })
+              if (elevated === true) {
+                retriedHighSec = true
+                if (options.signal?.aborted) {
+                  throw options.signal.reason ?? new DOMException('Aborted', 'AbortError')
+                }
+                effectiveHighSec = true
+                return executeDownload()
+              }
+              if (elevated === false) {
+                throw new HighSecCancelledError()
+              }
+            }
+            opts.onHighSecRequired?.(apiErr)
+          } else if (apiErr.status === 401) {
+            opts.onUnauthorized?.(apiErr)
+          } else if (apiErr.status === 403 && FROZEN_ACCOUNT_CODES.has(apiErr.code)) {
+            opts.onAccountFrozen?.(apiErr)
+          }
+          if (apiErr.status === 429) {
+            opts.onRateLimited?.(parseRetryAfterSeconds(response.headers.get('retry-after')) ?? 1, apiErr)
+          }
+          throw apiErr
         }
-        if (apiErr.status === 429) {
-          opts.onRateLimited?.(parseRetryAfterSeconds(response.headers.get('retry-after')) ?? 1, apiErr)
-        }
-        throw apiErr
+
+        return response
       }
+
+      const response = await executeDownload()
 
       const bytes = await response.arrayBuffer()
       const expectedSha = response.headers.get('x-export-sha256')?.toLowerCase() ?? null

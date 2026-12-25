@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -12,6 +14,111 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 )
+
+type adminArticlesStore interface {
+	ListAdminArticles(ctx context.Context, q api.ListArticlesQuery) ([]api.Article, int64, error)
+	GetAdminArticle(ctx context.Context, articleID string) (api.Article, error)
+}
+
+func (h Handlers) adminListArticles(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_pagination", errs...)
+		return
+	}
+	status := strings.ToLower(strings.TrimSpace(q.Get("status")))
+	if status != "" && status != "all" && !validStatus(status) {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_status")
+		return
+	}
+	var authorUID int64
+	if rawUID := strings.TrimSpace(q.Get("authorUid")); rawUID != "" {
+		uid, err := strconv.ParseInt(rawUID, 10, 64)
+		if err != nil || uid <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_uid")
+			return
+		}
+		authorUID = uid
+	}
+	search := strings.TrimSpace(q.Get("q"))
+	if utf8.RuneCountInString(search) > maxSearchQueryRunes {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+		return
+	}
+	tag := strings.TrimSpace(q.Get("tag"))
+	if utf8.RuneCountInString(tag) > maxTagRunes {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+		return
+	}
+
+	adminStore, ok := h.Store.(adminArticlesStore)
+	var (
+		rows  []api.Article
+		total int64
+		err   error
+	)
+	if ok {
+		rows, total, err = adminStore.ListAdminArticles(r.Context(), api.ListArticlesQuery{
+			Status:    status,
+			AuthorUID: authorUID,
+			Tag:       tag,
+			Query:     search,
+			Page:      pg.Page,
+			PageSize:  pg.PageSize,
+		})
+	} else {
+		rows, total, err = h.Store.ListPendingArticles(r.Context(), pg.Page, pg.PageSize)
+	}
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+		return
+	}
+	authorIDs := make([]string, 0, len(rows))
+	articleIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		authorIDs = append(authorIDs, row.AuthorAccountID)
+		articleIDs = append(articleIDs, row.ArticleID)
+	}
+	cards := h.fetchProfileMap(r.Context(), authorIDs)
+	disclosures := h.fetchDisclosures(r.Context(), articleIDs)
+	items := make([]ArticleSummaryDTO, 0, len(rows))
+	for _, row := range rows {
+		card, ok := cards[row.AuthorAccountID]
+		items = append(items, toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID]))
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminGetArticle(w http.ResponseWriter, r *http.Request, reviewer access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	id := strings.TrimSpace(r.PathValue("articleId"))
+	var (
+		art api.Article
+		err error
+	)
+	if adminStore, ok := h.Store.(adminArticlesStore); ok {
+		art, err = adminStore.GetAdminArticle(r.Context(), id)
+	} else {
+		art, err = h.Store.GetArticle(r.Context(), id)
+	}
+	switch {
+	case errors.Is(err, api.ErrNotFound):
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+	case err != nil:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+	default:
+		h.writeArticleDetail(w, r, art, reviewer.AccountID)
+	}
+}
 
 func (h Handlers) adminListPending(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")

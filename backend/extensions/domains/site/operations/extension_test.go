@@ -205,8 +205,8 @@ func TestAllUnitRegistrationsExportRedactionAndCleanup(t *testing.T) {
 	if err := operations.RegisterHTTP(operations.RouteInputs{Routes: routes, Store: st, Guard: noopGuard{}}); err != nil {
 		t.Fatalf("RegisterHTTP failed: %v", err)
 	}
-	if len(routes.ids) != 38 {
-		t.Fatalf("expected 38 registered routes, got %d", len(routes.ids))
+	if len(routes.ids) != 49 {
+		t.Fatalf("expected 49 registered routes, got %d", len(routes.ids))
 	}
 
 	handlersSink := &captureJobHandlers{}
@@ -293,8 +293,8 @@ func TestManifestOpenAPIAndAllFiveLocalesParity(t *testing.T) {
 			}
 		}
 	}
-	if len(declared) != 38 {
-		t.Fatalf("expected 38 declared routes, got %d", len(declared))
+	if len(declared) != 49 {
+		t.Fatalf("expected 49 declared routes, got %d", len(declared))
 	}
 
 	// Verify RegisterHTTP emits the exact same route IDs as extension.json.

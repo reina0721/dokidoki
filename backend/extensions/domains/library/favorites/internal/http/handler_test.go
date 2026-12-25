@@ -29,6 +29,9 @@ func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, 
 func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
 }
+func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
 
 type stubResponder struct{}
 
@@ -431,8 +434,8 @@ func TestFavoritesModernRESTAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 22 {
-		t.Fatalf("expected 22 favorites routes, got %d", len(routes))
+	if len(routes) != 24 {
+		t.Fatalf("expected 24 favorites routes, got %d", len(routes))
 	}
 
 	// 1. Create folder -> 201 Created with strong enum visibility

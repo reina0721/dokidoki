@@ -10,6 +10,7 @@ import {
   MAX_AUTH_JSON_BODY_BYTES,
   assertSameOriginHighSec,
   callBackendRaw,
+  computeAuthSessionFingerprint,
   readBoundedJsonBody,
   resolveRuntimeHighSecSecret,
   resolveRuntimeHighSecTtlSeconds,
@@ -102,8 +103,14 @@ export default defineEventHandler(async (event) => {
   const expiresAt =
     parsed.data?.expiresAt || new Date(Date.now() + ttlSeconds * 1000).toISOString()
   const nonce = crypto.randomBytes(24).toString('base64url')
+  const sessionFingerprint = computeAuthSessionFingerprint(event) ?? undefined
 
-  setSealedHighSecCookie(event, { token, nonce, expiresAt }, secret, ttlSeconds)
+  setSealedHighSecCookie(
+    event,
+    { token, nonce, expiresAt, ...(sessionFingerprint ? { sessionFingerprint } : {}) },
+    secret,
+    ttlSeconds,
+  )
 
   // Return ONLY metadata + ephemeral nonce — raw Bearer NEVER crosses into browser JS
   return {

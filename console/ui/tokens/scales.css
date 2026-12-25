@@ -122,10 +122,14 @@
   --dk-z-drawer: 870;
   --dk-z-dialog-backdrop: 900;
   --dk-z-dialog: 910;
+  --dk-z-confirm-backdrop: 920;
+  --dk-z-confirm: 930;
   --dk-z-palette-backdrop: 940;
   --dk-z-palette: 950;
-  --dk-z-floating: 970;
-  --dk-z-toast: 980;
+  --dk-z-security-backdrop: 960;
+  --dk-z-security: 965;
+  --dk-z-floating: 975;
+  --dk-z-toast: 985;
   --dk-z-tooltip: 1000;
   --dk-z-route-progress: 1020;
 }

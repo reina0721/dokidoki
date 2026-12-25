@@ -2,15 +2,18 @@
 import { usePermission } from '~/platform/auth'
 import { reportApiErrorToast, useRouteQueryState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
+import { useEntityNavigator } from '~/platform/shell'
 import {
   DkBadge,
   DkButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
   DkIconButton,
+  DkSection,
   DkSelect,
   DkStack,
   DkText,
@@ -18,17 +21,26 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '~/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
-import type { FederationDomainAction, FederationDomainPolicy } from '../api/communityApi.ts'
+import type {
+  FederationAdminActor,
+  FederationDomainAction,
+  FederationDomainPolicy,
+} from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, te, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
+const { navigateToEntity } = useEntityNavigator()
 const toast = useToast()
 const api = useCommunityApi()
 
 const canManage = computed(() => can({ allOf: ['admin.federation.manage'] }))
+
+// ---------------------------------------------------------------------------
+// 1. Remote Instance Domain Policies
+// ---------------------------------------------------------------------------
 
 const search = useRouteQueryState('q', '')
 const domainsQ = useQuery({
@@ -130,63 +142,203 @@ async function confirmDelete() {
     deleting.value = false
   }
 }
+
+// ---------------------------------------------------------------------------
+// 2. Local Federated Actors Directory (GET / POST .../disable)
+// ---------------------------------------------------------------------------
+
+const actorSearch = ref('')
+const actorEnabledFilter = ref<'' | 'true' | 'false'>('')
+const actorPage = ref(1)
+
+const actorStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.common.all') },
+  { value: 'true', label: t('community.common.enabled') },
+  { value: 'false', label: t('community.common.disabled') },
+])
+
+const actorsQ = useQuery({
+  queryKey: ['community', 'federation', 'actors', actorEnabledFilter, actorSearch, actorPage],
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listAdminFederationActors(
+      {
+        enabled: actorEnabledFilter.value === '' ? undefined : actorEnabledFilter.value === 'true',
+        q: actorSearch.value,
+        page: actorPage.value,
+        pageSize: 20,
+      },
+      signal,
+    ),
+})
+
+const actorColumns = computed<DkTableColumn<FederationAdminActor>[]>(() => [
+  { key: 'handle', label: t('community.federation.colActor'), minWidth: '210px' },
+  { key: 'uid', label: t('community.common.authorUid'), width: '100px' },
+  { key: 'metrics', label: t('community.federation.colActorMetrics'), width: '160px', align: 'right' },
+  { key: 'enabled', label: t('community.common.status'), width: '100px' },
+  { key: 'updatedAt', label: t('community.common.updatedAt'), width: '155px' },
+  { key: 'actions', label: t('community.common.actions'), width: '140px', align: 'right' },
+])
+
+const disableActorTarget = ref<FederationAdminActor | null>(null)
+const disableActorOpen = ref(false)
+const disablingActor = ref(false)
+
+async function confirmDisableActor() {
+  if (!disableActorTarget.value) return
+  disablingActor.value = true
+  try {
+    await api.disableAdminFederationActor(disableActorTarget.value.handle)
+    toast.success(t('community.federation.disableActorSuccess', { handle: disableActorTarget.value.handle }))
+    disableActorOpen.value = false
+    disableActorTarget.value = null
+    await actorsQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.federation.disableActorFailed'))
+  } finally {
+    disablingActor.value = false
+  }
+}
 </script>
 
 <template>
-  <DkStack gap="md">
-    <DkDataTable
-      :rows="filteredRows"
-      :columns="columns"
-      row-key="domain"
-      :failed="domainsQ.isError.value"
-      :loading="domainsQ.isFetching.value"
-      :stale="domainsQ.isPlaceholderData.value"
-      :empty-title="t('community.federation.emptyTitle')"
-      :empty-description="t('community.federation.emptyDesc')"
-      :row-action-label="t('community.common.edit')"
-      @retry="domainsQ.refetch()"
-      @row-click="openEdit"
-    >
-      <template #toolbar>
-        <DkFilterBar
-          v-model:search="search"
-          :search-placeholder="t('community.federation.searchPlaceholder')"
-          :show-reset="Boolean(search)"
-          :loading="domainsQ.isFetching.value"
-          :reset-label="t('community.common.reset')"
-          :refresh-label="t('community.common.refresh')"
-          @reset="search = ''"
-          @refresh="domainsQ.refetch()"
-        >
-          <template #actions>
-            <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
-              {{ t('community.federation.upsertBtn') }}
+  <DkStack gap="lg">
+    <!-- 1. Domain Policies -->
+    <DkSection :title="t('community.federation.domainsSectionTitle')">
+      <DkDataTable
+        :rows="filteredRows"
+        :columns="columns"
+        row-key="domain"
+        :failed="domainsQ.isError.value"
+        :loading="domainsQ.isFetching.value"
+        :stale="domainsQ.isPlaceholderData.value"
+        :max-height="300"
+        :empty-title="t('community.federation.emptyTitle')"
+        :empty-description="t('community.federation.emptyDesc')"
+        :row-action-label="t('community.common.edit')"
+        @retry="domainsQ.refetch()"
+        @row-click="openEdit"
+      >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="search"
+            :search-placeholder="t('community.federation.searchPlaceholder')"
+            :show-reset="Boolean(search)"
+            :loading="domainsQ.isFetching.value"
+            :reset-label="t('community.common.reset')"
+            :refresh-label="t('community.common.refresh')"
+            @reset="search = ''"
+            @refresh="domainsQ.refetch()"
+          >
+            <template #actions>
+              <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
+                {{ t('community.federation.upsertBtn') }}
+              </DkButton>
+            </template>
+          </DkFilterBar>
+        </template>
+
+        <template #cell-domain="{ row }">
+          <DkText variant="body-strong">{{ row.domain }}</DkText>
+        </template>
+
+        <template #cell-action="{ row }">
+          <DkBadge :tone="actionTone(row.action)" size="sm">{{ te(null, row.action) }}</DkBadge>
+        </template>
+
+        <template #cell-updatedAt="{ row }">
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
+        </template>
+
+        <template #cell-actions="{ row }">
+          <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
+            <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
+              {{ t('community.common.edit') }}
             </DkButton>
-          </template>
-        </DkFilterBar>
-      </template>
+            <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
+          </DkStack>
+        </template>
+      </DkDataTable>
+    </DkSection>
 
-      <template #cell-domain="{ row }">
-        <DkText variant="body-strong">{{ row.domain }}</DkText>
-      </template>
+    <!-- 2. Local Federated Actors Directory -->
+    <DkSection
+      :title="t('community.federation.actorsTitle')"
+      :description="t('community.federation.actorsDesc')"
+    >
+      <DkDataTable
+        :rows="actorsQ.data.value?.items ?? []"
+        :columns="actorColumns"
+        row-key="accountId"
+        :failed="actorsQ.isError.value"
+        :loading="actorsQ.isFetching.value"
+        :stale="actorsQ.isPlaceholderData.value"
+        :page="actorPage"
+        :max-height="300"
+        :page-meta="
+          actorsQ.data.value
+            ? {
+              page: actorsQ.data.value.page,
+              pageSize: actorsQ.data.value.pageSize,
+              total: actorsQ.data.value.total,
+              hasMore: actorsQ.data.value.hasMore,
+            }
+            : null
+        "
+        :empty-title="t('community.federation.emptyActors')"
+        @retry="actorsQ.refetch()"
+        @update:page="p => { actorPage = p }"
+      >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="actorSearch"
+            :search-placeholder="t('community.federation.actorSearchPlaceholder')"
+            :show-reset="Boolean(actorSearch || actorEnabledFilter)"
+            :loading="actorsQ.isFetching.value"
+            :reset-label="t('community.common.reset')"
+            :refresh-label="t('community.common.refresh')"
+            @reset="() => { actorSearch = ''; actorEnabledFilter = ''; actorPage = 1 }"
+            @refresh="actorsQ.refetch()"
+          >
+            <DkSelect v-model="actorEnabledFilter" :label="t('community.common.status')" :options="actorStatusOptions" @update:model-value="actorPage = 1" />
+          </DkFilterBar>
+        </template>
 
-      <template #cell-action="{ row }">
-        <DkBadge :tone="actionTone(row.action)" size="sm">{{ te(null, row.action) }}</DkBadge>
-      </template>
-
-      <template #cell-updatedAt="{ row }">
-        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
-      </template>
-
-      <template #cell-actions="{ row }">
-        <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
-          <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
-            {{ t('community.common.edit') }}
+        <template #cell-handle="{ row }">
+          <DkCellMeta :primary="`@${row.handle}`" :secondary="row.actorUri" mono-secondary />
+        </template>
+        <template #cell-uid="{ row }">
+          <DkButton variant="text" size="sm" @click.stop="navigateToEntity({ kind: 'account', uid: row.uid })">
+            #{{ row.uid }}
           </DkButton>
-          <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
-        </DkStack>
-      </template>
-    </DkDataTable>
+        </template>
+        <template #cell-metrics="{ row }">
+          <DkText variant="caption" tone="muted" tabular>
+            {{ formatNumber(row.followerCount) }} / {{ formatNumber(row.outboxCount) }}
+          </DkText>
+        </template>
+        <template #cell-enabled="{ row }">
+          <DkBadge :tone="row.enabled ? 'success' : 'neutral'" size="sm">
+            {{ row.enabled ? t('community.common.enabled') : t('community.common.disabled') }}
+          </DkBadge>
+        </template>
+        <template #cell-updatedAt="{ row }">
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
+        </template>
+        <template #cell-actions="{ row }">
+          <DkButton
+            v-if="canManage && row.enabled"
+            variant="danger"
+            size="sm"
+            icon="ban"
+            @click.stop="() => { disableActorTarget = row; disableActorOpen = true }"
+          >
+            {{ t('community.federation.disableActorBtn') }}
+          </DkButton>
+        </template>
+      </DkDataTable>
+    </DkSection>
 
     <DkDialog
       v-model:open="dialogOpen"
@@ -227,6 +379,17 @@ async function confirmDelete() {
       :cancel-label="t('community.common.cancel')"
       :loading="deleting"
       @confirm="confirmDelete"
+    />
+
+    <DkConfirmDangerDialog
+      v-model:open="disableActorOpen"
+      :title="t('community.federation.disableActorTitle')"
+      :impact-summary="disableActorTarget ? t('community.federation.disableActorImpact', { handle: disableActorTarget.handle }) : undefined"
+      :require-reason="false"
+      :confirm-label="t('community.federation.disableActorBtn')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="disablingActor"
+      @confirm="confirmDisableActor"
     />
   </DkStack>
 </template>

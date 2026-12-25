@@ -137,6 +137,76 @@ func (s *OpenPlatformStore) ListWebhooks(ctx context.Context, ownerType, ownerID
 	return out, nil
 }
 
+func (s *OpenPlatformStore) ListAdminWebhooks(ctx context.Context, q api.AdminListWebhooksQuery) ([]api.WebhookRecord, int64, error) {
+	if err := s.requireStore(); err != nil {
+		return nil, 0, err
+	}
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	var conds []datastore.Filter
+	if q.OwnerType != "" && q.OwnerType != "all" {
+		conds = append(conds, datastore.Eq("ownerType", q.OwnerType))
+	}
+	if q.Enabled != nil {
+		conds = append(conds, datastore.Eq("enabled", *q.Enabled))
+	}
+	if needle := strings.TrimSpace(q.Query); needle != "" {
+		conds = append(conds, datastore.Or(
+			datastore.Contains("name", needle, true),
+			datastore.Contains("targetUrl", needle, true),
+			datastore.Contains("ownerId", needle, true),
+		))
+	}
+	filter := datastore.All()
+	if len(conds) > 0 {
+		filter = datastore.And(conds...)
+	}
+	total, err := s.col(colWebhooks).Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	var rows []webhookDoc
+	if err := s.col(colWebhooks).Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("webhookId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &rows); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.WebhookRecord, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.toAPI())
+	}
+	return out, total, nil
+}
+
+func (s *OpenPlatformStore) AdminUpdateWebhookEnabled(ctx context.Context, webhookID string, enabled bool, now int64) (api.WebhookRecord, error) {
+	if err := s.requireStore(); err != nil {
+		return api.WebhookRecord{}, err
+	}
+	var doc webhookDoc
+	err := s.col(colWebhooks).FindOneAndUpdate(
+		ctx,
+		datastore.Eq("webhookId", webhookID),
+		datastore.NewMutation().Set("enabled", enabled).Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.WebhookRecord{}, api.ErrNotFound
+	}
+	if err != nil {
+		return api.WebhookRecord{}, err
+	}
+	return doc.toAPI(), nil
+}
+
 func (s *OpenPlatformStore) GetWebhook(ctx context.Context, webhookID string) (api.WebhookRecord, bool, error) {
 	if err := s.requireStore(); err != nil {
 		return api.WebhookRecord{}, false, err
@@ -395,6 +465,9 @@ func (s *OpenPlatformStore) UpdateBot(ctx context.Context, botID string, in api.
 	if in.CallbackURL != nil {
 		mut = mut.Set("callbackUrl", *in.CallbackURL)
 	}
+	if in.SigningSecret != nil {
+		mut = mut.Set("signingSecret", *in.SigningSecret)
+	}
 	if in.HasCommands {
 		mut = mut.Set("allowedCommands", slices.Clone(in.AllowedCommands))
 	}
@@ -522,6 +595,69 @@ func (s *OpenPlatformStore) ListSyndicationItems(ctx context.Context, scope, sco
 		out = append(out, row.toAPI())
 	}
 	return out, nil
+}
+
+func (s *OpenPlatformStore) ListAdminSyndicationItems(ctx context.Context, q api.AdminListFeedItemsQuery) ([]api.SyndicationRecord, int64, error) {
+	if err := s.requireStore(); err != nil {
+		return nil, 0, err
+	}
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	var conds []datastore.Filter
+	if q.Scope != "" && q.Scope != "all" {
+		conds = append(conds, datastore.Eq("scope", q.Scope))
+	}
+	if q.ScopeRef != "" {
+		conds = append(conds, datastore.Eq("scopeRef", q.ScopeRef))
+	}
+	if needle := strings.TrimSpace(q.Query); needle != "" {
+		conds = append(conds, datastore.Or(
+			datastore.Contains("title", needle, true),
+			datastore.Contains("summary", needle, true),
+			datastore.Contains("scopeRef", needle, true),
+		))
+	}
+	filter := datastore.All()
+	if len(conds) > 0 {
+		filter = datastore.And(conds...)
+	}
+	total, err := s.col(colSyndicationItems).Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	var rows []syndicationItemDoc
+	if err := s.col(colSyndicationItems).Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("publishedAt"), datastore.Desc("itemId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &rows); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.SyndicationRecord, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.toAPI())
+	}
+	return out, total, nil
+}
+
+func (s *OpenPlatformStore) DeleteSyndicationItem(ctx context.Context, itemID string) error {
+	if err := s.requireStore(); err != nil {
+		return err
+	}
+	deleted, err := s.col(colSyndicationItems).DeleteOne(ctx, datastore.Eq("itemId", itemID))
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
+		return api.ErrNotFound
+	}
+	return nil
 }
 
 // --- Export & Cleanup ---

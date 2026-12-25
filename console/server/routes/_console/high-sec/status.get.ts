@@ -5,6 +5,8 @@ import {
 } from 'h3'
 import {
   HighSecConfigError,
+  clearSealedHighSecCookie,
+  isHighSecSessionBindingValid,
   readSealedHighSec,
   resolveRuntimeHighSecSecret,
 } from '../../../utils/backend.ts'
@@ -23,6 +25,10 @@ export default defineEventHandler((event) => {
   }
   const sealed = readSealedHighSec(event, secret)
   if (!sealed) {
+    return { elevated: false }
+  }
+  if (!isHighSecSessionBindingValid(event, sealed)) {
+    clearSealedHighSecCookie(event)
     return { elevated: false }
   }
   const ttlSeconds = Math.max(0, Math.floor((Date.parse(sealed.expiresAt) - Date.now()) / 1000))

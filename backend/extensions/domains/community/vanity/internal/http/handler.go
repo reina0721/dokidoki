@@ -38,10 +38,12 @@ var (
 	auditVaultCreate   = audit.Define("vanity.vault.create")
 	auditVaultDelete   = audit.Define("vanity.vault.delete")
 	auditRulesReplace  = audit.Define("vanity.skip_rules.replace")
-	auditVoucherIssue  = audit.Define("vanity.voucher.issue")
-	auditVoucherRedeem = audit.Define("vanity.voucher.redeem")
-	auditHandleUpdate  = audit.Define("vanity.handle.update")
-	auditHandleDelete  = audit.Define("vanity.handle.delete")
+	auditVoucherIssue       = audit.Define("vanity.voucher.issue")
+	auditVoucherRevoke      = audit.Define("vanity.voucher.revoke")
+	auditVoucherRedeem      = audit.Define("vanity.voucher.redeem")
+	auditHandleUpdate       = audit.Define("vanity.handle.update")
+	auditHandleDelete       = audit.Define("vanity.handle.delete")
+	auditHandleAdminRelease = audit.Define("vanity.handle.admin_release")
 )
 
 // Guard structurally matches sessionguard.decisions@1.
@@ -136,7 +138,10 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodDelete, Path: "/api/v1/admin/vanity/vault/{entryId}", Permission: permVanityManage, Handle: h.Guard.RequirePermission(permVanityManage, h.adminDeleteVaultEntry)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/vanity/skip-rules", Permission: permVanityManage, Handle: h.Guard.RequirePermission(permVanityManage, h.adminListSkipRules)},
 		{Method: http.MethodPut, Path: "/api/v1/admin/vanity/skip-rules", Permission: permVanityManage, Handle: h.Guard.RequirePermission(permVanityManage, h.adminPutSkipRules)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/vanity/vouchers", Permission: permVanityManage, Handle: h.Guard.RequirePermission(permVanityManage, h.adminListVouchers)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/vanity/vouchers", Permission: permVanityManage, Handle: h.Guard.RequirePermission(permVanityManage, h.adminIssueVoucher)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/vanity/vouchers/{code}/revoke", Permission: permVanityManage, Handle: h.Guard.RequirePermission(permVanityManage, h.adminRevokeVoucher)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/vanity/handles/{handle}", Permission: permVanityManage, Handle: h.Guard.RequirePermission(permVanityManage, h.adminReleaseHandle)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "vanity"
@@ -709,6 +714,79 @@ func (h Handlers) adminIssueVoucher(w http.ResponseWriter, r *http.Request, prin
 		audit.Ref("vanity_voucher", voucher.VoucherID),
 	)
 	h.Responder.Created(w, r, toVoucherDTO(voucher))
+}
+
+func (h Handlers) adminListVouchers(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	q := r.URL.Query()
+	status := strings.ToLower(strings.TrimSpace(q.Get("status")))
+	switch status {
+	case "", "all", api.VoucherStatusActive, api.VoucherStatusRedeemed, api.VoucherStatusRevoked:
+	default:
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "vanity.invalid_input")
+		return
+	}
+	filter := api.VoucherFilter{
+		Status:   status,
+		Query:    strings.TrimSpace(q.Get("q")),
+		Page:     parsePositiveInt(q.Get("page"), 1),
+		PageSize: parsePositiveInt(q.Get("pageSize"), 20),
+	}
+	if filter.PageSize > 100 {
+		filter.PageSize = 100
+	}
+	vouchers, total, err := h.Store.ListAdminVouchers(r.Context(), filter)
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	out := make([]voucherDTO, 0, len(vouchers))
+	for _, v := range vouchers {
+		out = append(out, toVoucherDTO(v))
+	}
+	h.Responder.OK(w, r, out, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     filter.Page,
+			PageSize: filter.PageSize,
+			Total:    total,
+			HasMore:  int64(filter.Page*filter.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminRevokeVoucher(w http.ResponseWriter, r *http.Request, principal access.Principal) {
+	code := strings.TrimSpace(r.PathValue("code"))
+	if code == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "vanity.invalid_input")
+		return
+	}
+	revoked, err := h.Store.RevokeVoucher(r.Context(), code, h.nowMillis())
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	h.recordAudit(r.Context(), auditVoucherRevoke, principal, audit.Succeeded, audit.Ref("vanity_voucher", revoked.VoucherID))
+	h.Responder.OK(w, r, toVoucherDTO(revoked))
+}
+
+func (h Handlers) adminReleaseHandle(w http.ResponseWriter, r *http.Request, principal access.Principal) {
+	raw := extractHandleParam(r)
+	normalized := strings.ToLower(strings.TrimSpace(raw))
+	if normalized == "" || len(normalized) > config.MaxHandleLengthCap {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "vanity.handle_invalid")
+		return
+	}
+	rec, found, err := h.Store.AdminReleaseHandle(r.Context(), normalized)
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	if !found {
+		h.writeErr(w, r, http.StatusNotFound, "vanity.not_found")
+		return
+	}
+	h.invalidateHandleCache(rec.NormalizedHandle)
+	h.recordAudit(r.Context(), auditHandleAdminRelease, principal, audit.Succeeded, audit.Ref("vanity_handle", rec.NormalizedHandle))
+	h.Responder.NoContent(w, r)
 }
 
 func parsePositiveInt(raw string, fallback int) int {

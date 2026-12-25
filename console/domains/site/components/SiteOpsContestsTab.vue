@@ -198,14 +198,39 @@ function openWorkspace(c: SiteOperationsContest) {
   workspaceDrawerOpen.value = true
 }
 
-// Sync entries modal
+// Sync entries modal + One-click auto-discovery sync
 const syncOpen = ref(false)
+const autoSyncing = ref(false)
 const syncJson = ref(
   '[\n  { "workType": "video", "workRef": "DK10001", "workTitle": "Sample Entry", "authorAccountId": "00000000-0000-0000-0000-000000000001", "tags": ["spring"], "popularityScore": 100 }\n]',
 )
 const syncRequireTagMatch = ref(false)
 const syncUpdatePopularity = ref(true)
 const syncingEntries = ref(false)
+
+async function runAutoSyncEntries() {
+  if (!selectedContest.value) return
+  autoSyncing.value = true
+  try {
+    const res = await api.syncContestEntries(selectedContest.value.id, {
+      candidates: [],
+      requireTagMatch: true,
+      updatePopularity: true,
+    })
+    toast.success(
+      t('site.ops.contests.autoSyncSuccess', {
+        enrolled: res.enrolled,
+        updated: res.updated,
+        skipped: res.skipped,
+      }),
+    )
+    await Promise.all([entriesQ.refetch(), contestsQ.refetch()])
+  } catch (err) {
+    reportApiErrorToast(err, t('site.ops.contests.syncFailed'))
+  } finally {
+    autoSyncing.value = false
+  }
+}
 
 const syncJsonError = computed<string | undefined>(() => {
   const text = syncJson.value.trim()
@@ -470,6 +495,15 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       width="xl"
     >
       <template #header-actions>
+        <DkButton
+          variant="filled"
+          size="sm"
+          icon="sparkles"
+          :loading="autoSyncing"
+          @click="runAutoSyncEntries"
+        >
+          {{ t('site.ops.contests.autoSyncButton') }}
+        </DkButton>
         <DkButton variant="tonal" size="sm" icon="upload" @click="syncOpen = true">
           {{ t('site.ops.contests.syncEntriesButton') }}
         </DkButton>
@@ -493,7 +527,20 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
             :loading="entriesQ.isFetching.value"
             :stale="entriesQ.isPlaceholderData.value"
             :failed="entriesQ.isError.value"
+            :page="entryPage"
+            :page-size="20"
+            :page-meta="
+              entriesQ.data.value
+                ? {
+                  page: entriesQ.data.value.page,
+                  pageSize: entriesQ.data.value.pageSize,
+                  total: entriesQ.data.value.total,
+                  hasMore: entriesQ.data.value.hasMore,
+                }
+                : null
+            "
             @retry="entriesQ.refetch()"
+            @update:page="p => { entryPage = p }"
             :max-height="320"
             :empty-title="t('site.ops.contests.noEntries')"
           >

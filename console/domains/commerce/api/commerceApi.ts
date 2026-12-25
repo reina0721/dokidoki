@@ -1,14 +1,21 @@
-import type { DokiDokiClient } from '~/sdk'
-import type { NormalizedPage } from '~/sdk'
+import { HighSecCancelledError, type DokiDokiClient, type NormalizedPage } from '~/sdk'
 import type {
   AdminCreditWalletRequest,
   AdminCreditWalletResult,
+  AdminDebitWalletRequest,
+  AdminDebitWalletResult,
+  AdminPaymentOrder,
+  AdminWalletPage,
+  BrandBriefStatus,
   BrandDealStatus,
   IncentiveRun,
+  IncentiveStatement,
   IngestTelemetryRequest,
   IngestTelemetryResult,
+  LedgerEntry,
   MallBundleType,
   PaymentCallbackOutcome,
+  PromotionBrandBrief,
   PromotionBrandDeal,
   PromotionCampaign,
   PromotionCampaignRefundResult,
@@ -18,22 +25,22 @@ import type {
   PromotionResolveDealRequest,
   RefundDisputeOrder,
   ResolveRefundDisputeRequest,
+  StorefrontAdminGrantVIPRequest,
+  StorefrontAdminTakedownRequest,
+  StorefrontAdminUserVIP,
   StorefrontCreateMallSKURequest,
   StorefrontCreateVIPPlanRequest,
   StorefrontDeleteOutcome,
   StorefrontMallSKU,
+  StorefrontPaidOffering,
+  StorefrontShowcaseProduct,
   StorefrontUpdateMallSKURequest,
   StorefrontUpdateVIPPlanRequest,
   StorefrontVIPPlan,
   TriggerIncentiveRunRequest,
 } from '../types/commerce.ts'
 
-export class HighSecCancelledError extends Error {
-  constructor() {
-    super('High-security elevation cancelled by operator')
-    this.name = 'HighSecCancelledError'
-  }
-}
+export { HighSecCancelledError }
 
 function enc(segment: string): string {
   return encodeURIComponent(segment)
@@ -92,6 +99,28 @@ export function createCommerceApi(
       })
     },
 
+    getAdminUserVIP(uid: number, signal?: AbortSignal): Promise<StorefrontAdminUserVIP> {
+      return client.requestData<StorefrontAdminUserVIP>(
+        `/api/v1/admin/vip/subscriptions/${enc(String(uid))}`,
+        { signal },
+      )
+    },
+
+    async grantAdminUserVIP(
+      uid: number,
+      body: StorefrontAdminGrantVIPRequest,
+    ): Promise<StorefrontAdminUserVIP> {
+      await requireHighSec()
+      return client.requestData<StorefrontAdminUserVIP>(
+        `/api/v1/admin/vip/subscriptions/${enc(String(uid))}/grant`,
+        {
+          method: 'POST',
+          body,
+          highSec: true,
+        },
+      )
+    },
+
     // =========================================================================
     // 2. Storefront Catalog — Mall Decorations SKUs (4 admin routes)
     // =========================================================================
@@ -135,6 +164,76 @@ export function createCommerceApi(
         `/api/v1/admin/mall/decorations/${enc(skuId)}`,
         {
           method: 'DELETE',
+        },
+      )
+    },
+
+    listAdminPaidOfferings(
+      query?: {
+        kind?: string
+        status?: string
+        creatorUid?: number
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<StorefrontPaidOffering>> {
+      return client.requestList<StorefrontPaidOffering>('/api/v1/admin/paid-offerings', {
+        query: {
+          kind: query?.kind || undefined,
+          status: query?.status || undefined,
+          creatorUid: query?.creatorUid,
+          page: query?.page,
+          pageSize: query?.pageSize,
+        },
+        signal,
+      })
+    },
+
+    takedownAdminPaidOffering(
+      offeringId: string,
+      body: StorefrontAdminTakedownRequest = {},
+    ): Promise<StorefrontPaidOffering> {
+      return client.requestData<StorefrontPaidOffering>(
+        `/api/v1/admin/paid-offerings/${enc(offeringId)}/takedown`,
+        {
+          method: 'POST',
+          body,
+        },
+      )
+    },
+
+    listAdminShowcaseProducts(
+      query?: {
+        kind?: string
+        creatorUid?: number
+        includeInactive?: boolean
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<StorefrontShowcaseProduct>> {
+      return client.requestList<StorefrontShowcaseProduct>('/api/v1/admin/showcase/products', {
+        query: {
+          kind: query?.kind || undefined,
+          creatorUid: query?.creatorUid,
+          includeInactive: query?.includeInactive ?? true,
+          page: query?.page,
+          pageSize: query?.pageSize,
+        },
+        signal,
+      })
+    },
+
+    takedownAdminShowcaseProduct(
+      productId: string,
+      body: StorefrontAdminTakedownRequest = {},
+    ): Promise<StorefrontShowcaseProduct> {
+      return client.requestData<StorefrontShowcaseProduct>(
+        `/api/v1/admin/showcase/products/${enc(productId)}/takedown`,
+        {
+          method: 'POST',
+          body,
         },
       )
     },
@@ -184,6 +283,50 @@ export function createCommerceApi(
       )
     },
 
+    pauseAdminCampaign(
+      campaignId: string,
+      body: Partial<PromotionRejectCampaignRequest> = {},
+    ): Promise<PromotionCampaign> {
+      return client.requestData<PromotionCampaign>(
+        `/api/v1/admin/promotions/campaigns/${enc(campaignId)}/pause`,
+        {
+          method: 'POST',
+          body,
+        },
+      )
+    },
+
+    listAdminBrandBriefs(
+      query?: {
+        status?: BrandBriefStatus | ''
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<PromotionBrandBrief>> {
+      return client.requestList<PromotionBrandBrief>('/api/v1/admin/brand-deals/briefs', {
+        query: {
+          status: query?.status || undefined,
+          page: query?.page,
+          pageSize: query?.pageSize,
+        },
+        signal,
+      })
+    },
+
+    takedownAdminBrandBrief(
+      briefId: string,
+      body: Partial<PromotionRejectCampaignRequest> = {},
+    ): Promise<PromotionBrandBrief> {
+      return client.requestData<PromotionBrandBrief>(
+        `/api/v1/admin/brand-deals/briefs/${enc(briefId)}/takedown`,
+        {
+          method: 'POST',
+          body,
+        },
+      )
+    },
+
     listAdminBrandDeals(
       query?: {
         status?: BrandDealStatus | ''
@@ -226,9 +369,82 @@ export function createCommerceApi(
     },
 
     // =========================================================================
-    // 4. Monetization Settlement, Refunds, Wallet & Creator Incentives
-    //    (6 admin routes — ALL RequireBearerOnly High-Sec in backend)
+    // 4. Monetization Settlement, Refunds, Wallet, Global Ledger/Orders & Incentives
     // =========================================================================
+    getAdminUserWallet(
+      uid: number,
+      query?: { currency?: string; page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<AdminWalletPage> {
+      return client.requestData<AdminWalletPage>(
+        `/api/v1/admin/commerce/wallets/${enc(String(uid))}`,
+        {
+          query: {
+            currency: query?.currency || undefined,
+            page: query?.page,
+            pageSize: query?.pageSize,
+          },
+          signal,
+        },
+      )
+    },
+
+    listAdminLedger(
+      query?: { uid?: number; category?: string; page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<LedgerEntry>> {
+      return client.requestList<LedgerEntry>('/api/v1/admin/commerce/ledger', {
+        query: {
+          uid: query?.uid,
+          category: query?.category || undefined,
+          page: query?.page,
+          pageSize: query?.pageSize,
+        },
+        signal,
+      })
+    },
+
+    listAdminOrders(
+      query?: {
+        status?: string
+        category?: string
+        buyerUid?: number
+        recipientUid?: number
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<AdminPaymentOrder>> {
+      return client.requestList<AdminPaymentOrder>('/api/v1/admin/commerce/orders', {
+        query: {
+          status: query?.status || undefined,
+          category: query?.category || undefined,
+          buyerUid: query?.buyerUid,
+          recipientUid: query?.recipientUid,
+          page: query?.page,
+          pageSize: query?.pageSize,
+        },
+        signal,
+      })
+    },
+
+    listIncentiveRunStatements(
+      runId: string,
+      query?: { page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<IncentiveStatement>> {
+      return client.requestList<IncentiveStatement>(
+        `/api/v1/admin/monetization/incentives/runs/${enc(runId)}/statements`,
+        {
+          query: {
+            page: query?.page,
+            pageSize: query?.pageSize,
+          },
+          signal,
+        },
+      )
+    },
+
     async listRefundDisputes(
       query?: {
         page?: number
@@ -269,6 +485,21 @@ export function createCommerceApi(
       await requireHighSec()
       return client.requestData<AdminCreditWalletResult>(
         `/api/v1/admin/commerce/wallets/${enc(String(uid))}/credit`,
+        {
+          method: 'POST',
+          body,
+          highSec: true,
+        },
+      )
+    },
+
+    async debitUserWallet(
+      uid: number,
+      body: AdminDebitWalletRequest,
+    ): Promise<AdminDebitWalletResult> {
+      await requireHighSec()
+      return client.requestData<AdminDebitWalletResult>(
+        `/api/v1/admin/commerce/wallets/${enc(String(uid))}/debit`,
         {
           method: 'POST',
           body,

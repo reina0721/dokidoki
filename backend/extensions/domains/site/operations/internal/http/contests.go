@@ -2,12 +2,14 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/search"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
 )
@@ -305,6 +307,114 @@ func (h Handlers) adminSyncContestEntries(w http.ResponseWriter, r *http.Request
 			PopularityScore: c.PopularityScore,
 		})
 	}
+	autoDiscovered := false
+	if len(cands) == 0 {
+		contest, getErr := h.Store.GetContest(r.Context(), contestID)
+		if getErr != nil {
+			h.writeStoreErr(w, r, getErr)
+			return
+		}
+		if contest.Status != api.ContestStatusOpen && contest.Status != api.ContestStatusJudging {
+			h.writeStoreErr(w, r, api.ErrContestInvalidStatus)
+			return
+		}
+		autoDiscovered = true
+		if h.SearchIndex != nil && h.SearchIndex.Enabled() {
+			var queries []string
+			if len(contest.TagNames) > 0 {
+				queries = contest.TagNames
+			} else if !requireTagMatch {
+				queries = []string{""}
+			}
+			seen := make(map[string]bool)
+			var pubFrom, pubTo *int64
+			if contest.StartAt > 0 {
+				v := contest.StartAt
+				pubFrom = &v
+			}
+			if contest.EndAt > 0 {
+				v := contest.EndAt
+				pubTo = &v
+			}
+			for _, tag := range queries {
+				sr, searchErr := h.SearchIndex.Search(r.Context(), search.Query{
+					Keyword:       tag,
+					PublishedFrom: pubFrom,
+					PublishedTo:   pubTo,
+					SortBy:        "views",
+					Page:          1,
+					PageSize:      50,
+				})
+				if searchErr != nil {
+					continue
+				}
+				for _, hit := range sr.Hits {
+					if len(cands) >= api.MaxSyncBatchSize {
+						break
+					}
+					workType := api.NormalizeSlug(hit.Kind)
+					workRef := strings.TrimSpace(hit.ID)
+					if workType == "" || workRef == "" {
+						continue
+					}
+					key := workType + ":" + workRef
+					if seen[key] {
+						continue
+					}
+					seen[key] = true
+					authorAccountID := ""
+					workTitle := strings.TrimSpace(hit.Title)
+					if h.Works != nil {
+						if resolved, ok, resErr := h.Works.ResolveWork(r.Context(), "", workType, workRef); resErr == nil && ok {
+							if resolved.AuthorAccountID != "" {
+								authorAccountID = resolved.AuthorAccountID
+							}
+							if workTitle == "" {
+								workTitle = resolved.Title
+							}
+						}
+					}
+					if authorAccountID == "" && hit.AuthorUID > 0 {
+						authorAccountID = fmt.Sprintf("uid:%d", hit.AuthorUID)
+					}
+					if authorAccountID == "" {
+						continue
+					}
+					tags := []string{}
+					if tag != "" {
+						tags = []string{tag}
+					}
+					popScore := hit.Score
+					if popScore < 0 {
+						popScore = 0
+					}
+					cands = append(cands, api.SyncContestCandidate{
+						WorkType:        workType,
+						WorkRef:         workRef,
+						WorkTitle:       workTitle,
+						AuthorAccountID: authorAccountID,
+						AuthorUID:       hit.AuthorUID,
+						Tags:            tags,
+						PopularityScore: popScore,
+					})
+				}
+			}
+		}
+		if len(cands) == 0 {
+			_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+				Action:  audit.Define("operations.contest.sync_entries"),
+				Actor:   audit.UUID(p.AccountID),
+				Object:  audit.Ref("contest", contestID),
+				Outcome: audit.Succeeded,
+			})
+			h.Responder.OK(w, r, SyncContestEntriesData{
+				ContestID:      contest.ID,
+				AutoDiscovered: true,
+				Entries:        []ContestEntryData{},
+			})
+			return
+		}
+	}
 	res, err := h.Store.SyncContestEntries(r.Context(), api.SyncContestEntriesInput{
 		ContestID:        contestID,
 		Candidates:       cands,
@@ -335,11 +445,12 @@ func (h Handlers) adminSyncContestEntries(w http.ResponseWriter, r *http.Request
 		entries = append(entries, toContestEntryData(e))
 	}
 	h.Responder.OK(w, r, SyncContestEntriesData{
-		ContestID: res.ContestID,
-		Enrolled:  res.Enrolled,
-		Updated:   res.Updated,
-		Skipped:   res.Skipped,
-		Entries:   entries,
+		ContestID:      res.ContestID,
+		AutoDiscovered: autoDiscovered,
+		Enrolled:       res.Enrolled,
+		Updated:        res.Updated,
+		Skipped:        res.Skipped,
+		Entries:        entries,
 	})
 }
 

@@ -68,6 +68,12 @@ func (noopGuard) RequireSession(func(http.ResponseWriter, *http.Request, access.
 func (noopGuard) RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(http.ResponseWriter, *http.Request) {}
 }
+func (noopGuard) RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(http.ResponseWriter, *http.Request) {}
+}
+func (noopGuard) RequireBearerOnly(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(http.ResponseWriter, *http.Request) {}
+}
 
 type noopCookies struct{}
 

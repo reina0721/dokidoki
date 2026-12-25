@@ -18,6 +18,7 @@ import {
   DkWorkPage,
 } from '~/ui'
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { biRead } from '../../access.ts'
 import BiMaintenance from '../../components/BiMaintenance.vue'
 import BiRefreshNotice from '../../components/BiRefreshNotice.vue'
@@ -35,6 +36,7 @@ import { useBiPresentation } from '../../composables/useBiPresentation.ts'
 import { useBiReport, type ReportKey } from '../../composables/useOverviewQueries.ts'
 
 const { t } = useConsoleI18n()
+const router = useRouter()
 const { can } = usePermission()
 const now = Date.now()
 const from = useRouteQueryState('from', new Date(now - 13 * 86_400_000).toISOString().slice(0, 10))
@@ -102,12 +104,49 @@ function shorten() {
   const start = startForSpan(to.value, maxDays.value)
   if (start) from.value = start
 }
+const isAnalyticsDisabled = computed(() => {
+  const err = query.value.error.value
+  return Boolean(err && 'code' in err && err.code === 'analytics.disabled')
+})
 const errorHint = computed(() => {
   const err = query.value.error.value
+  if (err && 'code' in err && err.code === 'analytics.disabled') {
+    return t('overview.report.disabledHint')
+  }
   return err && 'code' in err && err.code === 'analytics.range_too_large'
     ? t('overview.report.shortenRange')
     : t('overview.report.retryHint')
 })
+
+const PRESET_SPANS = [7, 14, 30, 90] as const
+
+function applyDatePreset(spanDays: number) {
+  const endDate = new Date()
+  const startDate = new Date(endDate.getTime() - (spanDays - 1) * 86_400_000)
+  from.value = startDate.toISOString().slice(0, 10)
+  to.value = endDate.toISOString().slice(0, 10)
+}
+
+function exportCsv() {
+  const rows = view.value.rows
+  const headers = view.value.headers
+  if (!rows.length || !headers.length) return
+  const esc = (v: unknown) => {
+    const s = String(v ?? '')
+    return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
+  }
+  const header = [t('overview.report.date'), ...headers].map(esc).join(',')
+  const body = rows.map(row => [row.day, ...row.cells.map(c => c.text)].map(esc).join(',')).join('\n')
+  const blob = new Blob([`\uFEFF${header}\n${body}\n`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `dokidoki-bi-${selected.value}-${from.value}-to-${to.value}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
 function select(id: string) {
   if (definitions.some(([key]) => key === id)) selected.value = id as ReportKey
 }
@@ -140,6 +179,26 @@ function refresh() {
           :from-label="t('overview.bi.startDate')"
           :to-label="t('overview.bi.endDate')"
         />
+        <div class="bi-presets">
+          <DkButton
+            v-for="span in PRESET_SPANS"
+            :key="span"
+            size="sm"
+            :variant="days === span ? 'filled' : 'tonal'"
+            @click="applyDatePreset(span)"
+          >
+            {{ t('overview.bi.presetDays', { count: span }) }}
+          </DkButton>
+        </div>
+        <DkButton
+          size="sm"
+          variant="tonal"
+          icon="download"
+          :disabled="!view.rows.length"
+          @click="exportCsv"
+        >
+          {{ t('overview.bi.exportCsv') }}
+        </DkButton>
         <DkButton
           size="sm"
           variant="tonal"
@@ -181,8 +240,8 @@ function refresh() {
             icon="alert-triangle"
             :title="t('overview.report.error')"
             :description="errorHint"
-            :action-label="t('overview.report.retry')"
-            @action="refresh"
+            :action-label="isAnalyticsDisabled ? t('overview.report.openAnalyticsConfig') : t('overview.report.retry')"
+            @action="() => { if (isAnalyticsDisabled) void router.push('/site/runtime-config?ns=analytics'); else refresh() }"
           />
         </DkElevatedCard>
 
@@ -237,6 +296,7 @@ function refresh() {
 <style scoped>
 .dk-bi-page { container-type: inline-size; }
 .bi-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; min-width: 0; --dk-button-height: var(--dk-control-height); }
+.bi-presets { display: inline-flex; align-items: center; gap: 4px; }
 .bi-body, .bi-report-canvas { display: grid; min-width: 0; align-content: start; gap: var(--dk-layout-gap, 18px); }
 .bi-metrics { --dk-stat-grid-row: span 3; --dk-stat-grid-tracks: subgrid; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(.55rem, 1.2vw, 1rem); }
 .bi-state { position: relative; overflow: hidden; display: grid; align-content: center; min-height: clamp(13rem, 28vh, 20rem); }

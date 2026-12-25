@@ -4,6 +4,7 @@
   "accounts.rate_limited": "アカウント関連のリクエストが多すぎます。しばらくしてから再試行してください。",
   "accounts.invitation_unavailable": "招待コードが無効か、既に使用されています。",
   "accounts.email_taken": "このメールアドレスは既に登録されています。",
+  "accounts.username_taken": "このユーザー名は既に使用されています。",
   "accounts.verification_failed": "認証コードが無効か、有効期限が切れています。",
   "accounts.invalid_credentials": "メールアドレスまたはパスワードが正しくありません。",
   "accounts.account_banned": "このアカウントは停止されているためログインできません。",

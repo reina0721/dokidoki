@@ -103,6 +103,48 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/decorations/catalog:
+    get:
+      operationId: decorationsAdminListCatalog
+      summary: List all digital decorations and stickers in the catalog including inactive items
+      tags: [identity, decorations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: slot
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [avatar_frame, space_bg, comment_bubble, nickname_color, fan_badge, sticker]
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, true, false]
+            default: all
+      responses:
+        "200":
+          description: Decoration and sticker catalog items (active and inactive)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DecorationsCatalogItemData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
       operationId: decorationsAdminUpsertCatalogItem
       summary: Create or update a decoration or sticker catalog item
@@ -168,6 +210,42 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/users/{uid}/decorations:
+    get:
+      operationId: decorationsAdminGetUserDecorations
+      summary: Inspect a user's decoration backpack and currently equipped slots by UID
+      tags: [identity, decorations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: User decoration backpack items and active equipped slots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DecorationsMineData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
       operationId: decorationsAdminGrantUserItem
       summary: Grant or refresh a decoration or sticker item for a user by UID

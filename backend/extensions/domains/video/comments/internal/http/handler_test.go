@@ -232,8 +232,8 @@ func TestCommentsImmutableFloorAndModernREST(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 19 {
-		t.Fatalf("expected 19 comments routes, got %d", len(routes))
+	if len(routes) != 21 {
+		t.Fatalf("expected 21 comments routes, got %d", len(routes))
 	}
 
 	// 1. Emit comment allocates monotonic floor 1 -> 201 Created

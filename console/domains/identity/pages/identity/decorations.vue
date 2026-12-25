@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminAssetUploader, AdminUserPicker, reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkWorkPage,
@@ -10,12 +10,17 @@ import {
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
+  DkDrawer,
   DkElevatedCard,
+  DkEmptyState,
   DkField,
   DkFilterBar,
-  DkIcon,
+  DkMediaThumb,
   DkSelect,
+  DkSkeleton,
+  DkStack,
   DkSwitch,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -24,12 +29,13 @@ import {
 import { computed, reactive, ref, toRef } from 'vue'
 import {
   DECORATION_SLOTS,
+  type DecorationActiveFilter,
   type DecorationCatalogItem,
   type DecorationSlot,
-  type UserDecorationItem,
 } from '../../api/identityApi.ts'
 import {
-  useDecorationCatalogQuery,
+  useAdminDecorationCatalogQuery,
+  useAdminUserDecorationsQuery,
   useIdentityApi,
 } from '../../composables/useIdentityQueries.ts'
 
@@ -39,21 +45,36 @@ const toast = useToast()
 const api = useIdentityApi()
 
 const canWrite = computed(() => can({ allOf: ['admin.decorations.write'] }))
+const canReadUsers = computed(() => can({ allOf: ['admin.users.read'] }))
 
 const { state: tableState } = useUrlTableState({
   pageSize: 50,
   filters: {
     slot: '',
+    active: 'all',
   },
 })
+
 const slotFilter = computed<DecorationSlot | ''>({
   get: () => (tableState.filters.slot as DecorationSlot | '') || '',
   set: (v) => {
     tableState.filters.slot = v
   },
 })
+
+const activeFilter = computed<DecorationActiveFilter>({
+  get: () => {
+    const a = tableState.filters.active
+    if (a === 'true' || a === 'false') return a
+    return 'all'
+  },
+  set: (v) => {
+    tableState.filters.active = v
+  },
+})
+
 const searchText = toRef(tableState, 'q')
-const catalogQ = useDecorationCatalogQuery(slotFilter)
+const catalogQ = useAdminDecorationCatalogQuery(slotFilter, activeFilter)
 
 const slotOptions = computed<DkSelectOption[]>(() =>
   DECORATION_SLOTS.map(slot => ({
@@ -65,6 +86,12 @@ const slotOptions = computed<DkSelectOption[]>(() =>
 const slotFilterOptions = computed<DkSelectOption[]>(() => [
   { value: '', label: t('identity.decorations.allSlots') },
   ...slotOptions.value,
+])
+
+const activeFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('identity.decorations.activeFilterAll') },
+  { value: 'true', label: t('identity.decorations.activeFilterTrue') },
+  { value: 'false', label: t('identity.decorations.activeFilterFalse') },
 ])
 
 const filteredItems = computed<DecorationCatalogItem[]>(() => {
@@ -80,12 +107,13 @@ const filteredItems = computed<DecorationCatalogItem[]>(() => {
 })
 
 const columns = computed<DkTableColumn<DecorationCatalogItem>[]>(() => [
+  { key: 'visual', label: t('identity.decorations.colVisual'), width: '68px' },
   { key: 'itemId', label: t('identity.decorations.colItemId'), width: '165px' },
   { key: 'name', label: t('identity.decorations.colName'), minWidth: '180px' },
   { key: 'slot', label: t('identity.decorations.colSlot'), width: '140px' },
   { key: 'flags', label: t('identity.decorations.colFlags'), width: '165px' },
   { key: 'updatedAt', label: t('identity.users.colUpdated'), width: '165px' },
-  { key: 'actions', label: t('identity.common.actions'), width: '150px', align: 'right' },
+  { key: 'actions', label: t('identity.common.actions'), width: '190px', align: 'right' },
 ])
 
 // --- Catalog Upsert Dialog ---
@@ -180,29 +208,44 @@ async function confirmDeleteCatalog() {
   }
 }
 
-// --- Grant / Revoke Decoration to User ---
-const grantForm = reactive({
-  uid: '',
-  itemId: '',
-  expiresLocal: '',
-  source: 'admin_grant',
-})
+// --- User Backpack & Grant Drawer (replaces blind duplicate UID forms) ---
+const backpackDrawerOpen = ref(false)
+const backpackUid = ref<number | null>(null)
+const grantItemId = ref('')
+const grantExpiresLocal = ref('')
+const grantSource = ref('admin_grant')
 const grantSubmitting = ref(false)
-const lastGranted = ref<UserDecorationItem | null>(null)
+const revokingItemId = ref<string | null>(null)
 
-const revokeForm = reactive({
-  uid: '',
-  itemId: '',
-})
-const revokeDialogOpen = ref(false)
-const revokeSubmitting = ref(false)
+const userBackpackQ = useAdminUserDecorationsQuery(
+  backpackUid,
+  () => backpackDrawerOpen.value && canReadUsers.value,
+)
 
 const catalogSelectOptions = computed<DkSelectOption[]>(() =>
   (catalogQ.data.value ?? []).map(item => ({
     value: item.itemId,
-    label: `${item.name} (${item.itemId})`,
+    label: `${item.name} (${t(`identity.decorations.slot_${item.slot}`)})`,
   })),
 )
+
+const equippedSet = computed(() => {
+  const eq = userBackpackQ.data.value?.equipped
+  const set = new Set<string>()
+  if (eq?.avatarFrameItemId) set.add(eq.avatarFrameItemId)
+  if (eq?.spaceBgItemId) set.add(eq.spaceBgItemId)
+  if (eq?.commentBubbleItemId) set.add(eq.commentBubbleItemId)
+  if (eq?.nicknameColorItemId) set.add(eq.nicknameColorItemId)
+  if (eq?.fanBadgeItemId) set.add(eq.fanBadgeItemId)
+  return set
+})
+
+function openBackpackDrawer(preselectedItemId?: string) {
+  if (preselectedItemId) {
+    grantItemId.value = preselectedItemId
+  }
+  backpackDrawerOpen.value = true
+}
 
 function parseExpires(localVal: string): string | undefined {
   const trimmed = localVal.trim()
@@ -211,24 +254,19 @@ function parseExpires(localVal: string): string | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString()
 }
 
-async function submitGrantUserDecoration() {
-  const uid = Number.parseInt(grantForm.uid.trim(), 10)
-  if (!Number.isSafeInteger(uid) || uid <= 0) {
-    toast.warning(t('identity.common.invalidUid'))
-    return
-  }
-  const itemId = grantForm.itemId.trim()
-  if (!itemId) return
-
+async function submitGrantToSelectedUser() {
+  const uid = backpackUid.value
+  const itemId = grantItemId.value.trim()
+  if (!uid || !itemId) return
   grantSubmitting.value = true
   try {
-    const res = await api.grantUserDecoration(uid, {
+    await api.grantUserDecoration(uid, {
       itemId,
-      expiresAt: parseExpires(grantForm.expiresLocal),
-      source: grantForm.source.trim() || undefined,
+      expiresAt: parseExpires(grantExpiresLocal.value),
+      source: grantSource.value.trim() || undefined,
     })
-    lastGranted.value = res
     toast.success(t('identity.decorations.grantSuccess', { uid, itemId }))
+    void userBackpackQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('identity.decorations.grantFailed'))
   } finally {
@@ -236,30 +274,18 @@ async function submitGrantUserDecoration() {
   }
 }
 
-function requestRevokeUserDecoration() {
-  const uid = Number.parseInt(revokeForm.uid.trim(), 10)
-  if (!Number.isSafeInteger(uid) || uid <= 0) {
-    toast.warning(t('identity.common.invalidUid'))
-    return
-  }
-  if (!revokeForm.itemId.trim()) return
-  revokeDialogOpen.value = true
-}
-
-async function confirmRevokeUserDecoration() {
-  const uid = Number.parseInt(revokeForm.uid.trim(), 10)
-  const itemId = revokeForm.itemId.trim()
-  if (!Number.isSafeInteger(uid) || uid <= 0 || !itemId) return
-
-  revokeSubmitting.value = true
+async function revokeFromSelectedUser(itemId: string) {
+  const uid = backpackUid.value
+  if (!uid) return
+  revokingItemId.value = itemId
   try {
     await api.revokeUserDecoration(uid, itemId)
     toast.success(t('identity.decorations.revokeSuccess', { uid, itemId }))
-    revokeDialogOpen.value = false
+    void userBackpackQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('identity.decorations.revokeFailed'))
   } finally {
-    revokeSubmitting.value = false
+    revokingItemId.value = null
   }
 }
 </script>
@@ -268,6 +294,9 @@ async function confirmRevokeUserDecoration() {
   <DkWorkPage class="dk-decorations-page" :title="t('identity.decorations.title')" :description="t('identity.decorations.subtitle')">
     <template #actions>
       <div v-if="canWrite" class="dk-page-actions">
+        <DkButton variant="tonal" size="sm" icon="sparkles" @click="openBackpackDrawer()">
+          {{ t('identity.decorations.userBackpackAction') }}
+        </DkButton>
         <DkButton variant="filled" size="sm" icon="plus" @click="openCreateDialog">
           {{ t('identity.decorations.newCatalogItem') }}
         </DkButton>
@@ -290,11 +319,11 @@ async function confirmRevokeUserDecoration() {
         <DkFilterBar
           v-model:search="searchText"
           :search-placeholder="t('identity.decorations.searchPlaceholder')"
-          :show-reset="Boolean(searchText || slotFilter)"
+          :show-reset="Boolean(searchText || slotFilter || activeFilter !== 'all')"
           :loading="catalogQ.isFetching.value"
           :reset-label="t('identity.common.reset')"
           :refresh-label="t('identity.common.refresh')"
-          @reset="() => { searchText = ''; slotFilter = '' }"
+          @reset="() => { searchText = ''; slotFilter = ''; activeFilter = 'all' }"
           @refresh="catalogQ.refetch()"
         >
           <DkSelect
@@ -302,23 +331,38 @@ async function confirmRevokeUserDecoration() {
             :options="slotFilterOptions"
             @update:model-value="v => { slotFilter = v as DecorationSlot | '' }"
           />
+          <DkSelect
+            v-model="activeFilter"
+            :options="activeFilterOptions"
+          />
         </DkFilterBar>
       </template>
+
+      <template #cell-visual="{ row }">
+        <DkMediaThumb
+          v-if="row.assetKey"
+          :src="row.assetKey"
+          :alt="row.name"
+          :width="40"
+          :height="40"
+          rounded="sm"
+        />
+        <span
+          v-else-if="row.colorHex"
+          class="dk-color-swatch dk-color-swatch--lg"
+          :style="{ backgroundColor: row.colorHex }"
+        />
+        <DkText v-else variant="caption" tone="muted">—</DkText>
+      </template>
+
       <template #cell-itemId="{ row }">
         <code class="dk-code-pill">{{ row.itemId }}</code>
       </template>
 
       <template #cell-name="{ row }">
-        <div class="dk-name-swatch">
-          <span
-            v-if="row.colorHex"
-            class="dk-color-swatch"
-            :style="{ backgroundColor: row.colorHex }"
-          />
-          <div class="dk-name-col">
-            <strong>{{ row.name }}</strong>
-            <span v-if="row.description" class="dk-muted-copy">{{ row.description }}</span>
-          </div>
+        <div class="dk-name-col">
+          <strong>{{ row.name }}</strong>
+          <span v-if="row.description" class="dk-muted-copy">{{ row.description }}</span>
         </div>
       </template>
 
@@ -345,118 +389,99 @@ async function confirmRevokeUserDecoration() {
 
       <template #cell-actions="{ row }">
         <div v-if="canWrite" class="dk-row-actions">
-          <DkButton variant="text" size="sm" @click.stop="openEditDialog(row)">
-            {{ t('identity.common.edit') }}
+          <DkButton variant="text" size="sm" icon="sparkles" @click.stop="openBackpackDrawer(row.itemId)">
+            {{ t('identity.decorations.grantAction') }}
           </DkButton>
+          <DkIconButton icon="edit" :label="t('identity.common.edit')" @click.stop="openEditDialog(row)" />
           <DkIconButton icon="trash" :label="t('identity.common.delete')" @click.stop="promptDeleteCatalog(row)" />
         </div>
       </template>
     </DkDataTable>
 
-    <!-- User Grant & Revoke Cards -->
-    <div v-if="canWrite" class="dk-ops-grid">
-      <DkElevatedCard padding="lg">
-        <div class="dk-card-head">
-          <DkIcon name="sparkles" :size="18" />
-          <h2>{{ t('identity.decorations.grantTitle') }}</h2>
-        </div>
+    <!-- User Backpack & Grant Drawer -->
+    <DkDrawer
+      v-model:open="backpackDrawerOpen"
+      :title="t('identity.decorations.userBackpackTitle')"
+      :subtitle="t('identity.decorations.userBackpackDesc')"
+      width="lg"
+    >
+      <DkStack gap="md">
+        <AdminUserPicker v-model="backpackUid" :label="t('identity.rbac.pickUserLabel')" />
 
-        <div class="dk-dialog-form">
-          <DkField
-            v-model="grantForm.uid"
-            type="number"
-            :label="t('identity.users.colUid')"
-            :placeholder="t('identity.rbac.lookupUidPlaceholder')"
-            :required="true"
-          />
-          <DkSelect
-            v-if="catalogSelectOptions.length > 0"
-            v-model="grantForm.itemId"
-            :label="t('identity.decorations.selectItem')"
-            :placeholder="t('identity.decorations.selectItemPlaceholder')"
-            :options="catalogSelectOptions"
-          />
-          <DkField
-            v-model="grantForm.itemId"
-            :label="t('identity.decorations.colItemId')"
-            :required="true"
-            :maxlength="64"
-          />
-          <DkField
-            v-model="grantForm.expiresLocal"
-            type="datetime-local"
-            :label="t('identity.badges.expiresAtOptional')"
-            :supporting-text="t('identity.badges.expiresAtHint')"
-          />
-          <DkField
-            v-model="grantForm.source"
-            :label="t('identity.decorations.grantSource')"
-          />
-        </div>
+        <DkElevatedCard v-if="backpackUid" padding="md">
+          <DkStack gap="sm">
+            <DkText variant="body-strong">{{ t('identity.decorations.grantTitle') }}</DkText>
+            <DkSelect
+              v-model="grantItemId"
+              :label="t('identity.decorations.selectItem')"
+              :placeholder="t('identity.decorations.selectItemPlaceholder')"
+              :options="catalogSelectOptions"
+            />
+            <DkField
+              v-model="grantExpiresLocal"
+              type="datetime-local"
+              :label="t('identity.badges.expiresAtOptional')"
+              :supporting-text="t('identity.badges.expiresAtHint')"
+            />
+            <DkField v-model="grantSource" :label="t('identity.decorations.grantSource')" />
+            <div class="dk-card-footer">
+              <DkButton
+                variant="filled"
+                size="sm"
+                icon="sparkles"
+                :disabled="!grantItemId"
+                :loading="grantSubmitting"
+                @click="submitGrantToSelectedUser"
+              >
+                {{ t('identity.decorations.grantAction') }}
+              </DkButton>
+            </div>
+          </DkStack>
+        </DkElevatedCard>
 
-        <div v-if="lastGranted" class="dk-granted-preview">
-          <DkTonalRow>
-            <span>{{ lastGranted.name || lastGranted.itemId }}</span>
-            <DkBadge tone="success" size="sm">{{ t('identity.decorations.grantedBadge') }}</DkBadge>
-          </DkTonalRow>
-        </div>
+        <DkElevatedCard v-if="backpackUid && canReadUsers" padding="md">
+          <DkStack gap="sm">
+            <DkText variant="body-strong">{{ t('identity.compliance.inventoryTitle') }}</DkText>
+            <DkSkeleton v-if="userBackpackQ.isLoading.value" variant="queue" :lines="3" />
+            <DkEmptyState
+              v-else-if="(userBackpackQ.data.value?.items.length ?? 0) === 0"
+              icon="sparkles"
+              :title="t('identity.decorations.backpackEmpty')"
+            />
+            <DkStack v-else gap="xs">
+              <DkTonalRow v-for="item in userBackpackQ.data.value?.items ?? []" :key="item.itemId">
+                <DkStack direction="row" gap="sm" align="center">
+                  <DkMediaThumb v-if="item.assetKey" :src="item.assetKey" :alt="item.name || item.itemId" :width="36" :height="36" rounded="sm" />
+                  <DkStack gap="xs">
+                    <DkStack direction="row" gap="xs" align="center" wrap>
+                      <DkText variant="body-strong">{{ item.name || item.itemId }}</DkText>
+                      <DkBadge tone="neutral" size="sm">{{ t(`identity.decorations.slot_${item.slot}`) }}</DkBadge>
+                      <DkBadge v-if="equippedSet.has(item.itemId)" tone="success" size="sm">{{ t('identity.compliance.equippedBadge') }}</DkBadge>
+                      <DkBadge v-if="item.expired" tone="danger" size="sm">{{ t('identity.compliance.expiredBadge') }}</DkBadge>
+                    </DkStack>
+                    <DkText variant="caption" tone="muted">
+                      {{ item.source || 'admin_grant' }}
+                      <template v-if="item.expiresAt"> · {{ formatDateTime(item.expiresAt) }}</template>
+                    </DkText>
+                  </DkStack>
+                </DkStack>
+                <DkButton
+                  variant="text"
+                  size="sm"
+                  icon="trash"
+                  :loading="revokingItemId === item.itemId"
+                  @click="revokeFromSelectedUser(item.itemId)"
+                >
+                  {{ t('identity.decorations.revokeAction') }}
+                </DkButton>
+              </DkTonalRow>
+            </DkStack>
+          </DkStack>
+        </DkElevatedCard>
+      </DkStack>
+    </DkDrawer>
 
-        <div class="dk-card-footer">
-          <DkButton
-            variant="filled"
-            icon="sparkles"
-            :disabled="!grantForm.uid.trim() || !grantForm.itemId.trim()"
-            :loading="grantSubmitting"
-            @click="submitGrantUserDecoration"
-          >
-            {{ t('identity.decorations.grantAction') }}
-          </DkButton>
-        </div>
-      </DkElevatedCard>
-
-      <DkElevatedCard padding="lg">
-        <div class="dk-card-head">
-          <DkIcon name="trash" :size="18" />
-          <h2>{{ t('identity.decorations.revokeTitle') }}</h2>
-        </div>
-
-        <div class="dk-dialog-form">
-          <DkField
-            v-model="revokeForm.uid"
-            type="number"
-            :label="t('identity.users.colUid')"
-            :placeholder="t('identity.rbac.lookupUidPlaceholder')"
-            :required="true"
-          />
-          <DkSelect
-            v-if="catalogSelectOptions.length > 0"
-            v-model="revokeForm.itemId"
-            :label="t('identity.decorations.selectItem')"
-            :placeholder="t('identity.decorations.selectItemPlaceholder')"
-            :options="catalogSelectOptions"
-          />
-          <DkField
-            v-model="revokeForm.itemId"
-            :label="t('identity.decorations.colItemId')"
-            :required="true"
-            :maxlength="64"
-          />
-        </div>
-
-        <div class="dk-card-footer">
-          <DkButton
-            variant="danger"
-            icon="trash"
-            :disabled="!revokeForm.uid.trim() || !revokeForm.itemId.trim()"
-            @click="requestRevokeUserDecoration"
-          >
-            {{ t('identity.decorations.revokeAction') }}
-          </DkButton>
-        </div>
-      </DkElevatedCard>
-    </div>
-
-    <!-- Upsert Catalog Item Dialog -->
+    <!-- Upsert Catalog Item Dialog (with AdminAssetUploader) -->
     <DkDialog
       v-model:open="upsertOpen"
       :title="upsertEditing ? t('identity.decorations.editCatalogItem') : t('identity.decorations.newCatalogItem')"
@@ -488,10 +513,10 @@ async function confirmRevokeUserDecoration() {
           :label="t('identity.rbac.colDescription')"
           :maxlength="500"
         />
-        <DkField
+        <AdminAssetUploader
           v-model="upsertForm.assetKey"
+          purpose="commerce-asset"
           :label="t('identity.decorations.fieldAssetKey')"
-          :maxlength="512"
         />
         <DkField
           v-model="upsertForm.colorHex"
@@ -528,23 +553,10 @@ async function confirmRevokeUserDecoration() {
       :loading="deleteSubmitting"
       @confirm="confirmDeleteCatalog"
     />
-
-    <!-- Revoke User Decoration Danger Dialog -->
-    <DkConfirmDangerDialog
-      v-model:open="revokeDialogOpen"
-      :title="t('identity.decorations.revokeTitle')"
-      :impact-summary="t('identity.decorations.revokeImpact', { uid: revokeForm.uid, itemId: revokeForm.itemId })"
-      :require-reason="false"
-      :confirm-label="t('identity.decorations.revokeAction')"
-      :cancel-label="t('identity.common.cancel')"
-      :loading="revokeSubmitting"
-      @confirm="confirmRevokeUserDecoration"
-    />
   </DkWorkPage>
 </template>
 
 <style scoped>
-
 .dk-page-actions {
   display: flex;
   align-items: center;
@@ -559,18 +571,18 @@ async function confirmRevokeUserDecoration() {
   font-size: var(--dk-text-xs);
 }
 
-.dk-name-swatch {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-
 .dk-color-swatch {
+  display: inline-block;
   width: 14px;
   height: 14px;
   border-radius: 4px;
   flex-shrink: 0;
+}
+
+.dk-color-swatch--lg {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--dk-radius-sm);
 }
 
 .dk-name-col {
@@ -594,25 +606,6 @@ async function confirmRevokeUserDecoration() {
   gap: 6px;
 }
 
-.dk-ops-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.dk-card-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.dk-card-head h2 {
-  margin: 0;
-  font-size: var(--dk-text-md);
-  font-weight: var(--dk-weight-semibold);
-}
-
 .dk-dialog-form {
   display: flex;
   flex-direction: column;
@@ -626,19 +619,9 @@ async function confirmRevokeUserDecoration() {
   padding-top: 4px;
 }
 
-.dk-granted-preview {
-  margin-top: 12px;
-}
-
 .dk-card-footer {
-  margin-top: 16px;
+  margin-top: 8px;
   display: flex;
   justify-content: flex-end;
-}
-
-@media (max-width: 960px) {
-  .dk-ops-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

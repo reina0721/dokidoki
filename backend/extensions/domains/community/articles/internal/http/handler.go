@@ -192,8 +192,10 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/me/anthology-subscriptions", Handle: h.Guard.RequireSession(h.listMyAnthologySubscriptions)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/anthologies", Handle: h.Guard.Optional(h.listUserAnthologies)},
 
+		{Method: http.MethodGet, Path: "/api/v1/admin/articles", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminListArticles)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/articles/pending", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminListPending)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/articles/pending/{articleId}", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminGetPending)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/articles/{articleId}", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminGetArticle)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/articles/{articleId}/approve", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminApprove)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/articles/{articleId}/reject", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminReject)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/articles/{articleId}", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminDelete)},

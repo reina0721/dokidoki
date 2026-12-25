@@ -334,6 +334,146 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/videos/{videoRef}/playback:
+    get:
+      operationId: transcodeAdminGetPlayback
+      tags: [video, transcode, admin]
+      summary: Resolve moderator-accessible HLS/DASH playback manifest or raw media preview stream for any video status
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        - name: partId
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: Moderator playback manifest and fallback raw preview URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscodeAdminPlaybackEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/transcode/jobs:
+    get:
+      operationId: transcodeAdminListJobs
+      tags: [video, transcode, admin]
+      summary: List global transcode jobs across all videos filtered by status or videoUuid
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, queued, processing, ready, failed]
+            default: all
+        - name: videoUuid
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated global transcode jobs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscodeJobListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/videos/{videoUuid}/parts/{partId}/transcode:
+    post:
+      operationId: transcodeAdminTriggerJob
+      tags: [video, transcode, admin]
+      summary: Trigger or retry asynchronous transcode for any video part as moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        - name: partId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranscodeAdminTriggerRequest'
+      responses:
+        "201":
+          description: Transcode job queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscodeJobEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     TranscodeTriggerRequest:
@@ -653,3 +793,73 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/TranscodeSpritesData'
+
+    TranscodeAdminTriggerRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        sourceObjectKey:
+          type: string
+        codecs:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: string
+            enum: [h264, hevc, av1]
+        maxHeight:
+          type: integer
+          minimum: 360
+          maximum: 2160
+        preserveHdr:
+          type: boolean
+        normalizeLoudness:
+          type: boolean
+        emitAudioOnly:
+          type: boolean
+
+    TranscodeAdminPlaybackData:
+      type: object
+      required: [videoUuid, partId, hasRenditions, durationSeconds, audioTracks, renditions]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: string
+        hasRenditions:
+          type: boolean
+        hlsMasterUrl:
+          type: string
+        dashManifestUrl:
+          type: string
+        audioOnlyUrl:
+          type: string
+        fallbackPreviewUrl:
+          type: string
+        sourceLink:
+          type: string
+        durationSeconds:
+          type: number
+          format: double
+        audioTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscodeAudioTrackData'
+        renditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscodeRenditionData'
+        expiresAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TranscodeAdminPlaybackEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/TranscodeAdminPlaybackData'

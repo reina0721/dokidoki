@@ -174,6 +174,49 @@ func (s Service) ListExports(ctx context.Context, accountID string, skip, limit 
 	return s.Store.ListByAccount(ctx, accountID, skip, limit)
 }
 
+// CooldownStatus reports whether an account is currently blocked by the 24h export cooldown.
+func (s Service) CooldownStatus(ctx context.Context, accountID string) (bool, int64, error) {
+	if s.Store == nil {
+		return false, 0, api.ErrStoreUnavailable
+	}
+	now := clock.Now(s.Clock).UTC()
+	cutoff := now.Add(-ExportCooldown).UnixMilli()
+	blocking, found, err := s.Store.FindBlockingExport(ctx, accountID, cutoff)
+	if err != nil {
+		return false, 0, err
+	}
+	if !found {
+		return false, 0, nil
+	}
+	endsAt := time.UnixMilli(blocking.RequestedAt).Add(ExportCooldown).UnixMilli()
+	return true, endsAt, nil
+}
+
+// AdminResetCooldown clears the 24h export cooldown for targetAccountID on behalf of an administrator.
+func (s Service) AdminResetCooldown(ctx context.Context, actorAccountID, targetAccountID string) (int64, error) {
+	event := audit.Event{
+		Action:  audit.Define("dataexport.admin.cooldown.reset"),
+		Actor:   audit.UUID(actorAccountID),
+		Object:  audit.Ref("account", targetAccountID),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() {
+		_ = audit.Emit(ctx, s.Audit, event)
+	}()
+	if s.Store == nil {
+		event.Outcome = audit.Failed
+		return 0, api.ErrStoreUnavailable
+	}
+	cutoff := clock.Now(s.Clock).UTC().Add(-ExportCooldown).UnixMilli()
+	cleared, err := s.Store.ClearCooldown(ctx, targetAccountID, cutoff)
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return 0, err
+	}
+	event.Outcome = audit.Succeeded
+	return cleared, nil
+}
+
 // GetDownloadGrant verifies ownership and archive readiness/expiry, then issues a 5-minute presigned download URL.
 func (s Service) GetDownloadGrant(ctx context.Context, accountID, exportID string) (DownloadGrant, error) {
 	event := audit.Event{

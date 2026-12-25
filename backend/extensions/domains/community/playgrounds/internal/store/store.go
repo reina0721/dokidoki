@@ -424,6 +424,48 @@ func (s *PlaygroundsStore) GetRaffle(ctx context.Context, raffleID string) (api.
 	return doc.toAPI(), nil, true, nil
 }
 
+func (s *PlaygroundsStore) ListRaffles(ctx context.Context, status string, page, pageSize int) ([]api.FloorRaffle, map[string]api.FloorRaffleOutcome, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	filter := datastore.All()
+	if status != "" && status != "all" {
+		filter = datastore.Eq("status", status)
+	}
+	total, err := s.col(colFloorRaffles).Count(ctx, filter)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	var rows []floorRaffleDoc
+	if err := s.col(colFloorRaffles).Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("raffleId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &rows); err != nil {
+		return nil, nil, 0, err
+	}
+	out := make([]api.FloorRaffle, 0, len(rows))
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toAPI())
+		ids = append(ids, r.RaffleID)
+	}
+	outcomes := map[string]api.FloorRaffleOutcome{}
+	if len(ids) > 0 {
+		var resRows []floorRaffleResultDoc
+		if err := s.col(colFloorRaffleResults).Find(ctx, datastore.In("raffleId", ids), datastore.FindOptions{}, &resRows); err != nil {
+			return nil, nil, 0, err
+		}
+		for _, rr := range resRows {
+			outcomes[rr.RaffleID] = rr.toAPI()
+		}
+	}
+	return out, outcomes, total, nil
+}
+
 func (s *PlaygroundsStore) SaveRaffleOutcome(ctx context.Context, outcome api.FloorRaffleOutcome) (api.FloorRaffleOutcome, error) {
 	if outcome.RaffleID == "" {
 		return api.FloorRaffleOutcome{}, api.ErrInvalidInput
@@ -976,6 +1018,60 @@ func (s *PlaygroundsStore) GetTimeCapsule(ctx context.Context, capsuleID string)
 		return api.TimeCapsule{}, false, err
 	}
 	return doc.toAPI(), true, nil
+}
+
+func (s *PlaygroundsStore) ListAdminTimeCapsules(ctx context.Context, visibility, query string, page, pageSize int) ([]api.TimeCapsule, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	var conds []datastore.Filter
+	if visibility != "" && visibility != "all" {
+		conds = append(conds, datastore.Eq("visibility", visibility))
+	}
+	if q := strings.TrimSpace(query); q != "" {
+		conds = append(conds, datastore.Or(
+			datastore.Contains("title", q, true),
+			datastore.Contains("sealedSummary", q, true),
+		))
+	}
+	filter := datastore.All()
+	if len(conds) > 0 {
+		filter = datastore.And(conds...)
+	}
+	total, err := s.col(colTimeCapsules).Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	var rows []timeCapsuleDoc
+	if err := s.col(colTimeCapsules).Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("capsuleId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &rows); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.TimeCapsule, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toAPI())
+	}
+	return out, total, nil
+}
+
+func (s *PlaygroundsStore) AdminDeleteTimeCapsule(ctx context.Context, capsuleID string) error {
+	if strings.TrimSpace(capsuleID) == "" {
+		return api.ErrInvalidInput
+	}
+	deleted, err := s.col(colTimeCapsules).DeleteOne(ctx, datastore.Eq("capsuleId", capsuleID))
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
+		return api.ErrNotFound
+	}
+	return nil
 }
 
 // --- Data Portability & Account Cleanup ---

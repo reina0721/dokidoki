@@ -34,6 +34,14 @@ type roleLookup interface {
 	GetRole(ctx context.Context, roleID string) (api.RoleRecord, error)
 }
 
+type roleMetaUpdater interface {
+	UpdateRoleMeta(ctx context.Context, roleID, actorID, category, color, description string, now int64) (api.RoleRecord, error)
+}
+
+type roleHolderLister interface {
+	ListRoleUsers(ctx context.Context, roleID string, page, pageSize int) ([]api.RoleHolder, int64, error)
+}
+
 type Handler struct {
 	Repo       api.Repository
 	Guard      Guard
@@ -55,7 +63,9 @@ func (h *Handler) Register(routes transport.Routes) error {
 		{Method: http.MethodDelete, Path: "/api/v1/admin/rbac/permissions/{permissionId}", Permission: "admin.rbac.permissions.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.permissions.write", h.deletePermission)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/rbac/roles", Permission: "admin.rbac.roles.read", Handle: h.Guard.RequirePermission("admin.rbac.roles.read", h.listRoles)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/rbac/roles", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.roles.write", h.createRole)},
+		{Method: http.MethodPatch, Path: "/api/v1/admin/rbac/roles/{roleId}", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.roles.write", h.updateRole)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/rbac/roles/{roleId}", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.roles.write", h.deleteRole)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/rbac/roles/{roleId}/users", Permission: "admin.rbac.users.read", Handle: h.Guard.RequirePermission("admin.rbac.users.read", h.listRoleUsers)},
 		{Method: http.MethodPut, Path: "/api/v1/admin/rbac/roles/{roleId}/permissions", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.roles.write", h.setRolePermissions)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/users/{uid}/roles", Permission: "admin.rbac.users.read", Handle: h.Guard.RequirePermission("admin.rbac.users.read", h.getUserRoles)},
 		{Method: http.MethodPut, Path: "/api/v1/admin/users/{uid}/roles", Permission: "admin.rbac.users.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.users.write", h.setUserRoles)},
@@ -269,6 +279,91 @@ func (h *Handler) resolveRoleByID(ctx context.Context, roleID string) (api.RoleR
 		}
 	}
 	return api.RoleRecord{}, false, nil
+}
+
+func (h *Handler) updateRole(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	roleID := strings.TrimSpace(r.PathValue("roleId"))
+	if roleID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "rbac.invalid_input")
+		return
+	}
+	var in UpdateRoleRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	if in.Color != "" && !hexColorRe.MatchString(in.Color) {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "rbac.invalid_input")
+		return
+	}
+	updater, ok := h.Repo.(roleMetaUpdater)
+	if !ok {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "rbac.service_unavailable")
+		return
+	}
+	rec, err := updater.UpdateRoleMeta(r.Context(), roleID, p.AccountID, strings.TrimSpace(in.Category), in.Color, strings.TrimSpace(in.Description), clock.Now(h.Clock).UnixMilli())
+	event := audit.Event{Action: audit.Define("rbac.role.update"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("role", roleID), Outcome: audit.Succeeded}
+	switch {
+	case err == nil:
+		audit.Emit(r.Context(), h.Audit, event)
+		h.Responder.OK(w, r, toRoleData(rec))
+	case errors.Is(err, api.ErrAbsent):
+		event.Outcome = audit.Denied
+		audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "rbac.role_not_found")
+	default:
+		event.Outcome = audit.WriteFailure(err)
+		audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "rbac.service_unavailable")
+	}
+}
+
+func (h *Handler) listRoleUsers(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	roleID := strings.TrimSpace(r.PathValue("roleId"))
+	if roleID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "rbac.invalid_input")
+		return
+	}
+	pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "rbac.invalid_pagination", errs...)
+		return
+	}
+	lister, ok := h.Repo.(roleHolderLister)
+	if !ok {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "rbac.service_unavailable")
+		return
+	}
+	rows, total, err := lister.ListRoleUsers(r.Context(), roleID, pg.Page, pg.PageSize)
+	if errors.Is(err, api.ErrAbsent) {
+		h.writeErr(w, r, http.StatusNotFound, "rbac.role_not_found")
+		return
+	}
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "rbac.service_unavailable")
+		return
+	}
+	out := make([]RoleHolderData, 0, len(rows))
+	for _, row := range rows {
+		roles := row.Roles
+		if roles == nil {
+			roles = []string{}
+		}
+		item := RoleHolderData{
+			AccountID: row.AccountID,
+			UID:       row.UID,
+			Email:     row.Email,
+			Roles:     roles,
+		}
+		if row.CreatedAt > 0 {
+			item.CreatedAt = formatMillis(row.CreatedAt)
+		}
+		out = append(out, item)
+	}
+	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
+		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
+	}})
 }
 
 func (h *Handler) deleteRole(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -501,6 +596,7 @@ func toRoleData(r api.RoleRecord) RoleData {
 		Color:       r.Color,
 		Description: r.Description,
 		Permissions: perms,
+		HolderCount: r.HolderCount,
 		CreatedAt:   formatMillis(r.CreatedAt),
 		UpdatedAt:   formatMillis(r.EditedAt),
 	}

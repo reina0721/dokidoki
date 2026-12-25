@@ -36,6 +36,15 @@ type InvitationPage struct {
 	Total int64
 }
 
+type AdminListQuery struct {
+	Status      string
+	CreatorUID  int64
+	AssigneeUID int64
+	Query       string
+	Page        int
+	PageSize    int
+}
+
 // Neutral 12-character grouped code format (no legacy KIRA- branding).
 var format = regexp.MustCompile("^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$")
 

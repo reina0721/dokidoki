@@ -244,6 +244,9 @@
             "GET /api/v1/answers/{answerId}/revisions",
             "PUT /api/v1/answers/{answerId}/vote",
             "DELETE /api/v1/answers/{answerId}/vote",
+            "GET /api/v1/admin/qa/questions",
+            "DELETE /api/v1/admin/qa/questions/{questionId}",
+            "DELETE /api/v1/admin/qa/answers/{answerId}",
             "PUT /api/v1/admin/answers/{answerId}/collapse",
             "DELETE /api/v1/admin/answers/{answerId}/collapse"
           ],

@@ -35,6 +35,7 @@ import {
   useRevokeUserCapabilityRestrictionMutation,
   useSetUserCapabilityRestrictionMutation,
   useUserCapabilityRestrictionsQuery,
+  useUserGovernanceQuery,
 } from '../composables/useModerationApi.ts'
 
 const props = withDefaults(
@@ -79,6 +80,10 @@ const punitiveGuardReason = computed<string | null>(() => {
 })
 
 const includeExpired = ref(false)
+const governanceQ = useUserGovernanceQuery(
+  () => props.uid,
+  () => props.accountId,
+)
 const restrictionsQ = useUserCapabilityRestrictionsQuery(
   () => props.uid,
   includeExpired,
@@ -87,6 +92,13 @@ const restrictionsQ = useUserCapabilityRestrictionsQuery(
 const setRestrictionMut = useSetUserCapabilityRestrictionMutation()
 const revokeRestrictionMut = useRevokeUserCapabilityRestrictionMutation()
 const adjustCreditMut = useAdjustUserCreditScoreMutation()
+
+function standingTone(standing?: string): 'success' | 'info' | 'warning' | 'danger' {
+  if (standing === 'excellent') return 'success'
+  if (standing === 'good') return 'info'
+  if (standing === 'warning') return 'warning'
+  return 'danger'
+}
 
 const restrictionForm = reactive({
   capability: 'comment',
@@ -240,6 +252,49 @@ async function submitCreditAdjust() {
     >
       {{ punitiveGuardReason }}
     </DkBanner>
+
+    <!-- Live Credit Score & Governance Standing Summary -->
+    <DkElevatedCard :padding="compact ? 'sm' : 'md'" tone="low">
+      <DkStack gap="sm">
+        <DkStack direction="row" gap="sm" align="center" justify="between" wrap>
+          <DkStack direction="row" gap="sm" align="center">
+            <DkIcon name="award" :size="16" class="dk-ug-icon" />
+            <DkText as="h3" variant="card-title">{{ t('moderation.userGov.creditStandingTitle') }}</DkText>
+            <DkBadge tone="primary" size="sm">uid:{{ uid }}</DkBadge>
+          </DkStack>
+          <DkButton
+            variant="tonal"
+            size="sm"
+            icon="refresh"
+            :loading="governanceQ.isFetching.value"
+            @click="governanceQ.refetch()"
+          >
+            {{ t('moderation.common.refresh') }}
+          </DkButton>
+        </DkStack>
+
+        <DkSkeleton v-if="governanceQ.isPending.value && !governanceQ.data.value" variant="queue" :lines="1" />
+        <DkStack v-else-if="governanceQ.data.value" direction="row" gap="lg" align="center" wrap>
+          <DkStack direction="row" gap="xs" align="baseline">
+            <DkText variant="section-title" tone="primary" tabular>
+              {{ governanceQ.data.value.creditScore.score }}
+            </DkText>
+            <DkText variant="caption" tone="muted" tabular>
+              / {{ governanceQ.data.value.creditScore.maxScore }}
+            </DkText>
+          </DkStack>
+          <DkBadge :tone="standingTone(governanceQ.data.value.creditScore.standing)" size="sm">
+            {{ t(`moderation.userGov.standing_${governanceQ.data.value.creditScore.standing}`) }}
+          </DkBadge>
+          <DkText variant="caption" tone="muted" tabular>
+            {{ t('moderation.userGov.activeRestrictionsSummary', { count: governanceQ.data.value.creditScore.activeRestrictionsCount }) }}
+          </DkText>
+          <DkText variant="caption" tone="muted" tabular>
+            {{ t('moderation.userGov.penaltiesSummary', { count: governanceQ.data.value.penalties.length }) }}
+          </DkText>
+        </DkStack>
+      </DkStack>
+    </DkElevatedCard>
 
     <!-- Active & Historical Capability Restrictions -->
     <DkElevatedCard :padding="compact ? 'sm' : 'md'" :tone="compact ? 'low' : 'surface'" class="dk-ug-restrictions-card">
@@ -443,6 +498,59 @@ async function submitCreditAdjust() {
               {{ lastCreditResult.ledger.ledgerId }} ({{ lastCreditResult.ledger.delta > 0 ? `+${lastCreditResult.ledger.delta}` : lastCreditResult.ledger.delta }})
             </DkText>
           </DkBanner>
+        </DkStack>
+      </DkElevatedCard>
+    </DkGrid>
+
+    <!-- Credit Ledger & Penalty History -->
+    <DkGrid v-if="governanceQ.data.value" :cols="compact ? 1 : 2" gap="lg">
+      <DkElevatedCard :padding="compact ? 'sm' : 'md'" tone="low">
+        <DkStack gap="sm">
+          <DkText as="h3" variant="card-title">{{ t('moderation.userGov.creditLedgerTitle') }}</DkText>
+          <DkText v-if="governanceQ.data.value.creditLedger.length === 0" variant="caption" tone="muted">
+            {{ t('moderation.userGov.noLedgerEntries') }}
+          </DkText>
+          <DkStack v-else gap="xs">
+            <DkTonalRow v-for="entry in governanceQ.data.value.creditLedger.slice(0, 12)" :key="entry.ledgerId">
+              <DkStack gap="xs">
+                <DkStack direction="row" gap="xs" align="center" wrap>
+                  <DkBadge :tone="entry.delta >= 0 ? 'success' : 'danger'" size="sm">
+                    {{ entry.delta > 0 ? `+${entry.delta}` : entry.delta }}
+                  </DkBadge>
+                  <DkText variant="caption" tone="muted" tabular>→ {{ entry.balanceAfter }}</DkText>
+                  <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(entry.createdAt) }}</DkText>
+                </DkStack>
+                <DkText variant="body">{{ entry.reason }}</DkText>
+              </DkStack>
+            </DkTonalRow>
+          </DkStack>
+        </DkStack>
+      </DkElevatedCard>
+
+      <DkElevatedCard :padding="compact ? 'sm' : 'md'" tone="low">
+        <DkStack gap="sm">
+          <DkText as="h3" variant="card-title">{{ t('moderation.userGov.penaltyHistoryTitle') }}</DkText>
+          <DkText v-if="governanceQ.data.value.penalties.length === 0" variant="caption" tone="muted">
+            {{ t('moderation.userGov.noPenalties') }}
+          </DkText>
+          <DkStack v-else gap="xs">
+            <DkTonalRow v-for="pen in governanceQ.data.value.penalties.slice(0, 12)" :key="pen.penaltyId">
+              <DkStack gap="xs">
+                <DkStack direction="row" gap="xs" align="center" wrap>
+                  <DkBadge :tone="pen.status === 'active' ? 'danger' : pen.status === 'overturned' ? 'success' : 'neutral'" size="sm">
+                    {{ t(`moderation.userGov.penaltyStatus_${pen.status}`) }}
+                  </DkBadge>
+                  <DkBadge v-if="pen.capability" tone="warning" size="sm">
+                    {{ t(`moderation.capabilities.${pen.capability}`) }}
+                  </DkBadge>
+                  <DkText v-if="pen.creditDelta" variant="caption" tone="muted" tabular>{{ pen.creditDelta }}</DkText>
+                  <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(pen.createdAt) }}</DkText>
+                </DkStack>
+                <DkText variant="body">{{ pen.reason }}</DkText>
+                <DkText v-if="pen.violationClause" variant="caption" tone="muted">{{ pen.violationClause }}</DkText>
+              </DkStack>
+            </DkTonalRow>
+          </DkStack>
         </DkStack>
       </DkElevatedCard>
     </DkGrid>

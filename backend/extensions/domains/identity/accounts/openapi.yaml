@@ -463,6 +463,38 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/users/{uid}/restriction:
+    get:
+      operationId: accountsAdminGetUserRestriction
+      tags: [identity, admin]
+      summary: Read authoritative restriction and lifecycle status for a user account
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Current account restriction and lifecycle status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAccessStatusEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
       operationId: accountsSetUserRestriction
       tags: [identity, admin]
@@ -658,6 +690,32 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/auth/entrance-quiz:
+    get:
+      operationId: accountsGetAdminEntranceQuizBank
+      tags: [identity, admin]
+      summary: Fetch the full entrance quiz question bank including correct answers and inactive questions
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Full entrance quiz question bank
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsAdminEntranceQuizData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
       operationId: accountsUpdateEntranceQuizBank
       tags: [identity, admin]
@@ -930,6 +988,231 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountsMemorialEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users:
+    post:
+      operationId: accountsAdminCreateUser
+      tags: [identity, admin]
+      summary: Provision a new user account directly on behalf of an elevated administrator (High-Sec Bearer required)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsAdminCreateUserRequest'
+      responses:
+        "201":
+          description: Account and profile provisioned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAdminCreatedUserEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/password-reset:
+    post:
+      operationId: accountsAdminResetUserPassword
+      tags: [identity, admin]
+      summary: Force-reset a user's password and revoke all active sessions and PATs (High-Sec Bearer required)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsAdminResetPasswordRequest'
+      responses:
+        "200":
+          description: Password rotated and all active sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAdminPasswordResetEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/sessions:
+    get:
+      operationId: accountsAdminListUserSessions
+      tags: [identity, admin]
+      summary: List all active interactive device sessions for a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Active sessions list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AccountsActiveSessionData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: accountsAdminRevokeAllUserSessions
+      tags: [identity, admin]
+      summary: Force-revoke all active sessions and refresh token families for a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: All active sessions revoked
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/sessions/{sessionId}:
+    delete:
+      operationId: accountsAdminRevokeUserSession
+      tags: [identity, admin]
+      summary: Force-revoke one specific active device session for a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Target session revoked
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/deactivation:
+    delete:
+      operationId: accountsAdminCancelUserDeactivation
+      tags: [identity, admin]
+      summary: Cancel an in-progress cooling-off deactivation on behalf of an administrator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Deactivation cancelled and account restored to active state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAdminCancelDeactivationEnvelope'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -1680,3 +1963,180 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/AccountsSetupStatusData'
+
+    AccountsAdminCreateUserRequest:
+      type: object
+      required: [email, username, password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        nickname:
+          type: string
+        password:
+          type: string
+          minLength: 8
+          maxLength: 1024
+        roles:
+          type: array
+          items:
+            type: string
+
+    AccountsAdminCreatedUserData:
+      type: object
+      required: [accountId, uid, email, username, roles, createdAt]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+        nickname:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    AccountsAdminCreatedUserEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsAdminCreatedUserData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsAccessStatusData:
+      type: object
+      required: [accountId, uid, roles, restrictionState, lifecycleState]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+        roles:
+          type: array
+          items:
+            type: string
+        restrictionState:
+          type: string
+          enum: [active, muted, banned]
+        mutedUntil:
+          type: string
+          format: date-time
+        bannedUntil:
+          type: string
+          format: date-time
+        restrictionReason:
+          type: string
+        restrictedAt:
+          type: string
+          format: date-time
+        lifecycleState:
+          type: string
+          enum: [active, deactivating, memorialized, anonymized]
+        deactivationRequestedAt:
+          type: string
+          format: date-time
+        scheduledDeletionAt:
+          type: string
+          format: date-time
+        memorializedAt:
+          type: string
+          format: date-time
+        memorialReason:
+          type: string
+        memorialCommentPolicy:
+          type: string
+          enum: [open, followers_only, closed]
+
+    AccountsAccessStatusEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsAccessStatusData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsAdminResetPasswordRequest:
+      type: object
+      required: [newPassword]
+      additionalProperties: false
+      properties:
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 1024
+        reason:
+          type: string
+          maxLength: 300
+
+    AccountsAdminPasswordResetData:
+      type: object
+      required: [accountId, uid, reset, sessionsRevoked]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        reset:
+          type: boolean
+        sessionsRevoked:
+          type: boolean
+
+    AccountsAdminPasswordResetEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsAdminPasswordResetData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsAdminCancelDeactivationData:
+      type: object
+      required: [accountId, uid, lifecycleState, cancelled]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        lifecycleState:
+          type: string
+          enum: [active]
+        cancelled:
+          type: boolean
+
+    AccountsAdminCancelDeactivationEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsAdminCancelDeactivationData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'

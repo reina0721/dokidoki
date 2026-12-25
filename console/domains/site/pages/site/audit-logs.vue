@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { HighSecSessionBanner, useHighSec } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminUserPicker, reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkActorBadge,
@@ -48,7 +48,15 @@ const { state: tableState, hasActiveFilters, reset: resetFilters } = useUrlTable
     from: '',
     to: '',
     id: '',
+    correlationId: '',
   },
+})
+
+const actorPickerUid = ref<number | null>(null)
+watch(actorPickerUid, (uid) => {
+  if (uid && uid > 0) {
+    tableState.filters.actor = String(uid)
+  }
 })
 
 // Keep highlighted deep-link ?id= synced from entityRoutes resolution
@@ -72,77 +80,66 @@ watch(
     tableState.filters.from,
     tableState.filters.to,
     tableState.filters.id,
+    tableState.filters.correlationId,
   ],
   () => {
     tableState.page = 1
   },
 )
 
-const isDeepLinkIdActive = computed(() => tableState.filters.id.trim().length > 0)
-
 const auditQ = useQuery({
   queryKey: [
     'site',
     'audit-logs',
     () => highSec.elevated.value,
-    () => (isDeepLinkIdActive.value ? 1 : tableState.page),
-    () => (isDeepLinkIdActive.value ? 500 : tableState.pageSize),
+    () => tableState.page,
+    () => tableState.pageSize,
     () => tableState.filters.action,
     () => tableState.filters.actor,
     () => tableState.filters.object,
     () => tableState.filters.outcome,
     () => tableState.filters.from,
     () => tableState.filters.to,
+    () => tableState.filters.id,
+    () => tableState.filters.correlationId,
   ],
   enabled: () => highSec.elevated.value,
   placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listAuditLogs(
       {
+        id: tableState.filters.id.trim() || undefined,
+        correlationId: tableState.filters.correlationId.trim() || undefined,
         action: tableState.filters.action.trim() || undefined,
         actor: tableState.filters.actor.trim() || undefined,
         object: tableState.filters.object.trim() || undefined,
         outcome: tableState.filters.outcome || undefined,
         from: tableState.filters.from ? new Date(tableState.filters.from).toISOString() : undefined,
         to: tableState.filters.to ? new Date(tableState.filters.to).toISOString() : undefined,
-        page: isDeepLinkIdActive.value ? 1 : tableState.page,
-        pageSize: isDeepLinkIdActive.value ? 500 : tableState.pageSize,
+        page: tableState.page,
+        pageSize: tableState.pageSize,
       },
       signal,
     ),
 })
 
-const allMatchedIdRows = computed<readonly AuditQueryFactRecord[]>(() => {
-  const all = auditQ.data.value?.items ?? []
-  const idFilter = tableState.filters.id.trim()
-  if (!idFilter) return all
-  return all.filter(r => r.id === idFilter || r.correlationId === idFilter)
-})
+const rows = computed<readonly AuditQueryFactRecord[]>(() => auditQ.data.value?.items ?? [])
 
-const rows = computed<readonly AuditQueryFactRecord[]>(() => {
-  if (!isDeepLinkIdActive.value) return auditQ.data.value?.items ?? []
-  const start = (tableState.page - 1) * tableState.pageSize
-  return allMatchedIdRows.value.slice(start, start + tableState.pageSize)
-})
-
-const tablePageMeta = computed(() => {
-  if (!auditQ.data.value) return null
-  if (isDeepLinkIdActive.value) {
-    const total = allMatchedIdRows.value.length
-    return {
-      page: tableState.page,
-      pageSize: tableState.pageSize,
-      total,
-      hasMore: tableState.page * tableState.pageSize < total,
+const tablePageMeta = computed(() =>
+  auditQ.data.value
+    ? {
+      page: auditQ.data.value.page,
+      pageSize: auditQ.data.value.pageSize,
+      total: auditQ.data.value.total,
+      hasMore: auditQ.data.value.hasMore,
     }
-  }
-  return {
-    page: auditQ.data.value.page,
-    pageSize: auditQ.data.value.pageSize,
-    total: auditQ.data.value.total,
-    hasMore: auditQ.data.value.hasMore,
-  }
-})
+    : null,
+)
+
+function filterByCorrelation(cid: string) {
+  if (!cid) return
+  tableState.filters.correlationId = cid
+}
 
 const outcomeOptions = computed<DkSelectOption[]>(() => [
   { label: t('site.audit.outcomeAll'), value: '' },
@@ -180,11 +177,13 @@ const detailItems = computed<DkKeyValueItem[]>(() => {
   return [
     { key: 'id', label: 'ID', value: rec.id, mono: true },
     { key: 'correlationId', label: t('site.audit.colCorrelation'), value: rec.correlationId, mono: true },
+    { key: 'domain', label: t('site.audit.colDomain'), value: rec.domain || '—', mono: true },
     { key: 'action', label: t('site.audit.colAction'), value: rec.action, mono: true },
+    { key: 'summary', label: t('site.audit.colSummary'), value: rec.summary || '—' },
     { key: 'outcome', label: t('site.audit.colOutcome'), value: rec.outcome },
     { key: 'occurredAt', label: t('site.audit.colOccurredAt'), value: formatDateTime(rec.occurredAt), tabular: true },
-    { key: 'actor', label: t('site.audit.colActor'), value: rec.actor, mono: true },
-    { key: 'object', label: t('site.audit.colObject'), value: rec.object, mono: true },
+    { key: 'actor', label: t('site.audit.colActor'), value: `${rec.actorKind ? `[${rec.actorKind}] ` : ''}${rec.actor}`, mono: true },
+    { key: 'object', label: t('site.audit.colObject'), value: `${rec.objectKind ? `[${rec.objectKind}] ` : ''}${rec.object}`, mono: true },
   ]
 })
 
@@ -214,20 +213,14 @@ const formatOptions: readonly DkSelectOption[] = [
   { label: 'RFC 4180 CSV (text/csv)', value: 'csv' },
 ]
 
-let exportRevision = 0
-watch(highSec.elevated, elevated => {
-  if (elevated) return
-  exportRevision++
+watch(highSec.explicitLockCount, () => {
   detailDrawerOpen.value = false
   selectedRecord.value = null
-  exportDialogOpen.value = false
   lastVerifiedExport.value = null
-  exportForm.reason = ''
   queryClient.removeQueries({ queryKey: ['site', 'audit-logs'] })
-}, { flush: 'sync' })
+})
 
 async function runVerifiedExport() {
-  const revision = exportRevision
   exporting.value = true
   try {
     const maxRec = Number.parseInt(exportForm.maxRecords, 10)
@@ -243,8 +236,7 @@ async function runVerifiedExport() {
       reason: exportForm.reason.trim() || undefined,
     })
 
-    if (!highSec.elevated.value || revision !== exportRevision) return
-    // Trigger verified blob download
+    // Trigger verified blob download (even if High-Sec stepped up in-place during request replay)
     const url = URL.createObjectURL(result.blob)
     const anchor = document.createElement('a')
     anchor.href = url
@@ -359,12 +351,21 @@ async function copyText(text: string) {
         <DkField
           v-model="tableState.filters.actor"
           :label="t('site.audit.filterActor')"
-          placeholder="uid:10001"
+          placeholder="10001 / hash"
+        />
+        <AdminUserPicker
+          v-model="actorPickerUid"
+          :label="t('site.audit.quickActorPicker')"
         />
         <DkField
           v-model="tableState.filters.object"
           :label="t('site.audit.filterObject')"
           placeholder="uuid:..."
+        />
+        <DkField
+          v-model="tableState.filters.correlationId"
+          :label="t('site.audit.colCorrelation')"
+          placeholder="req-..."
         />
         <DkSelect
           v-model="tableState.filters.outcome"
@@ -427,7 +428,13 @@ async function copyText(text: string) {
         <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.occurredAt) }}</DkText>
       </template>
       <template #cell-action="{ row }">
-        <DkText as="code" variant="mono" truncate>{{ row.action }}</DkText>
+        <DkStack gap="xs">
+          <DkStack direction="row" align="center" gap="xs">
+            <DkBadge v-if="row.domain" tone="neutral" size="sm">{{ te(null, row.domain) }}</DkBadge>
+            <DkText as="code" variant="mono" truncate>{{ row.action }}</DkText>
+          </DkStack>
+          <DkText v-if="row.summary" variant="caption" tone="muted" truncate>{{ row.summary }}</DkText>
+        </DkStack>
       </template>
       <template #cell-outcome="{ row }">
         <DkBadge :tone="outcomeTone(row.outcome)" size="sm">{{ te(null, row.outcome) }}</DkBadge>
@@ -444,7 +451,15 @@ async function copyText(text: string) {
         <DkText as="code" variant="mono" truncate>{{ row.object }}</DkText>
       </template>
       <template #cell-correlationId="{ row }">
-        <DkText as="code" variant="mono" truncate>{{ row.correlationId }}</DkText>
+        <DkButton
+          v-if="row.correlationId"
+          variant="text"
+          size="sm"
+          @click.stop="filterByCorrelation(row.correlationId)"
+        >
+          <DkText as="code" variant="mono" truncate>{{ row.correlationId }}</DkText>
+        </DkButton>
+        <DkText v-else variant="caption" tone="muted">—</DkText>
       </template>
     </DkDataTable>
 

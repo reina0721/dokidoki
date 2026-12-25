@@ -49,6 +49,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/me/coins/history", Handle: h.Guard.RequireSession(h.listMyCoins)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/likes", Handle: h.Guard.Optional(h.listUserLikes)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/coins", Handle: h.Guard.Optional(h.listUserCoins)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/users/{uid}/coins/wallet", Permission: "admin.users.read", Handle: h.Guard.RequirePermission("admin.users.read", h.adminGetWallet)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/coins/grant", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminGrantCoins)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
@@ -545,6 +546,36 @@ func (h Handlers) listUserCoins(w http.ResponseWriter, r *http.Request, viewer *
 		Total:    total,
 		HasMore:  int64(pg.Page*pg.PageSize) < total,
 	}})
+}
+
+func (h Handlers) adminGetWallet(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	uid, err := strconv.ParseInt(r.PathValue("uid"), 10, 64)
+	if err != nil || uid <= 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "reactions.invalid_uid")
+		return
+	}
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "reactions.service_unavailable")
+		return
+	}
+	wallet, err := h.Store.GetWalletByUID(r.Context(), uid, clock.Now(h.Clock).UnixMilli())
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	h.Responder.OK(w, r, CoinWalletData{
+		AccountID:              wallet.AccountID,
+		UID:                    wallet.UID,
+		Balance:                wallet.Balance,
+		TotalEarned:            wallet.TotalEarned,
+		TotalSpent:             wallet.TotalSpent,
+		CreatorExp:             wallet.CreatorExp,
+		CreatorRevenueWeight:   wallet.CreatorRevenueWeight,
+		LastDailyGrantDate:     wallet.LastDailyGrantDate,
+		DailyGrantClaimedToday: wallet.DailyGrantClaimedToday,
+		UpdatedAt:              wallet.UpdatedAt,
+	})
 }
 
 func (h Handlers) adminGrantCoins(w http.ResponseWriter, r *http.Request, p access.Principal) {

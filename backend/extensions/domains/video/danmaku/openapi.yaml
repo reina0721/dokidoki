@@ -773,6 +773,124 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/danmaku:
+    get:
+      operationId: danmakuAdminList
+      tags: [video, danmaku, admin]
+      summary: Search and patrol global danmaku across all videos including sender authorUid
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: videoRef
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: partId
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+        - name: authorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: pool
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [standard, advanced_script, subtitle_protected]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated global danmaku patrol stream with authorUid
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DanmakuAdminItem'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/danmaku/batch-delete:
+    post:
+      operationId: danmakuAdminBatchDelete
+      tags: [video, danmaku, admin]
+      summary: Batch delete up to 100 danmaku across any videos as moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DanmakuAdminBatchDeleteRequest'
+      responses:
+        "200":
+          description: Batch danmaku deletion summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuStudioBatchActionResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     DanmakuScript:
@@ -1121,6 +1239,68 @@ components:
           format: int64
         notFoundIds:
           type: array
+          items:
+            type: string
+            format: uuid
+    DanmakuAdminItem:
+      type: object
+      required: [danmakuId, partId, authorUid, timeSeconds, text, color, mode, fontSize, pool, upvoteCount]
+      properties:
+        danmakuId:
+          type: string
+          format: uuid
+        videoUuid:
+          type: string
+          format: uuid
+        videoId:
+          type: integer
+          format: int64
+        partId:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        authorUid:
+          type: integer
+          format: int64
+        timeSeconds:
+          type: number
+          format: double
+        text:
+          type: string
+        color:
+          type: string
+        mode:
+          type: string
+          enum: [scroll, top, bottom]
+        fontSize:
+          type: string
+          enum: [small, medium, large]
+        enableRainbow:
+          type: boolean
+        pool:
+          type: string
+          enum: [standard, advanced_script, subtitle_protected]
+        script:
+          $ref: '#/components/schemas/DanmakuScript'
+        upvoteCount:
+          type: integer
+          format: int64
+        highWeight:
+          type: boolean
+        dayKey:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    DanmakuAdminBatchDeleteRequest:
+      type: object
+      required: [danmakuIds]
+      additionalProperties: false
+      properties:
+        danmakuIds:
+          type: array
+          minItems: 1
+          maxItems: 100
           items:
             type: string
             format: uuid

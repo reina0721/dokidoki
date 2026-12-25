@@ -293,6 +293,7 @@ type Store interface {
 	TipCoins(ctx context.Context, in TipCoinsInput) (TipCoinsResult, error)
 	Triple(ctx context.Context, in TripleInput) (TripleResult, error)
 	GetWallet(ctx context.Context, accountID string, uid int64, now int64) (CoinWallet, error)
+	GetWalletByUID(ctx context.Context, targetUID int64, now int64) (CoinWallet, error)
 	ClaimDailyGrant(ctx context.Context, accountID string, uid int64, now int64) (DailyGrantResult, error)
 	AdminGrantCoins(ctx context.Context, in AdminGrantInput) (AdminGrantResult, error)
 	ListMyLikes(ctx context.Context, q SelfHistoryQuery) ([]LikedWorkItem, int64, error)

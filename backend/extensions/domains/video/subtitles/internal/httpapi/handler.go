@@ -45,6 +45,7 @@ type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	CheckCompliance(w http.ResponseWriter, r *http.Request, principal *access.Principal, contentRating string, youthApproved bool) (access.ComplianceDecision, bool)
 }
 
@@ -94,6 +95,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/approve", Handle: h.Guard.RequireActiveSession(h.approveSubmission)},
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/reject", Handle: h.Guard.RequireActiveSession(h.rejectSubmission)},
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/parts/{partId}/asr-subtitles", Handle: h.Guard.RequireActiveSession(h.triggerASR)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/subtitles", Permission: permModerateSubtitles, Handle: h.Guard.RequirePermission(permModerateSubtitles, h.adminListSubtitles)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "subtitles"

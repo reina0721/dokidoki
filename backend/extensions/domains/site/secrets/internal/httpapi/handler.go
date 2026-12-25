@@ -11,12 +11,35 @@ import (
 )
 
 type Guard interface {
+	RequirePermission(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireBearerOnly(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type secretPayload struct {
 	Resource string                     `json:"resource"`
 	Values   map[string]json.RawMessage `json:"values"`
+}
+
+type inventoryPayload struct {
+	Configured bool                  `json:"configured"`
+	Driver     string                `json:"driver"`
+	Region     string                `json:"region,omitempty"`
+	Items      []read.InventoryEntry `json:"items"`
+}
+
+// InventoryHandler returns safe metadata of all registered logical secret resources without plaintext.
+func InventoryHandler(svc read.Service, guard Guard, resp transport.Responder) http.HandlerFunc {
+	return guard.RequirePermission("admin.secrets.read", func(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+		inv := svc.Inventory(r.Context())
+		transport.ReportResult(r.Context(), transport.Succeeded)
+		w.Header().Set("Cache-Control", "no-store")
+		resp.OK(w, r, inventoryPayload{
+			Configured: inv.Configured,
+			Driver:     inv.Driver,
+			Region:     inv.Region,
+			Items:      inv.Items,
+		})
+	})
 }
 
 func Handler(svc read.Service, guard Guard, resp transport.Responder) http.HandlerFunc {

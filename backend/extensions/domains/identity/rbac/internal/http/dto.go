@@ -25,6 +25,12 @@ type CreateRoleRequest struct {
 	Description string `json:"description,omitempty"`
 }
 
+type UpdateRoleRequest struct {
+	Category    string `json:"category,omitempty"`
+	Color       string `json:"color,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
 type SetRolePermissionsRequest struct {
 	Permissions []string `json:"permissions"`
 }
@@ -51,8 +57,17 @@ type RoleData struct {
 	Color       string   `json:"color,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Permissions []string `json:"permissions"`
+	HolderCount int64    `json:"holderCount"`
 	CreatedAt   string   `json:"createdAt"`
 	UpdatedAt   string   `json:"updatedAt"`
+}
+
+type RoleHolderData struct {
+	AccountID string   `json:"accountId"`
+	UID       int64    `json:"uid"`
+	Email     string   `json:"email,omitempty"`
+	Roles     []string `json:"roles"`
+	CreatedAt string   `json:"createdAt,omitempty"`
 }
 
 type UserRolesData struct {

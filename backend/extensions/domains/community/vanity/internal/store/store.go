@@ -148,6 +148,22 @@ func (s *VanityStore) DeleteHandle(ctx context.Context, accountID string) (strin
 	return prev.NormalizedHandle, true, nil
 }
 
+func (s *VanityStore) AdminReleaseHandle(ctx context.Context, normalized string) (api.HandleRecord, bool, error) {
+	norm := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(normalized), "@"))
+	if norm == "" {
+		return api.HandleRecord{}, false, nil
+	}
+	var prev handleDoc
+	err := s.col(colHandles).FindOneAndDelete(ctx, datastore.Eq("normalizedHandle", norm), datastore.FindOneOptions{}, &prev)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.HandleRecord{}, false, nil
+	}
+	if err != nil {
+		return api.HandleRecord{}, false, err
+	}
+	return prev.toAPI(), true, nil
+}
+
 func (s *VanityStore) UpdateHandleUID(ctx context.Context, accountID string, newUID int64, now int64) (string, error) {
 	if accountID == "" || newUID <= 0 {
 		return "", nil
@@ -437,6 +453,94 @@ func (s *VanityStore) ListUserVouchers(ctx context.Context, accountID string) ([
 		out = append(out, row.toAPI())
 	}
 	return out, nil
+}
+
+func (s *VanityStore) ListAdminVouchers(ctx context.Context, filter api.VoucherFilter) ([]api.Voucher, int64, error) {
+	_ = s.reclaimExpiredReservations(ctx, 0)
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	var conds []datastore.Filter
+	if filter.Status != "" && filter.Status != "all" {
+		conds = append(conds, datastore.Eq("status", filter.Status))
+	}
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		conds = append(conds, datastore.Or(
+			datastore.Contains("voucherCode", q, true),
+			datastore.Contains("note", q, true),
+			datastore.Contains("ownerAccountId", q, true),
+		))
+	}
+	qFilter := datastore.All()
+	if len(conds) > 0 {
+		qFilter = datastore.And(conds...)
+	}
+	total, err := s.col(colVouchers).Count(ctx, qFilter)
+	if err != nil {
+		return nil, 0, err
+	}
+	var rows []voucherDoc
+	if err := s.col(colVouchers).Find(ctx, qFilter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("voucherId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &rows); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.Voucher, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.toAPI())
+	}
+	return out, total, nil
+}
+
+func (s *VanityStore) RevokeVoucher(ctx context.Context, codeOrID string, now int64) (api.Voucher, error) {
+	raw := strings.TrimSpace(codeOrID)
+	if raw == "" {
+		return api.Voucher{}, api.ErrInvalidInput
+	}
+	now = s.nowMillis(now)
+	_ = s.reclaimExpiredReservations(ctx, now)
+	upper := strings.ToUpper(raw)
+	var cur voucherDoc
+	err := s.col(colVouchers).FindOne(ctx, datastore.Or(
+		datastore.Eq("voucherCode", upper),
+		datastore.Eq("voucherId", raw),
+	), datastore.FindOneOptions{}, &cur)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.Voucher{}, api.ErrVoucherNotFound
+	}
+	if err != nil {
+		return api.Voucher{}, err
+	}
+	switch cur.Status {
+	case api.VoucherStatusRedeemed, voucherStatusRedeeming, api.VoucherStatusReserved:
+		return api.Voucher{}, api.ErrVoucherAlreadyRedeemed
+	case api.VoucherStatusRevoked:
+		return api.Voucher{}, api.ErrVoucherRevoked
+	}
+	var updated voucherDoc
+	err = s.col(colVouchers).FindOneAndUpdate(ctx,
+		datastore.And(
+			datastore.Eq("voucherId", cur.VoucherID),
+			datastore.Eq("status", api.VoucherStatusActive),
+		),
+		datastore.NewMutation().Set("status", api.VoucherStatusRevoked).Unset("reservedUntil"),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.Voucher{}, api.ErrConflict
+	}
+	if err != nil {
+		return api.Voucher{}, err
+	}
+	return updated.toAPI(), nil
 }
 
 func (s *VanityStore) IssueVoucher(ctx context.Context, in api.IssueVoucherInput) (api.Voucher, error) {

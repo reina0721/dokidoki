@@ -162,6 +162,7 @@ function onValueChange(encoded: unknown) {
         <SelectContent
           class="dk-select-menu"
           position="popper"
+          :body-lock="false"
           :side-offset="6"
           :collision-padding="8"
           :aria-label="ariaLabel || label || placeholder || undefined"

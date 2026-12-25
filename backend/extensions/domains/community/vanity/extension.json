@@ -197,7 +197,10 @@
             "DELETE /api/v1/admin/vanity/vault/{entryId}",
             "GET /api/v1/admin/vanity/skip-rules",
             "PUT /api/v1/admin/vanity/skip-rules",
-            "POST /api/v1/admin/vanity/vouchers"
+            "GET /api/v1/admin/vanity/vouchers",
+            "POST /api/v1/admin/vanity/vouchers",
+            "POST /api/v1/admin/vanity/vouchers/{code}/revoke",
+            "DELETE /api/v1/admin/vanity/handles/{handle}"
           ],
           "to": "in.Routes"
         }

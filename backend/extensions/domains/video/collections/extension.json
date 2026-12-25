@@ -130,7 +130,9 @@
             "PUT /api/v1/video-collections/{collectionId}/subscription",
             "DELETE /api/v1/video-collections/{collectionId}/subscription",
             "GET /api/v1/me/video-collection-subscriptions",
-            "GET /api/v1/users/{uid}/video-collections"
+            "GET /api/v1/users/{uid}/video-collections",
+            "GET /api/v1/admin/video-collections",
+            "DELETE /api/v1/admin/video-collections/{collectionId}"
           ],
           "to": "in.Routes"
         }

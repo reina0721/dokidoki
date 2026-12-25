@@ -27,6 +27,18 @@ export type PendingVideosQuery = {
   pageSize?: number
 }
 
+export type AdminVideosQuery = {
+  status?: 'all' | VideoStatus | ''
+  visibility?: 'all' | VideoVisibility | ''
+  format?: VideoFormat | ''
+  ageRating?: VideoAgeRating | ''
+  partition?: string
+  authorUid?: number
+  q?: string
+  page?: number
+  pageSize?: number
+}
+
 export type PublishedVideosQuery = {
   partition?: string
   subPartition?: string
@@ -42,6 +54,25 @@ export type PublishedVideosQuery = {
 
 export type ApproveVideoRequest = ApiSchemas['VideosApproveRequest']
 export type RejectVideoRequest = ApiSchemas['VideosRejectRequest']
+export type AdminUpdateVideoRequest = ApiSchemas['VideosAdminUpdateRequest']
+export type AdminBatchModerateVideosRequest = ApiSchemas['VideosAdminBatchModerateRequest']
+export type AdminBatchModerateVideosResult = ApiSchemas['VideosAdminBatchModerateResult']
+
+// ---------------------------------------------------------------------------
+// 1b. Transcode & Admin Playback (OpenAPI schema derivations)
+// ---------------------------------------------------------------------------
+
+export type AdminPlaybackData = ApiSchemas['TranscodeAdminPlaybackData']
+export type TranscodeJobItem = ApiSchemas['TranscodeJobData']
+export type TranscodeJobStatus = TranscodeJobItem['status']
+export type AdminTriggerTranscodeRequest = ApiSchemas['TranscodeAdminTriggerRequest']
+
+export type AdminTranscodeJobsQuery = {
+  status?: 'all' | TranscodeJobStatus | ''
+  videoUuid?: string
+  page?: number
+  pageSize?: number
+}
 
 // ---------------------------------------------------------------------------
 // 2. Comments (OpenAPI schema derivations)
@@ -51,6 +82,8 @@ export type CommentAuthor = ApiSchemas['CommentsAuthor']
 export type CommentReplyTo = ApiSchemas['CommentsReplyTo']
 export type CommentItem = ApiSchemas['CommentsItem']
 export type CommentThread = ApiSchemas['CommentsThread']
+export type AdminBatchDeleteCommentsRequest = ApiSchemas['CommentsAdminBatchDeleteRequest']
+export type AdminBatchDeleteCommentsResult = ApiSchemas['CommentsAdminBatchDeleteResult']
 
 export type ListVideoCommentsQuery = {
   page?: number
@@ -61,11 +94,22 @@ export type ListVideoCommentsQuery = {
   previewReplies?: number
 }
 
+export type AdminCommentsQuery = {
+  targetType?: string
+  targetRef?: string
+  authorUid?: number
+  q?: string
+  status?: 'all' | 'active' | 'tombstoned' | ''
+  page?: number
+  pageSize?: number
+}
+
 // ---------------------------------------------------------------------------
 // 3. Danmaku (OpenAPI schema derivations)
 // ---------------------------------------------------------------------------
 
 export type DanmakuItem = ApiSchemas['DanmakuItem']
+export type AdminDanmakuItem = ApiSchemas['DanmakuAdminItem']
 export type DanmakuMode = DanmakuItem['mode']
 export type DanmakuFontSize = DanmakuItem['fontSize']
 export type DanmakuPool = DanmakuItem['pool']
@@ -78,8 +122,54 @@ export type ListVideoDanmakuQuery = {
   limit?: number
 }
 
+export type AdminDanmakuQuery = {
+  videoRef?: string
+  partId?: number
+  authorUid?: number
+  q?: string
+  pool?: DanmakuPool | ''
+  page?: number
+  pageSize?: number
+}
+
+export type AdminBatchDeleteDanmakuRequest = ApiSchemas['DanmakuAdminBatchDeleteRequest']
+export type AdminBatchDeleteDanmakuResult = ApiSchemas['DanmakuStudioBatchActionResult']
 export type DanmakuMigratePartsRequest = ApiSchemas['DanmakuMigratePartsRequest']
 export type DanmakuMigratePartsResult = ApiSchemas['DanmakuMigratePartsResult']
+
+// ---------------------------------------------------------------------------
+// 3b. Collections, Subtitles & Public Favorites Patrol
+// ---------------------------------------------------------------------------
+
+export type VideoCollectionItem = ApiSchemas['VideoCollectionsCollectionData']
+export type SubtitleTrackItem = ApiSchemas['SubtitlesTrackData']
+export type FavoriteFolderItem = ApiSchemas['FavoritesFolderData']
+export type AdminUpdateFavoriteRequest = ApiSchemas['FavoritesAdminUpdateFolderRequest']
+
+export type AdminCollectionsQuery = {
+  visibility?: 'all' | 'public' | 'private' | ''
+  ownerUid?: number
+  q?: string
+  page?: number
+  pageSize?: number
+}
+
+export type AdminSubtitlesQuery = {
+  videoRef?: string
+  lang?: string
+  source?: 'creator' | 'crowd' | 'asr' | ''
+  q?: string
+  page?: number
+  pageSize?: number
+}
+
+export type AdminFavoritesQuery = {
+  visibility?: 'all' | 'public' | 'private' | ''
+  ownerUid?: number
+  q?: string
+  page?: number
+  pageSize?: number
+}
 
 // ---------------------------------------------------------------------------
 // 4. Tags (OpenAPI schema derivations)
@@ -89,6 +179,10 @@ export type TagLocalizedName = ApiSchemas['TagsLocalizedName']
 export type TagItem = ApiSchemas['TagsItem']
 export type TagRelationSummary = ApiSchemas['TagsRelationSummary']
 export type TagWikiDetail = ApiSchemas['TagsWikiDetail']
+export type TagWikiRevision = ApiSchemas['TagsWikiRevision']
+export type TagCreateRequest = ApiSchemas['TagsCreateRequest']
+export type TagUpdateRequest = ApiSchemas['TagsUpdateRequest']
+export type TagUpdateWikiRequest = ApiSchemas['TagsUpdateWikiRequest']
 export type TagMergeRequest = ApiSchemas['TagsMergeRequest']
 export type TagMergeResult = ApiSchemas['TagsMergeResult']
 export type TagLockRequest = ApiSchemas['TagsLockRequest']
@@ -124,16 +218,34 @@ export const TAG_WORK_KINDS = [
 ] as const
 
 export const VIDEO_ADMIN_ENDPOINTS = [
-  // Videos (4)
+  // Videos (8)
   'GET /api/v1/admin/videos/pending',
+  'GET /api/v1/admin/videos',
+  'GET /api/v1/admin/videos/{videoRef}',
+  'PATCH /api/v1/admin/videos/{videoUuid}',
+  'POST /api/v1/admin/videos/batch-moderate',
   'POST /api/v1/admin/videos/{videoUuid}/approve',
   'POST /api/v1/admin/videos/{videoUuid}/reject',
   'DELETE /api/v1/admin/videos/{videoUuid}',
-  // Comments (1)
+  // Transcode & Playback (3)
+  'GET /api/v1/admin/videos/{videoRef}/playback',
+  'GET /api/v1/admin/transcode/jobs',
+  'POST /api/v1/admin/videos/{videoUuid}/parts/{partId}/transcode',
+  // Comments (3)
+  'GET /api/v1/admin/comments',
+  'POST /api/v1/admin/comments/batch-delete',
   'DELETE /api/v1/admin/comments/{commentId}',
-  // Danmaku (2)
+  // Danmaku (4)
+  'GET /api/v1/admin/danmaku',
+  'POST /api/v1/admin/danmaku/batch-delete',
   'DELETE /api/v1/admin/danmaku/{danmakuId}',
   'POST /api/v1/admin/danmaku/migrate-parts',
+  // Collections, Subtitles & Favorites (5)
+  'GET /api/v1/admin/video-collections',
+  'DELETE /api/v1/admin/video-collections/{collectionId}',
+  'GET /api/v1/admin/subtitles',
+  'GET /api/v1/admin/favorites',
+  'PATCH /api/v1/admin/favorites/{favoriteId}',
   // Tags (9)
   'POST /api/v1/admin/tags/{tagId}/merge',
   'DELETE /api/v1/admin/tags/{tagId}/merge',
@@ -205,6 +317,53 @@ export function createVideoApi(client: DokiDokiClient) {
       })
     },
 
+    listAdminVideos(
+      query: AdminVideosQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<VideoItem>> {
+      return client.requestList<VideoItem>('/api/v1/admin/videos', {
+        query: {
+          status: query.status && query.status !== 'all' ? query.status : undefined,
+          visibility: query.visibility && query.visibility !== 'all' ? query.visibility : undefined,
+          format: query.format || undefined,
+          ageRating: query.ageRating || undefined,
+          partition: query.partition?.trim() || undefined,
+          authorUid: query.authorUid,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    getAdminVideoDetail(videoRef: string, signal?: AbortSignal): Promise<VideoItem> {
+      return client.requestData<VideoItem>(
+        `/api/v1/admin/videos/${encodeURIComponent(videoRef.trim())}`,
+        { signal },
+      )
+    },
+
+    updateAdminVideo(videoUuid: string, body: AdminUpdateVideoRequest): Promise<VideoItem> {
+      return client.requestData<VideoItem>(
+        `/api/v1/admin/videos/${encodeURIComponent(videoUuid.trim())}`,
+        {
+          method: 'PATCH',
+          body,
+        },
+      )
+    },
+
+    batchModerateVideos(body: AdminBatchModerateVideosRequest): Promise<AdminBatchModerateVideosResult> {
+      return client.requestData<AdminBatchModerateVideosResult>(
+        '/api/v1/admin/videos/batch-moderate',
+        {
+          method: 'POST',
+          body,
+        },
+      )
+    },
+
     async pendingVideoCount(signal?: AbortSignal): Promise<number | null> {
       const response = await client.request<VideoItem[]>('/api/v1/admin/videos/pending', {
         query: { page: 1, pageSize: 1 },
@@ -250,6 +409,49 @@ export function createVideoApi(client: DokiDokiClient) {
       )
     },
 
+    getAdminVideoPlayback(
+      videoRef: string,
+      partId?: string | number,
+      signal?: AbortSignal,
+    ): Promise<AdminPlaybackData> {
+      return client.requestData<AdminPlaybackData>(
+        `/api/v1/admin/videos/${encodeURIComponent(videoRef.trim())}/playback`,
+        {
+          query: partId !== undefined && String(partId).trim() !== '' ? { partId: String(partId).trim() } : undefined,
+          signal,
+        },
+      )
+    },
+
+    listAdminTranscodeJobs(
+      query: AdminTranscodeJobsQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<TranscodeJobItem>> {
+      return client.requestList<TranscodeJobItem>('/api/v1/admin/transcode/jobs', {
+        query: {
+          status: query.status && query.status !== 'all' ? query.status : undefined,
+          videoUuid: query.videoUuid?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    retryPartTranscode(
+      videoUuid: string,
+      partId: string | number,
+      body?: AdminTriggerTranscodeRequest,
+    ): Promise<TranscodeJobItem> {
+      return client.requestData<TranscodeJobItem>(
+        `/api/v1/admin/videos/${encodeURIComponent(videoUuid.trim())}/parts/${encodeURIComponent(String(partId).trim())}/transcode`,
+        {
+          method: 'POST',
+          body: body && Object.keys(body).length > 0 ? body : undefined,
+        },
+      )
+    },
+
     listPublishedVideos(
       query: PublishedVideosQuery = {},
       signal?: AbortSignal,
@@ -276,6 +478,31 @@ export function createVideoApi(client: DokiDokiClient) {
         `/api/v1/videos/${encodeURIComponent(videoRef.trim())}`,
         { signal },
       )
+    },
+
+    listAdminComments(
+      query: AdminCommentsQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<CommentItem>> {
+      return client.requestList<CommentItem>('/api/v1/admin/comments', {
+        query: {
+          targetType: query.targetType?.trim() || undefined,
+          targetRef: query.targetRef?.trim() || undefined,
+          authorUid: query.authorUid,
+          q: query.q?.trim() || undefined,
+          status: query.status && query.status !== 'all' ? query.status : undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    batchDeleteComments(body: AdminBatchDeleteCommentsRequest): Promise<AdminBatchDeleteCommentsResult> {
+      return client.requestData<AdminBatchDeleteCommentsResult>('/api/v1/admin/comments/batch-delete', {
+        method: 'POST',
+        body,
+      })
     },
 
     async deleteComment(commentId: string): Promise<void> {
@@ -330,6 +557,31 @@ export function createVideoApi(client: DokiDokiClient) {
           signal,
         },
       )
+    },
+
+    listAdminDanmaku(
+      query: AdminDanmakuQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<AdminDanmakuItem>> {
+      return client.requestList<AdminDanmakuItem>('/api/v1/admin/danmaku', {
+        query: {
+          videoRef: query.videoRef?.trim() || undefined,
+          partId: query.partId,
+          authorUid: query.authorUid,
+          q: query.q?.trim() || undefined,
+          pool: query.pool || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    batchDeleteDanmaku(body: AdminBatchDeleteDanmakuRequest): Promise<AdminBatchDeleteDanmakuResult> {
+      return client.requestData<AdminBatchDeleteDanmakuResult>('/api/v1/admin/danmaku/batch-delete', {
+        method: 'POST',
+        body,
+      })
     },
 
     async deleteDanmaku(danmakuId: string): Promise<void> {
@@ -392,6 +644,79 @@ export function createVideoApi(client: DokiDokiClient) {
       )
     },
 
+    listAdminCollections(
+      query: AdminCollectionsQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<VideoCollectionItem>> {
+      return client.requestList<VideoCollectionItem>('/api/v1/admin/video-collections', {
+        query: {
+          visibility: query.visibility && query.visibility !== 'all' ? query.visibility : undefined,
+          ownerUid: query.ownerUid,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    async deleteAdminCollection(collectionId: string): Promise<void> {
+      await client.request<void>(
+        `/api/v1/admin/video-collections/${encodeURIComponent(collectionId.trim())}`,
+        { method: 'DELETE' },
+      )
+    },
+
+    listAdminSubtitles(
+      query: AdminSubtitlesQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SubtitleTrackItem>> {
+      return client.requestList<SubtitleTrackItem>('/api/v1/admin/subtitles', {
+        query: {
+          videoRef: query.videoRef?.trim() || undefined,
+          lang: query.lang?.trim() || undefined,
+          source: query.source || undefined,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    async deleteSubtitleTrack(videoRef: string, subtitleId: string): Promise<void> {
+      await client.request<void>(
+        `/api/v1/videos/${encodeURIComponent(videoRef.trim())}/subtitles/${encodeURIComponent(subtitleId.trim())}`,
+        { method: 'DELETE' },
+      )
+    },
+
+    listAdminFavorites(
+      query: AdminFavoritesQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<FavoriteFolderItem>> {
+      return client.requestList<FavoriteFolderItem>('/api/v1/admin/favorites', {
+        query: {
+          visibility: query.visibility && query.visibility !== 'all' ? query.visibility : undefined,
+          ownerUid: query.ownerUid,
+          q: query.q?.trim() || undefined,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
+    },
+
+    updateAdminFavorite(
+      favoriteId: number,
+      body: AdminUpdateFavoriteRequest,
+    ): Promise<FavoriteFolderItem> {
+      return client.requestData<FavoriteFolderItem>(`/api/v1/admin/favorites/${favoriteId}`, {
+        method: 'PATCH',
+        body,
+      })
+    },
+
     searchTags(
       query: SearchTagsQuery = {},
       signal?: AbortSignal,
@@ -407,12 +732,47 @@ export function createVideoApi(client: DokiDokiClient) {
       })
     },
 
+    createTag(body: TagCreateRequest): Promise<TagItem> {
+      return client.requestData<TagItem>('/api/v1/tags', {
+        method: 'POST',
+        body,
+      })
+    },
+
+    updateTag(tagId: number, body: TagUpdateRequest): Promise<TagItem> {
+      return client.requestData<TagItem>(`/api/v1/tags/${tagId}`, {
+        method: 'PATCH',
+        body,
+      })
+    },
+
     getTagById(tagId: number, signal?: AbortSignal): Promise<TagItem> {
       return client.requestData<TagItem>(`/api/v1/tags/${tagId}`, { signal })
     },
 
     getTagWiki(tagId: number, signal?: AbortSignal): Promise<TagWikiDetail> {
       return client.requestData<TagWikiDetail>(`/api/v1/tags/${tagId}/wiki`, { signal })
+    },
+
+    updateTagWiki(tagId: number, body: TagUpdateWikiRequest): Promise<TagWikiDetail> {
+      return client.requestData<TagWikiDetail>(`/api/v1/tags/${tagId}/wiki`, {
+        method: 'PATCH',
+        body,
+      })
+    },
+
+    listTagWikiRevisions(
+      tagId: number,
+      query: { page?: number; pageSize?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<TagWikiRevision>> {
+      return client.requestList<TagWikiRevision>(`/api/v1/tags/${tagId}/wiki/revisions`, {
+        query: {
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      })
     },
 
     listTagWorks(

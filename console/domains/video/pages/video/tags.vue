@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import {
+  AdminAssetUploader,
+  AdminWorkPicker,
+  reportApiErrorToast,
+  useUrlTableState,
+  type PickedAdminWork,
+} from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkWorkPage,
@@ -9,6 +15,7 @@ import {
   DkButton,
   DkIconButton,
   DkConfirmDangerDialog,
+  DkDialog,
   DkQueryError,
   DkElevatedCard,
   DkEmptyState,
@@ -17,6 +24,7 @@ import {
   DkGrid,
   DkIcon,
   DkMasterDetailLayout,
+  DkMediaThumb,
   DkQueueItem,
   DkRefreshVeil,
   DkSection,
@@ -26,24 +34,26 @@ import {
   DkSkeletonKeyValue,
   DkStack,
   DkStageTransition,
+  DkTabs,
   DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
+  type DkTabItem,
 } from '~/ui'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  isValidWorkKind,
-  TAG_WORK_KINDS,
   type TagFeaturedWorkInput,
   type TagItem,
+  type TagLocalizedName,
   type TagMergeResult,
 } from '../../api/videoApi.ts'
 import {
   useTagFeaturedWorksQuery,
   useTagsSearchPagedQuery,
   useTagWikiQuery,
+  useTagWikiRevisionsQuery,
   useVideoApi,
 } from '../../composables/useVideoQueries.ts'
 
@@ -53,6 +63,9 @@ interface DraftFeaturedWork {
   order: number
   title?: string
 }
+
+const LOCALE_CODES = ['en', 'zh-Hans', 'zh-Hant', 'ja', 'ko'] as const
+type LocaleCode = (typeof LOCALE_CODES)[number]
 
 const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
@@ -77,7 +90,6 @@ function parsePositiveId(raw: unknown): number | null {
   return Number.isSafeInteger(num) && num > 0 ? num : null
 }
 
-const directTagIdJumpInput = ref('')
 const lastMergeResult = ref<TagMergeResult | null>(null)
 const selectedTagId = ref<number | null>(parsePositiveId(urlState.state.filters.tagId))
 
@@ -118,6 +130,8 @@ watch(
 
 const tagWikiQuery = useTagWikiQuery(selectedTagId)
 const tagFeaturedWorksQuery = useTagFeaturedWorksQuery(selectedTagId)
+const showRevisions = ref(false)
+const tagWikiRevisionsQuery = useTagWikiRevisionsQuery(selectedTagId, showRevisions)
 
 const directTagItemFallback = ref<TagItem | null>(null)
 const activeTagWiki = computed(() => tagWikiQuery.data.value ?? null)
@@ -134,32 +148,196 @@ function selectTag(tagId: number) {
   lastMergeResult.value = null
 }
 
-async function jumpToTagById() {
-  const id = parsePositiveId(directTagIdJumpInput.value)
-  if (id === null) {
-    toast.warning(t('video.tags.invalidTagId'))
-    return
-  }
-  try {
-    const fetched = await api.getTagById(id)
-    selectTag(fetched.tagId)
-    directTagItemFallback.value = fetched
-    directTagIdJumpInput.value = ''
-  } catch (err) {
-    reportApiErrorToast(err, t('video.tags.lookupFailed'))
-  }
-}
-
 async function refreshSelectedTag() {
   await Promise.all([
     tagsSearchQuery.refetch(),
     tagWikiQuery.refetch(),
     tagFeaturedWorksQuery.refetch(),
+    showRevisions.value ? tagWikiRevisionsQuery.refetch() : Promise.resolve(),
   ])
 }
 
 // ---------------------------------------------------------------------------
-// 1. Lock / Unlock Tag (PUT & DELETE /api/v1/admin/tags/{tagId}/lock)
+// 0. Create Tag & Edit Localized Names/Aliases Dialogs
+// ---------------------------------------------------------------------------
+function makeEmptyLocaleMap(): Record<LocaleCode, { primaryName: string; aliases: string }> {
+  return {
+    en: { primaryName: '', aliases: '' },
+    'zh-Hans': { primaryName: '', aliases: '' },
+    'zh-Hant': { primaryName: '', aliases: '' },
+    ja: { primaryName: '', aliases: '' },
+    ko: { primaryName: '', aliases: '' },
+  }
+}
+
+const localeOptions = computed<DkSelectOption[]>(() =>
+  LOCALE_CODES.map(code => ({ value: code, label: code })),
+)
+
+const createTagOpen = ref(false)
+const creatingTag = ref(false)
+const createForm = reactive({
+  defaultLocale: 'zh-Hans' as LocaleCode,
+  entries: makeEmptyLocaleMap(),
+})
+
+function openCreateTagDialog() {
+  createForm.defaultLocale = 'zh-Hans'
+  Object.assign(createForm.entries, makeEmptyLocaleMap())
+  createTagOpen.value = true
+}
+
+function buildLocalizedNamesPayload(
+  entries: Record<LocaleCode, { primaryName: string; aliases: string }>,
+): TagLocalizedName[] {
+  const out: TagLocalizedName[] = []
+  for (const loc of LOCALE_CODES) {
+    const primary = entries[loc].primaryName.trim()
+    if (!primary) continue
+    const aliases = entries[loc].aliases
+      .split(/[,，\n]/)
+      .map(s => s.trim())
+      .filter(Boolean)
+    out.push({
+      locale: loc,
+      primaryName: primary,
+      ...(aliases.length > 0 ? { aliases } : {}),
+    })
+  }
+  return out
+}
+
+async function submitCreateTag() {
+  const names = buildLocalizedNamesPayload(createForm.entries)
+  if (names.length === 0) {
+    toast.warning(t('video.tags.atLeastOneLocale'))
+    return
+  }
+  creatingTag.value = true
+  try {
+    const created = await api.createTag({
+      defaultLocale: createForm.defaultLocale,
+      names,
+    })
+    createTagOpen.value = false
+    toast.success(t('video.tags.createSuccess', { id: created.tagId, name: created.displayName }))
+    await tagsSearchQuery.refetch()
+    selectTag(created.tagId)
+  } catch (err) {
+    reportApiErrorToast(err, t('video.tags.createFailed'))
+  } finally {
+    creatingTag.value = false
+  }
+}
+
+const editNamesOpen = ref(false)
+const savingNames = ref(false)
+const editNamesForm = reactive({
+  defaultLocale: 'en' as LocaleCode,
+  entries: makeEmptyLocaleMap(),
+})
+
+function openEditNamesDialog() {
+  const src = activeTagWiki.value ?? directTagItemFallback.value
+  if (!src) return
+  const fresh = makeEmptyLocaleMap()
+  for (const item of src.names ?? []) {
+    if (item.locale in fresh) {
+      const code = item.locale as LocaleCode
+      fresh[code] = {
+        primaryName: item.primaryName,
+        aliases: (item.aliases ?? []).join(', '),
+      }
+    }
+  }
+  editNamesForm.defaultLocale = (LOCALE_CODES.includes(src.defaultLocale as LocaleCode)
+    ? src.defaultLocale
+    : 'en') as LocaleCode
+  Object.assign(editNamesForm.entries, fresh)
+  editNamesOpen.value = true
+}
+
+async function submitEditNames() {
+  const id = selectedTagId.value
+  if (!id || savingNames.value) return
+  const names = buildLocalizedNamesPayload(editNamesForm.entries)
+  if (names.length === 0) {
+    toast.warning(t('video.tags.atLeastOneLocale'))
+    return
+  }
+  savingNames.value = true
+  try {
+    await api.updateTag(id, {
+      defaultLocale: editNamesForm.defaultLocale,
+      names,
+    })
+    editNamesOpen.value = false
+    toast.success(t('video.tags.namesUpdated'))
+    await refreshSelectedTag()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.tags.namesUpdateFailed'))
+  } finally {
+    savingNames.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 0b. Multilingual Tag Wiki Editor & Revisions
+// ---------------------------------------------------------------------------
+const wikiLocaleTab = ref<LocaleCode>('zh-Hans')
+const wikiLocaleTabs = computed<DkTabItem[]>(() =>
+  LOCALE_CODES.map(code => ({ id: code, label: code })),
+)
+const wikiForm = reactive({
+  summaries: { en: '', 'zh-Hans': '', 'zh-Hant': '', ja: '', ko: '' } as Record<LocaleCode, string>,
+  descriptions: { en: '', 'zh-Hans': '', 'zh-Hant': '', ja: '', ko: '' } as Record<LocaleCode, string>,
+  coverKey: '',
+  editComment: '',
+})
+const savingWiki = ref(false)
+
+watch(
+  activeTagWiki,
+  (wiki) => {
+    for (const loc of LOCALE_CODES) {
+      wikiForm.summaries[loc] = wiki?.wikiSummaries?.[loc] ?? ''
+      wikiForm.descriptions[loc] = wiki?.wikiDescriptions?.[loc] ?? ''
+    }
+    wikiForm.coverKey = wiki?.coverKey ?? ''
+    wikiForm.editComment = ''
+  },
+  { immediate: true },
+)
+
+async function handleSaveWiki() {
+  const id = selectedTagId.value
+  if (!id || savingWiki.value) return
+  savingWiki.value = true
+  try {
+    const wikiSummary: Record<string, string> = {}
+    const wikiDescription: Record<string, string> = {}
+    for (const loc of LOCALE_CODES) {
+      if (wikiForm.summaries[loc].trim()) wikiSummary[loc] = wikiForm.summaries[loc].trim()
+      if (wikiForm.descriptions[loc].trim()) wikiDescription[loc] = wikiForm.descriptions[loc].trim()
+    }
+    await api.updateTagWiki(id, {
+      wikiSummary,
+      wikiDescription,
+      coverKey: wikiForm.coverKey.trim(),
+      editComment: wikiForm.editComment.trim() || undefined,
+    })
+    wikiForm.editComment = ''
+    toast.success(t('video.tags.wikiSaved'))
+    await refreshSelectedTag()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.tags.wikiSaveFailed'))
+  } finally {
+    savingWiki.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 1. Lock / Unlock Tag
 // ---------------------------------------------------------------------------
 const lockReasonInput = ref('')
 const lockBusy = ref(false)
@@ -201,16 +379,31 @@ async function handleUnlockTag() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Synonym Merge / Unmerge (POST & DELETE /api/v1/admin/tags/{tagId}/merge)
+// 2. Synonym Merge / Unmerge (with searchable Tag Picker)
 // ---------------------------------------------------------------------------
-const mergeTargetIdInput = ref('')
+const mergeSearchInput = ref('')
+const pickedMergeTarget = ref<TagItem | null>(null)
+const mergeSearchQ = useTagsSearchPagedQuery({
+  query: () => (parsePositiveId(mergeSearchInput.value) === null ? mergeSearchInput.value : ''),
+  ids: () => {
+    const n = parsePositiveId(mergeSearchInput.value)
+    return n !== null ? String(n) : ''
+  },
+  page: 1,
+  pageSize: 6,
+  enabled: () => Boolean(mergeSearchInput.value.trim()) && !pickedMergeTarget.value,
+})
+const mergeCandidates = computed(() =>
+  (mergeSearchQ.data.value?.items ?? []).filter(item => item.tagId !== selectedTagId.value),
+)
+
 const mergeBusy = ref(false)
 const mergeOpen = ref(false)
 const mergeRequest = ref<{ source: number; target: number } | null>(null)
 
 function requestMerge() {
   const source = selectedTagId.value
-  const target = parsePositiveId(mergeTargetIdInput.value)
+  const target = pickedMergeTarget.value?.tagId ?? parsePositiveId(mergeSearchInput.value)
   if (!source || !canModerateTags.value || mergeBusy.value) return
   if (!target || source === target) {
     toast.warning(t('video.tags.invalidMergeTarget'))
@@ -228,7 +421,8 @@ async function handleMergeTag() {
     const res = await api.mergeTag(id, { targetTagId: targetId })
     mergeOpen.value = false
     lastMergeResult.value = selectedTagId.value === id ? res : null
-    mergeTargetIdInput.value = ''
+    mergeSearchInput.value = ''
+    pickedMergeTarget.value = null
     toast.success(t('video.tags.mergeSuccess', { source: res.sourceTagId, target: res.canonicalTagId }))
     await refreshSelectedTag()
   } catch (err) {
@@ -255,15 +449,29 @@ async function handleUnmergeTag(targetId?: number) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Parent Hierarchy DAG Editor (PUT & DELETE /api/v1/admin/tags/{tagId}/parents/{parentTagId})
+// 3. Parent Hierarchy DAG Editor (with searchable Tag Picker)
 // ---------------------------------------------------------------------------
-const parentTagIdInput = ref('')
+const parentSearchInput = ref('')
+const pickedParentTag = ref<TagItem | null>(null)
+const parentSearchQ = useTagsSearchPagedQuery({
+  query: () => (parsePositiveId(parentSearchInput.value) === null ? parentSearchInput.value : ''),
+  ids: () => {
+    const n = parsePositiveId(parentSearchInput.value)
+    return n !== null ? String(n) : ''
+  },
+  page: 1,
+  pageSize: 6,
+  enabled: () => Boolean(parentSearchInput.value.trim()) && !pickedParentTag.value,
+})
+const parentCandidates = computed(() =>
+  (parentSearchQ.data.value?.items ?? []).filter(item => item.tagId !== selectedTagId.value),
+)
 const parentBusy = ref(false)
 
 async function handleAddParent() {
   const id = selectedTagId.value
   if (!id || !canModerateTags.value) return
-  const parentId = parsePositiveId(parentTagIdInput.value)
+  const parentId = pickedParentTag.value?.tagId ?? parsePositiveId(parentSearchInput.value)
   if (parentId === null || parentId === id) {
     toast.warning(t('video.tags.invalidParentId'))
     return
@@ -271,7 +479,8 @@ async function handleAddParent() {
   parentBusy.value = true
   try {
     await api.addTagParent(id, parentId)
-    parentTagIdInput.value = ''
+    parentSearchInput.value = ''
+    pickedParentTag.value = null
     toast.success(t('video.tags.parentAdded', { parentId }))
     await refreshSelectedTag()
   } catch (err) {
@@ -297,21 +506,13 @@ async function handleRemoveParent(parentTagId: number) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Featured Works Curation (PUT /featured & DELETE /featured/{kind}/{workId})
+// 4. Featured Works Curation (with AdminWorkPicker)
 // ---------------------------------------------------------------------------
 const draftFeaturedWorks = ref<DraftFeaturedWork[]>([])
 const featuredSaving = ref(false)
 const removingWorkKey = ref<string | null>(null)
-
-const newFeaturedForm = reactive({
-  kind: 'video',
-  id: '',
-  order: '',
-})
-
-const workKindOptions = computed<DkSelectOption[]>(() =>
-  TAG_WORK_KINDS.map(k => ({ value: k, label: te(null, k) })),
-)
+const pickedFeaturedWorkId = ref('')
+const pickedFeaturedWork = ref<PickedAdminWork | null>(null)
 
 watch(
   () => tagFeaturedWorksQuery.data.value,
@@ -330,26 +531,23 @@ watch(
   { immediate: true },
 )
 
-function addFeaturedDraftItem() {
-  const kind = newFeaturedForm.kind.trim().toLowerCase()
-  const id = newFeaturedForm.id.trim()
-  if (!isValidWorkKind(kind) || !id) {
-    toast.warning(t('video.tags.invalidFeaturedWork'))
-    return
-  }
+function addPickedFeaturedWork() {
+  const hit = pickedFeaturedWork.value
+  if (!hit) return
+  const kind = hit.kind.trim().toLowerCase()
+  const id = hit.id.trim()
+  if (!kind || !id) return
   const existingIdx = draftFeaturedWorks.value.findIndex(w => w.kind === kind && w.id === id)
-  const orderParsed = Number.parseInt(newFeaturedForm.order.trim(), 10)
-  const order = Number.isInteger(orderParsed) && orderParsed > 0
-    ? orderParsed
-    : draftFeaturedWorks.value.length + 1
-
-  if (existingIdx >= 0) {
-    draftFeaturedWorks.value[existingIdx]!.order = order
-  } else {
-    draftFeaturedWorks.value.push({ kind, id, order })
+  if (existingIdx < 0) {
+    draftFeaturedWorks.value.push({
+      kind,
+      id,
+      order: draftFeaturedWorks.value.length + 1,
+      title: hit.title,
+    })
   }
-  newFeaturedForm.id = ''
-  newFeaturedForm.order = ''
+  pickedFeaturedWorkId.value = ''
+  pickedFeaturedWork.value = null
 }
 
 function moveFeaturedItem(index: number, delta: number) {
@@ -416,7 +614,7 @@ async function confirmRemoveFeatured() {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Delete Tag (DELETE /api/v1/admin/tags/{tagId})
+// 5. Delete Tag
 // ---------------------------------------------------------------------------
 const deleteTagDialogOpen = ref(false)
 const deletingTag = ref(false)
@@ -443,17 +641,15 @@ async function confirmDeleteTag() {
 <template>
   <DkWorkPage class="dk-tags-page" :title="t('video.tags.title')" :description="t('video.tags.subtitle')">
     <template #actions>
-      <div class="dk-jump-box">
-        <DkField
-          v-model="directTagIdJumpInput"
-          type="number"
-          :placeholder="t('video.tags.jumpIdPlaceholder')"
-          @enter="jumpToTagById"
-        />
-        <DkButton variant="tonal" size="sm" icon="search" @click="jumpToTagById">
-          {{ t('video.tags.jumpAction') }}
-        </DkButton>
-      </div>
+      <DkButton
+        v-if="canModerateTags"
+        variant="filled"
+        size="sm"
+        icon="plus"
+        @click="openCreateTagDialog"
+      >
+        {{ t('video.tags.createTagAction') }}
+      </DkButton>
     </template>
 
     <DkFilterBar
@@ -599,34 +795,55 @@ async function confirmDeleteTag() {
             <!-- Overview & Multilingual Names -->
             <DkSection :busy="tagWikiQuery.isFetching.value">
               <template #header>
-                <DkStack gap="xs">
-                  <DkStack direction="row" gap="xs" align="center" wrap>
-                    <DkBadge tone="primary" size="sm" class="dk-tabular">#{{ activeTagWiki?.tagId ?? directTagItemFallback?.tagId }}</DkBadge>
-                    <DkBadge tone="neutral" size="sm">{{ activeTagWiki?.defaultLocale ?? directTagItemFallback?.defaultLocale }}</DkBadge>
-                    <DkBadge v-if="activeTagWiki?.manualLocked" tone="warning" icon="lock" size="sm">
-                      {{ t('video.tags.manualLockedBadge') }}
-                    </DkBadge>
-                    <DkBadge v-if="activeTagWiki?.heatLocked" tone="warning" icon="zap" size="sm">
-                      {{ t('video.tags.heatLockedBadge') }}
-                    </DkBadge>
-                    <DkBadge v-if="activeTagWiki?.mergedIntoTagId" tone="info" icon="link" size="sm" class="dk-tabular">
-                      {{ t('video.tags.mergedIntoBadge', { target: activeTagWiki.mergedIntoTagId }) }}
-                    </DkBadge>
+                <DkStack direction="row" gap="sm" align="center">
+                  <DkMediaThumb
+                    v-if="activeTagWiki?.coverKey"
+                    :src="activeTagWiki.coverKey"
+                    :alt="activeTagWiki.displayName"
+                    :width="56"
+                    :height="56"
+                    rounded="md"
+                  />
+                  <DkStack gap="xs">
+                    <DkStack direction="row" gap="xs" align="center" wrap>
+                      <DkBadge tone="primary" size="sm" class="dk-tabular">#{{ activeTagWiki?.tagId ?? directTagItemFallback?.tagId }}</DkBadge>
+                      <DkBadge tone="neutral" size="sm">{{ activeTagWiki?.defaultLocale ?? directTagItemFallback?.defaultLocale }}</DkBadge>
+                      <DkBadge v-if="activeTagWiki?.manualLocked" tone="warning" icon="lock" size="sm">
+                        {{ t('video.tags.manualLockedBadge') }}
+                      </DkBadge>
+                      <DkBadge v-if="activeTagWiki?.heatLocked" tone="warning" icon="zap" size="sm">
+                        {{ t('video.tags.heatLockedBadge') }}
+                      </DkBadge>
+                      <DkBadge v-if="activeTagWiki?.mergedIntoTagId" tone="info" icon="link" size="sm" class="dk-tabular">
+                        {{ t('video.tags.mergedIntoBadge', { target: activeTagWiki.mergedIntoTagId }) }}
+                      </DkBadge>
+                    </DkStack>
+                    <h2 class="dk-detail-title">
+                      {{ activeTagWiki?.displayName ?? directTagItemFallback?.displayName }}
+                    </h2>
                   </DkStack>
-                  <h2 class="dk-detail-title">
-                    {{ activeTagWiki?.displayName ?? directTagItemFallback?.displayName }}
-                  </h2>
                 </DkStack>
               </template>
               <template v-if="canModerateTags" #actions>
-                <DkButton
-                  variant="danger"
-                  size="sm"
-                  icon="trash"
-                  @click="deleteTagDialogOpen = true"
-                >
-                  {{ t('video.tags.deleteTagAction') }}
-                </DkButton>
+                <DkStack direction="row" gap="xs">
+                  <DkButton
+                    variant="tonal"
+                    size="sm"
+                    icon="edit"
+                    :disabled="Boolean(activeTagWiki?.mergedIntoTagId)"
+                    @click="openEditNamesDialog"
+                  >
+                    {{ t('video.tags.editNamesAction') }}
+                  </DkButton>
+                  <DkButton
+                    variant="danger"
+                    size="sm"
+                    icon="trash"
+                    @click="deleteTagDialogOpen = true"
+                  >
+                    {{ t('video.tags.deleteTagAction') }}
+                  </DkButton>
+                </DkStack>
               </template>
 
               <p v-if="activeTagWiki?.wikiSummary" class="dk-wiki-summary">
@@ -668,6 +885,94 @@ async function confirmDeleteTag() {
                         {{ alias }}
                       </DkBadge>
                     </DkStack>
+                  </DkTonalRow>
+                </DkStack>
+              </DkStack>
+            </DkSection>
+
+            <!-- Multilingual Tag Wiki Editor & Revisions -->
+            <DkSection :busy="savingWiki">
+              <template #header>
+                <DkStack direction="row" gap="sm" align="center">
+                  <DkIcon name="book-open" :size="17" />
+                  <DkText as="h3" variant="section-title">{{ t('video.tags.wikiSectionTitle') }}</DkText>
+                </DkStack>
+              </template>
+              <template #actions>
+                <DkButton
+                  variant="text"
+                  size="sm"
+                  icon="clock"
+                  @click="showRevisions = !showRevisions"
+                >
+                  {{ showRevisions ? t('video.tags.hideRevisions') : t('video.tags.showRevisions') }}
+                </DkButton>
+              </template>
+
+              <DkStack gap="md">
+                <DkTabs v-model="wikiLocaleTab" :items="wikiLocaleTabs" :label="t('video.tags.wikiSectionTitle')" />
+                <DkField
+                  v-model="wikiForm.summaries[wikiLocaleTab]"
+                  :label="t('video.tags.wikiSummaryLabel', { locale: wikiLocaleTab })"
+                  :maxlength="300"
+                  :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
+                />
+                <DkField
+                  v-model="wikiForm.descriptions[wikiLocaleTab]"
+                  type="textarea"
+                  :rows="4"
+                  :label="t('video.tags.wikiDescLabel', { locale: wikiLocaleTab })"
+                  :maxlength="10000"
+                  :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
+                />
+                <AdminAssetUploader
+                  v-model="wikiForm.coverKey"
+                  purpose="topic-cover"
+                  :label="t('video.tags.wikiCoverLabel')"
+                  :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
+                />
+                <DkField
+                  v-model="wikiForm.editComment"
+                  :label="t('video.tags.wikiEditCommentLabel')"
+                  :placeholder="t('video.tags.wikiEditCommentPlaceholder')"
+                  :maxlength="200"
+                  :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
+                />
+                <DkStack direction="row" justify="end">
+                  <DkButton
+                    variant="filled"
+                    size="sm"
+                    icon="check"
+                    :loading="savingWiki"
+                    :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
+                    @click="handleSaveWiki"
+                  >
+                    {{ t('video.tags.saveWikiAction') }}
+                  </DkButton>
+                </DkStack>
+
+                <DkStack v-if="showRevisions" gap="sm">
+                  <DkText variant="label" tone="muted">{{ t('video.tags.revisionsHeading') }}</DkText>
+                  <DkSkeleton v-if="tagWikiRevisionsQuery.isFetching.value" variant="queue" :lines="3" />
+                  <DkText
+                    v-else-if="(tagWikiRevisionsQuery.data.value ?? []).length === 0"
+                    variant="caption"
+                    tone="muted"
+                  >
+                    {{ t('video.tags.revisionsEmpty') }}
+                  </DkText>
+                  <DkTonalRow
+                    v-for="rev in (tagWikiRevisionsQuery.data.value ?? [])"
+                    :key="rev.revisionNumber"
+                  >
+                    <DkStack gap="xs">
+                      <DkStack direction="row" gap="xs" align="center" wrap>
+                        <DkBadge tone="primary" size="sm" class="dk-tabular">r{{ rev.revisionNumber }}</DkBadge>
+                        <DkText variant="body-strong">{{ rev.editComment || t('video.tags.noEditComment') }}</DkText>
+                      </DkStack>
+                      <DkText variant="caption" tone="muted">{{ rev.editorAccountId }}</DkText>
+                    </DkStack>
+                    <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(rev.createdAt) }}</DkText>
                   </DkTonalRow>
                 </DkStack>
               </DkStack>
@@ -727,7 +1032,7 @@ async function confirmDeleteTag() {
                 </DkStack>
               </DkSection>
 
-              <!-- 2. Alias Merge / Unmerge -->
+              <!-- 2. Alias Merge / Unmerge (Searchable Tag Picker) -->
               <DkSection :busy="mergeBusy">
                 <template #header>
                   <DkStack direction="row" gap="sm" align="center">
@@ -760,27 +1065,40 @@ async function confirmDeleteTag() {
                   </template>
                 </DkBanner>
 
-                <div class="dk-inline-form">
-                  <DkField
-                    v-model="mergeTargetIdInput"
-                    type="number"
-                    :label="t('video.tags.mergeTargetLabel')"
-                    :placeholder="t('video.tags.mergeTargetPlaceholder')"
-                    :disabled="!canModerateTags"
-                    @enter="requestMerge"
-                  />
-                  <DkButton
-                    variant="warning"
-                    size="sm"
-                    icon="link"
-                    :loading="mergeBusy"
-                    :disabled="!canModerateTags || !mergeTargetIdInput.trim()"
-                    class="dk-inline-btn"
-                    @click="requestMerge"
-                  >
-                    {{ t('video.tags.mergeAction') }}
-                  </DkButton>
-                </div>
+                <DkStack gap="xs">
+                  <DkTonalRow v-if="pickedMergeTarget">
+                    <DkText variant="body-strong">#{{ pickedMergeTarget.tagId }} · {{ pickedMergeTarget.displayName }}</DkText>
+                    <DkStack direction="row" gap="xs">
+                      <DkButton variant="text" size="sm" icon="x" @click="pickedMergeTarget = null">
+                        {{ t('video.common.clear') }}
+                      </DkButton>
+                      <DkButton variant="warning" size="sm" icon="link" :loading="mergeBusy" @click="requestMerge">
+                        {{ t('video.tags.mergeAction') }}
+                      </DkButton>
+                    </DkStack>
+                  </DkTonalRow>
+                  <template v-else>
+                    <DkField
+                      v-model="mergeSearchInput"
+                      type="search"
+                      :label="t('video.tags.mergeTargetLabel')"
+                      :placeholder="t('video.tags.pickTagPlaceholder')"
+                      :disabled="!canModerateTags"
+                      @enter="requestMerge"
+                    />
+                    <DkStack v-if="mergeCandidates.length > 0" gap="xs" class="dk-picker-candidates">
+                      <DkTonalRow
+                        v-for="cand in mergeCandidates"
+                        :key="cand.tagId"
+                        interactive
+                        @click="pickedMergeTarget = cand; mergeSearchInput = ''"
+                      >
+                        <DkText variant="body">#{{ cand.tagId }} · {{ cand.displayName }}</DkText>
+                        <DkBadge tone="neutral" size="sm">{{ cand.displayLocale }}</DkBadge>
+                      </DkTonalRow>
+                    </DkStack>
+                  </template>
+                </DkStack>
 
                 <DkBanner v-if="lastMergeResult" tone="success">
                   {{
@@ -816,7 +1134,7 @@ async function confirmDeleteTag() {
               </DkSection>
             </DkGrid>
 
-            <!-- 3. Parent Hierarchy DAG Editor -->
+            <!-- 3. Parent Hierarchy DAG Editor (Searchable Tag Picker) -->
             <DkSection :busy="parentBusy">
               <template #header>
                 <DkStack direction="row" gap="sm" align="center">
@@ -830,27 +1148,47 @@ async function confirmDeleteTag() {
                 </DkBadge>
               </template>
 
-              <div class="dk-inline-form">
-                <DkField
-                  v-model="parentTagIdInput"
-                  type="number"
-                  :label="t('video.tags.parentIdLabel')"
-                  :placeholder="t('video.tags.parentIdPlaceholder')"
-                  :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
-                  @enter="handleAddParent"
-                />
-                <DkButton
-                  variant="filled"
-                  size="sm"
-                  icon="plus"
-                  :loading="parentBusy"
-                  :disabled="!canModerateTags || !parentTagIdInput.trim() || Boolean(activeTagWiki?.mergedIntoTagId)"
-                  class="dk-inline-btn"
-                  @click="handleAddParent"
-                >
-                  {{ t('video.tags.addParentAction') }}
-                </DkButton>
-              </div>
+              <DkStack gap="xs">
+                <DkTonalRow v-if="pickedParentTag">
+                  <DkText variant="body-strong">#{{ pickedParentTag.tagId }} · {{ pickedParentTag.displayName }}</DkText>
+                  <DkStack direction="row" gap="xs">
+                    <DkButton variant="text" size="sm" icon="x" @click="pickedParentTag = null">
+                      {{ t('video.common.clear') }}
+                    </DkButton>
+                    <DkButton
+                      variant="filled"
+                      size="sm"
+                      icon="plus"
+                      :loading="parentBusy"
+                      :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
+                      @click="handleAddParent"
+                    >
+                      {{ t('video.tags.addParentAction') }}
+                    </DkButton>
+                  </DkStack>
+                </DkTonalRow>
+                <template v-else>
+                  <DkField
+                    v-model="parentSearchInput"
+                    type="search"
+                    :label="t('video.tags.parentIdLabel')"
+                    :placeholder="t('video.tags.pickTagPlaceholder')"
+                    :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
+                    @enter="handleAddParent"
+                  />
+                  <DkStack v-if="parentCandidates.length > 0" gap="xs" class="dk-picker-candidates">
+                    <DkTonalRow
+                      v-for="cand in parentCandidates"
+                      :key="cand.tagId"
+                      interactive
+                      @click="pickedParentTag = cand; parentSearchInput = ''"
+                    >
+                      <DkText variant="body">#{{ cand.tagId }} · {{ cand.displayName }}</DkText>
+                      <DkBadge tone="neutral" size="sm">{{ cand.displayLocale }}</DkBadge>
+                    </DkTonalRow>
+                  </DkStack>
+                </template>
+              </DkStack>
 
               <DkGrid :cols="2" gap="lg">
                 <DkStack gap="sm">
@@ -897,7 +1235,7 @@ async function confirmDeleteTag() {
               </DkGrid>
             </DkSection>
 
-            <!-- 4. Featured Works Curation -->
+            <!-- 4. Featured Works Curation (AdminWorkPicker) -->
             <DkSection
               :description="t('video.tags.featuredDesc')"
               :busy="tagFeaturedWorksQuery.isFetching.value && tagFeaturedWorksQuery.data.value !== undefined"
@@ -921,38 +1259,19 @@ async function confirmDeleteTag() {
                 </DkButton>
               </template>
 
-              <div class="dk-featured-add-row">
-                <DkSelect
-                  v-model="newFeaturedForm.kind"
-                  :label="t('video.tags.workKindLabel')"
-                  :options="workKindOptions"
+              <DkStack gap="sm">
+                <AdminWorkPicker
+                  v-model="pickedFeaturedWorkId"
+                  :label="t('video.tags.pickFeaturedWorkLabel')"
                   :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
+                  @select="hit => { pickedFeaturedWork = hit }"
                 />
-                <DkField
-                  v-model="newFeaturedForm.id"
-                  :label="t('video.tags.workIdLabel')"
-                  :placeholder="t('video.tags.workIdPlaceholder')"
-                  :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
-                  @enter="addFeaturedDraftItem"
-                />
-                <DkField
-                  v-model="newFeaturedForm.order"
-                  type="number"
-                  :label="t('video.tags.workOrderLabel')"
-                  placeholder="1"
-                  :disabled="!canModerateTags || Boolean(activeTagWiki?.mergedIntoTagId)"
-                />
-                <DkButton
-                  variant="tonal"
-                  size="sm"
-                  icon="plus"
-                  :disabled="!canModerateTags || !newFeaturedForm.id.trim() || Boolean(activeTagWiki?.mergedIntoTagId)"
-                  class="dk-inline-btn"
-                  @click="addFeaturedDraftItem"
-                >
-                  {{ t('video.tags.addFeaturedBtn') }}
-                </DkButton>
-              </div>
+                <DkStack v-if="pickedFeaturedWork" direction="row" justify="end">
+                  <DkButton variant="tonal" size="sm" icon="plus" @click="addPickedFeaturedWork">
+                    {{ t('video.tags.addFeaturedBtn') }}
+                  </DkButton>
+                </DkStack>
+              </DkStack>
 
               <DkQueryError v-if="tagFeaturedWorksQuery.isError.value" @retry="tagFeaturedWorksQuery.refetch()" />
               <DkSkeleton
@@ -975,8 +1294,8 @@ async function confirmDeleteTag() {
                     <DkBadge tone="primary" size="sm" class="dk-tabular">#{{ work.order }}</DkBadge>
                     <DkBadge tone="neutral" size="sm">{{ te(null, work.kind) }}</DkBadge>
                     <DkStack gap="xs">
-                      <DkText as="code" variant="mono" class="dk-break-all">{{ work.id }}</DkText>
-                      <DkText v-if="work.title" variant="caption" tone="muted" truncate>{{ work.title }}</DkText>
+                      <DkText v-if="work.title" variant="body-strong" truncate>{{ work.title }}</DkText>
+                      <DkText as="code" variant="mono" tone="muted" class="dk-break-all">{{ work.id }}</DkText>
                     </DkStack>
                   </div>
                   <DkStack v-if="canModerateTags" direction="row" gap="xs" align="center">
@@ -1009,6 +1328,76 @@ async function confirmDeleteTag() {
         </DkStageTransition>
       </template>
     </DkMasterDetailLayout>
+
+    <!-- Create Multilingual Tag Dialog -->
+    <DkDialog
+      v-model:open="createTagOpen"
+      :title="t('video.tags.createDialogTitle')"
+      size="lg"
+    >
+      <DkStack gap="md">
+        <DkSelect
+          v-model="createForm.defaultLocale"
+          :label="t('video.tags.defaultLocaleLabel')"
+          :options="localeOptions"
+        />
+        <DkStack v-for="loc in LOCALE_CODES" :key="loc" gap="xs">
+          <DkText variant="label" tone="muted">{{ loc }}</DkText>
+          <DkGrid :cols="2" gap="sm">
+            <DkField
+              v-model="createForm.entries[loc].primaryName"
+              :label="t('video.tags.primaryNameLabel')"
+              :maxlength="40"
+            />
+            <DkField
+              v-model="createForm.entries[loc].aliases"
+              :label="t('video.tags.aliasesCsvLabel')"
+            />
+          </DkGrid>
+        </DkStack>
+      </DkStack>
+      <template #footer>
+        <DkButton variant="text" @click="createTagOpen = false">{{ t('video.common.cancel') }}</DkButton>
+        <DkButton variant="filled" icon="plus" :loading="creatingTag" @click="submitCreateTag">
+          {{ t('video.tags.createTagAction') }}
+        </DkButton>
+      </template>
+    </DkDialog>
+
+    <!-- Edit 5-Locale Names & Aliases Dialog -->
+    <DkDialog
+      v-model:open="editNamesOpen"
+      :title="t('video.tags.editNamesDialogTitle')"
+      size="lg"
+    >
+      <DkStack gap="md">
+        <DkSelect
+          v-model="editNamesForm.defaultLocale"
+          :label="t('video.tags.defaultLocaleLabel')"
+          :options="localeOptions"
+        />
+        <DkStack v-for="loc in LOCALE_CODES" :key="loc" gap="xs">
+          <DkText variant="label" tone="muted">{{ loc }}</DkText>
+          <DkGrid :cols="2" gap="sm">
+            <DkField
+              v-model="editNamesForm.entries[loc].primaryName"
+              :label="t('video.tags.primaryNameLabel')"
+              :maxlength="40"
+            />
+            <DkField
+              v-model="editNamesForm.entries[loc].aliases"
+              :label="t('video.tags.aliasesCsvLabel')"
+            />
+          </DkGrid>
+        </DkStack>
+      </DkStack>
+      <template #footer>
+        <DkButton variant="text" @click="editNamesOpen = false">{{ t('video.common.cancel') }}</DkButton>
+        <DkButton variant="filled" icon="check" :loading="savingNames" @click="submitEditNames">
+          {{ t('video.tags.saveNamesAction') }}
+        </DkButton>
+      </template>
+    </DkDialog>
 
     <DkConfirmDangerDialog
       v-model:open="mergeOpen"
@@ -1046,13 +1435,6 @@ async function confirmDeleteTag() {
 </template>
 
 <style scoped>
-.dk-jump-box {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 240px;
-}
-
 .dk-list-card {
   position: relative;
   overflow: hidden;
@@ -1147,26 +1529,9 @@ async function confirmDeleteTag() {
   line-height: var(--dk-leading-normal);
 }
 
-.dk-inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.dk-inline-form > :first-child {
-  flex: 1 1 180px;
-}
-
-.dk-inline-btn {
-  margin-top: 6px;
-}
-
-.dk-featured-add-row {
-  display: grid;
-  grid-template-columns: 150px minmax(180px, 1fr) 92px auto;
-  gap: 10px;
-  align-items: end;
+.dk-picker-candidates {
+  max-height: 200px;
+  overflow-y: auto;
 }
 
 .dk-featured-row__left {
@@ -1179,11 +1544,5 @@ async function confirmDeleteTag() {
 
 .dk-break-all {
   word-break: break-all;
-}
-
-@media (max-width: 1080px) {
-  .dk-featured-add-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

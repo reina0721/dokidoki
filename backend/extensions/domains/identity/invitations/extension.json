@@ -120,6 +120,8 @@
             "POST /api/v1/me/invitations",
             "GET /api/v1/me/invitations",
             "GET /api/v1/invitations/{code}/availability",
+            "GET /api/v1/admin/invitations",
+            "POST /api/v1/admin/invitations/batch",
             "GET /api/v1/admin/invitations/{code}",
             "DELETE /api/v1/admin/invitations/{code}"
           ]

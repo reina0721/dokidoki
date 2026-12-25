@@ -85,7 +85,8 @@
             "DELETE /api/v1/media/multipart-uploads/{uploadId}",
             "PUT /api/v1/media/direct/{token}",
             "GET /api/v1/media/objects/{token}",
-            "GET /api/v1/media/assets/{assetKey}"
+            "GET /api/v1/media/assets/{assetKey}",
+            "GET /api/v1/admin/media/preview"
           ],
           "to": "in.Routes"
         }

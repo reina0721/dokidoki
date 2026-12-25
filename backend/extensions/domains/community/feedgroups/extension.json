@@ -126,6 +126,7 @@
             "POST /api/v1/feed-groups/cover-upload-sessions",
             "GET /api/v1/admin/feed-groups/pending",
             "POST /api/v1/admin/feed-groups/{groupId}/approve",
+            "POST /api/v1/admin/feed-groups/{groupId}/reject",
             "DELETE /api/v1/admin/feed-groups/{groupId}"
           ],
           "to": "in.Routes"

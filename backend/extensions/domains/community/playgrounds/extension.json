@@ -145,6 +145,7 @@
             "GET /api/v1/achievements",
             "GET /api/v1/users/{uid}/achievements",
             "POST /api/v1/me/achievements/{achievementId}/claim",
+            "GET /api/v1/admin/achievements",
             "POST /api/v1/admin/achievements",
             "PATCH /api/v1/admin/achievements/{achievementId}",
             "DELETE /api/v1/admin/achievements/{achievementId}",
@@ -152,6 +153,7 @@
             "POST /api/v1/raffles",
             "GET /api/v1/raffles/{raffleId}",
             "POST /api/v1/raffles/{raffleId}/draw",
+            "GET /api/v1/admin/raffles",
             "GET /api/v1/site/festival-theme",
             "GET /api/v1/admin/site/festival-themes",
             "POST /api/v1/admin/site/festival-themes",
@@ -164,7 +166,9 @@
             "DELETE /api/v1/admin/airdrops/{airdropId}",
             "POST /api/v1/time-capsules",
             "GET /api/v1/me/time-capsules",
-            "GET /api/v1/time-capsules/{capsuleId}"
+            "GET /api/v1/time-capsules/{capsuleId}",
+            "GET /api/v1/admin/time-capsules",
+            "DELETE /api/v1/admin/time-capsules/{capsuleId}"
           ],
           "to": "in.Routes"
         }

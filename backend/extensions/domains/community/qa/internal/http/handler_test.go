@@ -373,8 +373,8 @@ func TestQAHTTPWorkflowEndToEnd(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 20 {
-		t.Fatalf("expected 20 routes, got %d", len(routes))
+	if len(routes) != 23 {
+		t.Fatalf("expected 23 routes, got %d", len(routes))
 	}
 
 	asker := &access.Principal{AccountID: "asker-1", UID: 1001}

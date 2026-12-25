@@ -54,6 +54,9 @@ func (g *dynamicGuard) RequireSession(next func(http.ResponseWriter, *http.Reque
 func (g *dynamicGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return g.RequireSession(next)
 }
+func (g *dynamicGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
 func (g *dynamicGuard) CheckCompliance(_ http.ResponseWriter, _ *http.Request, _ *access.Principal, _ string, _ bool) (access.ComplianceDecision, bool) {
 	return access.ComplianceDecision{Allowed: true}, true
 }

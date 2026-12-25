@@ -515,11 +515,24 @@ type UpdatePaidOfferingInput struct {
 	Now              int64
 }
 
-// ListPaidOfferingsQuery filters public or creator paid offerings.
+// AdminGrantVIPInput carries admin customer-service VIP grant, extension, or revocation parameters.
+type AdminGrantVIPInput struct {
+	AccountID      string
+	Action         string // "grant" | "extend" | "revoke"
+	PlanID         string
+	Days           int
+	Reason         string
+	AdminAccountID string
+	Now            int64
+}
+
+// ListPaidOfferingsQuery filters public, creator, or admin paid offerings.
 type ListPaidOfferingsQuery struct {
 	CreatorAccountID string
+	CreatorUID       int64
 	Kind             string
 	Status           string
+	Query            string
 	Page             int
 	PageSize         int
 }
@@ -761,6 +774,8 @@ type ListShowcaseProductsQuery struct {
 	CreatorAccountID string
 	CreatorUID       int64
 	Kind             string
+	Active           *bool
+	Query            string
 	IncludeInactive  bool
 	Page             int
 	PageSize         int
@@ -853,6 +868,7 @@ type Store interface {
 	GetVIPSubscription(ctx context.Context, accountID string) (VIPSubscription, bool, error)
 	IsAccountEffectiveVIP(ctx context.Context, accountID string, nowMillis int64) (bool, error)
 	SubscribeVIP(ctx context.Context, in SubscribeVIPInput) (SubscribeVIPOutcome, error)
+	AdminAdjustVIP(ctx context.Context, in AdminGrantVIPInput) (VIPSubscription, error)
 	CancelVIP(ctx context.Context, in CancelVIPInput) (VIPSubscription, error)
 	ListCoupons(ctx context.Context, q ListCouponsQuery) ([]DiscountCoupon, int64, error)
 	SweepVIPSubscriptions(ctx context.Context, nowMillis int64) (VIPSweepSummary, error)
@@ -861,6 +877,7 @@ type Store interface {
 	CreatePaidOffering(ctx context.Context, in CreatePaidOfferingInput) (PaidOffering, error)
 	UpdatePaidOffering(ctx context.Context, in UpdatePaidOfferingInput) (PaidOffering, error)
 	DeletePaidOffering(ctx context.Context, creatorAccountID, offeringID string, now int64) (deleted bool, archived bool, err error)
+	AdminTakedownPaidOffering(ctx context.Context, offeringID string, now int64) (PaidOffering, error)
 	GetPaidOffering(ctx context.Context, offeringID string) (PaidOffering, bool, error)
 	ListPaidOfferings(ctx context.Context, q ListPaidOfferingsQuery) ([]PaidOffering, int64, error)
 	HasPaidOfferingAccess(ctx context.Context, buyerAccountID, offeringID string) (bool, error)
@@ -884,6 +901,7 @@ type Store interface {
 	CreateShowcaseProduct(ctx context.Context, in CreateShowcaseProductInput) (ShowcaseProduct, error)
 	UpdateShowcaseProduct(ctx context.Context, in UpdateShowcaseProductInput) (ShowcaseProduct, error)
 	DeleteShowcaseProduct(ctx context.Context, creatorAccountID, productID string, now int64) (deleted bool, archived bool, err error)
+	AdminTakedownShowcaseProduct(ctx context.Context, productID string, now int64) (ShowcaseProduct, error)
 	GetShowcaseProduct(ctx context.Context, productID string) (ShowcaseProduct, bool, error)
 	ListShowcaseProducts(ctx context.Context, q ListShowcaseProductsQuery) ([]ShowcaseProduct, int64, error)
 	CreateShowcaseOrder(ctx context.Context, in CreateShowcaseOrderInput) (ShowcaseOrder, error)

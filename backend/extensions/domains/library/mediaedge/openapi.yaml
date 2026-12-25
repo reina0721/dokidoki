@@ -396,6 +396,81 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/media/preview:
+    get:
+      operationId: mediaEdgeAdminPreviewAsset
+      tags: [library, mediaedge]
+      summary: Stream an object storage asset or image variant for authenticated admin console review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: assetKey
+          in: query
+          required: true
+          description: Stored object assetKey (covers, video streams, evidence images, or attachments).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+        - name: variant
+          in: query
+          required: false
+          description: Optional derived image variant preset (falls back to original assetKey when unavailable).
+          schema:
+            type: string
+            enum: [original, thumb, medium, large]
+        - name: Range
+          in: header
+          required: false
+          description: Optional single byte range such as bytes=0-1048575 for video playback seeking.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full media preview byte stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            ETag:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial byte-range media preview stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            Content-Range:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/media/assets/{assetKey}:
     get:
       operationId: mediaEdgeGetAssetMetadata

@@ -9,6 +9,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 )
@@ -142,5 +143,44 @@ func (s *Actions) DeleteFactor(ctx context.Context, in action.Input, isTOTP bool
 		event.Outcome = audit.WriteFailure(err)
 		return fail(action.DisableEmailWriteFailed)
 	}
+	event.Outcome = audit.Succeeded
 	return action.Factor{Code: action.EmailDisabled}
+}
+
+type forceDisableDeviceRepo interface {
+	ForceDisableFactor(context.Context, api.FactorAccount, int64) error
+}
+
+// AdminForceDisable2FA removes any active TOTP or Email 2FA factor for targetAccountID
+// on behalf of an elevated administrator, emitting a dedicated security audit event.
+func (s *Actions) AdminForceDisable2FA(ctx context.Context, actorAccountID, targetAccountID string) error {
+	event := audit.Event{
+		Action:  audit.Define("verification.admin.2fa.unbind"),
+		Actor:   audit.UUID(actorAccountID),
+		Object:  audit.Ref("account", targetAccountID),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() {
+		audit.Emit(ctx, s.Audit, event)
+	}()
+	a, err := s.Devices.Session(ctx, targetAccountID, "")
+	if err != nil {
+		event.Outcome = audit.Denied
+		return proof.FromStore(err)
+	}
+	if a.Type != "totp" && a.Type != "email" {
+		event.Outcome = audit.Unchanged
+		return nil
+	}
+	forcer, ok := s.Devices.(forceDisableDeviceRepo)
+	if !ok {
+		event.Outcome = audit.Failed
+		return errors.New("force disable repository unavailable")
+	}
+	if err := forcer.ForceDisableFactor(ctx, a, s.Now().UnixMilli()); err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return proof.FromStore(err)
+	}
+	event.Outcome = audit.Succeeded
+	return nil
 }

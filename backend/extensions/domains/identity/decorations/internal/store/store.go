@@ -470,6 +470,45 @@ func (s *Store) ListCatalog(ctx context.Context, slot string) ([]api.CatalogItem
 	return out, nil
 }
 
+// ListAdminCatalog lists decoration catalog items for administrators, including inactive items.
+// activeFilter may be "", "all", "true", or "false".
+func (s *Store) ListAdminCatalog(ctx context.Context, slot, activeFilter string) ([]api.CatalogItem, error) {
+	if slot != "" && !api.ValidSlot(slot) {
+		return nil, api.ErrInvalidSlot
+	}
+	ds, err := s.store()
+	if err != nil {
+		return nil, err
+	}
+	clauses := make([]datastore.Filter, 0, 2)
+	switch activeFilter {
+	case "true":
+		clauses = append(clauses, datastore.Eq("active", true))
+	case "false":
+		clauses = append(clauses, datastore.Eq("active", false))
+	}
+	if slot != "" {
+		clauses = append(clauses, datastore.Eq("slot", slot))
+	}
+	filter := datastore.And(clauses...)
+	var docs []catalogDoc
+	if err := ds.Collection("decoration-catalog").Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Asc("slot"), datastore.Desc("createdAt"), datastore.Asc("itemId")},
+		},
+		&docs,
+	); err != nil {
+		return nil, err
+	}
+	out := make([]api.CatalogItem, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toAPICatalogItem(d))
+	}
+	return out, nil
+}
+
 // UpsertCatalog creates or updates a decoration catalog entry and purges equipped cache.
 func (s *Store) UpsertCatalog(ctx context.Context, in api.UpsertCatalogInput) (api.CatalogItem, error) {
 	if !api.ValidSlot(in.Slot) {

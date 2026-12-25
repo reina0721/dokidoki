@@ -165,7 +165,9 @@
             "DELETE /api/v1/admin/rbac/permissions/{permissionId}",
             "GET /api/v1/admin/rbac/roles",
             "POST /api/v1/admin/rbac/roles",
+            "PATCH /api/v1/admin/rbac/roles/{roleId}",
             "DELETE /api/v1/admin/rbac/roles/{roleId}",
+            "GET /api/v1/admin/rbac/roles/{roleId}/users",
             "PUT /api/v1/admin/rbac/roles/{roleId}/permissions",
             "GET /api/v1/admin/users/{uid}/roles",
             "PUT /api/v1/admin/users/{uid}/roles"

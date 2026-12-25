@@ -21,6 +21,8 @@
 | `POST /api/v1/brand-deals/{dealId}/dispute` | `RequireActiveSession`（商单双方） | 状态机保护 · `admission.Guarded` 限流 | 对托管中或已交付商单发起争议仲裁，暂停到期自动验收 |
 | `POST /api/v1/brand-deals/{dealId}/cancel` | `RequireActiveSession`（仅品牌方，交付前） | 强幂等 · 写审计 | 交付前取消商单；若已冻结托管资金，调用 `RefundEscrow` 全额退回品牌钱包 |
 | `GET /api/v1/admin/brand-deals` | `RequirePermission` + `admin.commerce.promotions.write` | 只读 · `Cache-Control: no-store` | 管理端按 `status`（如 `disputed`）与 `briefId` 分页检索全站商单队列 |
+| `GET /api/v1/admin/brand-deals/briefs` | `RequirePermission` + `admin.commerce.promotions.write` | 只读 · `Cache-Control: no-store` | 管理端分页浏览全部品牌商单需求（含已关闭与已归档需求） |
+| `POST /api/v1/admin/brand-deals/briefs/{briefId}/takedown` | `RequirePermission` + `admin.commerce.promotions.write` | 幂等 · 写审计 | 管理端强制下架关闭违规品牌商单需求 |
 | `GET /api/v1/admin/brand-deals/{dealId}` | `RequirePermission` + `admin.commerce.promotions.write` | 只读 · `Cache-Control: no-store` | 管理端在二次提权裁决前核对商单品牌方、创作者、托管金额与争议详情 |
 | `POST /api/v1/admin/brand-deals/{dealId}/resolve` | `RequireBearerOnly` + `admin.commerce.promotions.write`（`Bearer-Only` 提权会话直查主库） | 状态机保护 · 写审计 | 管理员对 `disputed` 商单执行 `release`（放款创作者）或 `refund`（退款品牌方） |
 | `POST /api/v1/promotions/creative-upload-sessions` | `RequireActiveSession`（校验签发来源） | 非幂等 · `admission.Signing` 限流 | 签发 `promo-creative` 推广素材封面直传授权会话 |
@@ -34,6 +36,7 @@
 | `GET /api/v1/admin/promotions/campaigns` | `RequirePermission` + `admin.commerce.promotions.write` | 只读 · `Cache-Control: no-store` | 管理端按状态与 `advertiserUid` 分页查看全站推广计划审核队列 |
 | `POST /api/v1/admin/promotions/campaigns/{campaignId}/approve` | `RequirePermission` + `admin.commerce.promotions.write` | 状态机保护 · 写审计 | 管理员审核通过 `pending_review` 推广计划并置为 `active` |
 | `POST /api/v1/admin/promotions/campaigns/{campaignId}/reject` | `RequirePermission` + `admin.commerce.promotions.write` | 强幂等 · 写审计 | 管理员驳回 `pending_review` 推广计划并全额退回托管冻结预算 |
+| `POST /api/v1/admin/promotions/campaigns/{campaignId}/pause` | `RequirePermission` + `admin.commerce.promotions.write` | 状态机保护 · 写审计 | 管理员紧急暂停违规投放中的 `active` 推广计划 |
 | `POST /api/v1/promotions/events` | `Optional` | 按签名令牌+事件类型唯一去重 · `admission.Interaction` 限流 | 验签 `impressionToken` 并上报 `impression` 或 `click`，原子扣减预算并检测耗尽 |
 | `POST /api/v1/promotions/feedback` | `RequireActiveSession` | 按 `(viewer, scope, targetValue)` 幂等 upsert | 观众提交负反馈规则，立即在信息流注入中屏蔽对应素材、计划、广告主或类目 |
 | `GET /api/v1/promotions/feedback` | `RequireSession` | 只读 · `Cache-Control: no-store` | 查询当前账号已生效的推广负反馈屏蔽列表 |

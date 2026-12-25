@@ -53,4 +53,5 @@ type Store interface {
 	MarkFailed(ctx context.Context, exportID, errorCode string) error
 	ListExpiredReady(ctx context.Context, nowMillis int64, limit int64) ([]ExportRecord, error)
 	MarkExpired(ctx context.Context, exportID string) error
+	ClearCooldown(ctx context.Context, accountID string, sinceMillis int64) (int64, error)
 }

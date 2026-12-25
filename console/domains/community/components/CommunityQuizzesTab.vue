@@ -22,7 +22,7 @@ import {
 } from '~/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, toRef } from 'vue'
-import type { GrowthAdminQuizQuestionData, GrowthQuizDifficulty } from '../api/communityApi.ts'
+import type { DiscoveryPartition, GrowthAdminQuizQuestionData, GrowthQuizDifficulty } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
 const { t, te, formatDateTime } = useConsoleI18n()
@@ -31,6 +31,50 @@ const toast = useToast()
 const api = useCommunityApi()
 
 const canManage = computed(() => can({ allOf: ['admin.growth.manage'] }))
+
+const partitionsQ = useQuery({
+  queryKey: ['community', 'discovery', 'partitions'],
+  queryFn: ({ signal }) => api.listPartitions(true, signal),
+})
+
+const flatPartitions = computed<DiscoveryPartition[]>(() => {
+  const roots = partitionsQ.data.value ?? []
+  const out: DiscoveryPartition[] = []
+  for (const p of roots) {
+    out.push(p)
+    if (p.children?.length) out.push(...p.children)
+  }
+  return out
+})
+
+const categoryOptions = computed<DkSelectOption[]>(() => {
+  const base: DkSelectOption[] = [
+    { value: 'formal_member', label: t('community.quizzes.catFormalMember') },
+  ]
+  const seen = new Set<string>(['formal_member'])
+  for (const p of flatPartitions.value) {
+    if (seen.has(p.slug)) continue
+    seen.add(p.slug)
+    base.push({
+      value: p.slug,
+      label: `${p.titles['zh-Hans'] || p.titles.en || p.slug} (${p.slug})`,
+    })
+  }
+  if (form.category && !seen.has(form.category)) {
+    base.push({ value: form.category, label: form.category })
+  }
+  return base
+})
+
+const categoryFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.common.all') },
+  ...categoryOptions.value,
+])
+
+function categoryLabel(cat: string): string {
+  const found = categoryOptions.value.find(o => o.value === cat)
+  return found ? found.label : te(null, cat)
+}
 
 const { state: tableState } = useUrlTableState({
   pageSize: 20,
@@ -72,7 +116,7 @@ const difficultyOptions = computed<DkSelectOption[]>(() => [
 ])
 
 const columns = computed<DkTableColumn<GrowthAdminQuizQuestionData>[]>(() => [
-  { key: 'category', label: t('community.common.category'), width: '130px' },
+  { key: 'category', label: t('community.common.category'), width: '160px' },
   { key: 'prompt', label: t('community.quizzes.colPrompt'), minWidth: '250px' },
   { key: 'difficulty', label: t('community.quizzes.colDifficulty'), width: '100px' },
   { key: 'active', label: t('community.common.status'), width: '100px' },
@@ -94,7 +138,7 @@ const form = reactive({
 
 function openCreate() {
   editingId.value = null
-  form.category = 'formal_member'
+  form.category = filterCategory.value || 'formal_member'
   form.prompt = ''
   form.optionsLines = ''
   form.correctIndex = '0'
@@ -211,8 +255,18 @@ async function confirmDelete() {
           @reset="() => { filterCategory = ''; filterActive = ''; page = 1 }"
           @refresh="questionsQ.refetch()"
         >
-          <DkField v-model="filterCategory" :label="t('community.common.category')" placeholder="formal_member" />
-          <DkSelect v-model="filterActive" :label="t('community.common.status')" :options="activeFilterOptions" @update:model-value="page = 1" />
+          <DkSelect
+            v-model="filterCategory"
+            :label="t('community.common.category')"
+            :options="categoryFilterOptions"
+            @update:model-value="page = 1"
+          />
+          <DkSelect
+            v-model="filterActive"
+            :label="t('community.common.status')"
+            :options="activeFilterOptions"
+            @update:model-value="page = 1"
+          />
           <template #actions>
             <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
               {{ t('community.quizzes.createBtn') }}
@@ -222,7 +276,7 @@ async function confirmDelete() {
       </template>
 
       <template #cell-category="{ row }">
-        <DkBadge tone="info" size="sm">{{ te(null, row.category) }}</DkBadge>
+        <DkBadge tone="info" size="sm">{{ categoryLabel(row.category) }}</DkBadge>
       </template>
 
       <template #cell-prompt="{ row }">
@@ -262,7 +316,7 @@ async function confirmDelete() {
     >
       <DkStack gap="md">
         <DkGrid min-item-width="160px" gap="md">
-          <DkField v-model="form.category" :label="t('community.common.category')" :required="true" placeholder="formal_member" />
+          <DkSelect v-model="form.category" :label="t('community.common.category')" :options="categoryOptions" />
           <DkSelect v-model="form.difficulty" :label="t('community.quizzes.colDifficulty')" :options="difficultyOptions" />
           <DkField v-model="form.correctIndex" type="number" :label="t('community.quizzes.correctIndexLabel')" />
         </DkGrid>

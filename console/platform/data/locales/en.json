@@ -2,6 +2,23 @@
   "data": {
     "batchPaused": "Batch operation paused",
     "batchCompleted": "Batch operation completed",
-    "offsetLimitReached": "Offset window (>10,000) reached; refine filters or switch to cursor navigation."
+    "offsetLimitReached": "Offset window (>10,000) reached; refine filters or switch to cursor navigation.",
+    "mediaPreviewTitle": "Asset Preview",
+    "mediaOpenRaw": "Open Raw File",
+    "mediaEmpty": "No media assets attached",
+    "mediaUploadBtn": "Upload File",
+    "mediaUploading": "Uploading {pct}%",
+    "mediaUploadSuccess": "Uploaded media asset",
+    "mediaUploadFailed": "Failed to upload media asset",
+    "mediaClear": "Clear",
+    "mediaManualKeyToggle": "Enter assetKey manually",
+    "userPickerPlaceholder": "Search by UID, username, nickname, or email…",
+    "userPickerEmpty": "No matching users found",
+    "userPickerClear": "Clear selection",
+    "userPickerSearching": "Searching users…",
+    "workPickerPlaceholder": "Search works by keyword or ID…",
+    "workPickerEmpty": "No matching works found",
+    "workPickerClear": "Clear selection",
+    "workPickerSearching": "Searching works…"
   }
 }

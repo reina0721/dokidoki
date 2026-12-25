@@ -310,8 +310,8 @@ func TestVideosD4DraftPublishPureReadAndTUS(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 13 {
-		t.Fatalf("expected 13 videos routes, got %d", len(routes))
+	if len(routes) != 17 {
+		t.Fatalf("expected 17 videos routes, got %d", len(routes))
 	}
 
 	// 1. Draft creation binds ONLY videoUuid (videoId omitted!)

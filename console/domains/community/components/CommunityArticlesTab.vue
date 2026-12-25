@@ -17,12 +17,14 @@ import {
   DkIconButton,
   DkKeyValue,
   DkSection,
+  DkSelect,
   DkStack,
   DkSwitch,
   DkText,
   sanitizePreviewHtml,
   useToast,
   type DkKeyValueItem,
+  type DkSelectOption,
   type DkTableColumn,
 } from '~/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
@@ -40,29 +42,43 @@ const canModerate = computed(() => can({ allOf: ['admin.articles.moderate'] }))
 
 const { state: tableState } = useUrlTableState({
   pageSize: 20,
-  filters: {},
+  filters: {
+    status: 'pending' as 'all' | 'pending' | 'published' | 'rejected' | 'draft' | 'archived' | '',
+  },
 })
 const page = toRef(tableState, 'page')
 const pageSize = toRef(tableState, 'pageSize')
+const filterStatus = toRef(tableState.filters, 'status')
 const search = toRef(tableState, 'q')
 
 const pendingQ = useQuery({
-  queryKey: ['community', 'articles', 'pending', page, pageSize],
+  queryKey: ['community', 'articles', filterStatus, search, page, pageSize],
   placeholderData: keepPreviousData,
-  queryFn: ({ signal }) => api.listPendingArticles({ page: page.value, pageSize: pageSize.value }, signal),
+  queryFn: ({ signal }) => api.listAdminArticles({
+    status: filterStatus.value || 'all',
+    q: search.value.trim() || undefined,
+    page: page.value,
+    pageSize: pageSize.value,
+  }, signal),
 })
 
-const filteredRows = computed<readonly ArticlesSummary[]>(() => {
-  const items = pendingQ.data.value?.items ?? []
-  const q = search.value.trim().toLowerCase()
-  if (!q) return items
-  return items.filter(a =>
-    a.articleId.toLowerCase().includes(q)
-    || a.title.toLowerCase().includes(q)
-    || a.summary.toLowerCase().includes(q)
-    || String(a.authorUid).includes(q),
-  )
-})
+const filteredRows = computed<readonly ArticlesSummary[]>(() => pendingQ.data.value?.items ?? [])
+
+const statusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  { value: 'pending', label: t('community.status.pending') },
+  { value: 'published', label: t('community.status.published') },
+  { value: 'rejected', label: t('community.status.rejected') },
+  { value: 'draft', label: t('community.status.draft') },
+  { value: 'archived', label: t('community.discovery.statusArchived') },
+])
+
+function statusTone(status: string): 'warning' | 'success' | 'danger' | 'neutral' {
+  if (status === 'published') return 'success'
+  if (status === 'rejected') return 'danger'
+  if (status === 'pending') return 'warning'
+  return 'neutral'
+}
 
 const pageMeta = computed(() => {
   const d = pendingQ.data.value
@@ -73,7 +89,8 @@ const pageMeta = computed(() => {
 const columns = computed<DkTableColumn<ArticlesSummary>[]>(() => [
   { key: 'title', label: t('community.common.title'), minWidth: '240px' },
   { key: 'authorUid', label: t('community.common.author'), width: '110px' },
-  { key: 'wordCount', label: t('community.articles.colWords'), width: '100px', align: 'right' },
+  { key: 'wordCount', label: t('community.articles.colWords'), width: '96px', align: 'right' },
+  { key: 'status', label: t('community.common.status'), width: '105px' },
   { key: 'ageRating', label: t('community.common.ageRating'), width: '96px' },
   { key: 'createdAt', label: t('community.common.createdAt'), width: '160px' },
   { key: 'actions', label: t('community.common.actions'), width: '160px', align: 'right' },
@@ -91,17 +108,17 @@ const reviewForm = reactive({
 const detailQ = useQuery({
   queryKey: computed(() => ['community', 'articles', 'detail', activeArticle.value?.articleId ?? '']),
   enabled: () => drawerOpen.value && Boolean(activeArticle.value?.articleId),
-  queryFn: ({ signal }) => api.getPendingArticle(activeArticle.value!.articleId, signal),
+  queryFn: ({ signal }) => api.getAdminArticle(activeArticle.value!.articleId, signal),
 })
 
 const selectedDetail = computed(() => {
   const detail = detailQ.data.value
-  return detail?.articleId === activeArticle.value?.articleId && detail?.status === 'pending' ? detail : undefined
+  return detail?.articleId === activeArticle.value?.articleId ? detail : undefined
 })
 const previewHtml = computed(() => sanitizePreviewHtml(selectedDetail.value?.sanitizedHtml ?? ''))
 const hasPreviewBody = computed(() => Boolean(previewHtml.value.trim() || selectedDetail.value?.markdown?.trim()))
-const canDecide = computed(() => canModerate.value && !detailQ.isFetching.value && !detailQ.isError.value
-  && !submitting.value && hasPreviewBody.value)
+const canDecide = computed(() => canModerate.value && activeArticle.value?.status === 'pending'
+  && !detailQ.isFetching.value && !detailQ.isError.value && !submitting.value && hasPreviewBody.value)
 
 const articleMetaItems = computed<DkKeyValueItem[]>(() => {
   const item = activeArticle.value
@@ -215,13 +232,20 @@ async function confirmDelete() {
         <DkFilterBar
           v-model:search="search"
           :search-placeholder="t('community.articles.searchPlaceholder')"
-          :show-reset="Boolean(search)"
+          :show-reset="Boolean(search || filterStatus !== 'pending')"
           :loading="pendingQ.isFetching.value"
           :reset-label="t('community.common.reset')"
           :refresh-label="t('community.common.refresh')"
-          @reset="search = ''"
+          @reset="() => { search = ''; filterStatus = 'pending'; page = 1 }"
           @refresh="pendingQ.refetch()"
-        />
+        >
+          <DkSelect
+            v-model="filterStatus"
+            :label="t('community.common.status')"
+            :options="statusOptions"
+            @update:model-value="page = 1"
+          />
+        </DkFilterBar>
       </template>
 
       <template #cell-title="{ row }">
@@ -234,6 +258,10 @@ async function confirmDelete() {
 
       <template #cell-wordCount="{ row }">
         <DkText variant="body" tabular>{{ formatNumber(row.wordCount) }}</DkText>
+      </template>
+
+      <template #cell-status="{ row }">
+        <DkBadge :tone="statusTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
       </template>
 
       <template #cell-ageRating="{ row }">
@@ -278,7 +306,7 @@ async function confirmDelete() {
         <DkSection surface="low">
           <DkKeyValue :items="articleMetaItems">
             <template #value-status>
-              <DkBadge tone="warning" size="sm">{{ te(null, activeArticle.status) }}</DkBadge>
+              <DkBadge :tone="statusTone(activeArticle.status)" size="sm">{{ te(null, activeArticle.status) }}</DkBadge>
             </template>
           </DkKeyValue>
         </DkSection>
@@ -308,7 +336,7 @@ async function confirmDelete() {
         </DkSection>
 
         <DkSection v-if="canModerate" :title="t('community.common.moderationDecision')">
-          <DkStack gap="md">
+          <DkStack v-if="activeArticle.status === 'pending'" gap="md">
             <DkSwitch
               v-model="reviewForm.youthPoolApproved"
               :label="t('community.common.youthPoolApproved')"
@@ -327,7 +355,7 @@ async function confirmDelete() {
             <DkButton variant="text" icon="trash" :disabled="submitting" @click="openDelete(activeArticle)">
               {{ t('community.common.delete') }}
             </DkButton>
-            <DkStack direction="row" align="center" gap="sm" wrap>
+            <DkStack v-if="activeArticle.status === 'pending'" direction="row" align="center" gap="sm" wrap>
               <DkButton variant="danger" icon="x" :loading="submitting" :disabled="!canDecide" @click="rejectActive">
                 {{ t('community.common.reject') }}
               </DkButton>

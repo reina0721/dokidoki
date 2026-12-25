@@ -14,6 +14,7 @@
 | `PATCH /api/v1/tags/{tagId}` | `RequireActiveSession`（锁定或热度锁定标签需 `admin.tags.moderate`） | 幂等覆盖 · `admission.Guarded` · `Cache-Control: no-store` | 更新指定标签的 `defaultLocale` 或整组替换多语种 `names` |
 | `GET /api/v1/tags/{tagId}/wiki` | `Guard.Optional`（识别 `Accept-Language`） | 只读 | 获取本地化标签百科、父子层级、同义词列表、规范合并重定向、锁定状态、使用/订阅计数与当前用户订阅标记 |
 | `PATCH /api/v1/tags/{tagId}/wiki` | `RequireActiveSession`（锁定或热度锁定标签需 `admin.tags.moderate`） | 非幂等（递增 `revisionNumber`）· `admission.Guarded` · `Cache-Control: no-store` | 编辑多语种百科简介、正文或封面并在 `tag-wiki-revisions` 记录不可变修订历史 |
+| `GET /api/v1/tags/{tagId}/wiki/revisions` | 公开只读 | 只读 · 分页 | 按修订号倒序查询标签百科不可变历史修订记录 |
 | `PUT /api/v1/tags/{tagId}/subscription` | `RequireActiveSession`（非禁言） | 幂等 · `admission.Guarded` · `Cache-Control: no-store` | 订阅标签（已合并标签自动归一化至规范 `tagId`），受 `maxSubscriptionsPerUser` 配额限制 |
 | `DELETE /api/v1/tags/{tagId}/subscription` | `RequireSession`（允许禁言账号取消订阅） | 幂等 · `Cache-Control: no-store` | 取消订阅标签并原子递减 `subscriberCount` |
 | `GET /api/v1/me/subscribed-tags` | `RequireSession` | 只读 · `Cache-Control: no-store` | 分页列出当前用户订阅的标签及本地化 `displayName` 与 `wikiSummary` |

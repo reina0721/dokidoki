@@ -23,6 +23,7 @@ type notificationDoc struct {
 	Priority           string   `store:"priority"`
 	ReadAt             int64    `store:"readAt"`
 	FoldWindowEnd      int64    `store:"foldWindowEnd,omitempty"`
+	BroadcastID        string   `store:"broadcastId,omitempty"`
 	CreatedAt          int64    `store:"createdAt"`
 	UpdatedAt          int64    `store:"updatedAt"`
 }
@@ -49,6 +50,7 @@ func (d notificationDoc) toAPI() api.Notification {
 		Priority:           d.Priority,
 		ReadAt:             d.ReadAt,
 		FoldWindowEnd:      d.FoldWindowEnd,
+		BroadcastID:        d.BroadcastID,
 		CreatedAt:          d.CreatedAt,
 		UpdatedAt:          d.UpdatedAt,
 	}
@@ -202,5 +204,66 @@ func (d digestStateDoc) toAPI() api.DigestState {
 		LastDigestLocalDate: d.LastDigestLocalDate,
 		LastDigestCount:     d.LastDigestCount,
 		UpdatedAt:           d.UpdatedAt,
+	}
+}
+
+type systemBroadcastDoc struct {
+	BroadcastID    string `store:"broadcastId"`
+	EventType      string `store:"eventType"`
+	Title          string `store:"title"`
+	Summary        string `store:"summary,omitempty"`
+	LinkPath       string `store:"linkPath,omitempty"`
+	TargetKind     string `store:"targetKind,omitempty"`
+	TargetID       string `store:"targetId,omitempty"`
+	Broadcast      bool   `store:"broadcast"`
+	RecipientCount int    `store:"recipientCount"`
+	Delivered      int    `store:"delivered"`
+	ActorAccountID string `store:"actorAccountId,omitempty"`
+	ActorUID       int64  `store:"actorUid,omitempty"`
+	CreatedAt      int64  `store:"createdAt"`
+	RecalledAt     int64  `store:"recalledAt,omitempty"`
+	RecalledBy     string `store:"recalledBy,omitempty"`
+	RecalledCount  int64  `store:"recalledCount,omitempty"`
+}
+
+func systemBroadcastDocFromAPI(b api.SystemBroadcast) systemBroadcastDoc {
+	return systemBroadcastDoc{
+		BroadcastID:    b.BroadcastID,
+		EventType:      b.EventType,
+		Title:          b.Title,
+		Summary:        b.Summary,
+		LinkPath:       b.LinkPath,
+		TargetKind:     b.TargetKind,
+		TargetID:       b.TargetID,
+		Broadcast:      b.Broadcast,
+		RecipientCount: b.RecipientCount,
+		Delivered:      b.Delivered,
+		ActorAccountID: b.ActorAccountID,
+		ActorUID:       b.ActorUID,
+		CreatedAt:      b.CreatedAt,
+		RecalledAt:     b.RecalledAt,
+		RecalledBy:     b.RecalledBy,
+		RecalledCount:  b.RecalledCount,
+	}
+}
+
+func (d systemBroadcastDoc) toAPI() api.SystemBroadcast {
+	return api.SystemBroadcast{
+		BroadcastID:    d.BroadcastID,
+		EventType:      d.EventType,
+		Title:          d.Title,
+		Summary:        d.Summary,
+		LinkPath:       d.LinkPath,
+		TargetKind:     d.TargetKind,
+		TargetID:       d.TargetID,
+		Broadcast:      d.Broadcast,
+		RecipientCount: d.RecipientCount,
+		Delivered:      d.Delivered,
+		ActorAccountID: d.ActorAccountID,
+		ActorUID:       d.ActorUID,
+		CreatedAt:      d.CreatedAt,
+		RecalledAt:     d.RecalledAt,
+		RecalledBy:     d.RecalledBy,
+		RecalledCount:  d.RecalledCount,
 	}
 }

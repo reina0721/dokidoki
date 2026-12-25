@@ -192,6 +192,23 @@ type PendingListQuery struct {
 	PageSize        int
 }
 
+type AdminListQuery struct {
+	Query             string
+	TargetType        string
+	TargetID          string
+	AuthorUID         *int64
+	Status            string // all|approved|pending|rejected
+	IncludeTombstoned bool
+	Page              int
+	PageSize          int
+}
+
+type AdminBatchDeleteResult struct {
+	RequestedCount int
+	DeletedCount   int
+	NotFoundIDs    []string
+}
+
 type ParagraphCountsResult struct {
 	TargetType string
 	TargetID   string

@@ -11,6 +11,7 @@ const props = withDefaults(
     height?: number
     rounded?: 'sm' | 'md' | 'full'
     dataSaver?: boolean
+    previewVariant?: 'thumb' | 'medium' | 'large' | 'original'
   }>(),
   {
     alt: '',
@@ -18,8 +19,20 @@ const props = withDefaults(
     height: 36,
     rounded: 'sm',
     dataSaver: undefined,
+    previewVariant: 'thumb',
   },
 )
+
+function resolveThumbSrc(raw: string | null | undefined, variant: 'thumb' | 'medium' | 'large' | 'original'): string | null {
+  const trimmed = raw?.trim()
+  if (!trimmed) return null
+  if (/^(https?:\/\/|\/|data:|blob:)/i.test(trimmed)) {
+    return trimmed
+  }
+  return `/api/v1/admin/media/preview?assetKey=${encodeURIComponent(trimmed)}&variant=${encodeURIComponent(variant)}`
+}
+
+const resolvedSrc = computed(() => resolveThumbSrc(props.src, props.previewVariant))
 
 const uiPrefs = useUiPreferences()
 const effectiveDataSaver = computed(() => props.dataSaver ?? uiPrefs.dataSaver.value)
@@ -55,14 +68,14 @@ function onImgLoad() {
     class="dk-thumb"
     :class="[
       `dk-thumb--${rounded}`,
-      { 'dk-thumb--pending': Boolean(src && !failed && !effectiveDataSaver && !loaded) },
+      { 'dk-thumb--pending': Boolean(resolvedSrc && !failed && !effectiveDataSaver && !loaded) },
     ]"
     :style="{ width: `${width}px`, height: `${height}px` }"
   >
     <img
-      v-if="src && !failed && !effectiveDataSaver"
+      v-if="resolvedSrc && !failed && !effectiveDataSaver"
       ref="imgEl"
-      :src="src"
+      :src="resolvedSrc"
       :alt="alt"
       loading="lazy"
       decoding="async"

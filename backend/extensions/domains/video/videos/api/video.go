@@ -270,6 +270,35 @@ type RejectInput struct {
 	Now       int64
 }
 
+type AdminListQuery struct {
+	Status     string
+	Visibility string
+	Format     string
+	Partition  string
+	AgeRating  string
+	AuthorUID  *int64
+	Query      string
+	SortBy     string
+	SortOrder  string
+	Page       int
+	PageSize   int
+}
+
+type AdminUpdateInput struct {
+	VideoUUID         string
+	Status            *string
+	RejectReason      *string
+	Partition         *string
+	SubPartition      *string
+	Category          *string
+	Visibility        *string
+	AgeRating         *string
+	YouthPoolApproved *bool
+	CommentPolicy     *CommentPolicy
+	EditorID          string
+	Now               int64
+}
+
 type ListQuery struct {
 	AuthorUID       *int64
 	AuthorAccountID string

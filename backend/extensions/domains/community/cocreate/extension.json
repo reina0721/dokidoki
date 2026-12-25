@@ -220,7 +220,13 @@
             "POST /api/v1/remixes",
             "DELETE /api/v1/remixes/{workKind}/{workId}",
             "GET /api/v1/remixes/{workKind}/{workId}/lineage",
-            "GET /api/v1/remixes/{workKind}/{workId}/tree"
+            "GET /api/v1/remixes/{workKind}/{workId}/tree",
+            "GET /api/v1/admin/cocreate/polls",
+            "DELETE /api/v1/admin/cocreate/polls/{pollId}",
+            "GET /api/v1/admin/cocreate/debates",
+            "DELETE /api/v1/admin/cocreate/debates/{debateId}",
+            "GET /api/v1/admin/cocreate/forms",
+            "DELETE /api/v1/admin/cocreate/forms/{formId}"
           ],
           "to": "in.Routes"
         }

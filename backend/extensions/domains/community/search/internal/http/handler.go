@@ -44,6 +44,7 @@ var (
 	auditActionSynonymsUpdate = audit.Define("search.synonyms.update")
 	auditActionHotTermsUpdate = audit.Define("search.hot_terms.update")
 	auditActionDocUpsert      = audit.Define("search.document.upsert")
+	auditActionDocReindex     = audit.Define("search.document.reindex")
 	auditActionDocDelete      = audit.Define("search.document.delete")
 )
 
@@ -136,12 +137,16 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodDelete, Path: "/api/v1/me/search-history", Handle: h.Guard.RequireSession(h.clearSearchHistory)},
 		{Method: http.MethodDelete, Path: "/api/v1/me/search-history/{termId}", Handle: h.Guard.RequireSession(h.deleteSearchHistoryItem)},
 
-		// 5. Admin Search Schema, Synonyms, Hot-Board Curation & Document Management
+		// 5. Admin Search Schema, Telemetry, Synonyms, Hot-Board Curation & Document Management
+		{Method: http.MethodGet, Path: "/api/v1/admin/search/stats", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminGetStats)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/search/schema/sync", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminSyncSchema)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/search/synonyms", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminListSynonyms)},
 		{Method: http.MethodPut, Path: "/api/v1/admin/search/synonyms", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminUpdateSynonyms)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/search/hot-terms", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminListHotTerms)},
 		{Method: http.MethodPut, Path: "/api/v1/admin/search/hot-terms", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminUpdateHotTerms)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/search/documents", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminListDocuments)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/search/documents/upsert", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminUpsertDocument)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/search/documents/{kind}/{id}/reindex", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminReindexDocument)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/search/documents/{kind}/{id}", Permission: permSearchManage, Handle: h.Guard.RequirePermission(permSearchManage, h.adminDeleteDocument)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path

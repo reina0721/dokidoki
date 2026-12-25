@@ -44,6 +44,7 @@ var (
 
 	auditDomainUpdate = audit.Define("federation.domain.update")
 	auditDomainDelete = audit.Define("federation.domain.delete")
+	auditActorDisable = audit.Define("federation.actor.disable")
 )
 
 // Guard structurally matches sessionguard.decisions@1.
@@ -90,10 +91,12 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPut, Path: "/api/v1/me/federation", Handle: h.Guard.RequireActiveSession(h.putMyFederation)},
 		{Method: http.MethodPost, Path: "/api/v1/me/federation/activities", Handle: h.Guard.RequireActiveSession(h.publishActivity)},
 
-		// Admin Instance Defederation Policy
+		// Admin Instance Defederation Policy & Local Actor Governance
 		{Method: http.MethodGet, Path: "/api/v1/admin/federation/domains", Permission: permFederationManage, Handle: h.Guard.RequirePermission(permFederationManage, h.adminListDomains)},
 		{Method: http.MethodPut, Path: "/api/v1/admin/federation/domains/{domain}", Permission: permFederationManage, Handle: h.Guard.RequirePermission(permFederationManage, h.adminUpsertDomain)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/federation/domains/{domain}", Permission: permFederationManage, Handle: h.Guard.RequirePermission(permFederationManage, h.adminDeleteDomain)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/federation/actors", Permission: permFederationManage, Handle: h.Guard.RequirePermission(permFederationManage, h.adminListActors)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/federation/actors/{handle}/disable", Permission: permFederationManage, Handle: h.Guard.RequirePermission(permFederationManage, h.adminDisableActor)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "federation"
@@ -842,4 +845,115 @@ func (h Handlers) adminDeleteDomain(w http.ResponseWriter, r *http.Request, p ac
 		Outcome: audit.Succeeded,
 	})
 	h.Responder.NoContent(w, r)
+}
+
+func (h Handlers) adminListActors(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "federation.unavailable")
+		return
+	}
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "federation.invalid_input", errs...)
+		return
+	}
+	var enabledPtr *bool
+	if raw := strings.ToLower(strings.TrimSpace(q.Get("enabled"))); raw != "" {
+		switch raw {
+		case "true", "1":
+			v := true
+			enabledPtr = &v
+		case "false", "0":
+			v := false
+			enabledPtr = &v
+		default:
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "federation.invalid_input")
+			return
+		}
+	}
+	actors, total, err := h.Store.ListActors(r.Context(), api.AdminListActorsQuery{
+		Enabled:  enabledPtr,
+		Query:    strings.TrimSpace(q.Get("q")),
+		Page:     pg.Page,
+		PageSize: pg.PageSize,
+	})
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "federation.unavailable")
+		return
+	}
+	cfg := h.settings(r.Context())
+	items := make([]adminActorDTO, 0, len(actors))
+	for _, a := range actors {
+		followers, _ := h.Store.CountFollowers(r.Context(), a.Handle)
+		outbox, _ := h.Store.CountOutboxActivities(r.Context(), a.Handle)
+		items = append(items, adminActorDTO{
+			AccountID:     a.AccountID,
+			UID:           a.UID,
+			Handle:        a.Handle,
+			DisplayName:   a.DisplayName,
+			Summary:       a.Summary,
+			Enabled:       a.Enabled,
+			ActorURI:      engine.ActorURI(cfg.InstanceDomain, a.Handle),
+			DID:           a.DID,
+			FollowerCount: followers,
+			OutboxCount:   outbox,
+			CreatedAt:     a.CreatedAt,
+			UpdatedAt:     a.UpdatedAt,
+		})
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminDisableActor(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "federation.unavailable")
+		return
+	}
+	handle := strings.ToLower(strings.TrimSpace(r.PathValue("handle")))
+	if handle == "" || !validHandleRe.MatchString(handle) {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "federation.invalid_input")
+		return
+	}
+	rec, err := h.Store.DisableActorByHandle(r.Context(), handle, h.nowMillis())
+	if err != nil {
+		if errors.Is(err, api.ErrNotFound) {
+			h.writeErr(w, r, http.StatusNotFound, "federation.not_found")
+			return
+		}
+		h.writeErr(w, r, http.StatusServiceUnavailable, "federation.unavailable")
+		return
+	}
+	_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+		Action:  auditActorDisable,
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("federation_actor", rec.Handle),
+		Outcome: audit.Succeeded,
+	})
+	cfg := h.settings(r.Context())
+	followers, _ := h.Store.CountFollowers(r.Context(), rec.Handle)
+	outbox, _ := h.Store.CountOutboxActivities(r.Context(), rec.Handle)
+	h.Responder.OK(w, r, adminActorDTO{
+		AccountID:     rec.AccountID,
+		UID:           rec.UID,
+		Handle:        rec.Handle,
+		DisplayName:   rec.DisplayName,
+		Summary:       rec.Summary,
+		Enabled:       rec.Enabled,
+		ActorURI:      engine.ActorURI(cfg.InstanceDomain, rec.Handle),
+		DID:           rec.DID,
+		FollowerCount: followers,
+		OutboxCount:   outbox,
+		CreatedAt:     rec.CreatedAt,
+		UpdatedAt:     rec.UpdatedAt,
+	})
 }

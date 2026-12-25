@@ -583,6 +583,8 @@ type CreateSupportTicketInput struct {
 
 type ListSupportTicketsQuery struct {
 	AccountID string
+	UID       *int64
+	Query     string
 	Status    string
 	Category  string
 	Priority  string

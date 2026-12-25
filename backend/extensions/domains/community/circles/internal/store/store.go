@@ -441,6 +441,168 @@ func (s *CircleStore) ListPendingCircles(ctx context.Context, page, pageSize int
 	return rows, total, nil
 }
 
+// ListAdminCircles returns circles across all statuses for site administrator governance.
+func (s *CircleStore) ListAdminCircles(ctx context.Context, q api.AdminListCirclesQuery) ([]api.Circle, int64, error) {
+	ds, err := s.ds()
+	if err != nil {
+		return nil, 0, err
+	}
+	page, pageSize := normalizePage(q.Page, q.PageSize)
+	var clauses []datastore.Filter
+	if q.Status != "" && q.Status != "all" {
+		clauses = append(clauses, datastore.Eq("status", q.Status))
+	}
+	if q.Category != "" {
+		clauses = append(clauses, datastore.Eq("category", q.Category))
+	}
+	if q.Query != "" {
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("name", q.Query, true),
+			datastore.Contains("description", q.Query, true),
+			datastore.Contains("slug", q.Query, true),
+		))
+	}
+	filter := datastore.All()
+	if len(clauses) > 0 {
+		filter = datastore.And(clauses...)
+	}
+	col := ds.Collection(circlesCollection)
+	total, err := col.Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	var docs []circleDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("circleId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
+		return nil, 0, err
+	}
+	rows := make([]api.Circle, 0, len(docs))
+	for _, doc := range docs {
+		rows = append(rows, fromCircleDoc(doc))
+	}
+	return rows, total, nil
+}
+
+// AdminUpdateCircle updates a circle's status (such as freeze/unfreeze) and/or transfers ownership.
+func (s *CircleStore) AdminUpdateCircle(ctx context.Context, in api.AdminUpdateCircleInput) (api.Circle, error) {
+	ds, err := s.ds()
+	if err != nil {
+		return api.Circle{}, err
+	}
+	ts := s.nowMillis(in.Now)
+	var updated api.Circle
+	err = s.withTx(ctx, func(txCtx context.Context) error {
+		var cur circleDoc
+		findErr := ds.Collection(circlesCollection).FindOne(txCtx, datastore.Or(
+			datastore.Eq("circleId", in.CircleID),
+			datastore.Eq("slug", in.CircleID),
+		), datastore.FindOneOptions{}, &cur)
+		if errors.Is(findErr, datastore.ErrNotFound) {
+			return api.ErrCircleNotFound
+		}
+		if findErr != nil {
+			return findErr
+		}
+		mut := datastore.NewMutation().Set("updatedAt", ts)
+		var details []string
+		if in.Status != nil && *in.Status != cur.Status {
+			details = append(details, "status:"+cur.Status+"->"+*in.Status)
+			mut = mut.Set("status", *in.Status)
+			cur.Status = *in.Status
+			if *in.Status == api.CircleStatusActive && in.RejectReason == nil {
+				mut = mut.Set("rejectReason", "")
+				cur.RejectReason = ""
+			}
+		}
+		if in.RejectReason != nil {
+			mut = mut.Set("rejectReason", *in.RejectReason)
+			cur.RejectReason = *in.RejectReason
+		}
+		var targetUID int64
+		if in.OwnerAccountID != nil && *in.OwnerAccountID != "" && *in.OwnerAccountID != cur.OwnerAccountID {
+			newOwnerAcc := *in.OwnerAccountID
+			var newOwnerUID int64
+			if in.OwnerUID != nil {
+				newOwnerUID = *in.OwnerUID
+			}
+			targetUID = newOwnerUID
+			details = append(details, "owner:"+strconv.FormatInt(cur.OwnerUID, 10)+"->"+strconv.FormatInt(newOwnerUID, 10))
+			if _, demErr := ds.Collection(circleMembersCollection).UpdateOne(txCtx,
+				datastore.And(
+					datastore.Eq("circleId", cur.CircleID),
+					datastore.Eq("accountId", cur.OwnerAccountID),
+				),
+				datastore.NewMutation().Set("role", api.RoleAdmin).Set("updatedAt", ts),
+				false,
+			); demErr != nil {
+				return demErr
+			}
+			var existingMem memberDoc
+			memErr := ds.Collection(circleMembersCollection).FindOne(txCtx, datastore.And(
+				datastore.Eq("circleId", cur.CircleID),
+				datastore.Eq("accountId", newOwnerAcc),
+			), datastore.FindOneOptions{}, &existingMem)
+			switch {
+			case memErr == nil:
+				if _, promErr := ds.Collection(circleMembersCollection).UpdateOne(txCtx,
+					datastore.And(
+						datastore.Eq("circleId", cur.CircleID),
+						datastore.Eq("accountId", newOwnerAcc),
+					),
+					datastore.NewMutation().Set("role", api.RoleOwner).Set("uid", newOwnerUID).Set("updatedAt", ts),
+					false,
+				); promErr != nil {
+					return promErr
+				}
+			case errors.Is(memErr, datastore.ErrNotFound):
+				ladder := config.EffectiveLadder(fromCircleDoc(cur).RankLadder, nil)
+				rankLevel, rankTitle := config.ResolveRank(0, ladder)
+				newMem := api.Member{
+					CircleID:  cur.CircleID,
+					AccountID: newOwnerAcc,
+					UID:       newOwnerUID,
+					Role:      api.RoleOwner,
+					RankLevel: rankLevel,
+					RankTitle: rankTitle,
+					JoinedAt:  ts,
+					UpdatedAt: ts,
+				}
+				if insErr := ds.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(newMem)); insErr != nil {
+					return insErr
+				}
+				mut = mut.Inc("memberCount", int64(1))
+				cur.MemberCount++
+			default:
+				return memErr
+			}
+			mut = mut.Set("ownerAccountId", newOwnerAcc).Set("ownerUid", newOwnerUID)
+			cur.OwnerAccountID = newOwnerAcc
+			cur.OwnerUID = newOwnerUID
+		}
+		if _, updErr := ds.Collection(circlesCollection).UpdateOne(txCtx, datastore.Eq("circleId", cur.CircleID), mut, false); updErr != nil {
+			return updErr
+		}
+		cur.UpdatedAt = ts
+		updated = fromCircleDoc(cur)
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
+			CircleID:       cur.CircleID,
+			ActorAccountID: in.ActorAccountID,
+			ActorUID:       in.ActorUID,
+			Action:         api.ModActionAdminUpdate,
+			TargetType:     "circle",
+			TargetID:       cur.CircleID,
+			TargetUID:      targetUID,
+			Reason:         in.Reason,
+			Detail:         strings.Join(details, "; "),
+			Now:            ts,
+		})
+	})
+	return updated, err
+}
+
 // ApproveCircle activates a pending or rejected circle.
 func (s *CircleStore) ApproveCircle(ctx context.Context, circleID string, now int64) (api.Circle, error) {
 	ds, err := s.ds()

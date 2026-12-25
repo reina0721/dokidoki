@@ -12,6 +12,8 @@
 | `GET /api/v1/me/tokens` | `RequireSession`（会话 Cookie 或会话 Bearer） | 只读 · `Cache-Control: no-store` | 列出当前账号名下全部令牌元数据与前 12 位展示前缀（不含哈希与明文密钥） |
 | `POST /api/v1/me/tokens` | `RequireActiveSession`（非禁言；**仅普通会话**；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 创建指定作用域与有效期的 PAT，**仅在本次响应单次返回** `dk_pat_` 明文令牌 |
 | `DELETE /api/v1/me/tokens/{tokenId}` | `RequireSession`（仅普通会话，Cookie 写校验 `Origin`） | 重复吊销返回 `204` · `admission.Interaction` 限流 | 吊销本人名下的指定令牌，各实例后续解析立即生效 |
+| `GET /api/v1/admin/users/{uid}/tokens` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理员按 UID 列出目标账号名下的个人访问令牌摘要元数据（不含明文密钥） |
+| `DELETE /api/v1/admin/users/{uid}/tokens/{tokenId}` | `RequirePermission` + `admin.accounts.moderate` | 幂等吊销 · 写审计 `pats.admin.revoke` | 管理员强制吊销目标账号的指定个人访问令牌（校验治理权限层级） |
 
 ## 能力详解与调用示例
 

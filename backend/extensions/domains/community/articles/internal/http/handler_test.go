@@ -233,8 +233,8 @@ func TestArticlesHTTPWorkflowEndToEnd(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	if len(routes) != 29 {
-		t.Fatalf("expected 29 registered routes, got %d", len(routes))
+	if len(routes) != 31 {
+		t.Fatalf("expected 31 registered routes, got %d", len(routes))
 	}
 
 	author := &access.Principal{AccountID: "author-1", UID: 1001}

@@ -19,6 +19,7 @@ type memStore struct {
 	webSubs      map[string][]api.WebPushSubscription
 	deviceTokens map[string][]api.DevicePushToken
 	digestState  map[string]api.DigestState
+	broadcasts   map[string]api.SystemBroadcast
 }
 
 func newMemStore() *memStore {
@@ -29,6 +30,7 @@ func newMemStore() *memStore {
 		webSubs:      make(map[string][]api.WebPushSubscription),
 		deviceTokens: make(map[string][]api.DevicePushToken),
 		digestState:  make(map[string]api.DigestState),
+		broadcasts:   make(map[string]api.SystemBroadcast),
 	}
 }
 
@@ -126,6 +128,7 @@ func (m *memStore) UpsertNotification(_ context.Context, in api.UpsertNotificati
 		Priority:           in.Priority,
 		ReadAt:             0,
 		FoldWindowEnd:      foldEnd,
+		BroadcastID:        in.BroadcastID,
 		CreatedAt:          in.Now,
 		UpdatedAt:          in.Now,
 	}
@@ -449,6 +452,76 @@ func (m *memStore) ListUnreadForDigest(_ context.Context, accountID string, sinc
 		rows = rows[:limit]
 	}
 	return rows, nil
+}
+
+func (m *memStore) SaveSystemBroadcast(_ context.Context, rec api.SystemBroadcast) (api.SystemBroadcast, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if rec.BroadcastID == "" {
+		m.seq++
+		rec.BroadcastID = fmt.Sprintf("b-%06d", m.seq)
+	}
+	m.broadcasts[rec.BroadcastID] = rec
+	return rec, nil
+}
+
+func (m *memStore) ListSystemBroadcasts(_ context.Context, page, pageSize int) ([]api.SystemBroadcast, int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rows := make([]api.SystemBroadcast, 0, len(m.broadcasts))
+	for _, b := range m.broadcasts {
+		rows = append(rows, b)
+	}
+	slices.SortFunc(rows, func(a, b api.SystemBroadcast) int {
+		if a.CreatedAt != b.CreatedAt {
+			if a.CreatedAt > b.CreatedAt {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(b.BroadcastID, a.BroadcastID)
+	})
+	total := int64(len(rows))
+	start := (page - 1) * pageSize
+	if start > len(rows) {
+		start = len(rows)
+	}
+	end := min(start+pageSize, len(rows))
+	return rows[start:end], total, nil
+}
+
+func (m *memStore) RecallSystemBroadcast(_ context.Context, broadcastID, actorAccountID string, now int64) (api.SystemBroadcast, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b, ok := m.broadcasts[broadcastID]
+	if !ok {
+		return api.SystemBroadcast{}, api.ErrNotFound
+	}
+	if b.RecalledAt > 0 {
+		return b, nil
+	}
+	var deleted int64
+	for id, n := range m.notifs {
+		if n.BroadcastID == broadcastID {
+			delete(m.notifs, id)
+			deleted++
+			if n.ReadAt == 0 {
+				c := m.counterLocked(n.RecipientAccountID)
+				if c.Total > 0 {
+					c.Total--
+				}
+				if c.ByCategory[n.Category] > 0 {
+					c.ByCategory[n.Category]--
+				}
+				m.counters[n.RecipientAccountID] = c
+			}
+		}
+	}
+	b.RecalledAt = now
+	b.RecalledBy = actorAccountID
+	b.RecalledCount = deleted
+	m.broadcasts[broadcastID] = b
+	return b, nil
 }
 
 func (m *memStore) ExportAccountData(_ context.Context, accountID string) (api.ExportBundle, error) {

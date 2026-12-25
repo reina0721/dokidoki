@@ -365,6 +365,51 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/feed-groups/{groupId}/reject:
+    post:
+      operationId: feedGroupsAdminReject
+      tags: [community, feedgroups, admin]
+      summary: Non-destructively reject a feed group custom cover and/or offensive name while preserving members
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedGroupsAdminRejectRequest'
+      responses:
+        "200":
+          description: Sanitized feed group
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedGroupsGroup'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/feed-groups/{groupId}:
     delete:
       operationId: feedGroupsAdminDelete
@@ -448,6 +493,9 @@ components:
         groupId:
           type: string
           format: uuid
+        ownerAccountId:
+          type: string
+          format: uuid
         name:
           type: string
         cover:
@@ -487,3 +535,14 @@ components:
           format: uuid
         approved:
           type: boolean
+    FeedGroupsAdminRejectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        clearCover:
+          type: boolean
+        resetName:
+          type: boolean
+        reason:
+          type: string
+          maxLength: 500

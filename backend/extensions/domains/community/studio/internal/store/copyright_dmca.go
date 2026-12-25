@@ -322,8 +322,18 @@ func (s *StudioStore) ListAdminDMCAClaims(ctx context.Context, status string, pa
 func (s *StudioStore) ResolveDMCAClaim(ctx context.Context, claimID, status, resolutionNote, resolverID string, now int64) (api.DMCAClaim, error) {
 	claimID = strings.TrimSpace(claimID)
 	status = strings.ToLower(strings.TrimSpace(status))
+	var allowedFrom []string
 	switch status {
-	case api.DMCAStatusUpheld, api.DMCAStatusRejected, api.DMCAStatusCounterNotice:
+	case api.DMCAStatusUpheld:
+		allowedFrom = []string{api.DMCAStatusOpen}
+	case api.DMCAStatusRejected:
+		allowedFrom = []string{api.DMCAStatusOpen}
+	case api.DMCAStatusCounterNotice:
+		allowedFrom = []string{api.DMCAStatusOpen, api.DMCAStatusUpheld}
+	case api.DMCAStatusRestored:
+		allowedFrom = []string{api.DMCAStatusUpheld, api.DMCAStatusCounterNotice}
+	case api.DMCAStatusUpheldFinal:
+		allowedFrom = []string{api.DMCAStatusCounterNotice}
 	default:
 		return api.DMCAClaim{}, api.ErrInvalidInput
 	}
@@ -336,7 +346,7 @@ func (s *StudioStore) ResolveDMCAClaim(ctx context.Context, claimID, status, res
 	var updated dmcaClaimDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		datastore.And(datastore.Eq("claimId", claimID), datastore.Eq("status", api.DMCAStatusOpen)),
+		datastore.And(datastore.Eq("claimId", claimID), datastore.In("status", allowedFrom)),
 		datastore.NewMutation().
 			Set("status", status).
 			Set("resolutionNote", strings.TrimSpace(resolutionNote)).
@@ -356,4 +366,74 @@ func (s *StudioStore) ResolveDMCAClaim(ctx context.Context, claimID, status, res
 		return api.DMCAClaim{}, err
 	}
 	return toAPIDMCAClaim(updated), nil
+}
+
+func (s *StudioStore) ListAdminCollisionAlerts(ctx context.Context, status string, page, pageSize int) ([]api.CollisionAlert, int64, error) {
+	ds, err := s.store()
+	if err != nil {
+		return nil, 0, err
+	}
+	page, pageSize = normalizePage(page, pageSize)
+	filter := datastore.All()
+	if st := strings.ToLower(strings.TrimSpace(status)); st != "" && st != "all" {
+		switch st {
+		case api.AlertStatusOpen, api.AlertStatusAcknowledged, api.AlertStatusDismissed:
+			filter = datastore.Eq("status", st)
+		default:
+			return nil, 0, api.ErrInvalidInput
+		}
+	}
+	col := ds.Collection(colCollisionAlerts)
+	total, err := col.Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []api.CollisionAlert{}, 0, nil
+	}
+	var docs []collisionAlertDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("alertId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.CollisionAlert, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toAPICollisionAlert(d))
+	}
+	return out, total, nil
+}
+
+func (s *StudioStore) UpdateCollisionAlertStatus(ctx context.Context, alertID, status string) (api.CollisionAlert, error) {
+	alertID = strings.TrimSpace(alertID)
+	status = strings.ToLower(strings.TrimSpace(status))
+	switch status {
+	case api.AlertStatusOpen, api.AlertStatusAcknowledged, api.AlertStatusDismissed:
+	default:
+		return api.CollisionAlert{}, api.ErrInvalidInput
+	}
+	if alertID == "" {
+		return api.CollisionAlert{}, api.ErrInvalidInput
+	}
+	ds, err := s.store()
+	if err != nil {
+		return api.CollisionAlert{}, err
+	}
+	var updated collisionAlertDoc
+	err = ds.Collection(colCollisionAlerts).FindOneAndUpdate(
+		ctx,
+		datastore.Eq("alertId", alertID),
+		datastore.NewMutation().Set("status", status),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.CollisionAlert{}, api.ErrNotFound
+	}
+	if err != nil {
+		return api.CollisionAlert{}, err
+	}
+	return toAPICollisionAlert(updated), nil
 }

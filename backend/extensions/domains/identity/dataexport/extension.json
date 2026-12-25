@@ -67,6 +67,13 @@
           "range": "1.0"
         },
         {
+          "to": "in.Accounts",
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
           "to": "in.Enqueuer",
           "name": "jobs.enqueuer",
           "range": "1.0"
@@ -113,7 +120,9 @@
           "ids": [
             "POST /api/v1/me/data-exports",
             "GET /api/v1/me/data-exports",
-            "GET /api/v1/me/data-exports/{exportId}/download"
+            "GET /api/v1/me/data-exports/{exportId}/download",
+            "GET /api/v1/admin/users/{uid}/data-exports",
+            "POST /api/v1/admin/users/{uid}/data-exports/reset-cooldown"
           ]
         }
       ]

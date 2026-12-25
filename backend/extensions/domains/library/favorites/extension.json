@@ -51,7 +51,9 @@
             "GET /api/v1/me/favorites/{favoriteId}/collaborators",
             "PUT /api/v1/me/favorites/{favoriteId}/collaborators/{uid}",
             "DELETE /api/v1/me/favorites/{favoriteId}/collaborators/{uid}",
-            "GET /api/v1/favorites/{favoriteId}/activity-logs"
+            "GET /api/v1/favorites/{favoriteId}/activity-logs",
+            "GET /api/v1/admin/favorites",
+            "PATCH /api/v1/admin/favorites/{favoriteId}"
           ],
           "to": "in.Routes"
         }

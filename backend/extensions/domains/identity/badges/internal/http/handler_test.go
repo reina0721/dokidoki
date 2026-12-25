@@ -239,8 +239,8 @@ func TestBadgesHTTPWorkflowAuditAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 7 {
-		t.Fatalf("expected 7 routes, got %d", len(routes))
+	if len(routes) != 8 {
+		t.Fatalf("expected 8 routes, got %d", len(routes))
 	}
 	if routes["GET /api/v1/admin/official-verifications/applications"].Permission != "admin.verifications.read" {
 		t.Fatal("missing admin.verifications.read permission on list route")

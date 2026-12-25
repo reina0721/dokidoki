@@ -19,9 +19,11 @@
 | `GET /api/v1/circles/{circleId}/webhooks` | `RequireActiveSession` + 圈主或管理员 | 只读 · `Cache-Control: no-store` | 列出该圈全部订阅，包括停用和待清理的历史条目 |
 | `POST /api/v1/circles/{circleId}/webhooks` | `RequireActiveSession` + 圈主或管理员（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 为指定同好圈创建公网 HTTPS Webhook 并一次性返回签名密钥 |
 | `DELETE /api/v1/circles/{circleId}/webhooks/{webhookId}` | `RequireActiveSession` + 圈主或管理员 | 非幂等 · `admission.Interaction` 限流 | 删除该圈任一订阅及其投递记录 |
+| `GET /api/v1/admin/webhooks` | `RequirePermission("admin.openplatform.manage")` | 只读 · `Cache-Control: no-store` | 平台管理员分页巡检全站出站 Webhook 订阅及近期投递成功/失败/重试统计 |
+| `PATCH /api/v1/admin/webhooks/{webhookId}` | `RequirePermission("admin.openplatform.manage")` | 幂等 · 记录持久审计事件 | 平台管理员启停持续失败死信或违规的出站 Webhook |
 | `GET /api/v1/admin/bots` | `RequirePermission("admin.openplatform.manage")` | 只读 · `Cache-Control: no-store` | 列出全站官方机器人（含停用机器人与后台 `callbackUrl`） |
 | `POST /api/v1/admin/bots` | `RequirePermission("admin.openplatform.manage")` | 非幂等 · 记录持久审计事件 | 注册新官方机器人、允许的斜杠命令白名单及可选外部 HTTPS 回调 |
-| `PATCH /api/v1/admin/bots/{botId}` | `RequirePermission("admin.openplatform.manage")` | 幂等局部更新 · 记录持久审计事件 | 更新官方机器人名称、简介、回调地址、命令白名单或激活态 |
+| `PATCH /api/v1/admin/bots/{botId}` | `RequirePermission("admin.openplatform.manage")` | 幂等局部更新 · 记录持久审计事件 | 更新官方机器人名称、简介、回调地址、命令白名单、激活态，或传入 `rotateSecret: true` 轮换签名密钥 |
 | `DELETE /api/v1/admin/bots/{botId}` | `RequirePermission("admin.openplatform.manage")` | 非幂等（不存在返回 `404`）· 记录持久审计事件 | 删除指定官方机器人定义 |
 | `GET /api/v1/bots` | `Optional`（匿名公开访问） | 只读 | 查询当前所有启用态官方机器人目录与可用斜杠命令（隐藏内部 `callbackUrl`） |
 | `POST /api/v1/bots/{botId}/commands` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 调用启用态官方机器人的白名单斜杠命令并记录执行日志 |
@@ -29,7 +31,9 @@
 | `GET /api/v1/feeds/anthologies/{anthologyId}/{format}` | `Optional`（匿名公开访问） | 只读 · `ETag` + `Cache-Control: public, max-age=300` | 输出指定合集的公开 RSS 2.0、Atom 1.0 或 JSON Feed 1.1 订阅流 |
 | `GET /api/v1/feeds/circles/{circleId}/{format}` | `Optional`（匿名公开访问） | 只读 · `ETag` + `Cache-Control: public, max-age=300` | 输出指定同好圈的公开 RSS 2.0、Atom 1.0 或 JSON Feed 1.1 订阅流 |
 | `GET /api/v1/feeds/tags/{tagId}/{format}` | `Optional`（匿名公开访问） | 只读 · `ETag` + `Cache-Control: public, max-age=300` | 输出指定标签的公开 RSS 2.0、Atom 1.0 或 JSON Feed 1.1 订阅流 |
+| `GET /api/v1/admin/feeds/items` | `RequirePermission("admin.openplatform.manage")` | 只读 · `Cache-Control: no-store` | 分页检视各订阅域下已手工写入的聚合源条目 |
 | `POST /api/v1/admin/feeds/items` | `RequirePermission("admin.openplatform.manage")` | 按 `itemId` 更新插入 · 记录持久审计事件 | 在用户、合集、同好圈或标签订阅源中写入或覆盖聚合条目 |
+| `DELETE /api/v1/admin/feeds/items/{itemId}` | `RequirePermission("admin.openplatform.manage")` | 非幂等 · 记录持久审计事件 | 删除指定手工聚合源条目 |
 
 ## 能力详解与调用示例
 

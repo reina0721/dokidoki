@@ -37,6 +37,7 @@ type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	CheckCompliance(w http.ResponseWriter, r *http.Request, principal *access.Principal, contentRating string, youthApproved bool) (access.ComplianceDecision, bool)
 }
 
@@ -95,6 +96,9 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoUuid}/candidate-covers", Handle: h.Guard.RequireSession(h.listCandidateCovers)},
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/parts/{partId}/sprites", Handle: h.Guard.Optional(h.getSprites)},
 		{Method: http.MethodGet, Path: "/api/v1/videos/stream/{token}/{subpath...}", Streaming: true, Handle: http.HandlerFunc(h.streamMedia)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/videos/{videoRef}/playback", Permission: permAdminVideosModerate, Handle: h.Guard.RequirePermission(permAdminVideosModerate, h.adminGetPlayback)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/transcode/jobs", Permission: permAdminVideosModerate, Handle: h.Guard.RequirePermission(permAdminVideosModerate, h.adminListJobs)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/videos/{videoUuid}/parts/{partId}/transcode", Permission: permAdminVideosModerate, Handle: h.Guard.RequirePermission(permAdminVideosModerate, h.adminTriggerTranscode)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "transcode"

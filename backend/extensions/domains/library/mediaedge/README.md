@@ -18,6 +18,7 @@
 | `PUT /api/v1/media/direct/{token}` | URL 路径签名上传令牌（无需会话凭据） | 幂等覆盖 · 流式空闲读写超时扩展 | 同源流式中继与本地存储驱动的单次直传或单分片二进制字节写入入口，返回 `ETag` 响应头与载荷 |
 | `GET /api/v1/media/objects/{token}` | URL 路径签名下载令牌（无需会话凭据） | 只读 · 流式 `5min` 写超时扩展 | 本地存储驱动的对象流与单段 `Range`（`206 Partial Content`）媒体下载入口 |
 | `GET /api/v1/media/assets/{assetKey}` | `Optional`（匿名或携带会话均可访问） | 只读 | 按 `assetKey` 查询异步图片处理产出的宽高、`blurhash` 与多规格衍生变体列表 |
+| `GET /api/v1/admin/media/preview` | `RequirePermission("admin.media.preview")` | 只读 · `Cache-Control: private, max-age=300` · 支持 `Range` | 管理后台受控预览与视频流审片端点，按 `assetKey`（及可选衍生规格 `variant`）返回私有字节流，不向公网匿名暴露审核附件 |
 
 ## 能力详解与调用示例
 

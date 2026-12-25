@@ -233,6 +233,86 @@ func (m *memStore) ListPendingCircles(_ context.Context, page, pageSize int) ([]
 	return paginateSlice(rows, page, pageSize), int64(len(rows)), nil
 }
 
+func (m *memStore) ListAdminCircles(_ context.Context, q api.AdminListCirclesQuery) ([]api.Circle, int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var rows []api.Circle
+	ql := strings.ToLower(q.Query)
+	for _, c := range m.circles {
+		if q.Status != "" && q.Status != "all" && c.Status != q.Status {
+			continue
+		}
+		if q.Category != "" && c.Category != q.Category {
+			continue
+		}
+		if ql != "" && !strings.Contains(strings.ToLower(c.Name+" "+c.Description+" "+c.Slug), ql) {
+			continue
+		}
+		rows = append(rows, c)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].CreatedAt != rows[j].CreatedAt {
+			return rows[i].CreatedAt > rows[j].CreatedAt
+		}
+		return rows[i].CircleID > rows[j].CircleID
+	})
+	return paginateSlice(rows, q.Page, q.PageSize), int64(len(rows)), nil
+}
+
+func (m *memStore) AdminUpdateCircle(_ context.Context, in api.AdminUpdateCircleInput) (api.Circle, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.circles[in.CircleID]
+	if !ok {
+		for _, cand := range m.circles {
+			if cand.Slug == in.CircleID {
+				c = cand
+				ok = true
+				break
+			}
+		}
+	}
+	if !ok {
+		return api.Circle{}, api.ErrCircleNotFound
+	}
+	if in.Status != nil {
+		c.Status = *in.Status
+		if c.Status == api.CircleStatusActive && in.RejectReason == nil {
+			c.RejectReason = ""
+		}
+	}
+	if in.RejectReason != nil {
+		c.RejectReason = *in.RejectReason
+	}
+	if in.OwnerAccountID != nil && *in.OwnerAccountID != "" && *in.OwnerAccountID != c.OwnerAccountID {
+		oldKey := c.CircleID + ":" + c.OwnerAccountID
+		if oldMem, exists := m.members[oldKey]; exists {
+			oldMem.Role = api.RoleAdmin
+			m.members[oldKey] = oldMem
+		}
+		newKey := c.CircleID + ":" + *in.OwnerAccountID
+		var newUID int64
+		if in.OwnerUID != nil {
+			newUID = *in.OwnerUID
+		}
+		if newMem, exists := m.members[newKey]; exists {
+			newMem.Role = api.RoleOwner
+			newMem.UID = newUID
+			m.members[newKey] = newMem
+		} else {
+			m.members[newKey] = api.Member{
+				CircleID: c.CircleID, AccountID: *in.OwnerAccountID, UID: newUID, Role: api.RoleOwner, JoinedAt: in.Now, UpdatedAt: in.Now,
+			}
+			c.MemberCount++
+		}
+		c.OwnerAccountID = *in.OwnerAccountID
+		c.OwnerUID = newUID
+	}
+	c.UpdatedAt = in.Now
+	m.circles[c.CircleID] = c
+	return c, nil
+}
+
 func (m *memStore) ApproveCircle(_ context.Context, circleID string, now int64) (api.Circle, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

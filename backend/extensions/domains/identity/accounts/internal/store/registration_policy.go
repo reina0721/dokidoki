@@ -97,7 +97,7 @@ func (s *Store) SetRegistrationPolicy(ctx context.Context, mode, updatedBy strin
 }
 
 // ListQuizQuestions returns entrance quiz questions from entrance-quiz-bank.
-// When activeOnly is true and the bank has no active questions configured, returns built-in defaults.
+// When the bank has no matching questions configured, returns built-in defaults.
 func (s *Store) ListQuizQuestions(ctx context.Context, activeOnly bool) ([]api.QuizQuestion, error) {
 	filter := datastore.All()
 	if activeOnly {
@@ -125,7 +125,7 @@ func (s *Store) ListQuizQuestions(ctx context.Context, activeOnly bool) ([]api.Q
 			Active:       doc.Active,
 		})
 	}
-	if activeOnly && len(out) == 0 {
+	if len(out) == 0 {
 		return defaultEntranceQuizQuestions(), nil
 	}
 	return out, nil

@@ -82,6 +82,10 @@ func (g battle4Guard) RequirePermission(_ string, next func(http.ResponseWriter,
 	}
 }
 
+func (g battle4Guard) RequireBearerOnly(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequirePermission(perm, next)
+}
+
 type strictEmailOTPProofs struct {
 	mu    sync.Mutex
 	codes map[string]string // key: lowerEmailOrUUID + "|" + purpose -> 6-digit code

@@ -81,6 +81,8 @@ const (
 	DMCAStatusUpheld        = "upheld"
 	DMCAStatusRejected      = "rejected"
 	DMCAStatusCounterNotice = "counter_noticed"
+	DMCAStatusRestored      = "restored"
+	DMCAStatusUpheldFinal   = "upheld_final"
 
 	JobKindPublishDue   = "studio.publish-due"
 	JobIDPublishSweep   = "studio.publish-sweep"

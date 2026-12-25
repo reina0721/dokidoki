@@ -406,6 +406,12 @@ type namespace struct {
 	cache *otter.Cache[string, cachedItem]
 	sf    singleflight.Group
 
+	hitsCount      atomic.Int64
+	missesCount    atomic.Int64
+	loadsCount     atomic.Int64
+	errorsCount    atomic.Int64
+	evictionsCount atomic.Int64
+
 	genMu    sync.Mutex
 	purgeGen uint64
 	inFlight map[string]int
@@ -590,6 +596,17 @@ func (f *Factory) Close(ctx context.Context) error {
 }
 
 func (n *namespace) record(ctx context.Context, outcome string, d time.Duration) {
+	switch outcome {
+	case "hit":
+		n.hitsCount.Add(1)
+	case "load":
+		n.missesCount.Add(1)
+		n.loadsCount.Add(1)
+	case "bypass", "join", "superseded", "oversize":
+		n.missesCount.Add(1)
+	case "error":
+		n.errorsCount.Add(1)
+	}
 	if n.factory.observer != nil {
 		n.factory.observer.Record(ctx, telemetry.Sample{
 			Signal:    "read.cache",
@@ -601,6 +618,7 @@ func (n *namespace) record(ctx context.Context, outcome string, d time.Duration)
 }
 
 func (n *namespace) recordEvicted(ctx context.Context, bytes int64) {
+	n.evictionsCount.Add(1)
 	if n.weighted && bytes > 0 && n.factory.counter != nil {
 		n.factory.counter.Add(ctx, bytes, telemetry.Attr{Name: "read_cache_evicted_bytes", Value: n.name})
 	}
@@ -670,6 +688,7 @@ func (n *namespace) Get(ctx context.Context, key string) (any, bool) {
 	}
 	it, ok := n.cache.GetIfPresent(key)
 	if !ok {
+		n.missesCount.Add(1)
 		return nil, false
 	}
 	n.record(ctx, "hit", 0)

@@ -835,11 +835,46 @@ func (h Handlers) listFlags(w http.ResponseWriter, r *http.Request, _ access.Pri
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_pagination", nil, errs...)
 		return
 	}
-	rows, total, err := h.Admin.ListFlags(r.Context(), pg.Page, pg.PageSize)
-	if err != nil {
-		transport.ReportResult(r.Context(), transport.Failure(err))
-		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
-		return
+	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	var (
+		rows  []runtimecfg.FeatureFlag
+		total int64
+		err   error
+	)
+	if q == "" {
+		rows, total, err = h.Admin.ListFlags(r.Context(), pg.Page, pg.PageSize)
+		if err != nil {
+			transport.ReportResult(r.Context(), transport.Failure(err))
+			h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
+			return
+		}
+	} else {
+		var matched []runtimecfg.FeatureFlag
+		const scanPageSize = 100
+		for scanPage := 1; scanPage <= 10; scanPage++ {
+			batch, batchTotal, scanErr := h.Admin.ListFlags(r.Context(), scanPage, scanPageSize)
+			if scanErr != nil {
+				transport.ReportResult(r.Context(), transport.Failure(scanErr))
+				h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
+				return
+			}
+			for _, f := range batch {
+				if strings.Contains(strings.ToLower(f.Key), q) ||
+					strings.Contains(strings.ToLower(f.Description), q) ||
+					strings.Contains(strings.ToLower(f.Variant), q) {
+					matched = append(matched, f)
+				}
+			}
+			if int64(scanPage*scanPageSize) >= batchTotal || len(batch) < scanPageSize {
+				break
+			}
+		}
+		total = int64(len(matched))
+		start := (pg.Page - 1) * pg.PageSize
+		if start < len(matched) {
+			end := min(start+pg.PageSize, len(matched))
+			rows = matched[start:end]
+		}
 	}
 	items := make([]flagDTO, 0, len(rows))
 	for _, f := range rows {

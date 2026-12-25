@@ -47,6 +47,10 @@ type fakeGuard struct {
 	rejectKey string
 }
 
+func (g fakeGuard) RequirePermission(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireBearerOnly(perm, next)
+}
+
 func (g fakeGuard) RequireBearerOnly(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if perm != g.wantPerm {

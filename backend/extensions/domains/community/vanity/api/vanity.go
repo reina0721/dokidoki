@@ -95,6 +95,14 @@ type VaultFilter struct {
 	PageSize int
 }
 
+// VoucherFilter filters admin voucher listings.
+type VoucherFilter struct {
+	Status   string
+	Query    string
+	Page     int
+	PageSize int
+}
+
 // SkipRule defines a deterministic allocator skip rule stored in vanity-skip-rules.
 type SkipRule struct {
 	RuleID      string
@@ -181,6 +189,7 @@ type Store interface {
 	GetHandleByAccountID(ctx context.Context, accountID string) (HandleRecord, bool, error)
 	UpsertHandle(ctx context.Context, accountID string, uid int64, handle, normalized string, cooldownMillis, now int64) (record HandleRecord, previousNormalized string, err error)
 	DeleteHandle(ctx context.Context, accountID string) (previousNormalized string, deleted bool, err error)
+	AdminReleaseHandle(ctx context.Context, normalized string) (HandleRecord, bool, error)
 	UpdateHandleUID(ctx context.Context, accountID string, newUID int64, now int64) (normalized string, err error)
 
 	// Vault
@@ -194,7 +203,9 @@ type Store interface {
 
 	// Vouchers
 	ListUserVouchers(ctx context.Context, accountID string) ([]Voucher, error)
+	ListAdminVouchers(ctx context.Context, filter VoucherFilter) ([]Voucher, int64, error)
 	IssueVoucher(ctx context.Context, in IssueVoucherInput) (Voucher, error)
+	RevokeVoucher(ctx context.Context, codeOrID string, now int64) (Voucher, error)
 	ReserveVoucherForRedeem(ctx context.Context, voucherCode, accountID string, requestedUID *int64, now int64) (RedeemReservation, error)
 	FinalizeVoucherRedeem(ctx context.Context, res RedeemReservation, accountID string, oldUID, newUID, now int64) (Voucher, error)
 	RollbackVoucherRedeem(ctx context.Context, res RedeemReservation, now int64) error

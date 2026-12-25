@@ -46,6 +46,17 @@
 | `POST /api/v1/admin/status/incidents/{incidentId}/updates` | `RequirePermission` + `admin.operations.manage`（Cookie 写校验 `Origin`） | 非幂等追加时间线 · 清空状态缓存 | 向故障单追加排查进展节点并推进状态（`investigating` → `identified` → `monitoring` → `resolved`） |
 | `PATCH /api/v1/admin/status/incidents/{incidentId}` | `RequirePermission` + `admin.operations.manage`（Cookie 写校验 `Origin`） | 局部幂等更新 · 清空状态缓存 | 修改故障通告标题、严重等级、受影响组件列表或状态 |
 | `POST /api/v1/admin/status/sample` | `RequirePermission` + `admin.operations.manage`（Cookie 写校验 `Origin`） | 非幂等即时采样 · 清空状态缓存 | 立即同步探测 `database`、`object_storage`、`search`、`jobs`、`realtime` 五大子系统并写入健康样本 |
+| `GET /api/v1/admin/system/jobs` | `RequirePermission` + `admin.operations.manage` | 只读 · `Cache-Control: no-store` | 分页检视全站异步任务队列与各队列状态计数汇总 |
+| `POST /api/v1/admin/system/jobs/{jobId}/retry` | `RequireBearerOnly` + `admin.operations.manage`（`Bearer-Only` 提权会话直查主库） | 状态机保护 · 写审计 | 重试失败或转人工介入状态的异步任务 |
+| `POST /api/v1/admin/system/jobs/{jobId}/cancel` | `RequireBearerOnly` + `admin.operations.manage`（`Bearer-Only` 提权会话直查主库） | 状态机保护 · 写审计 | 取消待执行或重试中的异步任务 |
+| `GET /api/v1/admin/system/job-schedules` | `RequirePermission` + `admin.operations.manage` | 只读 · `Cache-Control: no-store` | 列出全部已注册的周期调度任务与最近/下次执行时间 |
+| `POST /api/v1/admin/system/job-schedules/{scheduleId}/trigger` | `RequireBearerOnly` + `admin.operations.manage`（`Bearer-Only` 提权会话直查主库） | 非幂等立即入队 · 写审计 | 手动立即触发指定周期调度任务执行一次 |
+| `GET /api/v1/admin/system/outbox` | `RequirePermission` + `admin.operations.manage` | 只读 · `Cache-Control: no-store` | 查看事务发件箱投递统计与事件记录（支持按状态与主题过滤） |
+| `POST /api/v1/admin/system/outbox/replay` | `RequireBearerOnly` + `admin.operations.manage`（`Bearer-Only` 提权会话直查主库） | 幂等重放 · 写审计 | 重放死信发件箱事件回到待投递队列 |
+| `GET /api/v1/admin/system/maintenance` | `RequirePermission` + `admin.operations.manage` | 只读 · `Cache-Control: no-store` | 查询在线一致性巡检、清理与修复目标目录 |
+| `POST /api/v1/admin/system/maintenance` | `RequireBearerOnly` + `admin.operations.manage`（`Bearer-Only` 提权会话直查主库） | 按模式执行 · 写审计 | 在线执行索引巡检、数据清理或修复计划（`inspect`/`retention`/`plan`/`verify`/`apply`） |
+| `GET /api/v1/admin/system/hotcache` | `RequirePermission` + `admin.operations.manage` | 只读 · `Cache-Control: no-store` | 查看 L1 内存热缓存各命名空间命中率、容量与淘汰遥测 |
+| `POST /api/v1/admin/system/hotcache` | `RequireBearerOnly` + `admin.operations.manage`（`Bearer-Only` 提权会话直查主库） | 幂等清空 · 写审计 | 按命名空间或全量清空 L1 内存热缓存 |
 
 ## 能力详解与调用示例
 

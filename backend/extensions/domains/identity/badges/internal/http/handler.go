@@ -66,11 +66,16 @@ type Handlers struct {
 	Clock     clock.Source
 }
 
+type verificationLister interface {
+	ListVerifications(ctx context.Context, q api.ListVerificationsQuery) ([]api.Verification, int64, error)
+}
+
 // Register contributes all official verification routes to the HTTP router.
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodPost, Path: "/api/v1/me/official-verification", Handle: h.Guard.RequireActiveSession(h.submitApplication)},
 		{Method: http.MethodGet, Path: "/api/v1/me/official-verification", Handle: h.Guard.RequireSession(h.getMyVerification)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/official-verifications", Permission: permVerificationsRead, Handle: h.Guard.RequirePermission(permVerificationsRead, h.adminListVerifications)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/official-verifications/applications", Permission: permVerificationsRead, Handle: h.Guard.RequirePermission(permVerificationsRead, h.adminListApplications)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/official-verifications/applications/{applicationId}/approve", Permission: permVerificationsWrite, Handle: h.Guard.RequirePermission(permVerificationsWrite, h.adminApproveApplication)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/official-verifications/applications/{applicationId}/reject", Permission: permVerificationsWrite, Handle: h.Guard.RequirePermission(permVerificationsWrite, h.adminRejectApplication)},
@@ -187,6 +192,58 @@ func (h Handlers) getMyVerification(w http.ResponseWriter, r *http.Request, p ac
 	h.Responder.OK(w, r, out)
 }
 
+func (h Handlers) adminListVerifications(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	q := r.URL.Query()
+	tier := strings.TrimSpace(q.Get("tier"))
+	if tier != "" && !api.ValidTier(tier) {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "badges.invalid_tier")
+		return
+	}
+	var uid int64
+	if rawUID := strings.TrimSpace(q.Get("uid")); rawUID != "" {
+		v, err := strconv.ParseInt(rawUID, 10, 64)
+		if err != nil || v <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "badges.invalid_uid")
+			return
+		}
+		uid = v
+	}
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "badges.invalid_pagination", errs...)
+		return
+	}
+	lister, ok := h.Store.(verificationLister)
+	if !ok {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "badges.service_unavailable")
+		return
+	}
+	rows, total, err := lister.ListVerifications(r.Context(), api.ListVerificationsQuery{
+		Tier:     tier,
+		UID:      uid,
+		Query:    strings.TrimSpace(q.Get("q")),
+		Page:     pg.Page,
+		PageSize: pg.PageSize,
+	})
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "badges.service_unavailable")
+		return
+	}
+	items := make([]VerificationData, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, toVerificationData(row))
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
 func (h Handlers) adminListApplications(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
@@ -194,6 +251,20 @@ func (h Handlers) adminListApplications(w http.ResponseWriter, r *http.Request, 
 	if status != "" && !api.ValidStatus(status) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "badges.invalid_status")
 		return
+	}
+	tier := strings.TrimSpace(q.Get("tier"))
+	if tier != "" && !api.ValidTier(tier) {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "badges.invalid_tier")
+		return
+	}
+	var uid int64
+	if rawUID := strings.TrimSpace(q.Get("uid")); rawUID != "" {
+		v, err := strconv.ParseInt(rawUID, 10, 64)
+		if err != nil || v <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "badges.invalid_uid")
+			return
+		}
+		uid = v
 	}
 	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
 	if len(errs) > 0 {
@@ -206,6 +277,9 @@ func (h Handlers) adminListApplications(w http.ResponseWriter, r *http.Request, 
 	}
 	rows, total, err := h.Store.ListApplications(r.Context(), api.ListApplicationsQuery{
 		Status:   status,
+		Tier:     tier,
+		UID:      uid,
+		Query:    strings.TrimSpace(q.Get("q")),
 		Page:     pg.Page,
 		PageSize: pg.PageSize,
 	})

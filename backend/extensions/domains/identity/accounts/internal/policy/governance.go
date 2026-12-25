@@ -42,6 +42,10 @@ const (
 	ActionProfileEdit        = "profile_edit"
 	ActionCapabilityRestrict = "capability_restrict"
 	ActionCreditDeduct       = "credit_deduct"
+	ActionPasswordReset      = "password_reset"
+	ActionSessionRevoke      = "session_revoke"
+	ActionFactorUnbind       = "factor_unbind"
+	ActionDeactivationCancel = "deactivation_cancel"
 
 	ViolationSelfActionForbidden       = "self_action_forbidden"
 	ViolationLastSuperAdminProtected   = "last_super_admin_protected"
@@ -249,7 +253,10 @@ func (g *Guard) CheckTargetAction(ctx context.Context, actorAccountID string, ta
 		act == ActionMute ||
 		act == ActionProfileClear ||
 		act == ActionCapabilityRestrict ||
-		act == ActionCreditDeduct
+		act == ActionCreditDeduct ||
+		act == ActionPasswordReset ||
+		act == ActionSessionRevoke ||
+		act == ActionFactorUnbind
 
 	if cfg.PreventSelfLockout && isSelfDisablingOrPunitive && actorID != "" && actorID == target.UUID {
 		return ViolationSelfActionForbidden, nil
@@ -327,6 +334,29 @@ func (g *Guard) CheckRoleAssignment(ctx context.Context, actorAccountID string, 
 		}
 	}
 
+	return "", nil
+}
+
+// CheckNewAccountRoles verifies privilege hierarchy when provisioning a brand-new account with initial roles.
+func (g *Guard) CheckNewAccountRoles(ctx context.Context, actorAccountID string, roles []string) (string, error) {
+	if g == nil || g.store == nil {
+		return "", nil
+	}
+	cfg := g.Current()
+	if !cfg.EnforcePrivilegeHierarchy {
+		return "", nil
+	}
+	if !hasRole(roles, RoleSuperAdmin) {
+		return "", nil
+	}
+	actorID := strings.TrimSpace(actorAccountID)
+	actorIsSuper, err := g.isActorSuperAdmin(ctx, actorID, api.Credentials{})
+	if err != nil {
+		return "", err
+	}
+	if !actorIsSuper {
+		return ViolationPrivilegeHierarchyDenied, nil
+	}
 	return "", nil
 }
 

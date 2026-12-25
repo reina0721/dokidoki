@@ -111,6 +111,7 @@
             "GET /api/v1/admin/users/blocked",
             "PATCH /api/v1/admin/users/{uid}/profile",
             "POST /api/v1/admin/users/{uid}/profile/approve",
+            "POST /api/v1/admin/users/{uid}/profile/reject",
             "POST /api/v1/admin/users/{uid}/profile/clear",
             "GET /api/v1/onboarding/recommendations",
             "PUT /api/v1/me/onboarding",

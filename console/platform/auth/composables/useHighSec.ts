@@ -9,6 +9,8 @@ interface HighSecState {
   nonce: string | null
   expiresAt: string | null
   modalOpen: boolean
+  reauthenticating: boolean
+  explicitLockCount: number
   remainingSeconds: number
 }
 
@@ -17,6 +19,8 @@ const highSecState = reactive<HighSecState>({
   nonce: null,
   expiresAt: null,
   modalOpen: false,
+  reauthenticating: false,
+  explicitLockCount: 0,
   remainingSeconds: 0,
 })
 
@@ -26,6 +30,85 @@ const elevatedListeners = new Set<() => void>()
 
 let revision = 0
 let locking = false
+let activeReconcilePromise: Promise<boolean> | null = null
+let syncChannel: BroadcastChannel | null = null
+
+const HIGH_SEC_SYNC_CHANNEL = 'dokidoki:highsec'
+
+type HighSecSyncMessage =
+  | { type: 'elevated'; status: HighSecStatus }
+  | { type: 'locked' }
+
+function broadcastHighSecSync(message: HighSecSyncMessage): void {
+  if (typeof BroadcastChannel === 'undefined') return
+  try {
+    if (syncChannel) {
+      syncChannel.postMessage(message)
+      return
+    }
+    const transient = new BroadcastChannel(HIGH_SEC_SYNC_CHANNEL)
+    transient.postMessage(message)
+    transient.close()
+  } catch {
+    // Ignore BroadcastChannel unavailability or closed channel errors
+  }
+}
+
+export function initHighSecSyncListener(): () => void {
+  if (typeof window === 'undefined') return () => {}
+
+  let localChannel: BroadcastChannel | null = null
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      localChannel = new BroadcastChannel(HIGH_SEC_SYNC_CHANNEL)
+      syncChannel = localChannel
+      localChannel.addEventListener('message', (event: MessageEvent<HighSecSyncMessage>) => {
+        const data = event.data
+        if (!data || typeof data !== 'object') return
+        if (data.type === 'elevated' && data.status) {
+          revision++
+          const applied = applyStatus(data.status)
+          if (applied.elevated) {
+            highSecState.modalOpen = false
+            resolveWaiters(true)
+            notifyHighSecElevated()
+          }
+          return
+        }
+        if (data.type === 'locked') {
+          resetHighSecSession()
+        }
+      })
+    } catch {
+      localChannel = null
+    }
+  }
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible' && !locking && !highSecState.modalOpen) {
+      void refreshHighSecStatus()
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange)
+  }
+
+  return () => {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+    if (localChannel) {
+      try {
+        localChannel.close()
+      } catch {
+        // Ignore close errors
+      }
+      if (syncChannel === localChannel) {
+        syncChannel = null
+      }
+    }
+  }
+}
 
 export function onHighSecElevated(listener: () => void): () => void {
   elevatedListeners.add(listener)
@@ -83,6 +166,8 @@ export function resetHighSecSession() {
   revision++
   clearGrant()
   highSecState.modalOpen = false
+  highSecState.reauthenticating = false
+  highSecState.explicitLockCount++
   resolveWaiters(false)
 }
 
@@ -107,6 +192,7 @@ function applyStatus(status: HighSecStatus): HighSecStatus {
 }
 
 function resolveWaiters(ok: boolean) {
+  highSecState.reauthenticating = false
   const list = pendingWaiters
   pendingWaiters = []
   for (const fn of list) fn(ok)
@@ -153,6 +239,7 @@ export async function submitHighSecElevation(payload: {
   highSecState.modalOpen = false
   resolveWaiters(applied.elevated)
   if (applied.elevated) {
+    broadcastHighSecSync({ type: 'elevated', status: applied })
     notifyHighSecElevated()
   }
   return applied
@@ -224,6 +311,7 @@ export async function submitHighSecPasskeyElevation(): Promise<HighSecStatus> {
   highSecState.modalOpen = false
   resolveWaiters(applied.elevated)
   if (applied.elevated) {
+    broadcastHighSecSync({ type: 'elevated', status: applied })
     notifyHighSecElevated()
   }
   return applied
@@ -234,6 +322,7 @@ export async function lockHighSec(): Promise<void> {
   const client = useApiClient()
   locking = true
   resetHighSecSession()
+  broadcastHighSecSync({ type: 'locked' })
   try {
     await client.requestRaw('/_console/high-sec/lock', { method: 'POST' })
   } finally {
@@ -241,12 +330,57 @@ export async function lockHighSec(): Promise<void> {
   }
 }
 
+export function reconcileOrPromptHighSecElevation(options?: {
+  force?: boolean
+  failedNonce?: string | null
+}): Promise<boolean> {
+  if (locking) return Promise.resolve(false)
+  const failedNonce = options?.failedNonce ?? null
+  const currentNonce = getActiveHighSecNonce()
+  if (currentNonce && currentNonce !== failedNonce && highSecState.remainingSeconds > 2) {
+    return Promise.resolve(true)
+  }
+  if (activeReconcilePromise) {
+    return activeReconcilePromise
+  }
+  const task = (async () => {
+    if (highSecState.modalOpen) {
+      return new Promise<boolean>((resolve) => {
+        pendingWaiters.push(resolve)
+      })
+    }
+    const serverStatus = await refreshHighSecStatus()
+    const postNonce = getActiveHighSecNonce()
+    if (
+      serverStatus.elevated
+      && postNonce
+      && postNonce !== failedNonce
+      && highSecState.remainingSeconds > 2
+    ) {
+      return true
+    }
+    if (postNonce && postNonce !== failedNonce && highSecState.remainingSeconds > 2) {
+      return true
+    }
+    return promptHighSecElevation({ force: options?.force ?? true })
+  })()
+  activeReconcilePromise = task.finally(() => {
+    if (activeReconcilePromise === task) {
+      activeReconcilePromise = null
+    }
+  })
+  return activeReconcilePromise
+}
+
 export function promptHighSecElevation(options?: { force?: boolean }): Promise<boolean> {
   if (locking) return Promise.resolve(false)
   if (options?.force) {
+    highSecState.reauthenticating = true
     clearGrant()
   } else if (getActiveHighSecNonce() && highSecState.remainingSeconds > 5) {
     return Promise.resolve(true)
+  } else {
+    highSecState.reauthenticating = true
   }
   highSecState.modalOpen = true
   return new Promise<boolean>((resolve) => {
@@ -264,6 +398,8 @@ export function useHighSec() {
   return {
     state: highSecState,
     elevated: computed(() => highSecState.elevated),
+    reauthenticating: computed(() => highSecState.reauthenticating),
+    explicitLockCount: computed(() => highSecState.explicitLockCount),
     remainingSeconds: computed(() => highSecState.remainingSeconds),
     passkeySupported: isPasskeyStepUpSupported(),
     modalOpen: computed({

@@ -14,6 +14,9 @@
 | `PUT /api/v1/me/youth-mode` | `RequireSession`（Cookie 写校验同源 `Origin`） | 幂等状态更新 · `admission.Credentials` 限流 + 写审计 `compliance.youth_mode.update` | 校验或设置 4–6 位监护人 PIN，开启、修改或关闭青少年模式 |
 | `POST /api/v1/me/youth-mode/heartbeat` | `RequireSession`（Cookie 写校验同源 `Origin`） | 非幂等累加 | 上报 `1–300` 秒前台活跃时长并返回最新剩余配额与锁定状态 |
 | `POST /api/v1/me/youth-mode/extend` | `RequireSession`（Cookie 写校验同源 `Origin`） | 非幂等覆写到期时间 · `admission.Credentials` 限流 + 写审计 `compliance.youth_mode.extend` | 验证监护人 PIN 后临时豁免宵禁与配额锁定 `1–120` 分钟 |
+| `GET /api/v1/admin/users/{uid}/compliance` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 管理员按 UID 聚合查看目标用户的脱敏实名状态与青少年模式开关/时长状态 |
+| `DELETE /api/v1/admin/users/{uid}/compliance/realname` | `RequireBearerOnly` + `admin.accounts.moderate`（`Bearer-Only` 提权会话） | 非幂等 · 写审计 `compliance.admin.realname.unbind` | 管理员高危人工解绑目标用户的实名认证记录（支持申诉复核场景） |
+| `POST /api/v1/admin/users/{uid}/compliance/youth-mode/reset-pin` | `RequirePermission` + `admin.accounts.moderate` | 非幂等 · 写审计 `compliance.admin.youth_mode.reset_pin` | 管理员在监护人遗忘 PIN 时重置关闭目标用户的青少年模式锁定 |
 
 ## 能力详解与调用示例
 

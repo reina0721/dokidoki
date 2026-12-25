@@ -213,7 +213,9 @@
             "POST /api/v1/copyright/claims",
             "GET /api/v1/me/copyright/claims",
             "GET /api/v1/admin/copyright/claims",
-            "POST /api/v1/admin/copyright/claims/{claimId}/resolve"
+            "POST /api/v1/admin/copyright/claims/{claimId}/resolve",
+            "GET /api/v1/admin/copyright/alerts",
+            "PATCH /api/v1/admin/copyright/alerts/{alertId}"
           ],
           "to": "in.Routes"
         }

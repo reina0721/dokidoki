@@ -407,6 +407,22 @@ func (s *DiscoveryStore) RemoveCatalogItem(ctx context.Context, kind, targetID s
 	return err
 }
 
+// DeleteItem deletes one discovery candidate item and returns ErrItemNotFound if missing.
+func (s *DiscoveryStore) DeleteItem(ctx context.Context, kind, targetID string) error {
+	ds, err := s.ds()
+	if err != nil {
+		return err
+	}
+	deleted, err := ds.Collection(itemsCollection).DeleteOne(ctx, datastore.Eq("itemKey", api.MakeItemKey(kind, targetID)))
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
+		return api.ErrItemNotFound
+	}
+	return nil
+}
+
 // UpsertItem upserts a normalized work into discovery-items and refreshes its baseline hotScore.
 func (s *DiscoveryStore) UpsertItem(ctx context.Context, item api.DiscoveryItem) (api.DiscoveryItem, error) {
 	ds, err := s.ds()
@@ -550,6 +566,67 @@ func (s *DiscoveryStore) ListCandidateItems(ctx context.Context, q api.ItemQuery
 		out = append(out, toAPIItem(d))
 	}
 	return out, nil
+}
+
+// ListAdminItems returns paginated discovery catalog items across all statuses for admin curation.
+func (s *DiscoveryStore) ListAdminItems(ctx context.Context, q api.AdminItemQuery) ([]api.DiscoveryItem, int64, error) {
+	ds, err := s.ds()
+	if err != nil {
+		return nil, 0, err
+	}
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	var clauses []datastore.Filter
+	if q.Kind != "" {
+		clauses = append(clauses, datastore.Eq("kind", q.Kind))
+	}
+	if q.Partition != "" {
+		clauses = append(clauses, datastore.Or(
+			datastore.Eq("partition", q.Partition),
+			datastore.Eq("subPartition", q.Partition),
+		))
+	}
+	if q.Status != "" && q.Status != "all" {
+		clauses = append(clauses, datastore.Eq("status", q.Status))
+	}
+	if trimmed := strings.TrimSpace(q.Query); trimmed != "" {
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", trimmed, true),
+			datastore.Contains("targetId", trimmed, true),
+			datastore.Contains("shortCode", trimmed, true),
+		))
+	}
+	filter := datastore.All()
+	if len(clauses) > 0 {
+		filter = datastore.And(clauses...)
+	}
+	col := ds.Collection(itemsCollection)
+	total, err := col.Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	var docs []itemDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Asc("itemKey")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.DiscoveryItem, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toAPIItem(d))
+	}
+	return out, total, nil
 }
 
 // RecordSignal persists an interaction, updates item engagement counters, and increments the hourly snapshot delta.

@@ -166,6 +166,32 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/risk/summary:
+    get:
+      operationId: riskControlAdminGetSummary
+      tags: [community, riskcontrol, admin]
+      summary: Aggregate server-wide anti-fraud incident counts, estimated fake deltas, rolled-back deltas, and active quarantines
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Server-wide risk control metrics summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskControlIncidentSummary'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/risk/incidents/{incidentId}/rollback:
     post:
       operationId: riskControlAdminRollbackIncident
@@ -303,6 +329,40 @@ paths:
                       $ref: '#/components/schemas/RiskControlQuarantinedActor'
                   meta:
                     $ref: '#/components/schemas/RiskControlPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: riskControlAdminCreateQuarantinedActor
+      tags: [community, riskcontrol, admin]
+      summary: Proactively quarantine an account, IP peer, or CIDR subnet prefix with optional TTL
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskControlCreateQuarantinedActorRequest'
+      responses:
+        "201":
+          description: Actor quarantined
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskControlQuarantinedActor'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -596,3 +656,68 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    RiskControlCreateQuarantinedActorRequest:
+      type: object
+      required: [actorKind, reason]
+      additionalProperties: false
+      properties:
+        actorKind:
+          type: string
+          enum: [account, peer, prefix]
+        accountId:
+          type: string
+        remotePeer:
+          type: string
+        actorKey:
+          type: string
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+        durationSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+        riskScore:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+
+    RiskControlIncidentSummary:
+      type: object
+      required:
+        - totalIncidents
+        - detectedCount
+        - rolledBackCount
+        - dismissedCount
+        - totalEstimatedFakeDelta
+        - detectedEstimatedFakeDelta
+        - totalRolledBackDelta
+        - activeQuarantinedCount
+      properties:
+        totalIncidents:
+          type: integer
+          format: int64
+        detectedCount:
+          type: integer
+          format: int64
+        rolledBackCount:
+          type: integer
+          format: int64
+        dismissedCount:
+          type: integer
+          format: int64
+        totalEstimatedFakeDelta:
+          type: integer
+          format: int64
+        detectedEstimatedFakeDelta:
+          type: integer
+          format: int64
+        totalRolledBackDelta:
+          type: integer
+          format: int64
+        activeQuarantinedCount:
+          type: integer
+          format: int64

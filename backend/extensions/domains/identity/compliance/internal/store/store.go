@@ -336,6 +336,50 @@ func (s *Store) SetYouthExtension(ctx context.Context, accountID string, extende
 	return doc.toAPI(), true, nil
 }
 
+func (s *Store) DeleteRealname(ctx context.Context, accountID string) (bool, error) {
+	ds, err := s.store()
+	if err != nil {
+		return false, err
+	}
+	deleted, err := ds.Collection(realnameCollection).DeleteOne(ctx, datastore.Eq("accountId", accountID))
+	if err != nil {
+		return false, err
+	}
+	s.invalidate(accountID)
+	return deleted > 0, nil
+}
+
+func (s *Store) ResetYouthModePin(ctx context.Context, accountID string, updatedAt int64) (api.YouthModeRecord, error) {
+	if _, err := s.store(); err != nil {
+		return api.YouthModeRecord{}, err
+	}
+	existing, found, err := s.FindYouthMode(ctx, accountID)
+	if err != nil {
+		return api.YouthModeRecord{}, err
+	}
+	rec := api.YouthModeRecord{
+		AccountID:         accountID,
+		Enabled:           false,
+		PinHash:           "",
+		CurfewStartHour:   api.DefaultCurfewStartHour,
+		CurfewEndHour:     api.DefaultCurfewEndHour,
+		DailyLimitMinutes: api.DefaultDailyLimitMinutes,
+		Timezone:          api.DefaultTimezone,
+		UpdatedAt:         updatedAt,
+	}
+	if found {
+		rec = existing
+		rec.Enabled = false
+		rec.PinHash = ""
+		rec.ExtendedUntil = nil
+		rec.UpdatedAt = updatedAt
+	}
+	if err := s.UpsertYouthMode(ctx, rec); err != nil {
+		return api.YouthModeRecord{}, err
+	}
+	return rec, nil
+}
+
 func (s *Store) DeleteAccountCompliance(ctx context.Context, accountID string) error {
 	ds, err := s.store()
 	if err != nil {

@@ -24,6 +24,7 @@ const (
 	PayModeWallet      = "wallet"
 	PayModeCallback    = "callback"
 	PayModeAdminCredit = "admin_credit"
+	PayModeAdminDebit  = "admin_debit"
 	PayModeIncentive   = "incentive"
 
 	// Escrow statuses.
@@ -48,6 +49,7 @@ const (
 	IncentiveRunRunning   = "running"
 	IncentiveRunCompleted = "completed"
 	IncentiveRunFailed    = "failed"
+	IncentiveRunPreview   = "preview"
 
 	// Thank-you board scopes and periods.
 	ThankYouScopeCreator  = "creator"
@@ -58,6 +60,7 @@ const (
 
 	// Settlement categories.
 	CategoryAdminTopup       = "admin_topup"
+	CategoryAdminDebit       = "admin_debit"
 	CategoryTipCharge        = "tip_charge"
 	CategorySponsorship      = "sponsorship"
 	CategoryCreatorIncentive = "creator_incentive"
@@ -185,14 +188,86 @@ type AdminCreditInput struct {
 
 // AdminCreditOutcome summarizes one completed or replayed wallet top-up.
 type AdminCreditOutcome struct {
-	TxID          string
-	OrderID       string
-	AccountID     string
-	Currency      string
-	AmountCents   int64
-	BalanceAfter  int64
-	Idempotent    bool
-	CreatedAt     int64
+	TxID         string
+	OrderID      string
+	AccountID    string
+	Currency     string
+	AmountCents  int64
+	BalanceAfter int64
+	Idempotent   bool
+	CreatedAt    int64
+}
+
+// AdminDebitInput requests an idempotent admin wallet reversal / clawback with mandatory reference and reason.
+type AdminDebitInput struct {
+	TargetAccountID  string
+	ReferenceOrderID string
+	AmountCents      int64
+	Currency         string
+	Reason           string
+	IdempotencyKey   string
+	AdminAccountID   string
+	Now              int64
+}
+
+// AdminDebitOutcome summarizes one completed or replayed admin wallet debit reversal.
+type AdminDebitOutcome struct {
+	TxID             string
+	OrderID          string
+	ReferenceOrderID string
+	AccountID        string
+	Currency         string
+	AmountCents      int64
+	BalanceAfter     int64
+	Idempotent       bool
+	CreatedAt        int64
+}
+
+// AdminLedgerQuery filters global double-entry ledger inspection.
+type AdminLedgerQuery struct {
+	AccountID string
+	Currency  string
+	Category  string
+	OrderID   string
+	TxID      string
+	Page      int
+	PageSize  int
+}
+
+// AdminOrderQuery filters global payment order inspection.
+type AdminOrderQuery struct {
+	AccountID string
+	Status    string
+	Category  string
+	PayMode   string
+	OrderID   string
+	Page      int
+	PageSize  int
+}
+
+// PaymentOrder summarizes a persisted commerce payment or adjustment order for admin inspection.
+type PaymentOrder struct {
+	OrderID            string
+	TxID               string
+	BuyerAccountID     string
+	RecipientAccountID string
+	WorkKind           string
+	WorkID             string
+	Category           string
+	PayMode            string
+	Status             string
+	GrossCents         int64
+	PlatformFeeCents   int64
+	NetCents           int64
+	Currency           string
+	SplitApplied       bool
+	Provider           string
+	ProviderTxID       string
+	DisputeReason      string
+	BuyerBalanceAfter  int64
+	CreatedAt          int64
+	SettledAt          int64
+	UpdatedAt          int64
 }
 
 // EscrowRecord describes a commerce escrow hold and its cumulative releases/refunds.
@@ -602,6 +677,9 @@ type Store interface {
 	// Wallet & admin/callback settlement.
 	GetWalletAndLedger(ctx context.Context, q WalletLedgerQuery) (Wallet, []LedgerEntry, int64, error)
 	AdminCreditWallet(ctx context.Context, in AdminCreditInput) (AdminCreditOutcome, error)
+	AdminDebitWallet(ctx context.Context, in AdminDebitInput) (AdminDebitOutcome, error)
+	AdminListLedger(ctx context.Context, q AdminLedgerQuery) ([]LedgerEntry, int64, error)
+	AdminListOrders(ctx context.Context, q AdminOrderQuery) ([]PaymentOrder, int64, error)
 	GetEscrow(ctx context.Context, escrowID string) (EscrowRecord, bool, error)
 	ProcessPaymentCallback(ctx context.Context, ver billing.CallbackVerification, now int64) (CallbackOutcome, error)
 	ListRefundDisputes(ctx context.Context, page, pageSize int) ([]RefundDisputeOrder, int64, error)
@@ -629,7 +707,9 @@ type Store interface {
 	// §14.1 Item 3: Platform traffic-sharing creator incentive periodic settlement.
 	UpsertWorkTelemetry(ctx context.Context, periodKey, mode string, items []WorkTelemetryItem, now int64) (int, error)
 	RunIncentiveSettlement(ctx context.Context, periodKey, triggeredBy string, now int64) (IncentiveRun, error)
+	PreviewIncentiveSettlement(ctx context.Context, periodKey, triggeredBy string, now int64) (IncentiveRun, []IncentiveStatement, error)
 	ListIncentiveRuns(ctx context.Context, page, pageSize int) ([]IncentiveRun, int64, error)
+	ListRunIncentiveStatements(ctx context.Context, runOrPeriod string, page, pageSize int) ([]IncentiveStatement, int64, error)
 	ListCreatorIncentiveStatements(ctx context.Context, creatorAccountID string, page, pageSize int) ([]IncentiveStatement, int64, error)
 
 	// §14.1 Item 4: Multi-creator co-authored work split ledger.

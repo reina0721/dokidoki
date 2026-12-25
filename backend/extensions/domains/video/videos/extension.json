@@ -339,7 +339,11 @@
             "DELETE /api/v1/videos/{videoUuid}",
             "POST /api/v1/videos/upload-sessions",
             "POST /api/v1/videos/cover-upload-sessions",
+            "GET /api/v1/admin/videos",
             "GET /api/v1/admin/videos/pending",
+            "POST /api/v1/admin/videos/batch-moderate",
+            "GET /api/v1/admin/videos/{videoRef}",
+            "PATCH /api/v1/admin/videos/{videoUuid}",
             "POST /api/v1/admin/videos/{videoUuid}/approve",
             "POST /api/v1/admin/videos/{videoUuid}/reject",
             "DELETE /api/v1/admin/videos/{videoUuid}"

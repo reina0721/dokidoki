@@ -1,5 +1,6 @@
 {
   "decorations.grant_not_found": "해당 사용자는 지정된 꾸미기 아이템을 보유하고 있지 않습니다.",
+  "decorations.invalid_active": "활성 상태 필터는 all, true 또는 false여야 합니다.",
   "decorations.invalid_asset_key": "꾸미기 자산 키가 올바르지 않습니다.",
   "decorations.invalid_color_hex": "색상 16진수 값은 #RGB, #RRGGBB 또는 #RRGGBBAA 형식이어야 합니다.",
   "decorations.invalid_description": "꾸미기 설명은 최대 500자까지 입력할 수 있습니다.",

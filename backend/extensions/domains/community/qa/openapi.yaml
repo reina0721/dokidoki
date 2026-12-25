@@ -628,6 +628,134 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/qa/questions:
+    get:
+      operationId: qaAdminListQuestions
+      tags: [community, qa, admin]
+      summary: Search and paginate Q&A questions across all statuses (including deleted) for moderation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, open, resolved, closed, deleted]
+            default: all
+        - name: authorUid
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: bountyOnly
+          in: query
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated admin question list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/QAQuestionSummary'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/qa/questions/{questionId}:
+    delete:
+      operationId: qaAdminDeleteQuestion
+      tags: [community, qa, admin]
+      summary: Force-remove a question as a moderator and automatically refund any held bounty escrow
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+        - name: reason
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "204":
+          description: Question removed and held bounty refunded if present
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/qa/answers/{answerId}:
+    delete:
+      operationId: qaAdminDeleteAnswer
+      tags: [community, qa, admin]
+      summary: Force-remove a violating answer as a moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+        - name: reason
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "204":
+          description: Answer removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/answers/{answerId}/collapse:
     put:
       operationId: qaAdminCollapseAnswer

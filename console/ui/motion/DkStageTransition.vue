@@ -41,14 +41,14 @@ watch(
 )
 
 const prefs = useUiPreferences()
-const quiet = computed(() => prefs.reducedMotion.value || isReducedMotionActive())
+const quiet = computed(
+  () =>
+    prefs.reducedMotion.value
+    || prefs.pageTransitionStyle.value === 'none'
+    || isReducedMotionActive(),
+)
 
-const transitionName = computed(() => {
-  if (quiet.value) return ''
-  if (direction.value === 'forward') return 'dk-stage-forward'
-  if (direction.value === 'backward') return 'dk-stage-backward'
-  return 'dk-stage-neutral'
-})
+const transitionName = computed(() => (quiet.value ? '' : 'dk-stage'))
 
 function onBeforeLeave(el: Element) {
   if (quiet.value) return

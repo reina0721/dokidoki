@@ -126,6 +126,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 
 		{Method: http.MethodPost, Path: "/api/v1/wiki/glossary/batch", Handle: h.Guard.Optional(h.batchGlossary)},
 
+		{Method: http.MethodGet, Path: "/api/v1/admin/wiki/proposals", Permission: AdminModeratePermission, Handle: h.Guard.RequirePermission(AdminModeratePermission, h.adminListProposals)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/wiki/proposals/{proposalId}/approve", Permission: AdminModeratePermission, Handle: h.Guard.RequirePermission(AdminModeratePermission, h.adminApproveProposal)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/wiki/proposals/{proposalId}/reject", Permission: AdminModeratePermission, Handle: h.Guard.RequirePermission(AdminModeratePermission, h.adminRejectProposal)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/wiki/entries/{entryRef}/rollback", Permission: AdminModeratePermission, Handle: h.Guard.RequirePermission(AdminModeratePermission, h.adminRollbackEntry)},

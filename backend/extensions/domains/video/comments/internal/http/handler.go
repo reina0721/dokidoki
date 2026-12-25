@@ -74,6 +74,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/comments/{commentId}/replies", Handle: h.Guard.Optional(h.listReplies)},
 		{Method: http.MethodGet, Path: "/api/v1/comments/{commentId}/thread", Handle: h.Guard.Optional(h.getThread)},
 		{Method: http.MethodDelete, Path: "/api/v1/comments/{commentId}", PATScope: "comments:write", Handle: h.Guard.RequireSession(h.deleteOwned)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/comments", Permission: "admin.comments.moderate", Handle: h.Guard.RequirePermission("admin.comments.moderate", h.adminListComments)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/comments/batch-delete", Permission: "admin.comments.moderate", Handle: h.Guard.RequirePermission("admin.comments.moderate", h.adminBatchDeleteComments)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/comments/{commentId}", Permission: "admin.comments.moderate", Handle: h.Guard.RequirePermission("admin.comments.moderate", h.adminDelete)},
 		{Method: http.MethodPut, Path: "/api/v1/comments/{commentId}/vote", PATScope: "comments:write", Handle: h.Guard.RequireActiveSession(h.vote)},
 		{Method: http.MethodDelete, Path: "/api/v1/comments/{commentId}/vote", PATScope: "comments:write", Handle: h.Guard.RequireSession(h.removeVote)},

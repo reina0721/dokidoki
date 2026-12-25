@@ -37,6 +37,8 @@ var (
 	auditCampaignComp    = audit.Define("promotions.campaign.complete")
 	auditCampaignApprove = audit.Define("promotions.campaign.approve")
 	auditCampaignReject  = audit.Define("promotions.campaign.reject")
+	auditCampaignPause   = audit.Define("promotions.campaign.admin_pause")
+	auditBriefTakedown   = audit.Define("promotions.brand_deal.brief_takedown")
 )
 
 // Guard structurally matches sessionguard.decisions@1.0.0.
@@ -107,6 +109,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/brand-deals/{dealId}/dispute", Handle: h.Guard.RequireActiveSession(h.disputeDeal)},
 		{Method: http.MethodPost, Path: "/api/v1/brand-deals/{dealId}/cancel", Handle: h.Guard.RequireActiveSession(h.cancelDeal)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/brand-deals", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminListDeals)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/brand-deals/briefs", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminListBriefs)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/brand-deals/briefs/{briefId}/takedown", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminTakedownBrief)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/brand-deals/{dealId}", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminGetDeal)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/brand-deals/{dealId}/resolve", Permission: permPromotionsWrite, Handle: h.Guard.RequireBearerOnly(permPromotionsWrite, h.adminResolveDeal)},
 
@@ -122,6 +126,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/admin/promotions/campaigns", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminListCampaigns)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/promotions/campaigns/{campaignId}/approve", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminApproveCampaign)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/promotions/campaigns/{campaignId}/reject", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminRejectCampaign)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/promotions/campaigns/{campaignId}/pause", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminPauseCampaign)},
 		{Method: http.MethodPost, Path: "/api/v1/promotions/events", Handle: h.Guard.Optional(h.recordEvent)},
 		{Method: http.MethodPost, Path: "/api/v1/promotions/feedback", Handle: h.Guard.RequireActiveSession(h.addNegativeFeedback)},
 		{Method: http.MethodGet, Path: "/api/v1/promotions/feedback", Handle: h.Guard.RequireSession(h.listNegativeFeedback)},

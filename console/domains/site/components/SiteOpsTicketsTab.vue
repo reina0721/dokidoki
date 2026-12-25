@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { reportApiErrorToast } from '~/platform/data'
+import { useAuth } from '~/platform/auth'
+import { AdminUserPicker, reportApiErrorToast } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
+import { useEntityNavigator } from '~/platform/shell'
 import {
   DkAsyncBoundary,
   DkBadge,
@@ -30,22 +32,28 @@ import type {
 } from '../types/site.ts'
 
 const { t, te, formatDateTime } = useConsoleI18n()
+const auth = useAuth()
+const { navigateToEntity: navigateEntity } = useEntityNavigator()
 const toast = useToast()
 const api = useSiteApi()
 
 const page = ref(1)
 const pageSize = ref(20)
+const filterSearch = ref('')
+const filterUid = ref<number | null>(null)
 const filterStatus = ref('')
 const filterCategory = ref('')
 const filterPriority = ref('')
 const filterAssignee = ref('')
 
 const ticketsQ = useQuery({
-  queryKey: ['site', 'ops', 'tickets', page, pageSize, filterStatus, filterCategory, filterPriority, filterAssignee],
+  queryKey: ['site', 'ops', 'tickets', page, pageSize, filterSearch, filterUid, filterStatus, filterCategory, filterPriority, filterAssignee],
   placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listSupportTickets(
       {
+        q: filterSearch.value.trim() || undefined,
+        uid: filterUid.value ?? undefined,
         status: filterStatus.value || undefined,
         category: filterCategory.value || undefined,
         priority: filterPriority.value || undefined,
@@ -144,6 +152,18 @@ function openTicket(row: SiteOperationsSupportTicket) {
   drawerOpen.value = true
 }
 
+function assignTicketToMe() {
+  const me = auth.state.session
+  if (!me) return
+  editMeta.assignee = me.uid ? `uid:${me.uid}` : (me.accountId ?? '')
+  if (editMeta.status === 'open') editMeta.status = 'in_progress'
+  void saveTicketMeta()
+}
+
+function jumpToUser(uid?: number | null) {
+  if (uid && uid > 0) void navigateEntity({ kind: 'account', uid })
+}
+
 async function saveTicketMeta() {
   if (!selectedTicketId.value) return
   updatingTicket.value = true
@@ -227,14 +247,16 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
     >
       <template #toolbar>
         <DkFilterBar
-          :show-search="false"
-          :show-reset="Boolean(filterStatus || filterCategory || filterPriority || filterAssignee)"
+          v-model:search="filterSearch"
+          :search-placeholder="t('site.ops.tickets.searchPlaceholder')"
+          :show-reset="Boolean(filterSearch || filterUid || filterStatus || filterCategory || filterPriority || filterAssignee)"
           :loading="ticketsQ.isFetching.value"
           :reset-label="t('site.common.reset')"
           :refresh-label="t('site.common.refresh')"
-          @reset="() => { filterStatus = ''; filterCategory = ''; filterPriority = ''; filterAssignee = ''; page = 1 }"
+          @reset="() => { filterSearch = ''; filterUid = null; filterStatus = ''; filterCategory = ''; filterPriority = ''; filterAssignee = ''; page = 1 }"
           @refresh="ticketsQ.refetch()"
         >
+          <AdminUserPicker v-model="filterUid" :label="t('site.ops.tickets.filterUser')" />
           <DkSelect v-model="filterStatus" :label="t('site.ops.tickets.colStatus')" :options="statusFilterOptions" />
           <DkSelect v-model="filterCategory" :label="t('site.ops.tickets.colCategory')" :options="categoryFilterOptions" />
           <DkSelect v-model="filterPriority" :label="t('site.ops.tickets.colPriority')" :options="priorityFilterOptions" />
@@ -276,6 +298,21 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
         <DkStack v-if="detailQ.data.value" gap="lg">
           <!-- Triage Metadata Controls -->
           <DkSection surface="low" padding="md">
+            <DkStack v-if="detailQ.data.value.ticket.uid" direction="row" align="center" justify="between" gap="sm" wrap>
+              <DkButton variant="text" size="sm" class="dk-tabular" @click="jumpToUser(detailQ.data.value.ticket.uid)">
+                {{ t('site.ops.tickets.submitterLabel', { uid: detailQ.data.value.ticket.uid }) }}
+              </DkButton>
+              <DkButton
+                v-if="auth.state.session"
+                variant="tonal"
+                size="sm"
+                icon="user-check"
+                :loading="updatingTicket"
+                @click="assignTicketToMe"
+              >
+                {{ t('site.ops.tickets.assignToMe') }}
+              </DkButton>
+            </DkStack>
             <DkGrid cols="auto" min-item-width="150px" gap="md">
               <DkSelect v-model="editMeta.status" :label="t('site.ops.tickets.colStatus')" :options="statusOptions" />
               <DkSelect v-model="editMeta.priority" :label="t('site.ops.tickets.colPriority')" :options="priorityOptions" />

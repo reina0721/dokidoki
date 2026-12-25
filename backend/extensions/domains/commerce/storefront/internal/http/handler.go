@@ -22,18 +22,21 @@ const (
 )
 
 var (
-	auditVIPPlanCreate  = audit.Define("storefront.vip_plan.create")
-	auditVIPPlanUpdate  = audit.Define("storefront.vip_plan.update")
-	auditVIPPlanDelete  = audit.Define("storefront.vip_plan.delete")
-	auditMallSKUCreate  = audit.Define("storefront.mall_sku.create")
-	auditMallSKUUpdate  = audit.Define("storefront.mall_sku.update")
-	auditMallSKUDelete  = audit.Define("storefront.mall_sku.delete")
-	auditVIPSubscribe   = audit.Define("storefront.vip.subscribe")
-	auditVIPCancel      = audit.Define("storefront.vip.cancel")
-	auditPaidPurchase   = audit.Define("storefront.paid_offering.purchase")
-	auditMallPurchase   = audit.Define("storefront.mall_sku.purchase")
-	auditShowcasePay    = audit.Define("storefront.showcase_order.pay")
-	auditShowcaseFulfill = audit.Define("storefront.showcase_order.fulfill")
+	auditVIPPlanCreate    = audit.Define("storefront.vip_plan.create")
+	auditVIPPlanUpdate    = audit.Define("storefront.vip_plan.update")
+	auditVIPPlanDelete    = audit.Define("storefront.vip_plan.delete")
+	auditVIPAdminGrant    = audit.Define("storefront.vip.admin_adjust")
+	auditMallSKUCreate    = audit.Define("storefront.mall_sku.create")
+	auditMallSKUUpdate    = audit.Define("storefront.mall_sku.update")
+	auditMallSKUDelete    = audit.Define("storefront.mall_sku.delete")
+	auditPaidTakedown     = audit.Define("storefront.paid_offering.takedown")
+	auditShowcaseTakedown = audit.Define("storefront.showcase_product.takedown")
+	auditVIPSubscribe     = audit.Define("storefront.vip.subscribe")
+	auditVIPCancel        = audit.Define("storefront.vip.cancel")
+	auditPaidPurchase     = audit.Define("storefront.paid_offering.purchase")
+	auditMallPurchase     = audit.Define("storefront.mall_sku.purchase")
+	auditShowcasePay      = audit.Define("storefront.showcase_order.pay")
+	auditShowcaseFulfill  = audit.Define("storefront.showcase_order.fulfill")
 )
 
 // Guard structurally matches sessionguard.decisions@1.0.0.
@@ -42,6 +45,7 @@ type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireBearerOnly(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 // Handlers binds all 41 HTTP routes owned by domains.storefront.
@@ -67,6 +71,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/admin/vip/plans", Permission: permVIPWrite, Handle: h.Guard.RequirePermission(permVIPWrite, h.adminCreateVIPPlan)},
 		{Method: http.MethodPatch, Path: "/api/v1/admin/vip/plans/{planId}", Permission: permVIPWrite, Handle: h.Guard.RequirePermission(permVIPWrite, h.adminUpdateVIPPlan)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/vip/plans/{planId}", Permission: permVIPWrite, Handle: h.Guard.RequirePermission(permVIPWrite, h.adminDeleteVIPPlan)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/vip/subscriptions/{uid}", Permission: permVIPWrite, Handle: h.Guard.RequirePermission(permVIPWrite, h.adminGetUserVIP)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/vip/subscriptions/{uid}/grant", Permission: permVIPWrite, Handle: h.Guard.RequireBearerOnly(permVIPWrite, h.adminGrantUserVIP)},
 		{Method: http.MethodGet, Path: "/api/v1/me/vip", Handle: h.Guard.RequireSession(h.getMyVIP)},
 		{Method: http.MethodPost, Path: "/api/v1/me/vip/subscribe", Handle: h.Guard.RequireActiveSession(h.subscribeVIP)},
 		{Method: http.MethodPost, Path: "/api/v1/me/vip/cancel", Handle: h.Guard.RequireSession(h.cancelVIP)},
@@ -83,6 +89,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/me/paid-offerings", Handle: h.Guard.RequireSession(h.listMyPaidOfferings)},
 		{Method: http.MethodPut, Path: "/api/v1/me/courses/{offeringId}/progress", Handle: h.Guard.RequireActiveSession(h.updateCourseProgress)},
 		{Method: http.MethodGet, Path: "/api/v1/me/courses/{offeringId}/progress", Handle: h.Guard.RequireSession(h.getCourseProgress)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/paid-offerings", Permission: permMallWrite, Handle: h.Guard.RequirePermission(permMallWrite, h.adminListPaidOfferings)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/paid-offerings/{offeringId}/takedown", Permission: permMallWrite, Handle: h.Guard.RequirePermission(permMallWrite, h.adminTakedownPaidOffering)},
 
 		// Group 3: Digital Decoration Mall (Bundles, Limited Stock, Co-Brand Split)
 		{Method: http.MethodGet, Path: "/api/v1/mall/decorations", Handle: h.Guard.Optional(h.listMallSKUs)},
@@ -109,6 +117,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/me/showcase/orders/{orderId}/digital-download", Handle: h.Guard.RequireSession(h.presignShowcaseDigitalDownload)},
 		{Method: http.MethodGet, Path: "/api/v1/creator/showcase/orders", Handle: h.Guard.RequireSession(h.listCreatorShowcaseOrders)},
 		{Method: http.MethodPatch, Path: "/api/v1/creator/showcase/orders/{orderId}/fulfillment", Handle: h.Guard.RequireActiveSession(h.updateShowcaseFulfillment)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/showcase/products", Permission: permMallWrite, Handle: h.Guard.RequirePermission(permMallWrite, h.adminListShowcaseProducts)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/showcase/products/{productId}/takedown", Permission: permMallWrite, Handle: h.Guard.RequirePermission(permMallWrite, h.adminTakedownShowcaseProduct)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "storefront"

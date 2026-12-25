@@ -172,6 +172,16 @@ func (s *OperationsStore) ListSupportTickets(ctx context.Context, q api.ListSupp
 	if aid := strings.TrimSpace(q.AccountID); aid != "" {
 		conds = append(conds, datastore.Eq("accountId", aid))
 	}
+	if q.UID != nil && *q.UID > 0 {
+		conds = append(conds, datastore.Eq("uid", *q.UID))
+	}
+	if kw := strings.TrimSpace(q.Query); kw != "" {
+		conds = append(conds, datastore.Or(
+			datastore.Contains("subject", kw, true),
+			datastore.Contains("id", kw, true),
+			datastore.Contains("assignee", kw, true),
+		))
+	}
 	if st := strings.TrimSpace(q.Status); st != "" {
 		conds = append(conds, datastore.Eq("status", st))
 	}

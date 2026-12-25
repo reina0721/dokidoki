@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useAuth, usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminUserPicker, reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
@@ -13,6 +13,7 @@ import {
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
+  DkDrawer,
   DkElevatedCard,
   DkEmptyState,
   DkQueryError,
@@ -30,11 +31,14 @@ import {
   type DkTableColumn,
 } from '~/ui'
 import { computed, reactive, ref, watch } from 'vue'
-import type { RbacPermission, RbacRole } from '../../api/identityApi.ts'
+import { HighSecCancelledError, type RbacPermission, type RbacRole, type RbacRoleHolder } from '../../api/identityApi.ts'
 import {
+  useAllRbacPermissionsQuery,
+  useAllRbacRolesQuery,
   useIdentityApi,
   useRbacPermissionsPagedQuery,
   useRbacRolesPagedQuery,
+  useRbacRoleUsersPagedQuery,
   useUserRolesQuery,
 } from '../../composables/useIdentityQueries.ts'
 
@@ -50,14 +54,6 @@ const table = useUrlTableState({
   filters: {
     tab: 'matrix',
     category: '',
-  },
-})
-
-const activeTab = computed({
-  get: () => tabs.value.find(tab => tab.id === table.state.filters.tab)?.id ?? tabs.value[0]?.id ?? '',
-  set: (v: string) => {
-    table.state.filters.tab = v
-    table.state.page = 1
   },
 })
 
@@ -80,25 +76,25 @@ const tabs = computed<DkTabItem[]>(() => [
   assignments: canReadUserRoles.value,
 })[tab.id as 'matrix' | 'roles' | 'permissions' | 'assignments']))
 
+const activeTab = computed({
+  get: () => tabs.value.find(tab => tab.id === table.state.filters.tab)?.id ?? tabs.value[0]?.id ?? '',
+  set: (v: string) => {
+    table.state.filters.tab = v
+    table.state.page = 1
+  },
+})
+
 // --- Matrix & Full List Queries ---
 const matrixSearch = ref('')
 const matrixCategory = ref('')
 
-const allRolesQ = useRbacRolesPagedQuery({
-  query: '',
-  category: '',
-  page: 1,
-  pageSize: 100,
-  enabled: () => canReadRoles.value && (activeTab.value === 'matrix' || activeTab.value === 'assignments'),
-})
+const allRolesQ = useAllRbacRolesQuery(
+  () => canReadRoles.value && (activeTab.value === 'matrix' || activeTab.value === 'assignments'),
+)
 
-const allPermsQ = useRbacPermissionsPagedQuery({
-  query: '',
-  category: '',
-  page: 1,
-  pageSize: 100,
-  enabled: () => canReadPerms.value && activeTab.value === 'matrix',
-})
+const allPermsQ = useAllRbacPermissionsQuery(
+  () => canReadPerms.value && activeTab.value === 'matrix',
+)
 
 const rolesTableQ = useRbacRolesPagedQuery({
   query: () => table.state.q,
@@ -188,6 +184,7 @@ async function saveSingleRoleMatrix(role: RbacRole) {
     void allRolesQ.refetch()
     void allPermsQ.refetch()
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('identity.rbac.rolePermsSaveFailed'))
   } finally {
     savingRoleId.value = null
@@ -204,13 +201,14 @@ async function saveAllDirtyMatrix() {
     toast.success(t('identity.rbac.matrixSavedAll', { count: dirtyRoles.value.length }))
     await Promise.all([allRolesQ.refetch(), allPermsQ.refetch()])
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('identity.rbac.rolePermsSaveFailed'))
   } finally {
     savingAllMatrix.value = false
   }
 }
 
-// --- Create / Delete Role ---
+// --- Create / Edit / Delete Role ---
 const createRoleOpen = ref(false)
 const createRoleForm = reactive({
   name: '',
@@ -219,9 +217,76 @@ const createRoleForm = reactive({
   description: '',
 })
 const createRoleSubmitting = ref(false)
+
+const editRoleOpen = ref(false)
+const editRoleTarget = ref<RbacRole | null>(null)
+const editRoleForm = reactive({
+  category: '',
+  color: '',
+  description: '',
+})
+const editRoleSubmitting = ref(false)
+
 const deleteRoleTarget = ref<RbacRole | null>(null)
 const deleteRoleOpen = ref(false)
 const deleteRoleSubmitting = ref(false)
+
+// --- Role Holders Drawer ---
+const holdersDrawerOpen = ref(false)
+const holdersRole = ref<RbacRole | null>(null)
+const holdersPage = ref(1)
+const holdersPageSize = ref(20)
+
+const roleHoldersQ = useRbacRoleUsersPagedQuery({
+  roleId: () => holdersRole.value?.roleId ?? null,
+  page: holdersPage,
+  pageSize: holdersPageSize,
+  enabled: () => holdersDrawerOpen.value && canReadUserRoles.value,
+})
+
+const holderColumns = computed<DkTableColumn<RbacRoleHolder>[]>(() => [
+  { key: 'uid', label: t('identity.users.colUid'), width: '96px' },
+  { key: 'email', label: t('identity.users.fieldEmail'), minWidth: '180px' },
+  { key: 'roles', label: t('identity.users.colRoles'), minWidth: '150px' },
+  { key: 'actions', label: t('identity.common.actions'), width: '120px', align: 'right' },
+])
+
+function openHoldersDrawer(role: RbacRole) {
+  holdersRole.value = role
+  holdersPage.value = 1
+  holdersDrawerOpen.value = true
+}
+
+function openEditRoleDialog(role: RbacRole) {
+  editRoleTarget.value = role
+  editRoleForm.category = role.category ?? ''
+  editRoleForm.color = role.color ?? ''
+  editRoleForm.description = role.description ?? ''
+  editRoleOpen.value = true
+}
+
+async function submitEditRole() {
+  const target = editRoleTarget.value
+  if (!target) return
+  editRoleSubmitting.value = true
+  try {
+    await api.updateRbacRole(target.roleId, {
+      category: editRoleForm.category.trim(),
+      color: editRoleForm.color.trim(),
+      description: editRoleForm.description.trim(),
+    })
+    toast.success(t('identity.rbac.roleUpdated'))
+    editRoleOpen.value = false
+    editRoleTarget.value = null
+    void rolesTableQ.refetch()
+    void allRolesQ.refetch()
+  } catch (err) {
+    if (err instanceof HighSecCancelledError) return
+    reportApiErrorToast(err, t('identity.rbac.roleUpdateFailed'))
+  } finally {
+    editRoleSubmitting.value = false
+  }
+}
 
 async function submitCreateRole() {
   const name = createRoleForm.name.trim()
@@ -243,6 +308,7 @@ async function submitCreateRole() {
     void rolesTableQ.refetch()
     void allRolesQ.refetch()
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('identity.rbac.roleCreateFailed'))
   } finally {
     createRoleSubmitting.value = false
@@ -266,6 +332,7 @@ async function confirmDeleteRole() {
     void rolesTableQ.refetch()
     void allRolesQ.refetch()
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('identity.rbac.roleDeleteFailed'))
   } finally {
     deleteRoleSubmitting.value = false
@@ -307,6 +374,7 @@ async function submitCreatePermission() {
     void permsTableQ.refetch()
     void allPermsQ.refetch()
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('identity.rbac.permCreateFailed'))
   } finally {
     createPermSubmitting.value = false
@@ -330,14 +398,14 @@ async function confirmDeletePermission() {
     void permsTableQ.refetch()
     void allPermsQ.refetch()
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('identity.rbac.permDeleteFailed'))
   } finally {
     deletePermSubmitting.value = false
   }
 }
 
-// --- User Role Assignment Tab ---
-const lookupUidInput = ref('')
+// --- User Role Assignment Tab (powered by AdminUserPicker) ---
 const activeLookupUid = ref<number | null>(null)
 const userRolesDraft = ref<string[]>([])
 const userRolesSaving = ref(false)
@@ -356,16 +424,6 @@ watch(
     }
   },
 )
-
-function runUserRoleLookup() {
-  const parsed = Number.parseInt(lookupUidInput.value.trim(), 10)
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    toast.warning(t('identity.common.invalidUid'))
-    return
-  }
-  activeLookupUid.value = parsed
-  void lookedUpUserRolesQ.refetch()
-}
 
 function toggleUserRoleDraft(roleName: string, checked: boolean) {
   const next = new Set(userRolesDraft.value)
@@ -429,7 +487,10 @@ async function commitUserRoles() {
     selfDemoteOpen.value = false
     toast.success(t('identity.rbac.userRolesSaved'))
     void lookedUpUserRolesQ.refetch()
+    void rolesTableQ.refetch()
+    void allRolesQ.refetch()
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('identity.rbac.userRolesSaveFailed'))
   } finally {
     userRolesSaving.value = false
@@ -446,11 +507,12 @@ function requestCommitUserRoles() {
 
 const roleColumns = computed<DkTableColumn<RbacRole>[]>(() => [
   { key: 'name', label: t('identity.rbac.colRoleName'), minWidth: '170px' },
-  { key: 'category', label: t('identity.rbac.colCategory'), width: '130px' },
-  { key: 'permissions', label: t('identity.rbac.colPermissions'), width: '130px' },
-  { key: 'description', label: t('identity.rbac.colDescription'), minWidth: '220px' },
-  { key: 'updatedAt', label: t('identity.users.colUpdated'), width: '165px' },
-  { key: 'actions', label: t('identity.common.actions'), width: '100px', align: 'right' },
+  { key: 'category', label: t('identity.rbac.colCategory'), width: '120px' },
+  { key: 'holders', label: t('identity.rbac.colHolders'), width: '120px' },
+  { key: 'permissions', label: t('identity.rbac.colPermissions'), width: '120px' },
+  { key: 'description', label: t('identity.rbac.colDescription'), minWidth: '200px' },
+  { key: 'updatedAt', label: t('identity.users.colUpdated'), width: '160px' },
+  { key: 'actions', label: t('identity.common.actions'), width: '190px', align: 'right' },
 ])
 
 const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
@@ -652,6 +714,20 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
               </DkBadge>
             </div>
           </template>
+          <template #cell-holders="{ row }">
+            <DkButton
+              v-if="canReadUserRoles"
+              variant="text"
+              size="sm"
+              icon="users"
+              @click.stop="openHoldersDrawer(row)"
+            >
+              {{ t('identity.rbac.holderCount', { count: row.holderCount ?? 0 }) }}
+            </DkButton>
+            <DkBadge v-else tone="neutral" size="sm">
+              {{ t('identity.rbac.holderCount', { count: row.holderCount ?? 0 }) }}
+            </DkBadge>
+          </template>
           <template #cell-permissions="{ row }">
             <DkBadge tone="primary" size="sm">
               {{ t('identity.rbac.permCount', { count: row.permissions.length }) }}
@@ -661,16 +737,30 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
             <span class="dk-muted-copy">{{ formatDateTime(row.updatedAt) }}</span>
           </template>
           <template #cell-actions="{ row }">
-            <DkButton
-              v-if="canWriteRoles"
-              variant="text"
-              size="sm"
-              icon="trash"
-              :disabled="isProtectedSystemRole(row.name)"
-              @click.stop="promptDeleteRole(row)"
-            >
-              {{ t('identity.common.delete') }}
-            </DkButton>
+            <div class="dk-row-actions">
+              <DkButton
+                v-if="canReadUserRoles"
+                variant="text"
+                size="sm"
+                icon="users"
+                @click.stop="openHoldersDrawer(row)"
+              >
+                {{ t('identity.rbac.viewHolders') }}
+              </DkButton>
+              <DkIconButton
+                v-if="canWriteRoles"
+                icon="edit"
+                :label="t('identity.common.edit')"
+                @click.stop="openEditRoleDialog(row)"
+              />
+              <DkIconButton
+                v-if="canWriteRoles"
+                icon="trash"
+                :label="t('identity.common.delete')"
+                :disabled="isProtectedSystemRole(row.name)"
+                @click.stop="promptDeleteRole(row)"
+              />
+            </div>
           </template>
         </DkDataTable>
       </template>
@@ -739,25 +829,14 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         </DkDataTable>
       </template>
 
-      <!-- TAB 4: User Role Assignment -->
+      <!-- TAB 4: User Role Assignment (AdminUserPicker) -->
       <template v-else-if="activeTab === 'assignments'">
         <DkElevatedCard padding="lg">
-          <div class="dk-lookup-bar">
-            <DkField
-              v-model="lookupUidInput"
-              type="number"
-              :label="t('identity.rbac.lookupUidLabel')"
-              :placeholder="t('identity.rbac.lookupUidPlaceholder')"
-              @enter="runUserRoleLookup"
+          <div class="dk-picker-wrap">
+            <AdminUserPicker
+              v-model="activeLookupUid"
+              :label="t('identity.rbac.pickUserLabel')"
             />
-            <DkButton
-              variant="filled"
-              icon="search"
-              :loading="lookedUpUserRolesQ.isFetching.value"
-              @click="runUserRoleLookup"
-            >
-              {{ t('identity.rbac.lookupAction') }}
-            </DkButton>
           </div>
 
           <DkEmptyState
@@ -830,6 +909,48 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
       </template>
     </DkStageTransition>
 
+    <!-- Role Holders Drawer -->
+    <DkDrawer
+      v-model:open="holdersDrawerOpen"
+      :title="holdersRole ? t('identity.rbac.holdersDrawerTitle', { name: holdersRole.name }) : t('identity.rbac.colHolders')"
+      :subtitle="holdersRole?.description"
+      width="lg"
+    >
+      <DkDataTable
+        :rows="roleHoldersQ.data.value?.items ?? []"
+        :columns="holderColumns"
+        row-key="accountId"
+        :loading="roleHoldersQ.isFetching.value"
+        :failed="roleHoldersQ.isError.value"
+        @retry="roleHoldersQ.refetch()"
+        :page-meta="roleHoldersQ.data.value ? { page: roleHoldersQ.data.value.page, pageSize: roleHoldersQ.data.value.pageSize, total: roleHoldersQ.data.value.total, hasMore: roleHoldersQ.data.value.hasMore } : null"
+        :page="holdersPage"
+        :page-size="holdersPageSize"
+        :empty-title="t('identity.rbac.holdersEmpty')"
+        @update:page="p => { holdersPage = p }"
+        @update:page-size="ps => { holdersPageSize = ps; holdersPage = 1 }"
+      >
+        <template #cell-uid="{ row }">
+          <strong class="dk-tabular">#{{ row.uid }}</strong>
+        </template>
+        <template #cell-roles="{ row }">
+          <div class="dk-row-actions">
+            <DkBadge v-for="r in row.roles" :key="r" tone="primary" size="sm">{{ te(null, r) }}</DkBadge>
+          </div>
+        </template>
+        <template #cell-actions="{ row }">
+          <DkButton
+            variant="text"
+            size="sm"
+            icon="external-link"
+            @click.stop="navigateToEntity({ kind: 'account', uid: row.uid, accountId: row.accountId })"
+          >
+            {{ t('identity.users.inspect') }}
+          </DkButton>
+        </template>
+      </DkDataTable>
+    </DkDrawer>
+
     <!-- Create Role Dialog -->
     <DkDialog v-model:open="createRoleOpen" :title="t('identity.rbac.newRole')" size="md">
       <div class="dk-dialog-form">
@@ -847,6 +968,25 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
           @click="submitCreateRole"
         >
           {{ t('identity.common.create') }}
+        </DkButton>
+      </template>
+    </DkDialog>
+
+    <!-- Edit Role Metadata Dialog -->
+    <DkDialog v-model:open="editRoleOpen" :title="t('identity.rbac.editRoleTitle')" :description="editRoleTarget?.name" size="md">
+      <div class="dk-dialog-form">
+        <DkField v-model="editRoleForm.category" :label="t('identity.rbac.colCategory')" />
+        <DkField v-model="editRoleForm.color" :label="t('identity.rbac.fieldColor')" placeholder="#6366F1" />
+        <DkField v-model="editRoleForm.description" type="textarea" :rows="3" :label="t('identity.rbac.colDescription')" />
+      </div>
+      <template #footer>
+        <DkButton variant="text" @click="editRoleOpen = false">{{ t('identity.common.cancel') }}</DkButton>
+        <DkButton
+          variant="filled"
+          :loading="editRoleSubmitting"
+          @click="submitEditRole"
+        >
+          {{ t('identity.common.save') }}
         </DkButton>
       </template>
     </DkDialog>
@@ -920,7 +1060,6 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
 </template>
 
 <style scoped>
-
 .dk-inline-filter {
   max-width: 210px;
 }
@@ -998,17 +1137,15 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
   color: var(--md-sys-color-on-surface-variant);
 }
 
-.dk-lookup-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
+.dk-picker-wrap {
+  max-width: 460px;
   margin-bottom: 18px;
 }
 
-.dk-lookup-bar > :first-child {
-  flex: 1 1 240px;
-  max-width: 340px;
+.dk-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .dk-assignment-body {

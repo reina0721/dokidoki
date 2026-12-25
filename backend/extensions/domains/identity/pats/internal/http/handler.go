@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
@@ -31,20 +33,34 @@ const (
 )
 
 var (
-	auditTokenCreate = audit.Define("pats.token.create")
-	auditTokenRevoke = audit.Define("pats.token.revoke")
+	auditTokenCreate      = audit.Define("pats.token.create")
+	auditTokenRevoke      = audit.Define("pats.token.revoke")
+	auditAdminTokenRevoke = audit.Define("pats.admin.revoke")
 )
+
+type AccountSummary = domain.AccountSummary
+
+type AccountDirectory interface {
+	ByUID(ctx context.Context, uid int64) (AccountSummary, bool, error)
+}
+
+type GovernanceGuard interface {
+	CheckTargetAction(ctx context.Context, actorAccountID string, targetUID int64, action string) (string, error)
+}
 
 // Guard structurally matches sessionguard.decisions@1.
 type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 // Handlers binds all HTTP routes owned by domains.pats.
 type Handlers struct {
 	Store      api.Store
+	Accounts   AccountDirectory
+	Governance GovernanceGuard
 	RuntimeCfg runtimecfg.Reader
 	Guard      Guard
 	Responder  transport.Responder
@@ -61,6 +77,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/me/tokens", Handle: h.Guard.RequireActiveSession(h.createMyToken)},
 		{Method: http.MethodDelete, Path: "/api/v1/me/tokens/{tokenId}", Handle: h.Guard.RequireSession(h.revokeMyToken)},
 		{Method: http.MethodGet, Path: "/api/v1/pats/scopes", Handle: h.Guard.Optional(h.listScopes)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/users/{uid}/tokens", Permission: "admin.users.read", Handle: h.Guard.RequirePermission("admin.users.read", h.adminListUserTokens)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/users/{uid}/tokens/{tokenId}", Permission: "admin.accounts.moderate", Handle: h.Guard.RequirePermission("admin.accounts.moderate", h.adminRevokeUserToken)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "pats"

@@ -8,6 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
+| `GET /api/v1/admin/secrets` | `RequirePermission` + `admin.secrets.read` | 只读 · `Cache-Control: no-store` | 列出已注册的白名单逻辑密钥资源元数据清册（不含任何明文键值） |
 | `GET /api/v1/admin/secrets/{resource}` | `RequireBearerOnly` + `admin.secrets.read`（拒收 Cookie 与 PAT，绕过 L1 缓存直查主库会话与角色权限） | 只读 · `Cache-Control: no-store` | 读取已显式纳入白名单的逻辑密钥资源键值 JSON 对象并写入持久安全审计日志 |
 
 ## 能力详解与调用示例

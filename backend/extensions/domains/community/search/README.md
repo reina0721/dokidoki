@@ -17,11 +17,15 @@
 | `POST /api/v1/me/search-history` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等刷新计数 · `admission.Interaction` 限流 | 写入或刷新一条最近搜索词（超配额自动淘汰最旧记录；退订态返回 `200` 且 `optedOut=true`） |
 | `DELETE /api/v1/me/search-history` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 | 清空当前账号名下全部云端搜索历史 |
 | `DELETE /api/v1/me/search-history/{termId}` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等（重复删除返回 `404`） | 按 `termId` 删除单条云端搜索历史 |
-| `POST /api/v1/admin/search/schema/sync` | `RequirePermission` + `admin.search.manage`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 向外部搜索引擎推送最新索引 Schema 与已启用同义词规则表 |
+| `GET /api/v1/admin/search/stats` | `RequirePermission` + `admin.search.manage` | 只读 · `Cache-Control: no-store` | 获取搜索引擎运行模式（`external` / `local_fallback`）、分体裁文档量、向量/图像覆盖率与已挂载源列表 |
+| `POST /api/v1/admin/search/schema/sync` | `RequirePermission` + `admin.search.manage`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 向外部搜索引擎推送最新索引 Schema 与已启用同义词规则表（`?reindex=true` 在本地降级态亦支持从源库回刷） |
 | `GET /api/v1/admin/search/synonyms` | `RequirePermission` + `admin.search.manage` | 只读 · `Cache-Control: no-store` | 列出全量搜索同义词等价组配置 |
 | `PUT /api/v1/admin/search/synonyms` | `RequirePermission` + `admin.search.manage`（Cookie 写校验 `Origin`） | 幂等全量替换 · 写审计 | 替换搜索同义词等价组（最多 500 组，每组至少 2 个去重词项）并清空联想缓存 |
+| `GET /api/v1/admin/search/hot-terms` | `RequirePermission` + `admin.search.manage` | 只读 · `Cache-Control: no-store` | 获取完整运营热搜榜单（含置顶、加权及已屏蔽黑名单词） |
 | `PUT /api/v1/admin/search/hot-terms` | `RequirePermission` + `admin.search.manage`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 批量置顶、拉黑屏蔽、调整权重或移除热搜榜词条并立即失效热搜与联想缓存 |
+| `GET /api/v1/admin/search/documents` | `RequirePermission` + `admin.search.manage` | 只读 · `Cache-Control: no-store` | 分页检视本地搜索投影文档清单（按 `kind` / `q` 筛选） |
 | `POST /api/v1/admin/search/documents/upsert` | `RequirePermission` + `admin.search.manage`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 同步或投递异步队列（`async=true`）写入跨体裁检索文档，自动抽取图像指纹与语义向量 |
+| `POST /api/v1/admin/search/documents/{kind}/{id}/reindex` | `RequirePermission` + `admin.search.manage`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 按体裁与主键从源库拉取最新实体或重刷本地投影并同步外部索引 |
 | `DELETE /api/v1/admin/search/documents/{kind}/{id}` | `RequirePermission` + `admin.search.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 按体裁 `kind` 与主键 `id` 从本地投影与外部索引同步删除文档 |
 
 ## 能力详解与调用示例

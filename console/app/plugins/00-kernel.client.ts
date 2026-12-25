@@ -10,9 +10,10 @@ import {
   handleAccountFrozenLogout,
   initAuthBroadcastListener,
   initConsolePreferences,
+  initHighSecSyncListener,
   initPreferenceSyncListener,
   initSystemAppearance,
-  promptHighSecElevation,
+  reconcileOrPromptHighSecElevation,
   triggerInPlaceReauth,
 } from '~/platform/auth'
 import { bindApiClientHooks } from '~/platform/data'
@@ -52,10 +53,16 @@ export default defineNuxtPlugin(async (nuxtApp) => {
       void navigateTo('/login')
     },
     onHighSecRequired: () => {
-      void promptHighSecElevation({ force: true })
+      void reconcileOrPromptHighSecElevation({ force: true })
     },
+    elevateHighSec: (ctx) =>
+      reconcileOrPromptHighSecElevation({
+        force: ctx.force,
+        failedNonce: ctx.failedNonce,
+      }),
   })
 
+  nuxtApp.vueApp.onUnmount(initHighSecSyncListener())
   nuxtApp.vueApp.onUnmount(initAuthBroadcastListener(() => {
     void navigateTo('/login')
   }))

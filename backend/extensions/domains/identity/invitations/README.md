@@ -11,6 +11,8 @@
 | `POST /api/v1/me/invitations` | `RequireActiveSession`（非禁言/非封禁；Cookie 写校验同源 `Origin` 与 `admission.AllowOrigin`） | 非幂等 · `admission.Guarded` 限流 + `7` 天账号冷却 | 为当前账号签发一枚新的 12 位分组大写字母数字邀请码（无请求体） |
 | `GET /api/v1/me/invitations` | `RequireSession`（Cookie / 会话 Bearer；禁言账号可查阅历史记录） | 只读 · `Cache-Control: no-store` | 分页列出当前账号已生成的邀请码、停用标记及被邀请人核销信息 |
 | `GET /api/v1/invitations/{code}/availability` | 公开匿名可调 | 只读 | 注册前预检指定邀请码当前是否可被核销 |
+| `GET /api/v1/admin/invitations` | `RequirePermission` + `admin.invitations.read` | 只读 · `Cache-Control: no-store` | 按状态（`available`/`used`/`disabled`）、签发人 UID、核销人 UID 与码值关键字分页检索全站邀请码台账 |
+| `POST /api/v1/admin/invitations/batch` | `RequirePermission` + `admin.invitations.write`（Cookie 写校验同源 `Origin`） | 非幂等 · 写审计 `invitations.admin.batch_create` | 管理员批量签发 `1–100` 枚注册邀请码（不受个人 7 天冷却限制） |
 | `GET /api/v1/admin/invitations/{code}` | `RequirePermission` + `admin.invitations.read` | 只读 · `Cache-Control: no-store` | 查询已核销邀请码对应的被邀请人 `assigneeUid`、`assigneeAccountId` 与核销时间 |
 | `DELETE /api/v1/admin/invitations/{code}` | `RequirePermission` + `admin.invitations.write`（Cookie 写校验同源 `Origin`） | 幂等停用 · 写审计 `invitations.admin.disable` | 停用指定邀请码使其无法再被注册核销 |
 
@@ -108,6 +110,7 @@ Cookie: dokidoki_session=<opaque-session>
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
 |---|---|---|---|
 | `invitations.invalid_code` | `422` | `{code}` 不符合 `^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$` 格式 | 自动转为大写并格式化为 `XXXX-XXXX-XXXX` 后再提交 |
+| `invitations.invalid_input` | `422` | 管理端邀请码查询/批量签发的过滤状态、`creatorUid`/`assigneeUid`、签发数量或原因参数非法 | 按界面约束校验过滤与批量签发参数后重试 |
 | `invitations.origin_denied` | `403` | 请求来源未通过 `admission.Guarded` 来源准入策略 | 确保从 DokiDoki 官方受信前端源发起请求 |
 | `invitations.rate_limited` | `429` | 签发请求触发账号级瞬时并发/频控上限（含 `Retry-After` 头） | 按 `Retry-After` 秒数退避重试 |
 | `invitations.new_account_cooldown` | `429` | 当前账号注册未满 `7` 天（`Retry-After: 604800`） | 提示新账号满 7 天后方可生成邀请码 |

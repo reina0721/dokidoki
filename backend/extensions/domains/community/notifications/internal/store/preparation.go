@@ -13,6 +13,7 @@ const (
 	webPushSubscriptionsCollection = "user-webpush-subscriptions"
 	devicePushTokensCollection     = "user-device-push-tokens"
 	digestStateCollection          = "notification-digest-state"
+	systemBroadcastsCollection     = "notification-system-broadcasts"
 )
 
 // Schema declares collections and indexes exclusively owned by domains.notifications.
@@ -65,6 +66,12 @@ func Schema() datastore.SchemaSpec {
 							datastore.AscKey("targetId"),
 							datastore.AscKey("readAt"),
 							datastore.DescKey("foldWindowEnd"),
+						},
+					},
+					{
+						Name: "notifications_broadcast_id",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("broadcastId"),
 						},
 					},
 				},
@@ -145,6 +152,21 @@ func Schema() datastore.SchemaSpec {
 						Name:   "accountId_1",
 						Keys:   []datastore.IndexKey{datastore.AscKey("accountId")},
 						Unique: true,
+					},
+				},
+			},
+			{
+				Name:       systemBroadcastsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "broadcastId_1",
+						Keys:   []datastore.IndexKey{datastore.AscKey("broadcastId")},
+						Unique: true,
+					},
+					{
+						Name: "system_broadcasts_created_desc",
+						Keys: []datastore.IndexKey{datastore.DescKey("createdAt"), datastore.DescKey("broadcastId")},
 					},
 				},
 			},

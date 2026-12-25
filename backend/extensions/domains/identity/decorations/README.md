@@ -11,8 +11,10 @@
 | `GET /api/v1/decorations/catalog` | `Guard.Optional`（公开匿名或携带会话均可） | 只读 | 查询全部上架中（`active: true`）的数字装扮与表情条目，支持按 `slot` 过滤 |
 | `GET /api/v1/me/decorations` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 查询当前账号背包内的装扮授权记录（含 `expired` 标记）与当前有效佩戴槽位 |
 | `PUT /api/v1/me/decorations/equipped` | `RequireActiveSession`（非禁言/非封禁；Cookie 写校验同源 `Origin`） | 幂等全量替换 · `admission.Guarded` 限流 | 一次性校验并全量替换五个外观佩戴槽位，立即失效本账号佩戴缓存 |
+| `GET /api/v1/admin/decorations/catalog` | `RequirePermission` + `admin.decorations.write` | 只读 · `Cache-Control: no-store` | 管理端全量列出所有装扮与表情条目（包含 `active: false` 下架条目），支持按 `slot` 与 `active=all|true|false` 过滤 |
 | `POST /api/v1/admin/decorations/catalog` | `RequirePermission` + `admin.decorations.write`（Cookie 写校验同源 `Origin`） | 幂等 Upsert · 写审计 `decorations.catalog.upsert` | 创建或按 `itemId` 更新装扮/表情目录项并清空全站佩戴缓存 |
 | `DELETE /api/v1/admin/decorations/catalog/{itemId}` | `RequirePermission` + `admin.decorations.write`（Cookie 写校验同源 `Origin`） | 非幂等（重复删除返回 `404`）· 写审计 `decorations.catalog.delete` | 从目录删除指定装扮或表情条目并清空全站佩戴缓存 |
+| `GET /api/v1/admin/users/{uid}/decorations` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 按公开正整数 `uid` 查看目标用户的装扮背包持有列表与当前佩戴槽位 |
 | `POST /api/v1/admin/users/{uid}/decorations` | `RequirePermission` + `admin.decorations.write`（Cookie 写校验同源 `Origin`） | 幂等发放/续期 · 写审计 `decorations.grant` | 按公开正整数 `uid` 向用户发放或续期装扮/表情（支持永久或定时到期） |
 | `DELETE /api/v1/admin/users/{uid}/decorations/{itemId}` | `RequirePermission` + `admin.decorations.write`（Cookie 写校验同源 `Origin`） | 非幂等（未持有返回 `404`）· 写审计 `decorations.revoke` | 在单事务内收回用户持有的装扮授权，若当前正在佩戴则自动摘除 |
 
@@ -118,6 +120,7 @@ Cookie: dokidoki_session=<opaque-session>
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
 |---|---|---|---|
 | `decorations.invalid_slot` | `422` | `slot` 不属于 `avatar_frame`、`space_bg`、`comment_bubble`、`nickname_color`、`fan_badge`、`sticker` | 限制槽位选择器为六种受支持枚举 |
+| `decorations.invalid_active` | `422` | 管理端目录查询的 `active` 过滤参数不属于 `all`、`true`、`false` 或空值 | 限制启用态筛选器为受支持的枚举值 |
 | `decorations.invalid_item_id` | `422` | `itemId` 不符合 `^[A-Za-z0-9_-]{1,64}$` 字符规则 | 仅使用 ASCII 字母、数字、下划线或连字符构造编号 |
 | `decorations.invalid_name` | `422` | 目录项 `name` 为空或超过 `100` 个 Unicode 字符 | 校验装扮名称非空且不超过 100 字符 |
 | `decorations.invalid_description` | `422` | 目录项 `description` 超过 `500` 个 Unicode 字符 | 限制装扮描述在 500 字符以内 |

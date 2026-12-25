@@ -19,6 +19,7 @@
 | `GET /api/v1/me/coins/history` | `RequireSession` | 只读 · `Cache-Control: no-store` | 分页查询当前账号最近投币的作品记录（支持按 `targetType` 过滤） |
 | `GET /api/v1/users/{uid}/likes` | `Optional`（受目标用户点赞列表隐私与双向拉黑约束） | 只读 | 分页查询指定 `uid` 用户的公开点赞作品列表 |
 | `GET /api/v1/users/{uid}/coins` | `Optional`（受目标用户投币列表隐私与双向拉黑约束） | 只读 | 分页查询指定 `uid` 用户的公开最近投币作品列表 |
+| `GET /api/v1/admin/users/{uid}/coins/wallet` | `RequirePermission`（`admin.users.read`） | 只读 · `Cache-Control: no-store` | 管理端查看目标用户的虚拟硬币钱包余额、今日签到状态与创作者获币权重 |
 | `POST /api/v1/admin/users/{uid}/coins/grant` | `RequirePermission`（`admin.users.write`） | 非幂等 · `admission.Guarded` 限流 · 审计 `reactions.admin.coin_grant` | 管理端向目标用户发放 `1–10000` 枚硬币并写入流水账本 |
 
 ## 能力详解与调用示例

@@ -31,11 +31,16 @@ var (
 
 const (
 	permDecorationsWrite = "admin.decorations.write"
+	permUsersRead        = "admin.users.read"
 
 	maxNameRunes        = 100
 	maxDescriptionRunes = 500
 	maxAssetKeyLength   = 512
 )
+
+type adminCatalogLister interface {
+	ListAdminCatalog(ctx context.Context, slot, activeFilter string) ([]api.CatalogItem, error)
+}
 
 // AccountSummary structurally matches accounts.directory@1.
 type AccountSummary = domain.AccountSummary
@@ -73,8 +78,10 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/decorations/catalog", Handle: h.Guard.Optional(h.listCatalog)},
 		{Method: http.MethodGet, Path: "/api/v1/me/decorations", Handle: h.Guard.RequireSession(h.getMyDecorations)},
 		{Method: http.MethodPut, Path: "/api/v1/me/decorations/equipped", Handle: h.Guard.RequireActiveSession(h.updateEquipped)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/decorations/catalog", Permission: permDecorationsWrite, Handle: h.Guard.RequirePermission(permDecorationsWrite, h.adminListCatalog)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/decorations/catalog", Permission: permDecorationsWrite, Handle: h.Guard.RequirePermission(permDecorationsWrite, h.adminUpsertCatalog)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/decorations/catalog/{itemId}", Permission: permDecorationsWrite, Handle: h.Guard.RequirePermission(permDecorationsWrite, h.adminDeleteCatalog)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/users/{uid}/decorations", Permission: permUsersRead, Handle: h.Guard.RequirePermission(permUsersRead, h.adminGetUserDecorations)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/decorations", Permission: permDecorationsWrite, Handle: h.Guard.RequirePermission(permDecorationsWrite, h.adminGrant)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/users/{uid}/decorations/{itemId}", Permission: permDecorationsWrite, Handle: h.Guard.RequirePermission(permDecorationsWrite, h.adminRevoke)},
 	} {
@@ -196,6 +203,73 @@ func (h Handlers) updateEquipped(w http.ResponseWriter, r *http.Request, p acces
 		return
 	}
 	h.Responder.OK(w, r, toEquippedData(saved))
+}
+
+func (h Handlers) adminListCatalog(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	q := r.URL.Query()
+	slot := strings.TrimSpace(q.Get("slot"))
+	if slot != "" && !api.ValidSlot(slot) {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "decorations.invalid_slot")
+		return
+	}
+	active := strings.TrimSpace(q.Get("active"))
+	switch active {
+	case "", "all", "true", "false":
+	default:
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "decorations.invalid_active")
+		return
+	}
+	lister, ok := h.Store.(adminCatalogLister)
+	if !ok {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "decorations.service_unavailable")
+		return
+	}
+	items, err := lister.ListAdminCatalog(r.Context(), slot, active)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "decorations.service_unavailable")
+		return
+	}
+	out := make([]CatalogItemData, 0, len(items))
+	for _, item := range items {
+		out = append(out, toCatalogItemData(item))
+	}
+	h.Responder.OK(w, r, out)
+}
+
+func (h Handlers) adminGetUserDecorations(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	uid, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("uid")), 10, 64)
+	if err != nil || uid <= 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "decorations.invalid_uid")
+		return
+	}
+	if h.Accounts == nil || h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "decorations.service_unavailable")
+		return
+	}
+	acc, found, err := h.Accounts.ByUID(r.Context(), uid)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "decorations.service_unavailable")
+		return
+	}
+	if !found {
+		h.writeErr(w, r, http.StatusNotFound, "decorations.user_not_found")
+		return
+	}
+	items, equipped, err := h.Store.GetMyDecorations(r.Context(), acc.AccountID)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "decorations.service_unavailable")
+		return
+	}
+	outItems := make([]UserDecorationData, 0, len(items))
+	for _, it := range items {
+		outItems = append(outItems, toUserDecorationData(it))
+	}
+	h.Responder.OK(w, r, MyDecorationsData{
+		Items:    outItems,
+		Equipped: toEquippedData(equipped),
+	})
 }
 
 func (h Handlers) adminUpsertCatalog(w http.ResponseWriter, r *http.Request, p access.Principal) {

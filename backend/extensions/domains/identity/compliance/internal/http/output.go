@@ -49,6 +49,13 @@ type YouthModeData struct {
 	LockReason        string `json:"lockReason,omitempty"`
 }
 
+type AdminComplianceData struct {
+	AccountID string                   `json:"accountId"`
+	UID       int64                    `json:"uid"`
+	Realname  RealnameVerificationData `json:"realname"`
+	YouthMode YouthModeData            `json:"youthMode"`
+}
+
 func formatMillis(ms int64) string {
 	if ms <= 0 {
 		return ""

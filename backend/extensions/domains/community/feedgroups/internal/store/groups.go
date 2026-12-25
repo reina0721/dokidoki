@@ -433,6 +433,66 @@ func (g *FeedGroups) AdminApprove(ctx context.Context, groupID string, now int64
 	return nil
 }
 
+func (g *FeedGroups) AdminReject(ctx context.Context, in api.AdminRejectInput) (api.Group, error) {
+	col, err := g.collection()
+	if err != nil {
+		return api.Group{}, err
+	}
+	where := datastore.Eq("feedGroupUuid", in.GroupID)
+	var prev groupDoc
+	err = col.FindOne(ctx, where, datastore.FindOneOptions{}, &prev)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.Group{}, api.ErrNotFound
+	}
+	if err != nil {
+		return api.Group{}, err
+	}
+	clearCover := in.ClearCover
+	resetName := in.ResetName
+	if !clearCover && !resetName {
+		if prev.Cover != "" {
+			clearCover = true
+		} else {
+			resetName = true
+		}
+	}
+	mut := datastore.NewMutation().
+		Set("isUpdatedAfterReview", false).
+		Set("editDateTime", in.Now)
+	if clearCover {
+		mut = mut.Unset("customCover")
+	}
+	if resetName {
+		mut = mut.Set("feedGroupName", "Follow Group")
+	}
+	var updated groupDoc
+	if err := col.FindOneAndUpdate(
+		ctx,
+		where,
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.Group{}, api.ErrNotFound
+		}
+		return api.Group{}, err
+	}
+	if clearCover && g.References != nil && prev.OwnerID != "" && prev.Cover != "" {
+		detached := g.detachCtx(ctx)
+		if err := g.References.Detach(detached, prev.OwnerID, "group-cover", "group/"+in.GroupID, "cover"); err != nil {
+			rollback := datastore.NewMutation().
+				Set("feedGroupName", prev.Name).
+				Set("customCover", prev.Cover).
+				Set("isUpdatedAfterReview", prev.PendingReview).
+				Set("editDateTime", prev.UpdatedAt)
+			_, _ = col.UpdateOne(detached, where, rollback, false)
+			return api.Group{}, err
+		}
+	}
+	return toAPIGroup(updated), nil
+}
+
 func (g *FeedGroups) AdminDelete(ctx context.Context, groupID string) error {
 	return g.deleteByFilter(ctx, datastore.Eq("feedGroupUuid", groupID), groupID)
 }

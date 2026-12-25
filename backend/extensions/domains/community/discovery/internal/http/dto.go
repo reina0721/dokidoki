@@ -73,6 +73,7 @@ type DiscoveryItemDTO struct {
 	Topics          []string       `json:"topics"`
 	AgeRating       string         `json:"ageRating"`
 	YouthApproved   bool           `json:"youthApproved"`
+	Status          string         `json:"status,omitempty"`
 	Views           int64          `json:"views"`
 	Likes           int64          `json:"likes"`
 	Coins           int64          `json:"coins"`
@@ -373,6 +374,7 @@ func toDiscoveryItemDTO(it api.DiscoveryItem, author *AuthorCardDTO) DiscoveryIt
 		Topics:          topics,
 		AgeRating:       it.AgeRating,
 		YouthApproved:   it.YouthApproved,
+		Status:          it.Status,
 		Views:           it.Views,
 		Likes:           it.Likes,
 		Coins:           it.Coins,

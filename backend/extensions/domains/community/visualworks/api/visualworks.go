@@ -458,6 +458,8 @@ type AdminListQuery struct {
 	Status      string
 	Kind        string
 	Sensitivity string
+	AuthorUID   *int64
+	Query       string
 	Page        int
 	PageSize    int
 }

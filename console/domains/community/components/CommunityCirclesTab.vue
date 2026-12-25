@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminUserPicker, reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
@@ -8,22 +8,25 @@ import {
   DkBadge,
   DkButton,
   DkCellMeta,
+  DkConfirmDangerDialog,
   DkDataTable,
   DkDrawer,
   DkField,
   DkFilterBar,
   DkKeyValue,
   DkSection,
+  DkSelect,
   DkStack,
   DkText,
   useToast,
   type DkKeyValueItem,
+  type DkSelectOption,
   type DkTableColumn,
 } from '~/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, ref, toRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { CirclesSummary } from '../api/communityApi.ts'
+import type { CirclesStatus, CirclesSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
 const { t, te, formatDateTime } = useConsoleI18n()
@@ -38,35 +41,52 @@ const canModerate = computed(() => can({ allOf: ['admin.circles.moderate'] }))
 
 const { state: tableState } = useUrlTableState({
   pageSize: 20,
-  filters: {},
+  filters: {
+    status: 'all' as 'all' | CirclesStatus,
+  },
 })
 const page = toRef(tableState, 'page')
 const pageSize = toRef(tableState, 'pageSize')
 const search = toRef(tableState, 'q')
+const statusFilter = toRef(tableState.filters, 'status')
 
-const pendingQ = useQuery({
-  queryKey: ['community', 'circles', 'pending', page, pageSize],
+const statusFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  { value: 'pending', label: t('community.status.pending') },
+  { value: 'active', label: t('community.status.active') },
+  { value: 'frozen', label: t('community.circles.statusFrozen') },
+  { value: 'rejected', label: t('community.status.rejected') },
+  { value: 'archived', label: t('community.discovery.statusArchived') },
+])
+
+function statusTone(status: CirclesStatus): 'success' | 'warning' | 'danger' | 'neutral' {
+  if (status === 'active') return 'success'
+  if (status === 'pending') return 'warning'
+  if (status === 'frozen' || status === 'rejected') return 'danger'
+  return 'neutral'
+}
+
+const circlesQ = useQuery({
+  queryKey: ['community', 'circles', 'admin-list', statusFilter, search, page, pageSize],
   placeholderData: keepPreviousData,
-  queryFn: ({ signal }) => api.listPendingCircles({ page: page.value, pageSize: pageSize.value }, signal),
-})
-
-const filteredRows = computed<readonly CirclesSummary[]>(() => {
-  const items = pendingQ.data.value?.items ?? []
-  const q = search.value.trim().toLowerCase()
-  if (!q) return items
-  return items.filter(c =>
-    c.name.toLowerCase().includes(q)
-    || c.slug.toLowerCase().includes(q)
-    || c.category.toLowerCase().includes(q)
-    || c.circleId.toLowerCase().includes(q),
-  )
+  queryFn: ({ signal }) =>
+    api.listAdminCircles(
+      {
+        status: statusFilter.value,
+        q: search.value,
+        page: page.value,
+        pageSize: pageSize.value,
+      },
+      signal,
+    ),
 })
 
 const columns = computed<DkTableColumn<CirclesSummary>[]>(() => [
   { key: 'name', label: t('community.circles.colName'), minWidth: '210px' },
-  { key: 'category', label: t('community.common.category'), width: '120px' },
-  { key: 'joinMode', label: t('community.circles.colJoinMode'), width: '130px' },
-  { key: 'ownerUid', label: t('community.circles.colOwner'), width: '100px' },
+  { key: 'status', label: t('community.common.status'), width: '110px' },
+  { key: 'category', label: t('community.common.category'), width: '110px' },
+  { key: 'joinMode', label: t('community.circles.colJoinMode'), width: '120px' },
+  { key: 'ownerUid', label: t('community.circles.colOwner'), width: '95px' },
   { key: 'createdAt', label: t('community.common.createdAt'), width: '155px' },
   { key: 'actions', label: t('community.common.actions'), width: '120px', align: 'right' },
 ])
@@ -75,6 +95,9 @@ const columns = computed<DkTableColumn<CirclesSummary>[]>(() => [
 const drawerOpen = ref(false)
 const activeCircleId = ref<string>('')
 const rejectReason = ref('')
+const govReason = ref('')
+const transferOwnerUid = ref<number | null>(null)
+const transferConfirmOpen = ref(false)
 const submitting = ref(false)
 
 const detailQ = useQuery({
@@ -89,6 +112,8 @@ function syncFromRoute() {
   if (id.trim()) {
     activeCircleId.value = id.trim()
     rejectReason.value = ''
+    govReason.value = ''
+    transferOwnerUid.value = null
     drawerOpen.value = true
   }
 }
@@ -108,12 +133,14 @@ watch(drawerOpen, (open) => {
 function openCircle(circle: CirclesSummary) {
   activeCircleId.value = circle.circleId
   rejectReason.value = ''
+  govReason.value = ''
+  transferOwnerUid.value = null
   drawerOpen.value = true
 }
 
 const activeSummary = computed<CirclesSummary | null>(() => {
   if (detailQ.data.value) return detailQ.data.value
-  return pendingQ.data.value?.items.find(c => c.circleId === activeCircleId.value) ?? null
+  return circlesQ.data.value?.items.find(c => c.circleId === activeCircleId.value) ?? null
 })
 
 const circleMetaItems = computed<DkKeyValueItem[]>(() => {
@@ -139,7 +166,7 @@ async function approveActive() {
     await api.approveCircle(activeCircleId.value)
     toast.success(t('community.circles.approveSuccess'))
     drawerOpen.value = false
-    await pendingQ.refetch()
+    await circlesQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('community.circles.approveFailed'))
   } finally {
@@ -156,9 +183,47 @@ async function rejectActive() {
     })
     toast.success(t('community.circles.rejectSuccess'))
     drawerOpen.value = false
-    await pendingQ.refetch()
+    await circlesQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('community.circles.rejectFailed'))
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function toggleFreezeCircle(targetStatus: 'frozen' | 'active') {
+  if (!activeCircleId.value) return
+  submitting.value = true
+  try {
+    await api.updateAdminCircle(activeCircleId.value, {
+      status: targetStatus,
+      reason: govReason.value.trim() || undefined,
+    })
+    toast.success(targetStatus === 'frozen' ? t('community.circles.freezeSuccess') : t('community.circles.unfreezeSuccess'))
+    govReason.value = ''
+    await Promise.all([detailQ.refetch(), circlesQ.refetch()])
+  } catch (err) {
+    reportApiErrorToast(err, t('community.circles.governanceFailed'))
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function confirmOwnerTransfer() {
+  if (!activeCircleId.value || !transferOwnerUid.value) return
+  submitting.value = true
+  try {
+    await api.updateAdminCircle(activeCircleId.value, {
+      ownerUid: transferOwnerUid.value,
+      reason: govReason.value.trim() || undefined,
+    })
+    toast.success(t('community.circles.transferOwnerSuccess', { uid: transferOwnerUid.value }))
+    transferConfirmOpen.value = false
+    transferOwnerUid.value = null
+    govReason.value = ''
+    await Promise.all([detailQ.refetch(), circlesQ.refetch()])
+  } catch (err) {
+    reportApiErrorToast(err, t('community.circles.governanceFailed'))
   } finally {
     submitting.value = false
   }
@@ -168,29 +233,29 @@ async function rejectActive() {
 <template>
   <DkStack gap="md">
     <DkDataTable
-      :rows="filteredRows"
+      :rows="circlesQ.data.value?.items ?? []"
       :columns="columns"
       row-key="circleId"
-      :failed="pendingQ.isError.value"
-      :loading="pendingQ.isFetching.value"
-      :stale="pendingQ.isPlaceholderData.value"
+      :failed="circlesQ.isError.value"
+      :loading="circlesQ.isFetching.value"
+      :stale="circlesQ.isPlaceholderData.value"
       :active-key="activeCircleId || null"
       :page="page"
       :page-size="pageSize"
       :page-meta="
-        pendingQ.data.value
+        circlesQ.data.value
           ? {
-            page: pendingQ.data.value.page,
-            pageSize: pendingQ.data.value.pageSize,
-            total: pendingQ.data.value.total,
-            hasMore: pendingQ.data.value.hasMore,
+            page: circlesQ.data.value.page,
+            pageSize: circlesQ.data.value.pageSize,
+            total: circlesQ.data.value.total,
+            hasMore: circlesQ.data.value.hasMore,
           }
           : null
       "
       :empty-title="t('community.circles.emptyTitle')"
       :empty-description="t('community.circles.emptyDesc')"
       :row-action-label="t('community.common.review')"
-      @retry="pendingQ.refetch()"
+      @retry="circlesQ.refetch()"
       @row-click="openCircle"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -199,17 +264,28 @@ async function rejectActive() {
         <DkFilterBar
           v-model:search="search"
           :search-placeholder="t('community.circles.searchPlaceholder')"
-          :show-reset="Boolean(search)"
-          :loading="pendingQ.isFetching.value"
+          :show-reset="Boolean(search || statusFilter !== 'all')"
+          :loading="circlesQ.isFetching.value"
           :reset-label="t('community.common.reset')"
           :refresh-label="t('community.common.refresh')"
-          @reset="search = ''"
-          @refresh="pendingQ.refetch()"
-        />
+          @reset="() => { search = ''; statusFilter = 'all'; page = 1 }"
+          @refresh="circlesQ.refetch()"
+        >
+          <DkSelect
+            v-model="statusFilter"
+            :label="t('community.common.status')"
+            :options="statusFilterOptions"
+            @update:model-value="page = 1"
+          />
+        </DkFilterBar>
       </template>
 
       <template #cell-name="{ row }">
         <DkCellMeta :primary="row.name" :secondary="`/${row.slug}`" mono-secondary />
+      </template>
+
+      <template #cell-status="{ row }">
+        <DkBadge :tone="statusTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
       </template>
 
       <template #cell-joinMode="{ row }">
@@ -265,7 +341,7 @@ async function rejectActive() {
           <DkSection surface="low">
             <DkKeyValue :items="circleMetaItems">
               <template #value-status>
-                <DkBadge :tone="activeSummary.status === 'active' ? 'success' : 'warning'" size="sm">
+                <DkBadge :tone="statusTone(activeSummary.status)" size="sm">
                   {{ te(null, activeSummary.status) }}
                 </DkBadge>
               </template>
@@ -280,8 +356,13 @@ async function rejectActive() {
             <DkText as="p" variant="body" class="dk-prose-pre">{{ detailQ.data.value.rules }}</DkText>
           </DkSection>
 
-          <DkSection v-if="canModerate" :title="t('community.common.moderationDecision')">
+          <!-- Creation Review (only for pending / rejected) -->
+          <DkSection
+            v-if="canModerate && (activeSummary.status === 'pending' || activeSummary.status === 'rejected')"
+            :title="t('community.common.moderationDecision')"
+          >
             <DkField
+              v-if="activeSummary.status === 'pending'"
               v-model="rejectReason"
               type="textarea"
               :rows="3"
@@ -290,7 +371,13 @@ async function rejectActive() {
               :maxlength="500"
             />
             <template #footer>
-              <DkButton variant="danger" icon="x" :loading="submitting" @click="rejectActive">
+              <DkButton
+                v-if="activeSummary.status === 'pending'"
+                variant="danger"
+                icon="x"
+                :loading="submitting"
+                @click="rejectActive"
+              >
                 {{ t('community.common.reject') }}
               </DkButton>
               <DkButton variant="filled" icon="check" :loading="submitting" @click="approveActive">
@@ -298,9 +385,79 @@ async function rejectActive() {
               </DkButton>
             </template>
           </DkSection>
+
+          <!-- Lifecycle Governance (Freeze/Unfreeze & Owner Transfer) -->
+          <DkSection
+            v-if="canModerate && (activeSummary.status === 'active' || activeSummary.status === 'frozen')"
+            :title="t('community.circles.governanceTitle')"
+            :description="t('community.circles.governanceDesc')"
+          >
+            <DkStack gap="md">
+              <DkField
+                v-model="govReason"
+                :label="t('community.common.reason')"
+                :placeholder="t('community.circles.governanceReasonPlaceholder')"
+                :maxlength="500"
+              />
+              <DkStack direction="row" gap="sm" wrap>
+                <DkButton
+                  v-if="activeSummary.status === 'active'"
+                  variant="danger"
+                  size="sm"
+                  icon="lock"
+                  :loading="submitting"
+                  @click="toggleFreezeCircle('frozen')"
+                >
+                  {{ t('community.circles.freezeBtn') }}
+                </DkButton>
+                <DkButton
+                  v-if="activeSummary.status === 'frozen'"
+                  variant="filled"
+                  size="sm"
+                  icon="unlock"
+                  :loading="submitting"
+                  @click="toggleFreezeCircle('active')"
+                >
+                  {{ t('community.circles.unfreezeBtn') }}
+                </DkButton>
+              </DkStack>
+
+              <AdminUserPicker
+                v-model="transferOwnerUid"
+                :label="t('community.circles.transferOwnerLabel')"
+              />
+              <DkStack direction="row" justify="end">
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="user-check"
+                  :disabled="!transferOwnerUid || transferOwnerUid === activeSummary.ownerUid"
+                  :loading="submitting"
+                  @click="transferConfirmOpen = true"
+                >
+                  {{ t('community.circles.transferOwnerBtn') }}
+                </DkButton>
+              </DkStack>
+            </DkStack>
+          </DkSection>
         </DkStack>
       </DkAsyncBoundary>
     </DkDrawer>
+
+    <DkConfirmDangerDialog
+      v-model:open="transferConfirmOpen"
+      :title="t('community.circles.transferOwnerBtn')"
+      :impact-summary="
+        activeSummary && transferOwnerUid
+          ? t('community.circles.transferOwnerImpact', { name: activeSummary.name, uid: transferOwnerUid })
+          : undefined
+      "
+      :require-reason="false"
+      :confirm-label="t('community.circles.transferOwnerBtn')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="submitting"
+      @confirm="confirmOwnerTransfer"
+    />
   </DkStack>
 </template>
 

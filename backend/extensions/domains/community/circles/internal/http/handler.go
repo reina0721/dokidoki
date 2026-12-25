@@ -178,8 +178,10 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPut, Path: "/api/v1/circles/{circleId}/ranks", Handle: h.Guard.RequireActiveSession(h.updateRanks)},
 		{Method: http.MethodGet, Path: "/api/v1/circles/{circleId}/essence", Handle: h.Guard.Optional(h.listEssence)},
 
-		// Site admin circle creation approval
+		// Site admin circle governance & approval
+		{Method: http.MethodGet, Path: "/api/v1/admin/circles", Permission: "admin.circles.moderate", Handle: h.Guard.RequirePermission("admin.circles.moderate", h.adminListCircles)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/circles/pending", Permission: "admin.circles.moderate", Handle: h.Guard.RequirePermission("admin.circles.moderate", h.adminListPending)},
+		{Method: http.MethodPatch, Path: "/api/v1/admin/circles/{circleId}", Permission: "admin.circles.moderate", Handle: h.Guard.RequirePermission("admin.circles.moderate", h.adminUpdateCircle)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/circles/{circleId}/approve", Permission: "admin.circles.moderate", Handle: h.Guard.RequirePermission("admin.circles.moderate", h.adminApprove)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/circles/{circleId}/reject", Permission: "admin.circles.moderate", Handle: h.Guard.RequirePermission("admin.circles.moderate", h.adminReject)},
 	} {

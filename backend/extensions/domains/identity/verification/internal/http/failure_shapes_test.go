@@ -35,6 +35,12 @@ func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, 
 		next(w, r, *g.principal)
 	}
 }
+func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
+func (g fakeGuard) RequireBearerOnly(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
 
 type stubResponder struct{}
 

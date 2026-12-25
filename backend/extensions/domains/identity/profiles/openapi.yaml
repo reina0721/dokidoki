@@ -248,6 +248,13 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: status
+          in: query
+          required: false
+          description: Optional status filter (normal, muted, banned, deactivating, memorialized, pending_review)
+          schema:
+            type: string
+            enum: [normal, muted, banned, deactivating, memorialized, pending_review]
         - name: uid
           in: query
           required: false
@@ -322,6 +329,13 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: status
+          in: query
+          required: false
+          description: Optional status filter (normal, muted, banned, deactivating, memorialized, pending_review)
+          schema:
+            type: string
+            enum: [normal, muted, banned, deactivating, memorialized, pending_review]
         - name: uid
           in: query
           required: false
@@ -434,6 +448,52 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/users/{uid}/profile/reject:
+    post:
+      operationId: profilesAdminRejectUserProfile
+      tags: [identity, profiles, admin]
+      summary: Dismiss a user's pending profile review flag without erasing live profile fields
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesAdminProfileModerationRequest'
+      responses:
+        "200":
+          description: Pending profile review flag dismissed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesAdminRejectData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/profile/clear:
     post:
       operationId: profilesAdminClearUserProfile
@@ -450,6 +510,12 @@ paths:
             type: integer
             format: int64
             minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesAdminProfileModerationRequest'
       responses:
         "200":
           description: Violating profile fields cleared
@@ -1315,11 +1381,38 @@ components:
       properties:
         state:
           type: string
+        deactivationRequestedAt:
+          type: string
+          format: date-time
+        scheduledDeletionAt:
+          type: string
+          format: date-time
         memorializedAt:
           type: string
           format: date-time
+        memorialReason:
+          type: string
         memorialCommentPolicy:
           type: string
+
+    ProfilesRestrictionData:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [active, muted, banned]
+        mutedUntil:
+          type: string
+          format: date-time
+        bannedUntil:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        restrictedAt:
+          type: string
+          format: date-time
 
     ProfilesProfileData:
       type: object
@@ -1380,6 +1473,8 @@ components:
           $ref: '#/components/schemas/ProfilesDecorationsData'
         lifecycle:
           $ref: '#/components/schemas/ProfilesLifecycleData'
+        restriction:
+          $ref: '#/components/schemas/ProfilesRestrictionData'
         timelineRange:
           type: string
           enum: [all, 6m, 3d]
@@ -1787,6 +1882,24 @@ components:
           type: integer
           format: int64
         cleared:
+          type: boolean
+
+    ProfilesAdminProfileModerationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+
+    ProfilesAdminRejectData:
+      type: object
+      required: [uid, rejected]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        rejected:
           type: boolean
 
     AvatarsUploadGrantData:

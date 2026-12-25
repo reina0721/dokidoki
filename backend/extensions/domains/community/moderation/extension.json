@@ -272,6 +272,7 @@
             "POST /api/v1/admin/moderation/cases/{caseId}/claim",
             "POST /api/v1/admin/moderation/cases/{caseId}/release",
             "POST /api/v1/admin/moderation/cases/{caseId}/resolve",
+            "POST /api/v1/admin/moderation/cases/{caseId}/reopen",
             "POST /api/v1/admin/moderation/cases/batch-resolve",
             "POST /api/v1/admin/moderation/qa-samples/draw",
             "GET /api/v1/admin/moderation/qa-samples",
@@ -284,6 +285,7 @@
             "GET /api/v1/me/restrictions",
             "GET /api/v1/me/credit-score",
             "GET /api/v1/me/credit-score/ledger",
+            "GET /api/v1/admin/users/{uid}/governance",
             "POST /api/v1/admin/users/{uid}/credit-score/adjust",
             "GET /api/v1/me/penalties",
             "POST /api/v1/me/appeals",
@@ -293,12 +295,16 @@
             "GET /api/v1/governance/transparency/{month}",
             "POST /api/v1/jury/apply",
             "GET /api/v1/me/jury/status",
+            "GET /api/v1/admin/jury/cases",
             "POST /api/v1/admin/jury/cases",
+            "POST /api/v1/admin/jury/cases/{juryCaseId}/override",
             "GET /api/v1/jury/cases/next",
             "POST /api/v1/jury/cases/{juryCaseId}/vote",
             "POST /api/v1/community-notes",
             "GET /api/v1/community-notes/{targetType}/{targetRef}",
-            "POST /api/v1/community-notes/{noteId}/rate"
+            "POST /api/v1/community-notes/{noteId}/rate",
+            "GET /api/v1/admin/community-notes",
+            "PATCH /api/v1/admin/community-notes/{noteId}"
           ],
           "to": "in.Routes"
         }

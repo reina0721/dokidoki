@@ -222,8 +222,10 @@
             "DELETE /api/v1/anthologies/{anthologyId}/subscription",
             "GET /api/v1/me/anthology-subscriptions",
             "GET /api/v1/users/{uid}/anthologies",
+            "GET /api/v1/admin/articles",
             "GET /api/v1/admin/articles/pending",
             "GET /api/v1/admin/articles/pending/{articleId}",
+            "GET /api/v1/admin/articles/{articleId}",
             "POST /api/v1/admin/articles/{articleId}/approve",
             "POST /api/v1/admin/articles/{articleId}/reject",
             "DELETE /api/v1/admin/articles/{articleId}"

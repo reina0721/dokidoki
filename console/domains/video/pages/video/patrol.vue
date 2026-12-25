@@ -4,61 +4,52 @@ import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
-  DkCellMeta,
-  DkMediaThumb,
-  DkReviewPanel,
   DkWorkPage,
-  DkRadio,
   DkBadge,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
+  DkCheckbox,
   DkConfirmDangerDialog,
+  DkDataTable,
+  DkDrawer,
   DkElevatedCard,
   DkEmptyState,
   DkField,
-  DkGrid,
-  DkIcon,
+  DkFilterBar,
+  DkMediaThumb,
   DkSection,
   DkSelect,
-  DkSkeleton,
   DkSkeletonKeyValue,
-  DkSkeletonTable,
   DkStack,
   DkStageTransition,
-  DkStatCard,
   DkTabs,
   DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
   type DkTabItem,
+  type DkTableColumn,
 } from '~/ui'
-import { useQuery } from '@tanstack/vue-query'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   formatDanmakuTime,
-  formatVideoDuration,
-  isValidUuid,
+  type AdminDanmakuItem,
   type CommentItem,
   type CommentThread,
-  type DanmakuItem,
-  type DanmakuMigratePartsResult,
   type DanmakuPool,
+  type FavoriteFolderItem,
+  type SubtitleTrackItem,
+  type VideoCollectionItem,
 } from '../../api/videoApi.ts'
 import {
+  useAdminCollectionsPagedQuery,
+  useAdminCommentsPagedQuery,
+  useAdminDanmakuPagedQuery,
+  useAdminFavoritesPagedQuery,
+  useAdminSubtitlesPagedQuery,
   useVideoApi,
-  useVideoCommentsPagedQuery,
-  useVideoDanmakuQuery,
 } from '../../composables/useVideoQueries.ts'
-
-interface PatrolLogEntry {
-  id: string
-  action: 'delete_comment' | 'delete_danmaku' | 'migrate_parts'
-  target: string
-  reason: string
-  at: string
-}
 
 const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
@@ -69,7 +60,15 @@ const api = useVideoApi()
 
 const canModerateComments = computed(() => can({ allOf: ['admin.comments.moderate'] }))
 const canModerateDanmaku = computed(() => can({ allOf: ['admin.danmaku.moderate'] }))
-const canAccessPatrol = computed(() => canModerateComments.value || canModerateDanmaku.value)
+const canModerateVideos = computed(() => can({ allOf: ['admin.videos.moderate'] }))
+const canModerateSubtitles = computed(() => can({ allOf: ['admin.subtitles.moderate'] }))
+const canReviewModeration = computed(() => can({ allOf: ['admin.moderation.cases.review'] }))
+const canAccessCurations = computed(() => canModerateVideos.value || canModerateSubtitles.value || canReviewModeration.value)
+const canAccessPatrol = computed(() => canModerateComments.value || canModerateDanmaku.value || canAccessCurations.value)
+
+function pickQueryToken(v: unknown): string {
+  return (Array.isArray(v) ? String(v[0] ?? '') : v ? String(v) : '').trim()
+}
 
 const urlState = useUrlTableState({
   pageSize: 20,
@@ -79,148 +78,165 @@ const urlState = useUrlTableState({
   },
 })
 
-const activeTab = computed<'comments' | 'danmaku' | 'migrate'>({
+const activeTab = computed<'comments' | 'danmaku' | 'curations'>({
   get: () => {
     const raw = urlState.state.filters.tab
-    if ((raw === 'danmaku' || raw === 'migrate') && canModerateDanmaku.value) return raw
-    return canModerateComments.value ? 'comments' : 'danmaku'
+    if (raw === 'danmaku' && canModerateDanmaku.value) return 'danmaku'
+    if (raw === 'curations' && canAccessCurations.value) return 'curations'
+    if (canModerateComments.value) return 'comments'
+    if (canModerateDanmaku.value) return 'danmaku'
+    return 'curations'
   },
   set: (v) => {
     urlState.state.filters.tab = v
   },
 })
 
-const patrolTabs = computed<DkTabItem[]>(() => [
-  ...(canModerateComments.value ? [{ id: 'comments', label: t('video.patrol.tabComments'), icon: 'message-square' }] : []),
-  ...(canModerateDanmaku.value ? [
-    { id: 'danmaku', label: t('video.patrol.tabDanmaku'), icon: 'zap' },
-    { id: 'migrate', label: t('video.patrol.tabMigrate'), icon: 'layers' },
-  ] : []),
-])
-
-// Shared session activity log
-const patrolLog = ref<PatrolLogEntry[]>([])
-
-function appendLog(action: PatrolLogEntry['action'], target: string, reason: string) {
-  patrolLog.value.unshift({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    action,
-    target,
-    reason,
-    at: new Date().toISOString(),
-  })
-  if (patrolLog.value.length > 30) {
-    patrolLog.value.pop()
-  }
-}
-
 // ---------------------------------------------------------------------------
-// 1. Comments Patrol State
+// 1. Global Comments Patrol State
 // ---------------------------------------------------------------------------
-const initialVideoToken = (urlState.state.filters.videoRef || urlState.state.q || '').trim()
-const commentVideoRefInput = ref(initialVideoToken)
-const activeCommentVideoRef = ref(initialVideoToken)
-const commentSortBy = ref<'floor' | 'hot' | 'createdAt'>('floor')
-const commentSortOrder = ref<'asc' | 'desc'>('desc')
-const commentPage = ref(1)
+const initialTargetRef = (urlState.state.filters.videoRef || urlState.state.q || '').trim()
 
-const commentSortByOptions = computed<DkSelectOption[]>(() => [
-  { value: 'floor', label: t('video.patrol.sortFloor') },
-  { value: 'hot', label: t('video.patrol.sortHot') },
-  { value: 'createdAt', label: t('video.patrol.sortCreatedAt') },
-])
-
-const sortOrderOptions = computed<DkSelectOption[]>(() => [
-  { value: 'desc', label: t('video.patrol.orderDesc') },
-  { value: 'asc', label: t('video.patrol.orderAsc') },
-])
-
-const commentsQuery = useVideoCommentsPagedQuery({
-  videoRef: activeCommentVideoRef,
-  page: commentPage,
+const commentState = reactive({
+  q: '',
+  targetType: '',
+  targetRef: initialTargetRef,
+  authorUid: '',
+  status: 'all' as 'all' | 'active' | 'tombstoned',
+  page: 1,
   pageSize: 20,
-  sortBy: commentSortBy,
-  sortOrder: commentSortOrder,
-  enabled: () => canModerateComments.value && activeTab.value === 'comments' && Boolean(activeCommentVideoRef.value.trim()),
 })
 
-function loadVideoComments() {
-  const refToken = commentVideoRefInput.value.trim()
-  if (!refToken) return
-  commentPage.value = 1
-  activeCommentVideoRef.value = refToken
-  danmakuForm.videoRef = refToken
-  activeDanmakuVideoRef.value = refToken
-  urlState.state.filters.videoRef = refToken
-  urlState.state.q = refToken
-  void commentsQuery.refetch()
+const parsedCommentAuthorUid = computed<number | undefined>(() => {
+  const raw = commentState.authorUid.trim()
+  if (!/^\d+$/.test(raw)) return undefined
+  const n = Number.parseInt(raw, 10)
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined
+})
+
+const commentsQ = useAdminCommentsPagedQuery(
+  () => ({
+    q: commentState.q,
+    targetType: commentState.targetType,
+    targetRef: commentState.targetRef,
+    authorUid: parsedCommentAuthorUid.value,
+    status: commentState.status,
+    page: commentState.page,
+    pageSize: commentState.pageSize,
+  }),
+  () => canModerateComments.value && activeTab.value === 'comments',
+)
+
+const selectedCommentIds = ref<string[]>([])
+const selectedCommentSet = computed(() => new Set(selectedCommentIds.value))
+const commentRows = computed(() => commentsQ.data.value?.items ?? [])
+const allCommentsSelected = computed(
+  () => commentRows.value.length > 0 && commentRows.value.every(c => selectedCommentSet.value.has(c.commentId)),
+)
+
+function toggleAllComments(checked: boolean) {
+  selectedCommentIds.value = checked ? commentRows.value.map(c => c.commentId) : []
 }
 
-const directCommentIdInput = ref('')
+function toggleCommentRow(id: string, checked: boolean) {
+  const next = new Set(selectedCommentIds.value)
+  if (checked) next.add(id)
+  else next.delete(id)
+  selectedCommentIds.value = Array.from(next)
+}
+
+const commentTargetTypeOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('video.patrol.allTargetTypes') },
+  { value: 'video', label: te(null, 'video') },
+  { value: 'article', label: te(null, 'article') },
+  { value: 'moment', label: te(null, 'moment') },
+  { value: 'visual_work', label: te(null, 'visual_work') },
+  { value: 'circle_post', label: te(null, 'circle_post') },
+])
+
+const commentStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('video.catalog.filterStatusAll') },
+  { value: 'active', label: te(null, 'active') },
+  { value: 'tombstoned', label: t('video.patrol.tombstonedBadge') },
+])
+
+const commentColumns = computed<DkTableColumn<CommentItem>[]>(() => [
+  { key: 'select', label: '', width: '44px' },
+  { key: 'author', label: t('video.patrol.colAuthor'), width: '160px' },
+  { key: 'text', label: t('video.patrol.colContent'), minWidth: '280px' },
+  { key: 'target', label: t('video.patrol.colTarget'), width: '160px' },
+  { key: 'createdAt', label: t('video.patrol.colTime'), width: '150px' },
+  { key: 'actions', label: t('video.catalog.colActions'), width: '160px', align: 'right' },
+])
+
+// Thread Drawer
+const threadDrawerOpen = ref(false)
 const inspectedThread = ref<CommentThread | null>(null)
 const loadingThread = ref(false)
-let threadRequest: AbortController | undefined
-onBeforeUnmount(() => threadRequest?.abort())
+let threadAbort: AbortController | undefined
+onBeforeUnmount(() => threadAbort?.abort())
 
-async function inspectCommentThread(commentId?: string) {
-  const id = (commentId ?? directCommentIdInput.value).trim()
-  if (!isValidUuid(id)) {
-    toast.warning(t('video.patrol.invalidCommentId'))
-    return
-  }
-  threadRequest?.abort()
-  const request = new AbortController()
-  threadRequest = request
-  directCommentIdInput.value = id
+async function openCommentThread(commentId: string) {
+  threadAbort?.abort()
+  const ac = new AbortController()
+  threadAbort = ac
+  threadDrawerOpen.value = true
   loadingThread.value = true
+  inspectedThread.value = null
   try {
-    const thread = await api.getCommentThread(id, request.signal)
-    if (!request.signal.aborted) inspectedThread.value = thread
+    const res = await api.getCommentThread(commentId, ac.signal)
+    if (!ac.signal.aborted) inspectedThread.value = res
   } catch (err) {
-    if (request.signal.aborted) return
-    inspectedThread.value = null
-    reportApiErrorToast(err, t('video.patrol.threadLoadFailed'))
+    if (!ac.signal.aborted) {
+      reportApiErrorToast(err, t('video.patrol.threadLoadFailed'))
+    }
   } finally {
-    if (threadRequest === request) loadingThread.value = false
+    if (threadAbort === ac) loadingThread.value = false
   }
 }
 
-// Comment Delete Confirmation Dialog
+// Single & Batch Delete Comment
 const deleteCommentDialogOpen = ref(false)
 const pendingDeleteCommentId = ref('')
 const pendingDeleteCommentPreview = ref('')
 const deletingComment = ref(false)
+const batchDeleteCommentsOpen = ref(false)
 
 function openDeleteCommentDialog(commentId: string, previewText?: string) {
-  if (!canModerateComments.value || deletingComment.value) return
-  const id = commentId.trim()
-  if (!isValidUuid(id)) {
-    toast.warning(t('video.patrol.invalidCommentId'))
-    return
-  }
-  pendingDeleteCommentId.value = id
-  pendingDeleteCommentPreview.value = previewText || id
+  pendingDeleteCommentId.value = commentId
+  pendingDeleteCommentPreview.value = previewText || commentId
   deleteCommentDialogOpen.value = true
 }
 
-async function confirmDeleteComment(payload: { reason: string }) {
+async function confirmDeleteComment() {
   const id = pendingDeleteCommentId.value.trim()
-  if (!id || !canModerateComments.value || deletingComment.value) return
+  if (!id || deletingComment.value) return
   deletingComment.value = true
   try {
     await api.deleteComment(id)
-    appendLog('delete_comment', id, payload.reason)
     toast.success(t('video.patrol.commentDeleteSuccess', { id }))
     deleteCommentDialogOpen.value = false
-    if (directCommentIdInput.value.trim() === id) {
-      directCommentIdInput.value = ''
-    }
+    selectedCommentIds.value = selectedCommentIds.value.filter(x => x !== id)
     if (inspectedThread.value?.focusCommentId === id) {
-      inspectedThread.value = null
+      threadDrawerOpen.value = false
     }
-    if (activeCommentVideoRef.value.trim()) {
-      void commentsQuery.refetch()
-    }
+    await commentsQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.patrol.commentDeleteFailed'))
+  } finally {
+    deletingComment.value = false
+  }
+}
+
+async function confirmBatchDeleteComments() {
+  if (selectedCommentIds.value.length === 0 || deletingComment.value) return
+  deletingComment.value = true
+  try {
+    const res = await api.batchDeleteComments({ commentIds: [...selectedCommentIds.value] })
+    toast.success(t('video.patrol.batchDeleteSuccess', { count: res.deletedCount }))
+    batchDeleteCommentsOpen.value = false
+    selectedCommentIds.value = []
+    await commentsQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('video.patrol.commentDeleteFailed'))
   } finally {
@@ -229,20 +245,53 @@ async function confirmDeleteComment(payload: { reason: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Danmaku Patrol State
+// 2. Global Danmaku Patrol State
 // ---------------------------------------------------------------------------
-const danmakuForm = reactive({
-  videoRef: initialVideoToken,
-  partId: '1',
+const danmakuState = reactive({
+  q: '',
+  videoRef: initialTargetRef,
+  authorUid: '',
   pool: '' as DanmakuPool | '',
-  fromSeconds: '',
-  toSeconds: '',
+  page: 1,
+  pageSize: 20,
 })
-const activeDanmakuVideoRef = ref(initialVideoToken)
-const activeDanmakuPartId = ref(1)
-const activeDanmakuPool = ref<DanmakuPool | ''>('')
-const activeDanmakuFrom = ref<number | undefined>(undefined)
-const activeDanmakuTo = ref<number | undefined>(undefined)
+
+const parsedDanmakuAuthorUid = computed<number | undefined>(() => {
+  const raw = danmakuState.authorUid.trim()
+  if (!/^\d+$/.test(raw)) return undefined
+  const n = Number.parseInt(raw, 10)
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined
+})
+
+const danmakuQ = useAdminDanmakuPagedQuery(
+  () => ({
+    q: danmakuState.q,
+    videoRef: danmakuState.videoRef,
+    authorUid: parsedDanmakuAuthorUid.value,
+    pool: danmakuState.pool,
+    page: danmakuState.page,
+    pageSize: danmakuState.pageSize,
+  }),
+  () => canModerateDanmaku.value && activeTab.value === 'danmaku',
+)
+
+const selectedDanmakuIds = ref<string[]>([])
+const selectedDanmakuSet = computed(() => new Set(selectedDanmakuIds.value))
+const danmakuRows = computed(() => danmakuQ.data.value?.items ?? [])
+const allDanmakuSelected = computed(
+  () => danmakuRows.value.length > 0 && danmakuRows.value.every(d => selectedDanmakuSet.value.has(d.danmakuId)),
+)
+
+function toggleAllDanmaku(checked: boolean) {
+  selectedDanmakuIds.value = checked ? danmakuRows.value.map(d => d.danmakuId) : []
+}
+
+function toggleDanmakuRow(id: string, checked: boolean) {
+  const next = new Set(selectedDanmakuIds.value)
+  if (checked) next.add(id)
+  else next.delete(id)
+  selectedDanmakuIds.value = Array.from(next)
+}
 
 const danmakuPoolOptions = computed<DkSelectOption[]>(() => [
   { value: '', label: t('video.patrol.poolAll') },
@@ -251,83 +300,54 @@ const danmakuPoolOptions = computed<DkSelectOption[]>(() => [
   { value: 'subtitle_protected', label: t('video.patrol.poolSubtitle') },
 ])
 
-const danmakuQuery = useVideoDanmakuQuery({
-  videoRef: activeDanmakuVideoRef,
-  partId: activeDanmakuPartId,
-  pool: activeDanmakuPool,
-  fromSeconds: activeDanmakuFrom,
-  toSeconds: activeDanmakuTo,
-  limit: 500,
-  enabled: () => canModerateDanmaku.value && activeTab.value === 'danmaku' && Boolean(activeDanmakuVideoRef.value.trim()),
-})
+const danmakuColumns = computed<DkTableColumn<AdminDanmakuItem>[]>(() => [
+  { key: 'select', label: '', width: '44px' },
+  { key: 'authorUid', label: t('video.patrol.colAuthor'), width: '110px' },
+  { key: 'text', label: t('video.patrol.colContent'), minWidth: '260px' },
+  { key: 'position', label: t('video.patrol.colPosition'), width: '160px' },
+  { key: 'pool', label: t('video.patrol.poolLabel'), width: '125px' },
+  { key: 'createdAt', label: t('video.patrol.colTime'), width: '150px' },
+  { key: 'actions', label: t('video.catalog.colActions'), width: '100px', align: 'right' },
+])
 
-const danmakuFilter = computed(() => {
-  const part = Number(danmakuForm.partId)
-  const from = danmakuForm.fromSeconds.trim() === '' ? undefined : Number(danmakuForm.fromSeconds)
-  const to = danmakuForm.toSeconds.trim() === '' ? undefined : Number(danmakuForm.toSeconds)
-  const validPart = /^\d+$/.test(danmakuForm.partId.trim()) && Number.isInteger(part) && part >= 1 && part <= 10000
-  const validFrom = from === undefined || (Number.isFinite(from) && from >= 0)
-  const validTo = to === undefined || (Number.isFinite(to) && to >= 0)
-  const ordered = from === undefined || to === undefined || from <= to
-  return { part, from, to, validPart, validFrom, validTo, ordered }
-})
-
-const canLoadDanmaku = computed(() => {
-  const { validPart, validFrom, validTo, ordered } = danmakuFilter.value
-  return Boolean(danmakuForm.videoRef.trim()) && validPart && validFrom && validTo && ordered
-})
-
-function loadVideoDanmaku() {
-  if (!canLoadDanmaku.value || !canModerateDanmaku.value) return
-  const refToken = danmakuForm.videoRef.trim()
-  const { part, from, to } = danmakuFilter.value
-  const unchanged = refToken === activeDanmakuVideoRef.value && part === activeDanmakuPartId.value
-    && danmakuForm.pool === activeDanmakuPool.value && from === activeDanmakuFrom.value && to === activeDanmakuTo.value
-  activeDanmakuPartId.value = part
-  activeDanmakuPool.value = danmakuForm.pool
-  activeDanmakuFrom.value = from
-  activeDanmakuTo.value = to
-  activeDanmakuVideoRef.value = refToken
-  commentVideoRefInput.value = refToken
-  activeCommentVideoRef.value = refToken
-  urlState.state.filters.videoRef = refToken
-  urlState.state.q = refToken
-  if (unchanged) void danmakuQuery.refetch()
-}
-
-const directDanmakuIdInput = ref('')
 const deleteDanmakuDialogOpen = ref(false)
 const pendingDeleteDanmakuId = ref('')
 const pendingDeleteDanmakuPreview = ref('')
 const deletingDanmaku = ref(false)
+const batchDeleteDanmakuOpen = ref(false)
 
 function openDeleteDanmakuDialog(danmakuId: string, previewText?: string) {
-  if (!canModerateDanmaku.value || deletingDanmaku.value) return
-  const id = danmakuId.trim()
-  if (!isValidUuid(id)) {
-    toast.warning(t('video.patrol.invalidDanmakuId'))
-    return
-  }
-  pendingDeleteDanmakuId.value = id
-  pendingDeleteDanmakuPreview.value = previewText || id
+  pendingDeleteDanmakuId.value = danmakuId
+  pendingDeleteDanmakuPreview.value = previewText || danmakuId
   deleteDanmakuDialogOpen.value = true
 }
 
-async function confirmDeleteDanmaku(payload: { reason: string }) {
+async function confirmDeleteDanmaku() {
   const id = pendingDeleteDanmakuId.value.trim()
-  if (!id || !canModerateDanmaku.value || deletingDanmaku.value) return
+  if (!id || deletingDanmaku.value) return
   deletingDanmaku.value = true
   try {
     await api.deleteDanmaku(id)
-    appendLog('delete_danmaku', id, payload.reason)
     toast.success(t('video.patrol.danmakuDeleteSuccess', { id }))
     deleteDanmakuDialogOpen.value = false
-    if (directDanmakuIdInput.value.trim() === id) {
-      directDanmakuIdInput.value = ''
-    }
-    if (activeDanmakuVideoRef.value.trim()) {
-      void danmakuQuery.refetch()
-    }
+    selectedDanmakuIds.value = selectedDanmakuIds.value.filter(x => x !== id)
+    await danmakuQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.patrol.danmakuDeleteFailed'))
+  } finally {
+    deletingDanmaku.value = false
+  }
+}
+
+async function confirmBatchDeleteDanmaku() {
+  if (selectedDanmakuIds.value.length === 0 || deletingDanmaku.value) return
+  deletingDanmaku.value = true
+  try {
+    const res = await api.batchDeleteDanmaku({ danmakuIds: [...selectedDanmakuIds.value] })
+    toast.success(t('video.patrol.batchDeleteSuccess', { count: res.affectedCount }))
+    batchDeleteDanmakuOpen.value = false
+    selectedDanmakuIds.value = []
+    await danmakuQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('video.patrol.danmakuDeleteFailed'))
   } finally {
@@ -336,98 +356,178 @@ async function confirmDeleteDanmaku(payload: { reason: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Multi-Part Danmaku Migration (POST /api/v1/admin/danmaku/migrate-parts)
-//    Exact OpenAPI schema: DanmakuMigratePartsRequest { limit?: 1..50000 }
+// 3. Curations Patrol: Collections, Subtitles & Public Favorites
 // ---------------------------------------------------------------------------
-const migrateLimitInput = ref('1000')
-const migratingParts = ref(false)
-const lastMigrateResult = ref<DanmakuMigratePartsResult | null>(null)
-const cumulativeModified = ref(0)
-const migrateBatchPresets = [500, 1000, 5000, 10000]
+const curationKind = ref<'collections' | 'subtitles' | 'favorites'>(
+  canModerateVideos.value ? 'collections' : canModerateSubtitles.value ? 'subtitles' : 'favorites',
+)
 
-const parsedMigrateLimit = computed<number | null>(() => {
-  const raw = migrateLimitInput.value.trim()
-  if (!/^\d+$/.test(raw)) return null
-  const num = Number.parseInt(raw, 10)
-  return Number.isInteger(num) && num >= 1 && num <= 50000 ? num : null
-})
+const curationTabs = computed<DkTabItem[]>(() => [
+  ...(canModerateVideos.value ? [{ id: 'collections', label: t('video.patrol.subCollections'), icon: 'layers' }] : []),
+  ...(canModerateSubtitles.value ? [{ id: 'subtitles', label: t('video.patrol.subSubtitles'), icon: 'file-text' }] : []),
+  ...(canReviewModeration.value ? [{ id: 'favorites', label: t('video.patrol.subFavorites'), icon: 'bookmark' }] : []),
+])
 
-const migrationOpen = ref(false)
-const confirmedLimit = ref(0)
+const collectionsState = reactive({ q: '', visibility: 'all' as 'all' | 'public' | 'private', page: 1, pageSize: 20 })
+const collectionsQ = useAdminCollectionsPagedQuery(
+  () => ({
+    q: collectionsState.q,
+    visibility: collectionsState.visibility,
+    page: collectionsState.page,
+    pageSize: collectionsState.pageSize,
+  }),
+  () => canModerateVideos.value && activeTab.value === 'curations' && curationKind.value === 'collections',
+)
 
-function requestMigration() {
-  if (!canModerateDanmaku.value || migratingParts.value) return
-  const limit = parsedMigrateLimit.value
-  if (limit === null) {
-    toast.warning(t('video.patrol.migrateInvalidLimit'))
-    return
-  }
-  confirmedLimit.value = limit
-  migrationOpen.value = true
-}
+const subtitlesState = reactive({ q: '', videoRef: initialTargetRef, source: '' as '' | 'creator' | 'crowd' | 'asr', page: 1, pageSize: 20 })
+const subtitlesQ = useAdminSubtitlesPagedQuery(
+  () => ({
+    q: subtitlesState.q,
+    videoRef: subtitlesState.videoRef,
+    source: subtitlesState.source,
+    page: subtitlesState.page,
+    pageSize: subtitlesState.pageSize,
+  }),
+  () => canModerateSubtitles.value && activeTab.value === 'curations' && curationKind.value === 'subtitles',
+)
 
-async function runMigratePartsBatch() {
-  if (!canModerateDanmaku.value || !migrationOpen.value || migratingParts.value) return
-  const limit = confirmedLimit.value
-  migratingParts.value = true
+const favoritesState = reactive({ q: '', visibility: 'public' as 'all' | 'public' | 'private', page: 1, pageSize: 20 })
+const favoritesQ = useAdminFavoritesPagedQuery(
+  () => ({
+    q: favoritesState.q,
+    visibility: favoritesState.visibility,
+    page: favoritesState.page,
+    pageSize: favoritesState.pageSize,
+  }),
+  () => canReviewModeration.value && activeTab.value === 'curations' && curationKind.value === 'favorites',
+)
+
+const visibilitySimpleOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('video.catalog.filterVisibilityAll') },
+  { value: 'public', label: te(null, 'public') },
+  { value: 'private', label: te(null, 'private') },
+])
+
+const subtitleSourceOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('video.patrol.allSources') },
+  { value: 'creator', label: te(null, 'creator') },
+  { value: 'crowd', label: te(null, 'crowd') },
+  { value: 'asr', label: te(null, 'asr') },
+])
+
+const collectionColumns = computed<DkTableColumn<VideoCollectionItem>[]>(() => [
+  { key: 'title', label: t('video.patrol.colTitle'), minWidth: '220px' },
+  { key: 'owner', label: t('video.patrol.colAuthor'), width: '130px' },
+  { key: 'kind', label: t('video.patrol.colKind'), width: '110px' },
+  { key: 'visibility', label: t('video.catalog.colVisibility'), width: '110px' },
+  { key: 'subscriberCount', label: t('video.tags.subscribersLabel'), width: '100px', align: 'right' },
+  { key: 'actions', label: t('video.catalog.colActions'), width: '110px', align: 'right' },
+])
+
+const subtitleColumns = computed<DkTableColumn<SubtitleTrackItem>[]>(() => [
+  { key: 'label', label: t('video.patrol.colTitle'), minWidth: '200px' },
+  { key: 'videoUuid', label: t('video.patrol.colTarget'), width: '190px' },
+  { key: 'source', label: t('video.patrol.colSource'), width: '110px' },
+  { key: 'cueCount', label: t('video.patrol.colCues'), width: '90px', align: 'right' },
+  { key: 'actions', label: t('video.catalog.colActions'), width: '140px', align: 'right' },
+])
+
+const favoriteColumns = computed<DkTableColumn<FavoriteFolderItem>[]>(() => [
+  { key: 'title', label: t('video.patrol.colTitle'), minWidth: '220px' },
+  { key: 'ownerUid', label: t('video.patrol.colAuthor'), width: '110px' },
+  { key: 'visibility', label: t('video.catalog.colVisibility'), width: '110px' },
+  { key: 'subscriberCount', label: t('video.tags.subscribersLabel'), width: '100px', align: 'right' },
+  { key: 'actions', label: t('video.catalog.colActions'), width: '210px', align: 'right' },
+])
+
+const deleteCollectionTarget = ref<VideoCollectionItem | null>(null)
+const deleteCollectionOpen = ref(false)
+const deletingCollection = ref(false)
+
+async function confirmDeleteCollection() {
+  if (!deleteCollectionTarget.value || deletingCollection.value) return
+  deletingCollection.value = true
   try {
-    const res = await api.migrateDanmakuParts({ limit })
-    migrationOpen.value = false
-    lastMigrateResult.value = res
-    cumulativeModified.value += res.modifiedCount
-    appendLog(
-      'migrate_parts',
-      `limit=${limit}`,
-      t('video.patrol.migrateSummaryLog', {
-        matched: res.matchedCount,
-        modified: res.modifiedCount,
-        remaining: res.remainingCount,
-      }),
-    )
-    toast.success(
-      t('video.patrol.migrateSuccess', {
-        modified: res.modifiedCount,
-        remaining: res.remainingCount,
-      }),
-    )
+    await api.deleteAdminCollection(deleteCollectionTarget.value.collectionId)
+    toast.success(t('video.patrol.collectionDeleted'))
+    deleteCollectionOpen.value = false
+    deleteCollectionTarget.value = null
+    await collectionsQ.refetch()
   } catch (err) {
-    reportApiErrorToast(err, t('video.patrol.migrateFailed'))
+    reportApiErrorToast(err, t('video.patrol.collectionDeleteFailed'))
   } finally {
-    migratingParts.value = false
+    deletingCollection.value = false
   }
 }
 
-function pickQueryToken(v: unknown): string {
-  return (Array.isArray(v) ? String(v[0] ?? '') : v ? String(v) : '').trim()
+const deleteSubtitleTarget = ref<SubtitleTrackItem | null>(null)
+const deleteSubtitleOpen = ref(false)
+const deletingSubtitle = ref(false)
+
+async function confirmDeleteSubtitle() {
+  if (!deleteSubtitleTarget.value || deletingSubtitle.value) return
+  deletingSubtitle.value = true
+  try {
+    await api.deleteSubtitleTrack(deleteSubtitleTarget.value.videoUuid, deleteSubtitleTarget.value.subtitleId)
+    toast.success(t('video.patrol.subtitleDeleted'))
+    deleteSubtitleOpen.value = false
+    deleteSubtitleTarget.value = null
+    await subtitlesQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.patrol.subtitleDeleteFailed'))
+  } finally {
+    deletingSubtitle.value = false
+  }
 }
 
-// Sync deep-linked ?q= or ?videoRef= query param from router (entityRoutes & Cmd+K quick-jump)
+const mutatingFavoriteId = ref<number | null>(null)
+
+async function forceFavoritePrivate(folder: FavoriteFolderItem) {
+  mutatingFavoriteId.value = folder.favoriteId
+  try {
+    await api.updateAdminFavorite(folder.favoriteId, { visibility: 'private' })
+    toast.success(t('video.patrol.favoriteUpdated'))
+    await favoritesQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.patrol.favoriteUpdateFailed'))
+  } finally {
+    mutatingFavoriteId.value = null
+  }
+}
+
+async function clearFavoriteCover(folder: FavoriteFolderItem) {
+  mutatingFavoriteId.value = folder.favoriteId
+  try {
+    await api.updateAdminFavorite(folder.favoriteId, { clearCover: true })
+    toast.success(t('video.patrol.favoriteUpdated'))
+    await favoritesQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('video.patrol.favoriteUpdateFailed'))
+  } finally {
+    mutatingFavoriteId.value = null
+  }
+}
+
+const patrolTabs = computed<DkTabItem[]>(() => [
+  ...(canModerateComments.value ? [{ id: 'comments', label: t('video.patrol.tabComments'), icon: 'message-square', badge: commentsQ.data.value?.total }] : []),
+  ...(canModerateDanmaku.value ? [{ id: 'danmaku', label: t('video.patrol.tabDanmaku'), icon: 'zap', badge: danmakuQ.data.value?.total }] : []),
+  ...(canAccessCurations.value ? [{ id: 'curations', label: t('video.patrol.tabCurations'), icon: 'layers' }] : []),
+])
+
 watch(
   () => [route.query.videoRef, route.query.q] as const,
   ([rawVideoRef, rawQ]) => {
     const token = pickQueryToken(rawVideoRef) || pickQueryToken(rawQ)
     if (token) {
-      commentVideoRefInput.value = token
-      activeCommentVideoRef.value = token
-      danmakuForm.videoRef = token
-      activeDanmakuVideoRef.value = token
+      commentState.targetRef = token
+      danmakuState.videoRef = token
+      subtitlesState.videoRef = token
     }
   },
   { immediate: true },
 )
 
-const inspectedVideoRef = computed(() =>
-  (activeTab.value === 'danmaku' ? activeDanmakuVideoRef.value : activeCommentVideoRef.value).trim(),
-)
-
-const inspectedVideoQ = useQuery({
-  queryKey: ['video', 'patrol', 'detail', inspectedVideoRef],
-  enabled: () => canAccessPatrol.value && Boolean(inspectedVideoRef.value),
-  retry: false,
-  queryFn: ({ signal }) => api.getVideoDetail(inspectedVideoRef.value, signal),
-})
-
-function openAuthor(uid: number) {
+function openAuthor(uid?: number) {
   if (!uid || uid <= 0) return
   void navigateToEntity({ kind: 'account', uid })
 }
@@ -436,10 +536,27 @@ function commentAuthorLabel(item: CommentItem): string {
   return item.author.nickname || item.author.username || `UID ${item.author.uid}`
 }
 
-function danmakuColorStyle(item: DanmakuItem): string {
+function danmakuColorStyle(item: AdminDanmakuItem): string {
   return /^#[0-9a-f]{6}$/i.test(item.color)
     ? item.color
     : 'var(--dk-sidebar-muted, var(--md-sys-color-on-surface-variant))'
+}
+
+function resetCommentFilters() {
+  commentState.q = ''
+  commentState.targetType = ''
+  commentState.targetRef = ''
+  commentState.authorUid = ''
+  commentState.status = 'all'
+  commentState.page = 1
+}
+
+function resetDanmakuFilters() {
+  danmakuState.q = ''
+  danmakuState.videoRef = ''
+  danmakuState.authorUid = ''
+  danmakuState.pool = ''
+  danmakuState.page = 1
 }
 </script>
 
@@ -449,56 +566,6 @@ function danmakuColorStyle(item: DanmakuItem): string {
       <DkTabs v-model="activeTab" :items="patrolTabs" :label="t('video.patrol.title')" />
     </template>
 
-    <DkSection
-      v-if="canAccessPatrol && inspectedVideoQ.data.value"
-      surface="low"
-      padding="md"
-    >
-      <DkTonalRow>
-        <DkCellMeta :primary="inspectedVideoQ.data.value.title">
-          <template #leading>
-            <DkMediaThumb
-              :src="inspectedVideoQ.data.value.cover"
-              :alt="inspectedVideoQ.data.value.title"
-              :width="80"
-              :height="45"
-              rounded="sm"
-            />
-          </template>
-          <template #secondary>
-            <DkStack direction="row" gap="sm" align="center" wrap>
-              <DkText v-if="inspectedVideoQ.data.value.shortCode" as="code" variant="mono">
-                {{ inspectedVideoQ.data.value.shortCode }}
-              </DkText>
-              <DkText v-if="inspectedVideoQ.data.value.videoId" variant="caption" tone="muted" tabular>
-                #{{ inspectedVideoQ.data.value.videoId }}
-              </DkText>
-              <DkText as="code" variant="mono" tone="muted">
-                {{ inspectedVideoQ.data.value.videoUuid }}
-              </DkText>
-              <DkText variant="caption" tone="muted" tabular>
-                {{ formatVideoDuration(inspectedVideoQ.data.value.duration) }}
-              </DkText>
-              <DkText variant="caption" tone="muted" tabular>
-                {{ t('video.slot.viewsCount', { count: formatNumber(inspectedVideoQ.data.value.watchedCount) }) }}
-              </DkText>
-            </DkStack>
-          </template>
-        </DkCellMeta>
-        <template #actions>
-          <DkButton
-            v-if="inspectedVideoQ.data.value.author?.uid"
-            variant="tonal"
-            size="sm"
-            icon="user"
-            @click="openAuthor(inspectedVideoQ.data.value.author.uid)"
-          >
-            {{ inspectedVideoQ.data.value.author.nickname || inspectedVideoQ.data.value.author.username || `UID ${inspectedVideoQ.data.value.author.uid}` }}
-          </DkButton>
-        </template>
-      </DkTonalRow>
-    </DkSection>
-
     <DkElevatedCard v-if="!canAccessPatrol" padding="lg">
       <DkEmptyState
         icon="lock"
@@ -507,609 +574,632 @@ function danmakuColorStyle(item: DanmakuItem): string {
       />
     </DkElevatedCard>
 
-    <DkStageTransition v-else :stage-key="activeTab" :order="patrolTabs.map(t => t.id)">
-      <!-- TAB 1: Comments Patrol -->
+    <DkStageTransition v-else :stage-key="activeTab" :order="patrolTabs.map(tab => tab.id)">
+      <!-- TAB 1: Global Comments Patrol Stream -->
       <template v-if="activeTab === 'comments'">
-        <div class="dk-patrol-grid">
-          <DkReviewPanel :busy="commentsQuery.isFetching.value && commentsQuery.data.value !== undefined">
-            <template #heading>
-              <DkStack direction="row" gap="sm" align="center" justify="between" wrap>
-                <DkStack direction="row" gap="sm" align="center">
-                  <DkIcon name="search" :size="17" />
-                  <DkText as="h2" variant="section-title">{{ t('video.patrol.videoCommentsTitle') }}</DkText>
-                </DkStack>
-                <DkBadge v-if="commentsQuery.data.value" tone="neutral" size="sm" class="dk-tabular">
-                  {{ formatNumber(commentsQuery.data.value.total ?? commentsQuery.data.value.items.length) }}
-                </DkBadge>
-              </DkStack>
-            </template>
-            <template #tools>
-              <div class="dk-lookup-controls">
-                <DkField
-                  v-model="commentVideoRefInput"
-                  type="search"
-                  :label="t('video.patrol.videoRefLabel')"
-                  :placeholder="t('video.patrol.videoRefPlaceholder')"
-                  @enter="loadVideoComments"
-                />
-                <DkSelect
-                  v-model="commentSortBy"
-                  :label="t('video.patrol.sortByLabel')"
-                  :options="commentSortByOptions"
-                />
-                <DkSelect
-                  v-model="commentSortOrder"
-                  :label="t('video.patrol.sortOrderLabel')"
-                  :options="sortOrderOptions"
-                />
-                <DkButton
-                  variant="filled"
-                  icon="search"
-                  :loading="commentsQuery.isFetching.value"
-                  :disabled="!commentVideoRefInput.trim()"
-                  @click="loadVideoComments"
-                >
-                  {{ t('video.patrol.loadAction') }}
-                </DkButton>
-              </div>
-            </template>
-            <DkEmptyState
-              v-if="!activeCommentVideoRef.trim()"
-              icon="message-square"
-              :title="t('video.patrol.enterVideoRefTitle')"
-              :description="t('video.patrol.enterVideoRefCommentsDesc')"
-            />
-
-            <DkEmptyState
-              v-else-if="commentsQuery.isError.value" icon="alert-triangle"
-              :title="t('video.patrol.loadFailed')" :action-label="t('video.common.refresh')" @action="commentsQuery.refetch()"
-            />
-            <DkSkeleton
-              v-else-if="commentsQuery.isFetching.value && commentsQuery.data.value === undefined"
-              variant="queue"
-              :lines="4"
-            />
-            <DkEmptyState
-              v-else-if="(commentsQuery.data.value?.items ?? []).length === 0"
-              icon="message-square"
-              :title="t('video.patrol.commentsEmpty')"
-            />
-
-            <div
-              v-else
-              class="dk-item-list"
-              :class="{ 'dk-item-list--stale': commentsQuery.isPlaceholderData.value }"
-              :inert="commentsQuery.isPlaceholderData.value || undefined"
+        <DkDataTable
+          :rows="commentRows"
+          :columns="commentColumns"
+          row-key="commentId"
+          :failed="commentsQ.isError.value"
+          :loading="commentsQ.isFetching.value"
+          :stale="commentsQ.isPlaceholderData.value"
+          :page="commentState.page"
+          :page-size="commentState.pageSize"
+          :page-meta="commentsQ.data.value ? {
+            page: commentsQ.data.value.page,
+            pageSize: commentsQ.data.value.pageSize,
+            total: commentsQ.data.value.total,
+            hasMore: commentsQ.data.value.hasMore,
+          } : null"
+          :empty-title="t('video.patrol.commentsEmpty')"
+          @retry="commentsQ.refetch()"
+          @update:page="p => { commentState.page = p; selectedCommentIds = [] }"
+          @update:page-size="s => { commentState.pageSize = s; commentState.page = 1; selectedCommentIds = [] }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="commentState.q"
+              :search-placeholder="t('video.patrol.commentSearchPlaceholder')"
+              :show-reset="Boolean(commentState.q || commentState.targetType || commentState.targetRef || commentState.authorUid || commentState.status !== 'all')"
+              :loading="commentsQ.isFetching.value"
+              :reset-label="t('video.common.reset')"
+              :refresh-label="t('video.common.refresh')"
+              @reset="resetCommentFilters"
+              @refresh="commentsQ.refetch()"
             >
-              <DkTonalRow
-                v-for="item in (commentsQuery.data.value?.items ?? [])"
-                :key="item.commentId"
-                class="dk-comment-row"
-              >
-                <div class="dk-comment-row__body">
-                  <DkStack direction="row" gap="xs" align="center" wrap>
-                    <DkText v-if="item.floor" variant="label" tone="primary" tabular>#{{ item.floor }}</DkText>
-                    <DkButton variant="text" size="sm" @click="openAuthor(item.author.uid)">
-                      {{ commentAuthorLabel(item) }} (UID {{ item.author.uid }})
-                    </DkButton>
-                    <DkBadge v-if="item.pinned" tone="primary" size="sm">{{ t('video.patrol.pinnedBadge') }}</DkBadge>
-                    <DkBadge v-if="item.tombstoned" tone="warning" size="sm">{{ t('video.patrol.tombstonedBadge') }}</DkBadge>
-                    <DkBadge v-if="item.replyCount" tone="neutral" size="sm" class="dk-tabular">
-                      {{ t('video.patrol.repliesCount', { count: item.replyCount }) }}
-                    </DkBadge>
-                    <DkText v-if="item.createdAt" variant="caption" tone="muted">{{ formatDateTime(item.createdAt) }}</DkText>
-                  </DkStack>
-                  <DkText as="p" variant="body" class="dk-comment-row__text">{{ item.text || '—' }}</DkText>
-                  <DkText as="code" variant="mono" tone="muted" class="dk-break-all">{{ item.commentId }}</DkText>
-                </div>
-
-                <DkStack direction="row" gap="xs" align="center">
+              <DkSelect
+                v-model="commentState.targetType"
+                :options="commentTargetTypeOptions"
+                @update:model-value="commentState.page = 1"
+              />
+              <DkField
+                v-model="commentState.targetRef"
+                :placeholder="t('video.patrol.videoRefPlaceholder')"
+                @enter="commentState.page = 1"
+              />
+              <DkField
+                v-model="commentState.authorUid"
+                type="number"
+                :placeholder="t('video.catalog.authorUidPlaceholder')"
+                @enter="commentState.page = 1"
+              />
+              <DkSelect
+                v-model="commentState.status"
+                :options="commentStatusOptions"
+                @update:model-value="commentState.page = 1"
+              />
+              <template #actions>
+                <DkStack direction="row" gap="sm" align="center">
+                  <DkCheckbox
+                    v-if="commentRows.length > 0"
+                    :model-value="allCommentsSelected"
+                    :indeterminate="selectedCommentIds.length > 0 && !allCommentsSelected"
+                    :label="t('video.pending.selectPage')"
+                    @update:model-value="toggleAllComments"
+                  />
                   <DkButton
-                    variant="text"
-                    size="sm"
-                    icon="eye"
-                    @click="inspectCommentThread(item.commentId)"
-                  >
-                    {{ t('video.patrol.threadBtn') }}
-                  </DkButton>
-                  <DkButton
-                    v-if="canModerateComments && !item.tombstoned"
+                    v-if="selectedCommentIds.length > 0"
                     variant="danger"
                     size="sm"
                     icon="trash"
-                    @click="openDeleteCommentDialog(item.commentId, item.text)"
+                    @click="batchDeleteCommentsOpen = true"
                   >
-                    {{ t('video.common.delete') }}
+                    {{ t('video.patrol.batchDeleteBtn', { count: selectedCommentIds.length }) }}
                   </DkButton>
                 </DkStack>
-              </DkTonalRow>
-            </div>
+              </template>
+            </DkFilterBar>
+          </template>
 
-            <div v-if="commentPage > 1 || commentsQuery.data.value?.hasMore" class="dk-pager">
-              <DkIconButton
-                variant="tonal"
-                icon="chevron-left"
-                :label="t('video.common.previousPage')"
-                :disabled="commentPage <= 1 || commentsQuery.isFetching.value"
-                @click="commentPage = Math.max(1, commentPage - 1)"
-              />
-              <span class="dk-pager-num dk-tabular">#{{ commentPage }}</span>
-              <DkIconButton
-                variant="tonal"
-                icon="chevron-right"
-                :label="t('video.common.nextPage')"
-                :disabled="!commentsQuery.data.value?.hasMore || commentsQuery.isFetching.value"
-                @click="commentPage = commentPage + 1"
-              />
-            </div>
-          </DkReviewPanel>
+          <template #cell-select="{ row }">
+            <DkCheckbox
+              :model-value="selectedCommentSet.has(row.commentId)"
+              :label="row.commentId"
+              hide-label
+              @update:model-value="checked => toggleCommentRow(row.commentId, checked)"
+            />
+          </template>
 
-          <DkReviewPanel :busy="loadingThread && inspectedThread !== null">
-            <template #heading>
-              <DkStack gap="xs">
-                <DkStack direction="row" gap="sm" align="center">
-                  <DkIcon name="trash" :size="17" />
-                  <DkText as="h2" variant="section-title">{{ t('video.patrol.directCommentTitle') }}</DkText>
-                </DkStack>
-                <DkText as="p" variant="caption" tone="muted">{{ t('video.patrol.directCommentDesc') }}</DkText>
-              </DkStack>
-            </template>
-            <template #tools>
-              <DkField
-                v-model="directCommentIdInput"
-                type="search"
-                :label="t('video.patrol.commentIdLabel')"
-                :placeholder="t('video.patrol.commentIdPlaceholder')"
-                @enter="inspectCommentThread()"
-              />
+          <template #cell-author="{ row }">
+            <DkButton variant="text" size="sm" @click.stop="openAuthor(row.author.uid)">
+              {{ commentAuthorLabel(row) }} (#{{ row.author.uid }})
+            </DkButton>
+          </template>
 
-              <DkStack direction="row" gap="sm" align="center" justify="end" wrap>
-                <DkButton
-                  variant="tonal"
-                  size="sm"
-                  icon="eye"
-                  :loading="loadingThread"
-                  :disabled="!directCommentIdInput.trim()"
-                  @click="inspectCommentThread()"
-                >
-                  {{ t('video.patrol.inspectThreadAction') }}
-                </DkButton>
-                <DkButton
-                  variant="danger"
-                  size="sm"
-                  icon="trash"
-                  :disabled="!canModerateComments || !directCommentIdInput.trim()"
-                  @click="openDeleteCommentDialog(directCommentIdInput)"
-                >
-                  {{ t('video.patrol.deleteCommentAction') }}
-                </DkButton>
+          <template #cell-text="{ row }">
+            <DkStack gap="xs">
+              <DkStack direction="row" gap="xs" align="center" wrap>
+                <DkBadge v-if="row.pinned" tone="primary" size="sm">{{ t('video.patrol.pinnedBadge') }}</DkBadge>
+                <DkBadge v-if="row.tombstoned" tone="warning" size="sm">{{ t('video.patrol.tombstonedBadge') }}</DkBadge>
+                <DkBadge v-if="row.replyCount" tone="neutral" size="sm" class="dk-tabular">
+                  {{ t('video.patrol.repliesCount', { count: row.replyCount }) }}
+                </DkBadge>
               </DkStack>
-            </template>
-            <div v-if="inspectedThread" class="dk-thread-box">
-              <DkStack direction="row" gap="sm" align="center" justify="between">
-                <DkText variant="label" tone="muted">
-                  {{ t('video.patrol.threadChainTitle', { count: inspectedThread.comments.length }) }}
-                </DkText>
-                <DkButton variant="text" size="sm" icon="x" @click="inspectedThread = null">
-                  {{ t('video.common.close') }}
-                </DkButton>
-              </DkStack>
-              <DkTonalRow
-                v-for="node in inspectedThread.comments"
-                :key="node.commentId"
-                :class="{ 'dk-row--focus': node.commentId === inspectedThread.focusCommentId }"
+              <DkText as="p" variant="body" class="dk-comment-row__text">{{ row.text || '—' }}</DkText>
+            </DkStack>
+          </template>
+
+          <template #cell-target="{ row }">
+            <DkText as="code" variant="mono" tone="muted" truncate>
+              {{ [row.targetType || 'video', row.targetId || row.videoUuid].filter(Boolean).join(':') }}
+            </DkText>
+          </template>
+
+          <template #cell-createdAt="{ row }">
+            <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
+          </template>
+
+          <template #cell-actions="{ row }">
+            <DkStack direction="row" gap="xs" justify="end" @click.stop>
+              <DkButton variant="text" size="sm" icon="eye" @click="openCommentThread(row.commentId)">
+                {{ t('video.patrol.threadBtn') }}
+              </DkButton>
+              <DkButton
+                v-if="!row.tombstoned"
+                variant="danger"
+                size="sm"
+                icon="trash"
+                @click="openDeleteCommentDialog(row.commentId, row.text)"
               >
-                <div class="dk-comment-row__body">
-                  <DkStack direction="row" gap="xs" align="center" wrap>
-                    <DkButton variant="text" size="sm" @click="openAuthor(node.author.uid)">
-                      {{ commentAuthorLabel(node) }}
-                    </DkButton>
-                    <DkBadge v-if="node.commentId === inspectedThread.focusCommentId" tone="primary" size="sm">
-                      {{ t('video.patrol.focusBadge') }}
-                    </DkBadge>
-                    <DkBadge v-if="node.tombstoned" tone="warning" size="sm">
-                      {{ t('video.patrol.tombstonedBadge') }}
-                    </DkBadge>
-                    <DkText v-if="node.createdAt" variant="caption" tone="muted">{{ formatDateTime(node.createdAt) }}</DkText>
-                  </DkStack>
-                  <DkText as="p" variant="body" class="dk-comment-row__text">{{ node.text || '—' }}</DkText>
-                </div>
+                {{ t('video.common.delete') }}
+              </DkButton>
+            </DkStack>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- TAB 2: Global Danmaku Patrol Stream (with authorUid) -->
+      <template v-else-if="activeTab === 'danmaku'">
+        <DkDataTable
+          :rows="danmakuRows"
+          :columns="danmakuColumns"
+          row-key="danmakuId"
+          :failed="danmakuQ.isError.value"
+          :loading="danmakuQ.isFetching.value"
+          :stale="danmakuQ.isPlaceholderData.value"
+          :page="danmakuState.page"
+          :page-size="danmakuState.pageSize"
+          :page-meta="danmakuQ.data.value ? {
+            page: danmakuQ.data.value.page,
+            pageSize: danmakuQ.data.value.pageSize,
+            total: danmakuQ.data.value.total,
+            hasMore: danmakuQ.data.value.hasMore,
+          } : null"
+          :empty-title="t('video.patrol.danmakuEmpty')"
+          @retry="danmakuQ.refetch()"
+          @update:page="p => { danmakuState.page = p; selectedDanmakuIds = [] }"
+          @update:page-size="s => { danmakuState.pageSize = s; danmakuState.page = 1; selectedDanmakuIds = [] }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="danmakuState.q"
+              :search-placeholder="t('video.patrol.danmakuSearchPlaceholder')"
+              :show-reset="Boolean(danmakuState.q || danmakuState.videoRef || danmakuState.authorUid || danmakuState.pool)"
+              :loading="danmakuQ.isFetching.value"
+              :reset-label="t('video.common.reset')"
+              :refresh-label="t('video.common.refresh')"
+              @reset="resetDanmakuFilters"
+              @refresh="danmakuQ.refetch()"
+            >
+              <DkField
+                v-model="danmakuState.videoRef"
+                :placeholder="t('video.patrol.videoRefPlaceholder')"
+                @enter="danmakuState.page = 1"
+              />
+              <DkField
+                v-model="danmakuState.authorUid"
+                type="number"
+                :placeholder="t('video.catalog.authorUidPlaceholder')"
+                @enter="danmakuState.page = 1"
+              />
+              <DkSelect
+                v-model="danmakuState.pool"
+                :options="danmakuPoolOptions"
+                @update:model-value="danmakuState.page = 1"
+              />
+              <template #actions>
+                <DkStack direction="row" gap="sm" align="center">
+                  <DkCheckbox
+                    v-if="danmakuRows.length > 0"
+                    :model-value="allDanmakuSelected"
+                    :indeterminate="selectedDanmakuIds.length > 0 && !allDanmakuSelected"
+                    :label="t('video.pending.selectPage')"
+                    @update:model-value="toggleAllDanmaku"
+                  />
+                  <DkButton
+                    v-if="selectedDanmakuIds.length > 0"
+                    variant="danger"
+                    size="sm"
+                    icon="trash"
+                    @click="batchDeleteDanmakuOpen = true"
+                  >
+                    {{ t('video.patrol.batchDeleteBtn', { count: selectedDanmakuIds.length }) }}
+                  </DkButton>
+                </DkStack>
+              </template>
+            </DkFilterBar>
+          </template>
+
+          <template #cell-select="{ row }">
+            <DkCheckbox
+              :model-value="selectedDanmakuSet.has(row.danmakuId)"
+              :label="row.danmakuId"
+              hide-label
+              @update:model-value="checked => toggleDanmakuRow(row.danmakuId, checked)"
+            />
+          </template>
+
+          <template #cell-authorUid="{ row }">
+            <DkButton variant="text" size="sm" @click.stop="openAuthor(row.authorUid)">
+              UID #{{ row.authorUid }}
+            </DkButton>
+          </template>
+
+          <template #cell-text="{ row }">
+            <DkStack direction="row" gap="xs" align="center">
+              <span class="dk-color-dot" :style="{ backgroundColor: danmakuColorStyle(row) }" />
+              <DkText as="p" variant="body" class="dk-comment-row__text">{{ row.text }}</DkText>
+            </DkStack>
+          </template>
+
+          <template #cell-position="{ row }">
+            <DkCellMeta
+              :primary="`P${row.partId} · ${formatDanmakuTime(row.timeSeconds)}`"
+              :secondary="row.videoId ? `av${row.videoId}` : (row.videoUuid || '—')"
+              tabular
+            />
+          </template>
+
+          <template #cell-pool="{ row }">
+            <DkStack direction="row" gap="xs" wrap>
+              <DkBadge tone="neutral" size="sm">{{ te(null, row.mode) }}</DkBadge>
+              <DkBadge :tone="row.pool === 'standard' ? 'neutral' : 'info'" size="sm">{{ te(null, row.pool) }}</DkBadge>
+            </DkStack>
+          </template>
+
+          <template #cell-createdAt="{ row }">
+            <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
+          </template>
+
+          <template #cell-actions="{ row }">
+            <DkButton
+              variant="danger"
+              size="sm"
+              icon="trash"
+              @click.stop="openDeleteDanmakuDialog(row.danmakuId, row.text)"
+            >
+              {{ t('video.common.delete') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- TAB 3: Collections, Subtitles & Public Favorites Patrol -->
+      <template v-else>
+        <DkStack gap="md">
+          <DkTabs v-model="curationKind" :items="curationTabs" :label="t('video.patrol.tabCurations')" />
+
+          <DkDataTable
+            v-if="curationKind === 'collections'"
+            :rows="collectionsQ.data.value?.items ?? []"
+            :columns="collectionColumns"
+            row-key="collectionId"
+            :failed="collectionsQ.isError.value"
+            :loading="collectionsQ.isFetching.value"
+            :stale="collectionsQ.isPlaceholderData.value"
+            :page="collectionsState.page"
+            :page-size="collectionsState.pageSize"
+            :page-meta="collectionsQ.data.value ? {
+              page: collectionsQ.data.value.page,
+              pageSize: collectionsQ.data.value.pageSize,
+              total: collectionsQ.data.value.total,
+              hasMore: collectionsQ.data.value.hasMore,
+            } : null"
+            :empty-title="t('video.patrol.collectionsEmpty')"
+            @retry="collectionsQ.refetch()"
+            @update:page="p => { collectionsState.page = p }"
+            @update:page-size="s => { collectionsState.pageSize = s; collectionsState.page = 1 }"
+          >
+            <template #toolbar>
+              <DkFilterBar
+                v-model:search="collectionsState.q"
+                :search-placeholder="t('video.patrol.collectionsSearchPlaceholder')"
+                :show-reset="Boolean(collectionsState.q || collectionsState.visibility !== 'all')"
+                :loading="collectionsQ.isFetching.value"
+                :reset-label="t('video.common.reset')"
+                :refresh-label="t('video.common.refresh')"
+                @reset="() => { collectionsState.q = ''; collectionsState.visibility = 'all'; collectionsState.page = 1 }"
+                @refresh="collectionsQ.refetch()"
+              >
+                <DkSelect
+                  v-model="collectionsState.visibility"
+                  :options="visibilitySimpleOptions"
+                  @update:model-value="collectionsState.page = 1"
+                />
+              </DkFilterBar>
+            </template>
+            <template #cell-title="{ row }">
+              <DkCellMeta :primary="row.title" :secondary="row.description || row.collectionId">
+                <template v-if="row.cover" #leading>
+                  <DkMediaThumb :src="row.cover" :alt="row.title" :width="64" :height="40" rounded="sm" />
+                </template>
+              </DkCellMeta>
+            </template>
+            <template #cell-owner="{ row }">
+              <DkButton variant="text" size="sm" @click.stop="openAuthor(row.owner.uid)">
+                {{ row.owner.nickname || row.owner.username || `UID ${row.owner.uid}` }}
+              </DkButton>
+            </template>
+            <template #cell-kind="{ row }">
+              <DkBadge tone="info" size="sm">{{ te(null, row.kind) }}</DkBadge>
+            </template>
+            <template #cell-visibility="{ row }">
+              <DkBadge :tone="row.visibility === 'public' ? 'success' : 'neutral'" size="sm">
+                {{ te(null, row.visibility) }}
+              </DkBadge>
+            </template>
+            <template #cell-subscriberCount="{ row }">
+              <DkText variant="body" tabular>{{ formatNumber(row.subscriberCount) }}</DkText>
+            </template>
+            <template #cell-actions="{ row }">
+              <DkButton
+                variant="danger"
+                size="sm"
+                icon="trash"
+                @click.stop="deleteCollectionTarget = row; deleteCollectionOpen = true"
+              >
+                {{ t('video.common.delete') }}
+              </DkButton>
+            </template>
+          </DkDataTable>
+
+          <DkDataTable
+            v-else-if="curationKind === 'subtitles'"
+            :rows="subtitlesQ.data.value?.items ?? []"
+            :columns="subtitleColumns"
+            row-key="subtitleId"
+            :failed="subtitlesQ.isError.value"
+            :loading="subtitlesQ.isFetching.value"
+            :stale="subtitlesQ.isPlaceholderData.value"
+            :page="subtitlesState.page"
+            :page-size="subtitlesState.pageSize"
+            :page-meta="subtitlesQ.data.value ? {
+              page: subtitlesQ.data.value.page,
+              pageSize: subtitlesQ.data.value.pageSize,
+              total: subtitlesQ.data.value.total,
+              hasMore: subtitlesQ.data.value.hasMore,
+            } : null"
+            :empty-title="t('video.patrol.subtitlesEmpty')"
+            @retry="subtitlesQ.refetch()"
+            @update:page="p => { subtitlesState.page = p }"
+            @update:page-size="s => { subtitlesState.pageSize = s; subtitlesState.page = 1 }"
+          >
+            <template #toolbar>
+              <DkFilterBar
+                v-model:search="subtitlesState.q"
+                :search-placeholder="t('video.patrol.subtitlesSearchPlaceholder')"
+                :show-reset="Boolean(subtitlesState.q || subtitlesState.videoRef || subtitlesState.source)"
+                :loading="subtitlesQ.isFetching.value"
+                :reset-label="t('video.common.reset')"
+                :refresh-label="t('video.common.refresh')"
+                @reset="() => { subtitlesState.q = ''; subtitlesState.videoRef = ''; subtitlesState.source = ''; subtitlesState.page = 1 }"
+                @refresh="subtitlesQ.refetch()"
+              >
+                <DkField
+                  v-model="subtitlesState.videoRef"
+                  :placeholder="t('video.patrol.videoRefPlaceholder')"
+                  @enter="subtitlesState.page = 1"
+                />
+                <DkSelect
+                  v-model="subtitlesState.source"
+                  :options="subtitleSourceOptions"
+                  @update:model-value="subtitlesState.page = 1"
+                />
+              </DkFilterBar>
+            </template>
+            <template #cell-label="{ row }">
+              <DkCellMeta :primary="`${row.label} (${row.language})`" :secondary="`P${row.partId} · ${row.format}`" tabular />
+            </template>
+            <template #cell-videoUuid="{ row }">
+              <DkText as="code" variant="mono" tone="muted" truncate>{{ row.videoUuid }}</DkText>
+            </template>
+            <template #cell-source="{ row }">
+              <DkBadge tone="info" size="sm">{{ te(null, row.source) }}</DkBadge>
+            </template>
+            <template #cell-cueCount="{ row }">
+              <DkText variant="body" tabular>{{ formatNumber(row.cueCount) }}</DkText>
+            </template>
+            <template #cell-actions="{ row }">
+              <DkStack direction="row" gap="xs" justify="end" @click.stop>
                 <DkButton
-                  v-if="canModerateComments && !node.tombstoned"
+                  v-if="row.vttUrl"
+                  variant="text"
+                  size="sm"
+                  icon="external-link"
+                  :href="row.vttUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  VTT
+                </DkButton>
+                <DkButton
                   variant="danger"
                   size="sm"
                   icon="trash"
-                  @click="openDeleteCommentDialog(node.commentId, node.text)"
+                  @click="deleteSubtitleTarget = row; deleteSubtitleOpen = true"
                 >
                   {{ t('video.common.delete') }}
                 </DkButton>
-              </DkTonalRow>
-            </div>
-            <DkSkeletonKeyValue
-              v-else-if="loadingThread"
-              :items="4"
-              :columns="2"
-            />
-            <DkEmptyState
-              v-else icon="message-square"
-              :title="t('video.patrol.threadPrompt')"
-              :description="t('video.patrol.threadHint')"
-            />
-          </DkReviewPanel>
-        </div>
-      </template>
-
-      <!-- TAB 2: Danmaku Patrol -->
-      <template v-else-if="activeTab === 'danmaku'">
-        <div class="dk-patrol-grid">
-          <DkReviewPanel :busy="danmakuQuery.isFetching.value && danmakuQuery.data.value !== undefined">
-            <template #heading>
-              <DkStack direction="row" gap="sm" align="center" justify="between" wrap>
-                <DkStack direction="row" gap="sm" align="center">
-                  <DkIcon name="zap" :size="17" />
-                  <DkText as="h2" variant="section-title">{{ t('video.patrol.videoDanmakuTitle') }}</DkText>
-                </DkStack>
-                <DkBadge v-if="danmakuQuery.data.value" tone="neutral" size="sm" class="dk-tabular">
-                  {{ formatNumber(danmakuQuery.data.value.length) }}
-                </DkBadge>
               </DkStack>
             </template>
-            <template #tools>
-              <div class="dk-danmaku-filters">
-                <DkField
-                  v-model="danmakuForm.videoRef"
-                  type="search"
-                  :label="t('video.patrol.videoRefLabel')"
-                  :placeholder="t('video.patrol.videoRefPlaceholder')"
-                  @enter="loadVideoDanmaku"
-                />
-                <DkField
-                  v-model="danmakuForm.partId"
-                  type="number"
-                  :label="t('video.patrol.partIdLabel')"
-                  :min="1" :max="10000" :step="1"
-                  :error="!danmakuFilter.validPart ? t('video.patrol.invalidPart') : undefined"
-                  @enter="loadVideoDanmaku"
-                  placeholder="1"
-                />
-                <DkSelect
-                  v-model="danmakuForm.pool"
-                  :label="t('video.patrol.poolLabel')"
-                  :options="danmakuPoolOptions"
-                />
-                <DkField
-                  v-model="danmakuForm.fromSeconds"
-                  type="number"
-                  :label="t('video.patrol.fromSecLabel')"
-                  :min="0" step="any"
-                  :error="!danmakuFilter.validFrom ? t('video.patrol.invalidSeconds') : undefined"
-                  @enter="loadVideoDanmaku"
-                  placeholder="0"
-                />
-                <DkField
-                  v-model="danmakuForm.toSeconds"
-                  type="number"
-                  :label="t('video.patrol.toSecLabel')"
-                  :min="0" step="any"
-                  :error="!danmakuFilter.validTo ? t('video.patrol.invalidSeconds') : !danmakuFilter.ordered ? t('video.patrol.invalidTimeOrder') : undefined"
-                  @enter="loadVideoDanmaku"
-                  placeholder="300"
-                />
-                <DkButton
-                  variant="filled"
-                  icon="search"
-                  :loading="danmakuQuery.isFetching.value"
-                  :disabled="!canLoadDanmaku"
-                  @click="loadVideoDanmaku"
-                >
-                  {{ t('video.patrol.loadAction') }}
-                </DkButton>
-              </div>
-            </template>
-            <DkEmptyState
-              v-if="!activeDanmakuVideoRef.trim()"
-              icon="zap"
-              :title="t('video.patrol.enterVideoRefTitle')"
-              :description="t('video.patrol.enterVideoRefDanmakuDesc')"
-            />
+          </DkDataTable>
 
-            <DkEmptyState
-              v-else-if="danmakuQuery.isError.value" icon="alert-triangle"
-              :title="t('video.patrol.loadFailed')" :action-label="t('video.common.refresh')" @action="danmakuQuery.refetch()"
-            />
-            <DkSkeletonTable
-              v-else-if="danmakuQuery.isFetching.value && danmakuQuery.data.value === undefined"
-              :columns="4"
-              :rows="4"
-              :show-header="false"
-            />
-            <DkEmptyState
-              v-else-if="(danmakuQuery.data.value ?? []).length === 0"
-              icon="zap"
-              :title="t('video.patrol.danmakuEmpty')"
-            />
-
-            <div v-else class="dk-item-list">
-              <DkTonalRow
-                v-for="dm in (danmakuQuery.data.value ?? [])"
-                :key="dm.danmakuId"
-                class="dk-comment-row"
+          <DkDataTable
+            v-else
+            :rows="favoritesQ.data.value?.items ?? []"
+            :columns="favoriteColumns"
+            row-key="favoriteId"
+            :failed="favoritesQ.isError.value"
+            :loading="favoritesQ.isFetching.value"
+            :stale="favoritesQ.isPlaceholderData.value"
+            :page="favoritesState.page"
+            :page-size="favoritesState.pageSize"
+            :page-meta="favoritesQ.data.value ? {
+              page: favoritesQ.data.value.page,
+              pageSize: favoritesQ.data.value.pageSize,
+              total: favoritesQ.data.value.total,
+              hasMore: favoritesQ.data.value.hasMore,
+            } : null"
+            :empty-title="t('video.patrol.favoritesEmpty')"
+            @retry="favoritesQ.refetch()"
+            @update:page="p => { favoritesState.page = p }"
+            @update:page-size="s => { favoritesState.pageSize = s; favoritesState.page = 1 }"
+          >
+            <template #toolbar>
+              <DkFilterBar
+                v-model:search="favoritesState.q"
+                :search-placeholder="t('video.patrol.favoritesSearchPlaceholder')"
+                :show-reset="Boolean(favoritesState.q || favoritesState.visibility !== 'public')"
+                :loading="favoritesQ.isFetching.value"
+                :reset-label="t('video.common.reset')"
+                :refresh-label="t('video.common.refresh')"
+                @reset="() => { favoritesState.q = ''; favoritesState.visibility = 'public'; favoritesState.page = 1 }"
+                @refresh="favoritesQ.refetch()"
               >
-                <div class="dk-comment-row__body">
-                  <DkStack direction="row" gap="xs" align="center" wrap>
-                    <span
-                      class="dk-color-dot"
-                      :style="{ backgroundColor: danmakuColorStyle(dm) }"
-                    />
-                    <DkText variant="label" tone="primary" tabular>
-                      P{{ dm.partId }} · {{ formatDanmakuTime(dm.timeSeconds) }}
-                    </DkText>
-                    <DkBadge tone="neutral" size="sm">{{ te(null, dm.mode) }}</DkBadge>
-                    <DkBadge :tone="dm.pool === 'standard' ? 'neutral' : 'info'" size="sm">
-                      {{ te(null, dm.pool) }}
-                    </DkBadge>
-                    <DkBadge v-if="dm.highWeight" tone="primary" size="sm">
-                      +{{ dm.upvoteCount }}
-                    </DkBadge>
-                  </DkStack>
-                  <DkText as="p" variant="body" class="dk-comment-row__text">{{ dm.text }}</DkText>
-                  <DkText as="code" variant="mono" tone="muted" class="dk-break-all">{{ dm.danmakuId }}</DkText>
-                </div>
-
-                <DkStack direction="row" gap="xs" align="center">
-                  <DkButton
-                    v-if="canModerateDanmaku"
-                    variant="danger"
-                    size="sm"
-                    icon="trash"
-                    @click="openDeleteDanmakuDialog(dm.danmakuId, dm.text)"
-                  >
-                    {{ t('video.common.delete') }}
-                  </DkButton>
-                </DkStack>
-              </DkTonalRow>
-            </div>
-          </DkReviewPanel>
-
-          <DkReviewPanel>
-            <template #heading>
-              <DkStack gap="xs">
-                <DkStack direction="row" gap="sm" align="center">
-                  <DkIcon name="trash" :size="17" />
-                  <DkText as="h2" variant="section-title">{{ t('video.patrol.directDanmakuTitle') }}</DkText>
-                </DkStack>
-                <DkText as="p" variant="caption" tone="muted">{{ t('video.patrol.directDanmakuDesc') }}</DkText>
-              </DkStack>
+                <DkSelect
+                  v-model="favoritesState.visibility"
+                  :options="visibilitySimpleOptions"
+                  @update:model-value="favoritesState.page = 1"
+                />
+              </DkFilterBar>
             </template>
-            <template #tools>
-              <DkField
-                v-model="directDanmakuIdInput"
-                type="search"
-                :label="t('video.patrol.danmakuIdLabel')"
-                :placeholder="t('video.patrol.danmakuIdPlaceholder')"
-                @enter="openDeleteDanmakuDialog(directDanmakuIdInput)"
-              />
-
-              <DkStack direction="row" gap="sm" align="center" justify="end" wrap>
+            <template #cell-title="{ row }">
+              <DkCellMeta :primary="row.title" :secondary="row.description || `#${row.favoriteId}`">
+                <template v-if="row.cover" #leading>
+                  <DkMediaThumb :src="row.cover" :alt="row.title" :width="60" :height="40" rounded="sm" />
+                </template>
+              </DkCellMeta>
+            </template>
+            <template #cell-ownerUid="{ row }">
+              <DkButton variant="text" size="sm" @click.stop="openAuthor(row.ownerUid)">
+                UID #{{ row.ownerUid }}
+              </DkButton>
+            </template>
+            <template #cell-visibility="{ row }">
+              <DkBadge :tone="row.visibility === 'public' ? 'success' : 'neutral'" size="sm">
+                {{ te(null, row.visibility) }}
+              </DkBadge>
+            </template>
+            <template #cell-subscriberCount="{ row }">
+              <DkText variant="body" tabular>{{ formatNumber(row.subscriberCount ?? 0) }}</DkText>
+            </template>
+            <template #cell-actions="{ row }">
+              <DkStack direction="row" gap="xs" justify="end" @click.stop>
                 <DkButton
-                  variant="danger"
+                  v-if="row.visibility === 'public'"
+                  variant="warning"
                   size="sm"
-                  icon="trash"
-                  :disabled="!canModerateDanmaku || !directDanmakuIdInput.trim()"
-                  @click="openDeleteDanmakuDialog(directDanmakuIdInput)"
+                  icon="lock"
+                  :loading="mutatingFavoriteId === row.favoriteId"
+                  @click="forceFavoritePrivate(row)"
                 >
-                  {{ t('video.patrol.deleteDanmakuAction') }}
+                  {{ t('video.patrol.forcePrivateAction') }}
+                </DkButton>
+                <DkButton
+                  v-if="row.cover"
+                  variant="tonal"
+                  size="sm"
+                  icon="x"
+                  :loading="mutatingFavoriteId === row.favoriteId"
+                  @click="clearFavoriteCover(row)"
+                >
+                  {{ t('video.patrol.clearCoverAction') }}
                 </DkButton>
               </DkStack>
             </template>
-            <DkEmptyState icon="shield-check" :title="t('video.patrol.reviewFirst')" :description="t('video.patrol.reviewFirstHint')" />
-          </DkReviewPanel>
-        </div>
-      </template>
-
-      <!-- TAB 3: Danmaku Multi-Part Legacy Backfill Migration -->
-      <template v-else>
-        <DkSection :description="t('video.patrol.migrateDesc')" padding="lg" :busy="migratingParts">
-          <template #header>
-            <DkStack direction="row" gap="sm" align="center">
-              <DkIcon name="layers" :size="18" />
-              <DkText as="h2" variant="section-title">{{ t('video.patrol.migrateTitle') }}</DkText>
-            </DkStack>
-          </template>
-          <template #actions>
-            <DkBadge tone="info" size="sm">POST /api/v1/admin/danmaku/migrate-parts</DkBadge>
-          </template>
-
-          <DkStack gap="xs">
-            <DkText variant="label" tone="muted">{{ t('video.patrol.migratePresetsLabel') }}</DkText>
-            <DkStack direction="row" gap="sm" wrap>
-              <DkRadio
-                v-for="preset in migrateBatchPresets"
-                :key="preset"
-                name="migration-batch-size"
-                :value="String(preset)"
-                v-model="migrateLimitInput"
-                :label="formatNumber(preset)"
-              />
-            </DkStack>
-          </DkStack>
-
-          <div class="dk-migrate-form">
-            <DkField
-              v-model="migrateLimitInput"
-              type="number"
-              :label="t('video.patrol.migrateLimitLabel')"
-              placeholder="1000"
-              :supporting-text="t('video.patrol.migrateLimitHint')"
-              :error="parsedMigrateLimit === null ? t('video.patrol.migrateInvalidLimit') : undefined"
-              @enter="requestMigration"
-            />
-            <DkButton
-              variant="maintenance"
-              icon="play"
-              :loading="migratingParts"
-              :disabled="!canModerateDanmaku || parsedMigrateLimit === null"
-              @click="requestMigration"
-            >
-              {{ t('video.patrol.migrateRunAction') }}
-            </DkButton>
-          </div>
-
-          <DkGrid v-if="lastMigrateResult || migratingParts" :cols="3" gap="md">
-            <DkStatCard
-              :label="t('video.patrol.migrateMatched')"
-              :value="lastMigrateResult ? formatNumber(lastMigrateResult.matchedCount) : '—'"
-              :loading="migratingParts && !lastMigrateResult"
-              :refreshing="migratingParts && Boolean(lastMigrateResult)"
-              icon="search"
-            />
-            <DkStatCard
-              :label="t('video.patrol.migrateModified')"
-              :value="lastMigrateResult ? formatNumber(lastMigrateResult.modifiedCount) : '—'"
-              :hint="t('video.patrol.migrateSessionTotal', { total: formatNumber(cumulativeModified) })"
-              :loading="migratingParts && !lastMigrateResult"
-              :refreshing="migratingParts && Boolean(lastMigrateResult)"
-              tone="success"
-              icon="check-circle"
-            />
-            <DkStatCard
-              :label="t('video.patrol.migrateRemaining')"
-              :value="lastMigrateResult ? formatNumber(lastMigrateResult.remainingCount) : '—'"
-              :loading="migratingParts && !lastMigrateResult"
-              :refreshing="migratingParts && Boolean(lastMigrateResult)"
-              :tone="lastMigrateResult && lastMigrateResult.remainingCount > 0 ? 'warning' : 'success'"
-              icon="layers"
-            />
-          </DkGrid>
-
-          <DkStack v-if="lastMigrateResult && lastMigrateResult.remainingCount > 0" direction="row" justify="end">
-            <DkButton
-              variant="maintenance"
-              icon="arrow-right"
-              :loading="migratingParts"
-              :disabled="!canModerateDanmaku || parsedMigrateLimit === null"
-              @click="requestMigration"
-            >
-              {{ t('video.patrol.migrateNextBatch') }}
-            </DkButton>
-          </DkStack>
-        </DkSection>
+          </DkDataTable>
+        </DkStack>
       </template>
     </DkStageTransition>
 
-    <!-- Ephemeral Session Patrol Activity Log -->
-    <DkSection v-if="patrolLog.length > 0">
-      <template #header>
-        <DkStack direction="row" gap="sm" align="center">
-          <DkIcon name="list-checks" :size="17" />
-          <DkText as="h2" variant="section-title">{{ t('video.patrol.sessionLogTitle') }}</DkText>
-        </DkStack>
-      </template>
-      <template #actions>
-        <DkButton variant="text" size="sm" @click="patrolLog = []">
-          {{ t('video.common.clear') }}
-        </DkButton>
-      </template>
-
-      <DkStack gap="sm">
-        <DkTonalRow v-for="entry in patrolLog" :key="entry.id">
-          <DkStack direction="row" gap="sm" align="center" wrap>
-            <DkBadge
-              :tone="entry.action === 'migrate_parts' ? 'info' : 'danger'"
-              size="sm"
-            >
-              {{ te(null, entry.action) }}
-            </DkBadge>
-            <DkText as="code" variant="mono" class="dk-break-all">{{ entry.target }}</DkText>
-            <DkText variant="caption" tone="muted">{{ entry.reason }}</DkText>
-          </DkStack>
-          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(entry.at) }}</DkText>
+    <!-- Thread Context Drawer -->
+    <DkDrawer
+      v-model:open="threadDrawerOpen"
+      :title="t('video.patrol.threadChainTitle', { count: inspectedThread?.comments.length ?? 0 })"
+      :subtitle="inspectedThread?.focusCommentId"
+      width="lg"
+    >
+      <DkSkeletonKeyValue v-if="loadingThread" :items="4" :columns="1" />
+      <DkStack v-else-if="inspectedThread" gap="sm">
+        <DkTonalRow
+          v-for="node in inspectedThread.comments"
+          :key="node.commentId"
+          :class="{ 'dk-row--focus': node.commentId === inspectedThread.focusCommentId }"
+        >
+          <div class="dk-comment-row__body">
+            <DkStack direction="row" gap="xs" align="center" wrap>
+              <DkButton variant="text" size="sm" @click="openAuthor(node.author.uid)">
+                {{ commentAuthorLabel(node) }} (#{{ node.author.uid }})
+              </DkButton>
+              <DkBadge v-if="node.commentId === inspectedThread.focusCommentId" tone="primary" size="sm">
+                {{ t('video.patrol.focusBadge') }}
+              </DkBadge>
+              <DkBadge v-if="node.tombstoned" tone="warning" size="sm">
+                {{ t('video.patrol.tombstonedBadge') }}
+              </DkBadge>
+              <DkText v-if="node.createdAt" variant="caption" tone="muted">{{ formatDateTime(node.createdAt) }}</DkText>
+            </DkStack>
+            <DkText as="p" variant="body" class="dk-comment-row__text">{{ node.text || '—' }}</DkText>
+          </div>
+          <DkButton
+            v-if="canModerateComments && !node.tombstoned"
+            variant="danger"
+            size="sm"
+            icon="trash"
+            @click="openDeleteCommentDialog(node.commentId, node.text)"
+          >
+            {{ t('video.common.delete') }}
+          </DkButton>
         </DkTonalRow>
       </DkStack>
-    </DkSection>
+    </DkDrawer>
 
-    <DkConfirmDangerDialog
-      v-model:open="migrationOpen"
-      :title="t('video.patrol.migrateRunAction')"
-      :impact-summary="t('video.patrol.migrateImpact', { limit: formatNumber(confirmedLimit) })"
-      :require-reason="false"
-      :loading="migratingParts"
-      :confirm-label="t('video.patrol.migrateRunAction')"
-      :cancel-label="t('video.common.cancel')"
-      @confirm="runMigratePartsBatch"
-    />
-
+    <!-- Comment Delete Confirm -->
     <DkConfirmDangerDialog
       v-model:open="deleteCommentDialogOpen"
       :title="t('video.patrol.deleteCommentConfirmTitle')"
       :impact-summary="t('video.patrol.deleteCommentConfirmImpact', { preview: pendingDeleteCommentPreview, id: pendingDeleteCommentId })"
-      confirm-keyword="DELETE"
-      :require-reason="true"
-      :reason-label="t('video.common.sessionNote')"
-      :reason-placeholder="t('video.patrol.deleteReasonPlaceholder')"
-      :keyword-label="t('video.common.confirmKeywordLabel')"
+      :require-reason="false"
       :confirm-label="t('video.patrol.deleteCommentAction')"
       :cancel-label="t('video.common.cancel')"
       :loading="deletingComment"
       @confirm="confirmDeleteComment"
     />
 
-    <!-- Danmaku Delete Confirmation Dialog -->
+    <!-- Batch Delete Comments Confirm -->
+    <DkConfirmDangerDialog
+      v-model:open="batchDeleteCommentsOpen"
+      :title="t('video.patrol.batchDeleteCommentsTitle')"
+      :impact-summary="t('video.patrol.batchDeleteCommentsImpact', { count: selectedCommentIds.length })"
+      :require-reason="false"
+      :confirm-label="t('video.common.delete')"
+      :cancel-label="t('video.common.cancel')"
+      :loading="deletingComment"
+      @confirm="confirmBatchDeleteComments"
+    />
+
+    <!-- Danmaku Delete Confirm -->
     <DkConfirmDangerDialog
       v-model:open="deleteDanmakuDialogOpen"
       :title="t('video.patrol.deleteDanmakuConfirmTitle')"
       :impact-summary="t('video.patrol.deleteDanmakuConfirmImpact', { preview: pendingDeleteDanmakuPreview, id: pendingDeleteDanmakuId })"
-      confirm-keyword="DELETE"
-      :require-reason="true"
-      :reason-label="t('video.common.sessionNote')"
-      :reason-placeholder="t('video.patrol.deleteReasonPlaceholder')"
-      :keyword-label="t('video.common.confirmKeywordLabel')"
+      :require-reason="false"
       :confirm-label="t('video.patrol.deleteDanmakuAction')"
       :cancel-label="t('video.common.cancel')"
       :loading="deletingDanmaku"
       @confirm="confirmDeleteDanmaku"
     />
+
+    <!-- Batch Delete Danmaku Confirm -->
+    <DkConfirmDangerDialog
+      v-model:open="batchDeleteDanmakuOpen"
+      :title="t('video.patrol.batchDeleteDanmakuTitle')"
+      :impact-summary="t('video.patrol.batchDeleteDanmakuImpact', { count: selectedDanmakuIds.length })"
+      :require-reason="false"
+      :confirm-label="t('video.common.delete')"
+      :cancel-label="t('video.common.cancel')"
+      :loading="deletingDanmaku"
+      @confirm="confirmBatchDeleteDanmaku"
+    />
+
+    <!-- Collection Delete Confirm -->
+    <DkConfirmDangerDialog
+      v-model:open="deleteCollectionOpen"
+      :title="t('video.patrol.deleteCollectionTitle')"
+      :impact-summary="deleteCollectionTarget ? t('video.patrol.deleteCollectionImpact', { title: deleteCollectionTarget.title }) : ''"
+      :require-reason="false"
+      :confirm-label="t('video.common.delete')"
+      :cancel-label="t('video.common.cancel')"
+      :loading="deletingCollection"
+      @confirm="confirmDeleteCollection"
+    />
+
+    <!-- Subtitle Delete Confirm -->
+    <DkConfirmDangerDialog
+      v-model:open="deleteSubtitleOpen"
+      :title="t('video.patrol.deleteSubtitleTitle')"
+      :impact-summary="deleteSubtitleTarget ? t('video.patrol.deleteSubtitleImpact', { label: deleteSubtitleTarget.label, lang: deleteSubtitleTarget.language }) : ''"
+      :require-reason="false"
+      :confirm-label="t('video.common.delete')"
+      :cancel-label="t('video.common.cancel')"
+      :loading="deletingSubtitle"
+      @confirm="confirmDeleteSubtitle"
+    />
   </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-patrol-grid {
-  display: grid;
-  flex: 1 0 auto;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: stretch;
-}
-
-.dk-lookup-controls,
-.dk-danmaku-filters {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.dk-lookup-controls > *, .dk-danmaku-filters > * { min-width: 0; flex: 1 1 8.5rem; }
-.dk-lookup-controls > :first-child, .dk-danmaku-filters > :first-child { flex: 2 1 12rem; }
-.dk-lookup-controls > :last-child, .dk-danmaku-filters > :last-child { flex: 0 0 auto; }
-
-.dk-item-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  transition: opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
-}
-
-.dk-item-list--stale {
-  opacity: 0.6;
-}
-
-.dk-comment-row {
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-
 .dk-comment-row__body {
   display: flex;
   flex-direction: column;
@@ -1123,18 +1213,6 @@ function danmakuColorStyle(item: DanmakuItem): string {
   word-break: break-word;
 }
 
-.dk-break-all {
-  word-break: break-all;
-}
-
-.dk-thread-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: var(--dk-radius-md);
-}
-
 .dk-row--focus {
   background: color-mix(in srgb, var(--md-sys-color-primary-container) 50%, var(--dk-surface-card));
 }
@@ -1144,38 +1222,5 @@ function danmakuColorStyle(item: DanmakuItem): string {
   height: 11px;
   border-radius: 50%;
   flex-shrink: 0;
-}
-
-.dk-pager {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.dk-pager-num {
-  min-width: 28px;
-  text-align: center;
-  font-size: var(--dk-text-xs);
-  font-weight: var(--dk-weight-semibold);
-}
-
-.dk-migrate-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 12px;
-  max-width: 520px;
-}
-
-.dk-migrate-form > :first-child {
-  flex: 1 1 260px;
-}
-
-@media (max-width: 1080px) {
-  .dk-patrol-grid {
-    flex: none;
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

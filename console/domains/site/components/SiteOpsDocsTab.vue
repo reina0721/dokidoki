@@ -4,6 +4,7 @@ import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
   DkButton,
+  DkCodeBlock,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDrawer,
@@ -11,11 +12,14 @@ import {
   DkFilterBar,
   DkGrid,
   DkIconButton,
+  DkSection,
+  DkSegmentedControl,
   DkSelect,
   DkStack,
   DkSwitch,
   DkText,
   useToast,
+  type DkSegmentOption,
   type DkSelectOption,
   type DkTableColumn,
 } from '~/ui'
@@ -81,6 +85,74 @@ const columns = computed<DkTableColumn<SiteOperationsEditorialDoc>[]>(() => [
 const drawerOpen = ref(false)
 const editingId = ref<string | null>(null)
 const saving = ref(false)
+const docEditorMode = ref<'write' | 'split' | 'preview'>('split')
+
+const docEditorModeOptions = computed<DkSegmentOption[]>(() => [
+  { value: 'write', label: t('site.ops.docs.modeWrite') },
+  { value: 'split', label: t('site.ops.docs.modeSplit') },
+  { value: 'preview', label: t('site.ops.docs.modePreview') },
+])
+
+type PreviewBlock =
+  | { kind: 'h1' | 'h2' | 'h3'; text: string }
+  | { kind: 'code'; text: string }
+  | { kind: 'list'; items: string[] }
+  | { kind: 'p'; text: string }
+
+function parseSafeMarkdownBlocks(src: string): PreviewBlock[] {
+  const lines = src.replace(/\r\n/g, '\n').split('\n')
+  const blocks: PreviewBlock[] = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i] ?? ''
+    if (line.trim().startsWith('```')) {
+      const codeLines: string[] = []
+      i += 1
+      while (i < lines.length && !(lines[i] ?? '').trim().startsWith('```')) {
+        codeLines.push(lines[i] ?? '')
+        i += 1
+      }
+      i += 1
+      blocks.push({ kind: 'code', text: codeLines.join('\n') })
+      continue
+    }
+    const hMatch = /^(#{1,3})\s+(.+)$/.exec(line.trim())
+    if (hMatch) {
+      const level = hMatch[1]!.length
+      blocks.push({ kind: level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3', text: hMatch[2]!.trim() })
+      i += 1
+      continue
+    }
+    if (/^[-*+]\s+/.test(line.trim())) {
+      const items: string[] = []
+      while (i < lines.length && /^[-*+]\s+/.test((lines[i] ?? '').trim())) {
+        items.push((lines[i] ?? '').trim().replace(/^[-*+]\s+/, ''))
+        i += 1
+      }
+      blocks.push({ kind: 'list', items })
+      continue
+    }
+    if (!line.trim()) {
+      i += 1
+      continue
+    }
+    const para: string[] = []
+    while (
+      i < lines.length
+      && (lines[i] ?? '').trim()
+      && !(lines[i] ?? '').trim().startsWith('```')
+      && !/^#{1,3}\s+/.test((lines[i] ?? '').trim())
+      && !/^[-*+]\s+/.test((lines[i] ?? '').trim())
+    ) {
+      para.push(lines[i] ?? '')
+      i += 1
+    }
+    blocks.push({ kind: 'p', text: para.join(' ') })
+  }
+  return blocks
+}
+
+const previewBlocks = computed(() => parseSafeMarkdownBlocks(form.bodyMarkdown))
 const form = reactive({
   docType: 'announcement' as EditorialDocType,
   slug: '',
@@ -272,13 +344,40 @@ async function confirmDelete() {
         </DkGrid>
         <DkField v-model="form.title" :label="t('site.ops.docs.colTitle')" :required="true" />
         <DkField v-model="form.summary" :label="t('site.ops.docs.fieldSummary')" />
-        <DkField
-          v-model="form.bodyMarkdown"
-          type="textarea"
-          :rows="12"
-          :label="t('site.ops.docs.fieldBodyMarkdown')"
-          :required="true"
-        />
+        <DkStack direction="row" align="center" justify="between" gap="sm" wrap>
+          <DkText as="strong" variant="body-strong">{{ t('site.ops.docs.fieldBodyMarkdown') }}</DkText>
+          <DkSegmentedControl v-model="docEditorMode" :options="docEditorModeOptions" />
+        </DkStack>
+        <DkGrid :cols="docEditorMode === 'split' ? 2 : 1" gap="md">
+          <DkField
+            v-if="docEditorMode !== 'preview'"
+            v-model="form.bodyMarkdown"
+            type="textarea"
+            :rows="12"
+            :label="t('site.ops.docs.fieldBodyMarkdown')"
+            :required="true"
+          />
+          <DkSection
+            v-if="docEditorMode !== 'write'"
+            surface="low"
+            padding="md"
+            :title="t('site.ops.docs.previewTitle')"
+          >
+            <DkStack v-if="previewBlocks.length > 0" gap="sm">
+              <template v-for="(blk, idx) in previewBlocks" :key="idx">
+                <DkText v-if="blk.kind === 'h1'" as="h2" variant="section-title">{{ blk.text }}</DkText>
+                <DkText v-else-if="blk.kind === 'h2'" as="h3" variant="card-title">{{ blk.text }}</DkText>
+                <DkText v-else-if="blk.kind === 'h3'" as="strong" variant="body-strong">{{ blk.text }}</DkText>
+                <DkCodeBlock v-else-if="blk.kind === 'code'" :code="blk.text" :copy-label="t('site.common.copy')" />
+                <ul v-else-if="blk.kind === 'list'" class="dk-md-list">
+                  <li v-for="(it, j) in blk.items" :key="j">{{ it }}</li>
+                </ul>
+                <DkText v-else as="p">{{ blk.text }}</DkText>
+              </template>
+            </DkStack>
+            <DkText v-else variant="caption" tone="muted">{{ t('site.ops.docs.previewEmpty') }}</DkText>
+          </DkSection>
+        </DkGrid>
         <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkSwitch v-model="form.published" :label="t('site.ops.docs.published')" />
           <DkSwitch v-model="form.pinned" :label="t('site.ops.docs.fieldPinned')" />

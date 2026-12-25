@@ -187,8 +187,52 @@ type AdminSendSystemNoticeRequest struct {
 
 // AdminSendSystemNoticeDTO summarizes the outcome of an admin system notice dispatch.
 type AdminSendSystemNoticeDTO struct {
-	Delivered int  `json:"delivered"`
-	Broadcast bool `json:"broadcast"`
+	BroadcastID string `json:"broadcastId,omitempty"`
+	Delivered   int    `json:"delivered"`
+	Broadcast   bool   `json:"broadcast"`
+}
+
+// SystemBroadcastDTO represents one administrative system notice or broadcast ledger record.
+type SystemBroadcastDTO struct {
+	BroadcastID    string `json:"broadcastId"`
+	EventType      string `json:"eventType"`
+	Title          string `json:"title"`
+	Summary        string `json:"summary,omitempty"`
+	LinkPath       string `json:"linkPath,omitempty"`
+	TargetKind     string `json:"targetKind,omitempty"`
+	TargetID       string `json:"targetId,omitempty"`
+	Broadcast      bool   `json:"broadcast"`
+	RecipientCount int    `json:"recipientCount"`
+	Delivered      int    `json:"delivered"`
+	ActorAccountID string `json:"actorAccountId,omitempty"`
+	ActorUID       int64  `json:"actorUid,omitempty"`
+	CreatedAt      int64  `json:"createdAt"`
+	Recalled       bool   `json:"recalled"`
+	RecalledAt     int64  `json:"recalledAt,omitempty"`
+	RecalledBy     string `json:"recalledBy,omitempty"`
+	RecalledCount  int64  `json:"recalledCount,omitempty"`
+}
+
+func toSystemBroadcastDTO(b api.SystemBroadcast) SystemBroadcastDTO {
+	return SystemBroadcastDTO{
+		BroadcastID:    b.BroadcastID,
+		EventType:      b.EventType,
+		Title:          b.Title,
+		Summary:        b.Summary,
+		LinkPath:       b.LinkPath,
+		TargetKind:     b.TargetKind,
+		TargetID:       b.TargetID,
+		Broadcast:      b.Broadcast,
+		RecipientCount: b.RecipientCount,
+		Delivered:      b.Delivered,
+		ActorAccountID: b.ActorAccountID,
+		ActorUID:       b.ActorUID,
+		CreatedAt:      b.CreatedAt,
+		Recalled:       b.RecalledAt > 0,
+		RecalledAt:     b.RecalledAt,
+		RecalledBy:     b.RecalledBy,
+		RecalledCount:  b.RecalledCount,
+	}
 }
 
 type inboxCursor struct {

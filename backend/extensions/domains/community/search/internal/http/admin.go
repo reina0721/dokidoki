@@ -9,11 +9,111 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/search"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/indexing"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/textnorm"
 )
+
+func (h Handlers) adminGetStats(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+		return
+	}
+	ctx := r.Context()
+	cfg := h.settings(ctx)
+
+	engineMode := "local_fallback"
+	if h.IndexClient != nil && h.IndexClient.Enabled() {
+		engineMode = "external"
+	}
+
+	regSources := h.Sources.Kinds()
+	if regSources == nil {
+		regSources = []string{}
+	}
+	regSet := make(map[string]bool, len(regSources))
+	for _, k := range regSources {
+		regSet[k] = true
+	}
+
+	byKindMap := make(map[string]*SearchKindStatDTO, len(api.AllKinds()))
+	for _, k := range api.AllKinds() {
+		byKindMap[k] = &SearchKindStatDTO{
+			Kind:             k,
+			SourceRegistered: regSet[k],
+		}
+	}
+
+	var totalDocs, vectorDocs, imageDocs int64
+	cursor := ""
+	const batchSize = 500
+	for scanned := 0; scanned < 20000; scanned += batchSize {
+		batch, err := h.Store.ScanDocuments(ctx, nil, cursor, batchSize)
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+			return
+		}
+		if len(batch) == 0 {
+			break
+		}
+		for _, d := range batch {
+			cursor = d.DocKey
+			totalDocs++
+			st, ok := byKindMap[d.Kind]
+			if !ok {
+				st = &SearchKindStatDTO{Kind: d.Kind, SourceRegistered: regSet[d.Kind]}
+				byKindMap[d.Kind] = st
+			}
+			st.Documents++
+			if len(d.Embedding) > 0 {
+				vectorDocs++
+				st.WithEmbedding++
+			}
+			if d.HasPHash || d.HasDHash || d.ImageHash != "" || len(d.FeatureVector) > 0 {
+				imageDocs++
+				st.WithImageHash++
+			}
+		}
+		if len(batch) < batchSize {
+			break
+		}
+	}
+
+	byKind := make([]SearchKindStatDTO, 0, len(byKindMap))
+	for _, k := range api.AllKinds() {
+		if st := byKindMap[k]; st != nil {
+			byKind = append(byKind, *st)
+		}
+	}
+
+	syns, _ := h.Store.ListSynonyms(ctx, false)
+	hotTerms, _ := h.Store.ListHotBoard(ctx, true, 200)
+	blockedHot := 0
+	for _, ht := range hotTerms {
+		if ht.Blocked {
+			blockedHot++
+		}
+	}
+
+	h.Responder.OK(w, r, SearchAdminStatsDTO{
+		EngineMode:             engineMode,
+		EmbedderEnabled:        h.Embedder != nil,
+		DegradeToLocal:         cfg.DegradeToLocal,
+		AutoEmbedOnIndex:       cfg.AutoEmbedOnIndex,
+		TotalDocuments:         totalDocs,
+		VectorCoveredDocuments: vectorDocs,
+		ImageCoveredDocuments:  imageDocs,
+		SynonymGroupsCount:     len(syns),
+		HotTermsCount:          len(hotTerms),
+		BlockedHotTermsCount:   blockedHot,
+		RegisteredSources:      regSources,
+		ByKind:                 byKind,
+	})
+}
 
 func (h Handlers) adminSyncSchema(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -21,15 +121,19 @@ func (h Handlers) adminSyncSchema(w http.ResponseWriter, r *http.Request, p acce
 	actor := audit.UUID(p.AccountID)
 	obj := audit.Ref("search_schema", "primary")
 
-	if h.IndexClient == nil || !h.IndexClient.Enabled() {
-		_ = audit.Emit(ctx, h.Audit, audit.Event{
-			Action:  auditActionSchemaSync,
-			Actor:   actor,
-			Object:  obj,
-			Outcome: audit.Failed,
-		})
-		h.writeErr(w, r, http.StatusServiceUnavailable, "search.index_unavailable")
-		return
+	qReindex := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("reindex")))
+	wantReindex := qReindex == "true" || qReindex == "1"
+
+	var filterKinds []string
+	if rawKind := strings.TrimSpace(r.URL.Query().Get("kind")); rawKind != "" {
+		normKind, ok := api.NormalizeKind(rawKind)
+		if !ok {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "search.invalid_kind")
+			return
+		}
+		if normKind != api.KindAll {
+			filterKinds = []string{normKind}
+		}
 	}
 
 	var groups []api.SynonymGroup
@@ -47,8 +151,53 @@ func (h Handlers) adminSyncSchema(w http.ResponseWriter, r *http.Request, p acce
 		}
 		groups = loaded
 	}
-
 	lines := textnorm.FormatSynonymLines(groups)
+
+	if h.IndexClient == nil || !h.IndexClient.Enabled() {
+		if wantReindex && h.Store != nil {
+			svc := &indexing.Service{
+				Store:      h.Store,
+				Embedder:   h.Embedder,
+				Jobs:       h.Jobs,
+				RuntimeCfg: h.RuntimeCfg,
+				Clock:      h.Clock,
+			}
+			rep, rErr := svc.BackfillLocal(ctx, filterKinds, h.Sources)
+			if rErr != nil {
+				_ = audit.Emit(ctx, h.Audit, audit.Event{
+					Action:  auditActionSchemaSync,
+					Actor:   actor,
+					Object:  obj,
+					Outcome: audit.Failed,
+				})
+				h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+				return
+			}
+			h.purgeSuggestCache()
+			_ = audit.Emit(ctx, h.Audit, audit.Event{
+				Action:  auditActionSchemaSync,
+				Actor:   actor,
+				Object:  obj,
+				Outcome: audit.Succeeded,
+			})
+			h.Responder.OK(w, r, SchemaSyncResponseDTO{
+				Synced:             false,
+				Mode:               "local_fallback",
+				SynonymRulesCount:  len(lines),
+				ReindexedDocuments: rep.ReindexedDocuments,
+			})
+			return
+		}
+		_ = audit.Emit(ctx, h.Audit, audit.Event{
+			Action:  auditActionSchemaSync,
+			Actor:   actor,
+			Object:  obj,
+			Outcome: audit.Failed,
+		})
+		h.writeErr(w, r, http.StatusServiceUnavailable, "search.index_unavailable")
+		return
+	}
+
 	if err := h.IndexClient.EnsureSchema(ctx, lines); err != nil {
 		_ = audit.Emit(ctx, h.Audit, audit.Event{
 			Action:  auditActionSchemaSync,
@@ -61,41 +210,28 @@ func (h Handlers) adminSyncSchema(w http.ResponseWriter, r *http.Request, p acce
 	}
 
 	var reindexedDocs, queuedRetries int
-	if qReindex := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("reindex"))); qReindex == "true" || qReindex == "1" {
-		if h.Store != nil {
-			svc := &indexing.Service{
-				Store:       h.Store,
-				IndexClient: h.IndexClient,
-				Embedder:    h.Embedder,
-				Jobs:        h.Jobs,
-				RuntimeCfg:  h.RuntimeCfg,
-				Clock:       h.Clock,
-			}
-			var filterKinds []string
-			if rawKind := strings.TrimSpace(r.URL.Query().Get("kind")); rawKind != "" {
-				normKind, ok := api.NormalizeKind(rawKind)
-				if !ok {
-					h.writeErr(w, r, http.StatusUnprocessableEntity, "search.invalid_kind")
-					return
-				}
-				if normKind != api.KindAll {
-					filterKinds = []string{normKind}
-				}
-			}
-			rep, rErr := svc.ReindexExternal(ctx, filterKinds, h.Sources)
-			if rErr != nil {
-				_ = audit.Emit(ctx, h.Audit, audit.Event{
-					Action:  auditActionSchemaSync,
-					Actor:   actor,
-					Object:  obj,
-					Outcome: audit.Failed,
-				})
-				h.writeErr(w, r, http.StatusServiceUnavailable, "search.index_unavailable")
-				return
-			}
-			reindexedDocs = rep.ReindexedDocuments
-			queuedRetries = rep.QueuedRetries
+	if wantReindex && h.Store != nil {
+		svc := &indexing.Service{
+			Store:       h.Store,
+			IndexClient: h.IndexClient,
+			Embedder:    h.Embedder,
+			Jobs:        h.Jobs,
+			RuntimeCfg:  h.RuntimeCfg,
+			Clock:       h.Clock,
 		}
+		rep, rErr := svc.ReindexExternal(ctx, filterKinds, h.Sources)
+		if rErr != nil {
+			_ = audit.Emit(ctx, h.Audit, audit.Event{
+				Action:  auditActionSchemaSync,
+				Actor:   actor,
+				Object:  obj,
+				Outcome: audit.Failed,
+			})
+			h.writeErr(w, r, http.StatusServiceUnavailable, "search.index_unavailable")
+			return
+		}
+		reindexedDocs = rep.ReindexedDocuments
+		queuedRetries = rep.QueuedRetries
 	}
 
 	_ = audit.Emit(ctx, h.Audit, audit.Event{
@@ -106,9 +242,208 @@ func (h Handlers) adminSyncSchema(w http.ResponseWriter, r *http.Request, p acce
 	})
 	h.Responder.OK(w, r, SchemaSyncResponseDTO{
 		Synced:             true,
+		Mode:               "external",
 		SynonymRulesCount:  len(lines),
 		ReindexedDocuments: reindexedDocs,
 		QueuedRetries:      queuedRetries,
+	})
+}
+
+func (h Handlers) adminListHotTerms(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+		return
+	}
+	limit, ok := parseLimitParam(r.URL.Query().Get("limit"), 100, 200)
+	if !ok {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "search.invalid_pagination")
+		return
+	}
+	terms, err := h.Store.ListHotBoard(r.Context(), true, limit)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+		return
+	}
+	items := make([]HotTermDTO, 0, len(terms))
+	var latestUpdate int64
+	for i, t := range terms {
+		if t.UpdatedAt > latestUpdate {
+			latestUpdate = t.UpdatedAt
+		}
+		items = append(items, toHotTermDTO(i+1, t, true))
+	}
+	h.Responder.OK(w, r, HotBoardResponseDTO{
+		Items:     items,
+		UpdatedAt: formatTime(latestUpdate),
+	})
+}
+
+func (h Handlers) adminListDocuments(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+		return
+	}
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, defaultPageSize, maxPageSize, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "search.invalid_pagination", errs...)
+		return
+	}
+	kinds, ok := parseKindsParam(q.Get("kind"))
+	if !ok {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "search.invalid_kind")
+		return
+	}
+	searchText := textnorm.Normalize(strings.TrimSpace(q.Get("q")))
+
+	allDocs, err := h.Store.ListDocuments(r.Context(), api.DocumentFilter{
+		Kinds: kinds,
+		Limit: 2000,
+	})
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+		return
+	}
+
+	filtered := make([]api.SearchDocument, 0, len(allDocs))
+	for _, d := range allDocs {
+		if searchText != "" {
+			matchID := strings.Contains(strings.ToLower(d.ID), searchText)
+			matchTitle := strings.Contains(d.NormalizedTitle, searchText) || strings.Contains(strings.ToLower(d.Title), searchText)
+			matchBody := strings.Contains(d.NormalizedBody, searchText)
+			matchCode := strings.Contains(strings.ToLower(d.ShortCode), searchText)
+			if !matchID && !matchTitle && !matchBody && !matchCode {
+				continue
+			}
+		}
+		filtered = append(filtered, d)
+	}
+
+	total := int64(len(filtered))
+	start := (pg.Page - 1) * pg.PageSize
+	if start > len(filtered) {
+		start = len(filtered)
+	}
+	end := min(start+pg.PageSize, len(filtered))
+	pageDocs := filtered[start:end]
+
+	items := make([]SearchAdminDocumentDTO, 0, len(pageDocs))
+	for _, d := range pageDocs {
+		items = append(items, SearchAdminDocumentDTO{
+			DocKey:       d.DocKey,
+			ID:           d.ID,
+			Kind:         d.Kind,
+			ShortCode:    d.ShortCode,
+			Title:        d.Title,
+			AuthorUID:    d.AuthorUID,
+			Partition:    d.Partition,
+			Tags:         slices.Clone(d.Tags),
+			Views:        d.Views,
+			HasEmbedding: len(d.Embedding) > 0,
+			HasImageHash: d.HasPHash || d.HasDHash || d.ImageHash != "" || len(d.FeatureVector) > 0,
+			PublishedAt:  formatTime(d.PublishedAt),
+			UpdatedAt:    formatTime(d.UpdatedAt),
+		})
+	}
+
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(end) < total,
+		},
+	})
+}
+
+func (h Handlers) adminReindexDocument(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	normKind, ok := api.NormalizeKind(r.PathValue("kind"))
+	if !ok || normKind == api.KindAll {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "search.invalid_kind")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "search.invalid_input")
+		return
+	}
+	if h.Indexer == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+		return
+	}
+
+	ctx := r.Context()
+	docKey := api.MakeDocKey(normKind, id)
+	actor := audit.UUID(p.AccountID)
+	obj := audit.Ref("search_document", docKey)
+
+	var targetDoc search.Document
+	found := false
+	sourceRefreshed := false
+
+	// 1. Prefer pulling authoritative live entity from registered search.sources@1.
+	if h.Sources != nil {
+		if src, hasSrc := h.Sources.Get(normKind); hasSrc && src.SearchLocal != nil {
+			for _, qStr := range []string{id, ""} {
+				items, sErr := src.SearchLocal(ctx, content.SearchFallbackQuery{Keyword: qStr, Limit: 500})
+				if sErr != nil {
+					continue
+				}
+				for _, it := range items {
+					if strings.TrimSpace(it.ID) == id {
+						targetDoc = indexing.SearchItemToDocument(normKind, it)
+						found = true
+						sourceRefreshed = true
+						break
+					}
+				}
+				if found {
+					break
+				}
+			}
+		}
+	}
+
+	// 2. Fallback to re-enriching and re-pushing existing local search-documents projection.
+	if !found && h.Store != nil {
+		if existing, exists, gErr := h.Store.GetDocument(ctx, normKind, id); gErr == nil && exists {
+			targetDoc = indexing.ToExternalDocument(existing)
+			found = true
+		}
+	}
+
+	if !found {
+		h.writeErr(w, r, http.StatusNotFound, "search.document_not_found")
+		return
+	}
+
+	if err := h.Indexer.UpsertDocument(ctx, targetDoc); err != nil {
+		_ = audit.Emit(ctx, h.Audit, audit.Event{
+			Action:  auditActionDocReindex,
+			Actor:   actor,
+			Object:  obj,
+			Outcome: audit.WriteFailure(err),
+		})
+		h.writeErr(w, r, http.StatusServiceUnavailable, "search.service_unavailable")
+		return
+	}
+
+	h.purgeSuggestCache()
+	_ = audit.Emit(ctx, h.Audit, audit.Event{
+		Action:  auditActionDocReindex,
+		Actor:   actor,
+		Object:  obj,
+		Outcome: audit.Succeeded,
+	})
+	h.Responder.OK(w, r, UpsertDocumentResponseDTO{
+		Indexed:         true,
+		SourceRefreshed: sourceRefreshed,
+		DocKey:          docKey,
+		Kind:            normKind,
+		ID:              id,
 	})
 }
 

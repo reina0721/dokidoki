@@ -31,8 +31,12 @@
 }
 .dk-date-calendar { transform-origin: var(--reka-popover-content-transform-origin); }
 .dk-date-calendar[data-state='open'] { animation: dk-calendar-appear var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth); }
-.dk-date-calendar[data-state='closed'] { animation: dk-calendar-appear var(--dk-duration-exit, 90ms) var(--dk-ease-exit) reverse; }
+.dk-date-calendar[data-state='closed'] {
+  pointer-events: none;
+  animation: dk-calendar-disappear var(--dk-duration-exit, 90ms) var(--dk-ease-exit) forwards;
+}
 @keyframes dk-calendar-appear { from { opacity: 0; scale: .97; } }
+@keyframes dk-calendar-disappear { from { opacity: 1; scale: 1; } to { opacity: 0; scale: .97; } }
 .dk-date-header, .dk-date-footer { display: flex; align-items: center; gap: 4px; }
 .dk-date-heading { flex: 1; padding-inline: 6px; font-size: var(--dk-text-subhead); font-weight: var(--dk-weight-semibold); }
 .dk-date-grid { width: 100%; border-spacing: 0; text-align: center; table-layout: fixed; }

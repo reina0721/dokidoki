@@ -235,6 +235,41 @@
           "range": "1.0",
           "optional": true,
           "fallback": "local"
+        },
+        {
+          "to": "in.Accounts",
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Governance",
+          "name": "accounts.governance-guard",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Statements",
+          "name": "verification.delivery-statements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Audit",
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
         }
       ],
       "contributes": [
@@ -251,7 +286,11 @@
             "POST /api/v1/me/2fa/email",
             "POST /api/v1/me/2fa/email/disable",
             "POST /api/v1/verification/email-codes",
-            "POST /api/v1/me/2fa/email-codes"
+            "POST /api/v1/me/2fa/email-codes",
+            "GET /api/v1/admin/users/{uid}/2fa",
+            "DELETE /api/v1/admin/users/{uid}/2fa",
+            "GET /api/v1/admin/mail-deliveries",
+            "POST /api/v1/admin/mail-deliveries/{deliveryId}/ack"
           ]
         }
       ]

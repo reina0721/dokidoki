@@ -124,6 +124,10 @@ type CreateProposalRequest struct {
 type ProposalSummaryDTO struct {
 	ProposalID      string         `json:"proposalId"`
 	EntryID         string         `json:"entryId"`
+	EntrySlug       string         `json:"entrySlug,omitempty"`
+	EntryTitle      string         `json:"entryTitle,omitempty"`
+	CurrentRevision int            `json:"currentRevision,omitempty"`
+	IsStale         bool           `json:"isStale,omitempty"`
 	BaseRevision    int            `json:"baseRevision"`
 	ProposerUID     int64          `json:"proposerUid"`
 	Proposer        *AuthorCardDTO `json:"proposer,omitempty"`

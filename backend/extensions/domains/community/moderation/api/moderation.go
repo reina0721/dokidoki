@@ -332,6 +332,7 @@ type CaseQuery struct {
 	Status      string
 	TargetType  string
 	MinPriority int
+	Query       string
 	Sort        string // "priority" | "latest"
 	Page        int
 	PageSize    int
@@ -791,6 +792,16 @@ type RateCommunityNoteInput struct {
 type RateCommunityNoteOutcome struct {
 	Rating CommunityNoteRating
 	Note   CommunityNote
+}
+
+// UserGovernanceSummary aggregates a user's credit score, recent ledger, penalties, and capability restrictions.
+type UserGovernanceSummary struct {
+	AccountID    string
+	UID          int64
+	CreditScore  CreditScoreStatus
+	CreditLedger []CreditLedgerEntry
+	Penalties    []PenaltyNotice
+	Restrictions []CapabilityRestriction
 }
 
 // --- Export Bundle ---

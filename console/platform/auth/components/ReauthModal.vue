@@ -151,6 +151,7 @@ async function submit(cancelDeactivation = false) {
     :title="t('auth.reauthTitle')"
     :description="t('auth.reauthDesc')"
     size="sm"
+    tier="security"
     :dismissible="false"
   >
     <form class="dk-auth-form" @submit.prevent="submit(false)">

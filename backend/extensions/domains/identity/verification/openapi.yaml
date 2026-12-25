@@ -341,6 +341,157 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/users/{uid}/2fa:
+    get:
+      operationId: verificationAdminGetUser2FA
+      tags: [identity, verification, admin]
+      summary: Read two-factor authentication status for a target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: User 2FA status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationAdminTwoFactorStatusData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: verificationAdminUnbindUser2FA
+      tags: [identity, verification, admin]
+      summary: Emergency-unbind TOTP or email 2FA for a user account (High-Sec Bearer required)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: User 2FA factor unbound
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/mail-deliveries:
+    get:
+      operationId: verificationAdminListMailDeliveries
+      tags: [identity, verification, admin, operations]
+      summary: List unresolved verification mail delivery receipts awaiting operational review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: afterId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Pending delivery receipts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationDeliveryReceiptsListData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/mail-deliveries/{deliveryId}/ack:
+    post:
+      operationId: verificationAdminAckMailDelivery
+      tags: [identity, verification, admin, operations]
+      summary: Acknowledge one reviewed mail delivery receipt revision
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: deliveryId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationAckDeliveryRequest'
+      responses:
+        "200":
+          description: Delivery receipt acknowledged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationAckDeliveryData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     VerificationResponseMeta:
@@ -534,3 +685,77 @@ components:
           type: boolean
         expiresInSeconds:
           type: integer
+
+    VerificationAdminTwoFactorStatusData:
+      type: object
+      required: [accountId, uid, enabled, method]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+        method:
+          type: string
+          enum: [none, totp, email]
+        createdAt:
+          type: string
+          format: date-time
+
+    VerificationDeliveryReceiptData:
+      type: object
+      required: [id, kind, outcome, restoration, reservedAt, revision]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        outcome:
+          type: string
+        restoration:
+          type: string
+        reservedAt:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+
+    VerificationDeliveryReceiptsListData:
+      type: object
+      required: [before, items]
+      properties:
+        before:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationDeliveryReceiptData'
+        nextAfter:
+          type: string
+
+    VerificationAckDeliveryRequest:
+      type: object
+      required: [revision]
+      additionalProperties: false
+      properties:
+        before:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+
+    VerificationAckDeliveryData:
+      type: object
+      required: [id, acknowledged]
+      properties:
+        id:
+          type: string
+        acknowledged:
+          type: boolean

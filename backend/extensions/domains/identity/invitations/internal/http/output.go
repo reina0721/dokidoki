@@ -30,6 +30,22 @@ type AdminInvitationData struct {
 	UsedAt            string `json:"usedAt,omitempty"`
 }
 
+type AdminInvitationListItemData struct {
+	InvitationID      string `json:"invitationId"`
+	CreatorUID        int64  `json:"creatorUid"`
+	Code              string `json:"code"`
+	Status            string `json:"status"`
+	CreatedAt         string `json:"createdAt"`
+	Disabled          bool   `json:"disabled"`
+	AssigneeUID       *int64 `json:"assigneeUid,omitempty"`
+	AssigneeAccountID string `json:"assigneeAccountId,omitempty"`
+	UsedAt            string `json:"usedAt,omitempty"`
+}
+
+type AdminBatchCreateRequest struct {
+	Count int `json:"count"`
+}
+
 func formatMillis(ms int64) string {
 	return time.UnixMilli(ms).UTC().Format(time.RFC3339)
 }

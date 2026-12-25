@@ -111,8 +111,8 @@ func TestInvitationsModernHTTPAndCooldown(t *testing.T) {
 	if err := Register(routes, svc, svc, g, stubResponder{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 5 {
-		t.Fatalf("expected 5 routes, got %d", len(routes))
+	if len(routes) != 7 {
+		t.Fatalf("expected 7 routes, got %d", len(routes))
 	}
 
 	// 1. POST /api/v1/me/invitations -> 201 Created

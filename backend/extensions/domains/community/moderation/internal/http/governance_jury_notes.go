@@ -300,8 +300,22 @@ func (h Handlers) adminListAppeals(w http.ResponseWriter, r *http.Request, _ acc
 		return
 	}
 	items := make([]AppealDTO, 0, len(rows))
+	ctxLoader, hasCtx := h.Engine.(adminModerationEngine)
 	for _, row := range rows {
-		items = append(items, toAppealDTO(row, true))
+		dto := toAppealDTO(row, true)
+		if hasCtx {
+			pen, snap := ctxLoader.GetAppealContext(r.Context(), row)
+			if pen != nil {
+				pDTO := toPenaltyNoticeDTO(*pen)
+				dto.Penalty = &pDTO
+				dto.CaseID = pen.CaseID
+			}
+			if snap != nil {
+				sDTO := toSnapshotDTO(*snap)
+				dto.CaseSnapshot = &sDTO
+			}
+		}
+		items = append(items, dto)
 	}
 	h.Responder.OK(w, r, items, pageMeta(page, pageSize, total))
 }

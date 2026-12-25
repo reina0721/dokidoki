@@ -215,6 +215,18 @@ type RollbackOutcome struct {
 	AlreadyRolledBack bool
 }
 
+// IncidentSummary aggregates server-wide incident counts, anomaly deltas, and active quarantines.
+type IncidentSummary struct {
+	TotalIncidents             int64
+	DetectedCount              int64
+	RolledBackCount            int64
+	DismissedCount             int64
+	TotalEstimatedFakeDelta    int64
+	DetectedEstimatedFakeDelta int64
+	TotalRolledBackDelta       int64
+	ActiveQuarantinedCount     int64
+}
+
 // CaptchaEngine exposes adaptive risk evaluation, challenge issuance, token verification,
 // and velocity signal ingestion shared between HTTP endpoints and sessionguard.
 type CaptchaEngine interface {

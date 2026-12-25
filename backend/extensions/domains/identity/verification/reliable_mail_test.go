@@ -58,6 +58,12 @@ func (g receiptGuard) Optional(next func(http.ResponseWriter, *http.Request, *ac
 func (g receiptGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
 }
+func (g receiptGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
+func (g receiptGuard) RequireBearerOnly(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequireSession(next)
+}
 
 type receiptMail func(context.Context, string, string, string) error
 

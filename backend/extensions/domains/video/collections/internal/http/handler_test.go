@@ -29,6 +29,9 @@ func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, 
 func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, *g.p) }
 }
+func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, *g.p) }
+}
 
 type stubResponder struct{}
 
@@ -152,8 +155,8 @@ func TestCollectionsHTTPRoutesFlow(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 10 {
-		t.Fatalf("expected 10 collections routes, got %d", len(routes))
+	if len(routes) != 12 {
+		t.Fatalf("expected 12 collections routes, got %d", len(routes))
 	}
 
 	// 1. Cover upload session uses purpose "collection-cover".

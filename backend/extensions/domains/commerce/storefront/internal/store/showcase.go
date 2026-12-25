@@ -496,7 +496,9 @@ func (s *StorefrontStore) ListShowcaseProducts(ctx context.Context, q api.ListSh
 	if q.CreatorUID > 0 {
 		conds = append(conds, datastore.Eq("creatorUid", q.CreatorUID))
 	}
-	if !q.IncludeInactive {
+	if q.Active != nil {
+		conds = append(conds, datastore.Eq("active", *q.Active))
+	} else if !q.IncludeInactive {
 		conds = append(conds, datastore.Eq("active", true))
 	}
 	if kind := strings.TrimSpace(q.Kind); kind != "" {
@@ -506,6 +508,31 @@ func (s *StorefrontStore) ListShowcaseProducts(ctx context.Context, q api.ListSh
 		conds = append(conds, datastore.Eq("kind", kind))
 	}
 	filter := datastore.And(conds...)
+	keyword := strings.ToLower(strings.TrimSpace(q.Query))
+	if keyword != "" {
+		var allDocs []showcaseProductDoc
+		if err := col.Find(ctx, filter, datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("productId")},
+			Limit: 1000,
+		}, &allDocs); err != nil {
+			return nil, 0, err
+		}
+		matched := make([]api.ShowcaseProduct, 0, len(allDocs))
+		for _, d := range allDocs {
+			if strings.Contains(strings.ToLower(d.Title), keyword) ||
+				strings.Contains(strings.ToLower(d.Description), keyword) ||
+				strings.Contains(strings.ToLower(d.ProductID), keyword) {
+				matched = append(matched, d.toAPI())
+			}
+		}
+		total := int64(len(matched))
+		start := int(skip)
+		if start >= len(matched) {
+			return []api.ShowcaseProduct{}, total, nil
+		}
+		end := min(start+pageSize, len(matched))
+		return matched[start:end], total, nil
+	}
 
 	total, err := col.Count(ctx, filter)
 	if err != nil {

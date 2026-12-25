@@ -112,6 +112,27 @@ type DeleteOutcomeData struct {
 	Archived bool `json:"archived"`
 }
 
+type AdminUserVIPData struct {
+	User            CreatorSummaryData   `json:"user"`
+	AccountID       string               `json:"accountId"`
+	HasSubscription bool                 `json:"hasSubscription"`
+	IsEffectiveVIP  bool                 `json:"isEffectiveVip"`
+	Subscription    *VIPSubscriptionData `json:"subscription,omitempty"`
+	PlaybackPolicy  PlaybackPolicyData   `json:"playbackPolicy"`
+	Coupons         []DiscountCouponData `json:"coupons"`
+}
+
+type AdminGrantVIPRequest struct {
+	Action string `json:"action,omitempty"`
+	PlanID string `json:"planId,omitempty"`
+	Days   int    `json:"days,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type AdminTakedownRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
 // --- Group 2: Paid Offerings & Course Progress DTOs ---
 
 type CourseChapterRequest struct {

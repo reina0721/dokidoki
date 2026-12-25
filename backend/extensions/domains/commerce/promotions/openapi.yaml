@@ -975,6 +975,112 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/brand-deals/briefs:
+    get:
+      operationId: promotionsAdminListBriefs
+      tags: [commerce, promotions, brand-deals, admin]
+      summary: List all brand sponsorship recruitment briefs across all statuses (admin.commerce.promotions.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, closed, archived]
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: partition
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [video, moment, article, visual_work]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated brand briefs across all statuses
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromotionsBrandBriefData'
+                  meta:
+                    $ref: '#/components/schemas/PromotionsResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/brand-deals/briefs/{briefId}/takedown:
+    post:
+      operationId: promotionsAdminTakedownBrief
+      tags: [commerce, promotions, brand-deals, admin]
+      summary: Force-close a violating brand sponsorship brief (admin.commerce.promotions.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: briefId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsRejectCampaignRequest'
+      responses:
+        "200":
+          description: Closed brand brief
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsBrandBriefData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/promotions/campaigns:
     get:
       operationId: promotionsAdminListCampaigns
@@ -1118,6 +1224,46 @@ paths:
         "429":
           $ref: '#/components/responses/Error'
         "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/promotions/campaigns/{campaignId}/pause:
+    post:
+      operationId: promotionsAdminPauseCampaign
+      tags: [commerce, promotions, admin]
+      summary: Emergency circuit-breaker pause for an active native promotion campaign (admin.commerce.promotions.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsRejectCampaignRequest'
+      responses:
+        "200":
+          description: Paused promotion campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
 
   /api/v1/promotions/events:

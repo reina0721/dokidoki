@@ -180,6 +180,8 @@
             "GET /api/v1/videos/{videoRef}/parts/{partId}/danmaku",
             "POST /api/v1/videos/{videoRef}/parts/{partId}/danmaku",
             "DELETE /api/v1/danmaku/{danmakuId}",
+            "GET /api/v1/admin/danmaku",
+            "POST /api/v1/admin/danmaku/batch-delete",
             "DELETE /api/v1/admin/danmaku/{danmakuId}",
             "POST /api/v1/admin/danmaku/migrate-parts",
             "PUT /api/v1/danmaku/{danmakuId}/upvote",

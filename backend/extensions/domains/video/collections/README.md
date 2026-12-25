@@ -18,6 +18,8 @@
 | `DELETE /api/v1/video-collections/{collectionId}/subscription` | `RequireActiveSession` | 幂等退订 · `admission.Interaction` 限流 | 取消订阅指定合集并返回最新 `subscriberCount` |
 | `GET /api/v1/me/video-collection-subscriptions` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查询当前登录账号订阅的合集列表及订阅时间 |
 | `GET /api/v1/users/{uid}/video-collections` | `Optional`（本人查看含 `private` 合集；他人仅见 `public`） | 只读 | 分页查询指定用户创建的视频合集与剧集 |
+| `GET /api/v1/admin/video-collections` | `RequirePermission("admin.videos.moderate")` | 只读 · `Cache-Control: no-store` | 按可见性、类型、作者 `ownerUid` 与关键词 `q` 全局分页检索合集与连载 |
+| `DELETE /api/v1/admin/video-collections/{collectionId}` | `RequirePermission("admin.videos.moderate")` | 非幂等（不存在返回 `404`） | 管理员强制删除违规视频合集并清空关联订阅 |
 
 ## 能力详解与调用示例
 

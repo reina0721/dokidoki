@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useRouteQueryState, useUrlTableState } from '~/platform/data'
+import {
+  AdminAssetUploader,
+  AdminUserPicker,
+  reportApiErrorToast,
+  useRouteQueryState,
+  useUrlTableState,
+  type PickedAdminUser,
+} from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
+import { useEntityNavigator } from '~/platform/shell'
 import {
   DkBadge,
   DkButton,
@@ -9,10 +17,13 @@ import {
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
+  DkEmptyState,
   DkField,
   DkFilterBar,
   DkGrid,
   DkIconButton,
+  DkMediaThumb,
+  DkSection,
   DkSelect,
   DkStack,
   DkStageTransition,
@@ -20,6 +31,7 @@ import {
   DkSwitch,
   DkTabs,
   DkText,
+  DkTonalRow,
   DkWorkPage,
   useToast,
   type DkSelectOption,
@@ -28,7 +40,7 @@ import {
 } from '~/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
-import { useCommerceApi } from '../../composables/useCommerceApi.ts'
+import { HighSecCancelledError, useCommerceApi } from '../../composables/useCommerceApi.ts'
 import {
   MALL_BUNDLE_TYPES,
   formatBpsPercent,
@@ -37,19 +49,23 @@ import {
   parseMajorAmountToCents,
   type MallBundleType,
   type StorefrontMallSKU,
+  type StorefrontPaidOffering,
+  type StorefrontShowcaseProduct,
   type StorefrontVIPPlan,
 } from '../../types/commerce.ts'
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
+const { navigateToEntity: navigateEntity } = useEntityNavigator()
 const toast = useToast()
 const api = useCommerceApi()
 
 const canManageVip = computed(() => can({ allOf: ['admin.commerce.vip.write'] }))
 const canManageMall = computed(() => can({ allOf: ['admin.commerce.mall.write'] }))
 
-const activeTab = useRouteQueryState('tab', 'vip', {
-  allowed: ['vip', 'mall'] as const,
+type StorefrontTabId = 'vip' | 'vip-cs' | 'mall' | 'paid-offerings' | 'showcase'
+const activeTab = useRouteQueryState<StorefrontTabId>('tab', 'vip', {
+  allowed: ['vip', 'vip-cs', 'mall', 'paid-offerings', 'showcase'] as const,
 })
 
 const { state: tableState } = useUrlTableState({
@@ -61,8 +77,12 @@ const { state: tableState } = useUrlTableState({
   },
 })
 
+function jumpToUser(uid?: number | null) {
+  if (uid && uid > 0) void navigateEntity({ kind: 'account', uid })
+}
+
 // ============================================================================
-// VIP Plans (4 Admin Endpoints)
+// 1. VIP Plans (4 Admin Endpoints)
 // ============================================================================
 
 const vipSearch = computed({
@@ -118,7 +138,6 @@ const vipColumns = computed<DkTableColumn<StorefrontVIPPlan>[]>(() => [
   { key: 'actions', label: t('commerce.common.actions'), width: '175px', align: 'right' },
 ])
 
-// VIP Create / Edit Dialog
 const vipDialogOpen = ref(false)
 const vipEditingId = ref<string | null>(null)
 const vipSaving = ref(false)
@@ -144,12 +163,10 @@ const vipPriceError = computed(() => {
   if (!vipForm.priceMajor.trim()) return undefined
   return parsedVipPriceCents.value === null ? t('commerce.common.invalidMajorAmount') : undefined
 })
-
 const vipCouponError = computed(() => {
   if (!vipForm.monthlyCouponMajor.trim()) return undefined
   return parsedVipCouponCents.value === null ? t('commerce.common.invalidMajorAmount') : undefined
 })
-
 const vipPreviewPrice = computed(() => {
   const cents = parsedVipPriceCents.value
   return cents !== null && cents > 0
@@ -290,7 +307,71 @@ async function confirmDeleteVip() {
 }
 
 // ============================================================================
-// Mall Decorations SKUs (4 Admin Endpoints)
+// 2. VIP Customer Support Entitlements (GET + High-Sec POST grant/extend/revoke)
+// ============================================================================
+
+const vipCsUid = ref<number | null>(null)
+const vipCsUser = ref<PickedAdminUser | null>(null)
+const vipCsQ = useQuery({
+  queryKey: ['commerce', 'storefront', 'vip-cs', vipCsUid],
+  enabled: () => canManageVip.value && Boolean(vipCsUid.value && vipCsUid.value > 0),
+  queryFn: ({ signal }) => api.getAdminUserVIP(vipCsUid.value!, signal),
+})
+
+const vipCsForm = reactive({
+  action: 'grant' as 'grant' | 'extend' | 'revoke',
+  planId: '',
+  days: '30',
+})
+const vipCsDialogOpen = ref(false)
+const vipCsSubmitting = ref(false)
+
+const vipCsActionOptions = computed<DkSelectOption[]>(() => [
+  { value: 'grant', label: t('commerce.storefront.vipCs.action_grant') },
+  { value: 'extend', label: t('commerce.storefront.vipCs.action_extend') },
+  { value: 'revoke', label: t('commerce.storefront.vipCs.action_revoke') },
+])
+
+const vipCsPlanOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('commerce.storefront.vipCs.planKeepCurrent') },
+  ...vipPlans.value.map(p => ({ value: p.planId, label: `${p.name} (${p.planId})` })),
+])
+
+const vipCsDaysNum = computed(() => Number.parseInt(vipCsForm.days, 10))
+const vipCsCanSubmit = computed(() => {
+  if (!vipCsUid.value || vipCsUid.value <= 0) return false
+  if (vipCsForm.action === 'revoke') return true
+  return Number.isInteger(vipCsDaysNum.value) && vipCsDaysNum.value >= 1 && vipCsDaysNum.value <= 3650
+})
+
+async function confirmVipCsMutation(payload: { reason: string }) {
+  if (!vipCsUid.value || !vipCsCanSubmit.value) return
+  vipCsSubmitting.value = true
+  try {
+    await api.grantAdminUserVIP(vipCsUid.value, {
+      action: vipCsForm.action,
+      planId: vipCsForm.planId || undefined,
+      days: vipCsForm.action === 'revoke' ? undefined : vipCsDaysNum.value,
+      reason: payload.reason,
+    })
+    toast.success(
+      t('commerce.storefront.vipCs.successToast', {
+        uid: vipCsUid.value,
+        action: t(`commerce.storefront.vipCs.action_${vipCsForm.action}`),
+      }),
+    )
+    vipCsDialogOpen.value = false
+    await vipCsQ.refetch()
+  } catch (err) {
+    if (err instanceof HighSecCancelledError) return
+    reportApiErrorToast(err, t('commerce.storefront.vipCs.failedToast'))
+  } finally {
+    vipCsSubmitting.value = false
+  }
+}
+
+// ============================================================================
+// 3. Mall Decorations SKUs (4 Admin Endpoints + Media Uploader & User Picker)
 // ============================================================================
 
 const MALL_SEARCH_SCAN_PAGE_SIZE = 100
@@ -369,7 +450,6 @@ const mallSearchScanQ = useQuery({
 })
 
 const activeMallQuery = computed(() => (isMallSearchActive.value ? mallSearchScanQ : mallSkusQ))
-
 const mallItems = computed<readonly StorefrontMallSKU[]>(() => mallSkusQ.data.value?.items ?? [])
 const allMatchedMallItems = computed<readonly StorefrontMallSKU[]>(() => {
   const q = mallSearch.value.trim().toLowerCase()
@@ -426,28 +506,29 @@ const bundleTypeOptions = computed<DkSelectOption[]>(() =>
     label: t(`commerce.storefront.mall.bundle_${bt}`),
   })),
 )
-
 const bundleFilterOptions = computed<DkSelectOption[]>(() => [
   { value: '', label: t('commerce.storefront.mall.allBundleTypes') },
   ...bundleTypeOptions.value,
 ])
 
 const mallColumns = computed<DkTableColumn<StorefrontMallSKU>[]>(() => [
-  { key: 'skuId', label: t('commerce.storefront.mall.colSkuId'), width: '155px' },
-  { key: 'title', label: t('commerce.storefront.mall.colTitle'), minWidth: '185px' },
-  { key: 'bundleType', label: t('commerce.storefront.mall.colBundleType'), width: '125px' },
-  { key: 'items', label: t('commerce.storefront.mall.colItems'), width: '140px' },
-  { key: 'pricing', label: t('commerce.storefront.mall.colPricing'), width: '165px', align: 'right' },
-  { key: 'stock', label: t('commerce.storefront.mall.colStock'), width: '135px' },
-  { key: 'coBrand', label: t('commerce.storefront.mall.colCoBrand'), width: '130px' },
-  { key: 'active', label: t('commerce.common.status'), width: '100px' },
+  { key: 'skuId', label: t('commerce.storefront.mall.colSkuId'), width: '150px' },
+  { key: 'title', label: t('commerce.storefront.mall.colTitle'), minWidth: '215px' },
+  { key: 'bundleType', label: t('commerce.storefront.mall.colBundleType'), width: '120px' },
+  { key: 'items', label: t('commerce.storefront.mall.colItems'), width: '135px' },
+  { key: 'pricing', label: t('commerce.storefront.mall.colPricing'), width: '160px', align: 'right' },
+  { key: 'stock', label: t('commerce.storefront.mall.colStock'), width: '130px' },
+  { key: 'coBrand', label: t('commerce.storefront.mall.colCoBrand'), width: '125px' },
+  { key: 'active', label: t('commerce.common.status'), width: '95px' },
   { key: 'actions', label: t('commerce.common.actions'), width: '175px', align: 'right' },
 ])
 
-// Mall Create / Edit Dialog
 const mallDialogOpen = ref(false)
 const mallEditingId = ref<string | null>(null)
 const mallSaving = ref(false)
+const coBrandPickerUid = ref<number | null>(null)
+const coBrandPickedUser = ref<PickedAdminUser | null>(null)
+
 const mallForm = reactive({
   skuId: '',
   title: '',
@@ -465,43 +546,42 @@ const mallForm = reactive({
   active: true,
 })
 
+function onCoBrandUserSelected(user: PickedAdminUser | null) {
+  coBrandPickedUser.value = user
+  mallForm.coBrandCreatorAccountId = user?.accountId ?? ''
+}
+
 const parsedDecorationIds = computed<string[]>(() =>
   mallForm.decorationItemIdsText
     .split(/[\n,]+/)
     .map(s => s.trim())
     .filter(Boolean),
 )
-
 const parsedMallPriceCents = computed(() => parseMajorAmountToCents(mallForm.priceMajor))
 const parsedMallVipPriceCents = computed(() =>
   mallForm.vipPriceMajor.trim() === ''
     ? 0
     : parseMajorAmountToCents(mallForm.vipPriceMajor, { allowZero: true }),
 )
-
 const mallPriceError = computed(() => {
   if (!mallForm.priceMajor.trim()) return undefined
   return parsedMallPriceCents.value === null ? t('commerce.common.invalidMajorAmount') : undefined
 })
-
 const mallVipPriceError = computed(() => {
   if (!mallForm.vipPriceMajor.trim()) return undefined
   return parsedMallVipPriceCents.value === null ? t('commerce.common.invalidMajorAmount') : undefined
 })
-
 const mallPricePreview = computed(() => {
   const cents = parsedMallPriceCents.value
   return cents !== null && cents > 0
     ? formatMoneyCents(cents, mallForm.currency || 'CNY')
     : '—'
 })
-
 const mallVipPricePreview = computed(() => {
   const cents = parsedMallVipPriceCents.value
   if (cents === null || cents <= 0) return t('commerce.storefront.mall.noVipOverride')
   return formatMoneyCents(cents, mallForm.currency || 'CNY')
 })
-
 const mallSplitPreview = computed(() => {
   const bps = Number.parseInt(mallForm.coBrandSplitBps || '0', 10)
   return Number.isFinite(bps) && bps >= 0 ? formatBpsPercent(bps) : '0%'
@@ -509,6 +589,8 @@ const mallSplitPreview = computed(() => {
 
 function openCreateMallDialog() {
   mallEditingId.value = null
+  coBrandPickerUid.value = null
+  coBrandPickedUser.value = null
   mallForm.skuId = ''
   mallForm.title = ''
   mallForm.description = ''
@@ -528,6 +610,8 @@ function openCreateMallDialog() {
 
 function openEditMallDialog(sku: StorefrontMallSKU) {
   mallEditingId.value = sku.skuId
+  coBrandPickerUid.value = null
+  coBrandPickedUser.value = null
   mallForm.skuId = sku.skuId
   mallForm.title = sku.title
   mallForm.description = sku.description ?? ''
@@ -652,23 +736,196 @@ async function confirmDeleteMall() {
   }
 }
 
-const tabs = computed<DkTabItem[]>(() => [
-  {
-    id: 'vip',
-    label: t('commerce.storefront.tabVip'),
-    icon: 'award',
-    badge: vipPlansQ.isSuccess.value ? vipPlans.value.length : undefined,
+// ============================================================================
+// 4. Paid Offerings Moderation Queue
+// ============================================================================
+
+const offeringsPage = ref(1)
+const offeringsPageSize = ref(20)
+const offeringsKind = ref('')
+const offeringsStatus = ref('')
+const offeringsCreatorUid = ref<number | null>(null)
+
+const offeringsQ = useQuery({
+  queryKey: [
+    'commerce',
+    'storefront',
+    'paid-offerings',
+    offeringsPage,
+    offeringsPageSize,
+    offeringsKind,
+    offeringsStatus,
+    offeringsCreatorUid,
+  ],
+  enabled: () => canManageMall.value && activeTab.value === 'paid-offerings',
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listAdminPaidOfferings(
+      {
+        kind: offeringsKind.value || undefined,
+        status: offeringsStatus.value || undefined,
+        creatorUid: offeringsCreatorUid.value ?? undefined,
+        page: offeringsPage.value,
+        pageSize: offeringsPageSize.value,
+      },
+      signal,
+    ),
+})
+
+const offeringKindOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('commerce.common.all') },
+  { value: 'paid_column', label: t('commerce.storefront.offerings.kind_paid_column') },
+  { value: 'video_course', label: t('commerce.storefront.offerings.kind_video_course') },
+  { value: 'ppv', label: t('commerce.storefront.offerings.kind_ppv') },
+])
+const offeringStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('commerce.common.allStatuses') },
+  { value: 'published', label: t('commerce.storefront.offerings.status_published') },
+  { value: 'draft', label: t('commerce.storefront.offerings.status_draft') },
+  { value: 'archived', label: t('commerce.storefront.offerings.status_archived') },
+])
+const offeringColumns = computed<DkTableColumn<StorefrontPaidOffering>[]>(() => [
+  { key: 'title', label: t('commerce.storefront.offerings.colOffering'), minWidth: '220px' },
+  { key: 'creatorUid', label: t('commerce.storefront.offerings.colCreator'), width: '130px' },
+  { key: 'kind', label: t('commerce.storefront.offerings.colKind'), width: '135px' },
+  { key: 'price', label: t('commerce.storefront.offerings.colPrice'), width: '140px', align: 'right' },
+  { key: 'purchaseCount', label: t('commerce.storefront.offerings.colPurchases'), width: '100px', align: 'right' },
+  { key: 'status', label: t('commerce.common.status'), width: '110px' },
+  { key: 'actions', label: t('commerce.common.actions'), width: '125px', align: 'right' },
+])
+
+const takedownOfferingTarget = ref<StorefrontPaidOffering | null>(null)
+const takedownOfferingOpen = ref(false)
+const takingDownOffering = ref(false)
+
+async function confirmTakedownOffering(payload: { reason: string }) {
+  const target = takedownOfferingTarget.value
+  if (!target) return
+  takingDownOffering.value = true
+  try {
+    await api.takedownAdminPaidOffering(target.offeringId, { reason: payload.reason })
+    toast.success(t('commerce.storefront.offerings.takedownSuccess', { title: target.title }))
+    takedownOfferingOpen.value = false
+    takedownOfferingTarget.value = null
+    await offeringsQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('commerce.storefront.offerings.takedownFailed'))
+  } finally {
+    takingDownOffering.value = false
+  }
+}
+
+// ============================================================================
+// 5. Creator Showcase Moderation Queue
+// ============================================================================
+
+const showcasePage = ref(1)
+const showcasePageSize = ref(20)
+const showcaseKind = ref('')
+const showcaseCreatorUid = ref<number | null>(null)
+
+const showcaseQ = useQuery({
+  queryKey: [
+    'commerce',
+    'storefront',
+    'showcase',
+    showcasePage,
+    showcasePageSize,
+    showcaseKind,
+    showcaseCreatorUid,
+  ],
+  enabled: () => canManageMall.value && activeTab.value === 'showcase',
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listAdminShowcaseProducts(
+      {
+        kind: showcaseKind.value || undefined,
+        creatorUid: showcaseCreatorUid.value ?? undefined,
+        includeInactive: true,
+        page: showcasePage.value,
+        pageSize: showcasePageSize.value,
+      },
+      signal,
+    ),
+})
+
+const showcaseKindOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('commerce.common.all') },
+  { value: 'physical_merch', label: t('commerce.storefront.showcase.kind_physical_merch') },
+  { value: 'digital_good', label: t('commerce.storefront.showcase.kind_digital_good') },
+])
+const showcaseColumns = computed<DkTableColumn<StorefrontShowcaseProduct>[]>(() => [
+  { key: 'title', label: t('commerce.storefront.showcase.colProduct'), minWidth: '220px' },
+  { key: 'creatorUid', label: t('commerce.storefront.showcase.colCreator'), width: '130px' },
+  { key: 'kind', label: t('commerce.storefront.showcase.colKind'), width: '140px' },
+  { key: 'priceCents', label: t('commerce.storefront.showcase.colPrice'), width: '130px', align: 'right' },
+  { key: 'stock', label: t('commerce.storefront.showcase.colStock'), width: '175px' },
+  { key: 'active', label: t('commerce.common.status'), width: '100px' },
+  { key: 'actions', label: t('commerce.common.actions'), width: '125px', align: 'right' },
+])
+
+const takedownShowcaseTarget = ref<StorefrontShowcaseProduct | null>(null)
+const takedownShowcaseOpen = ref(false)
+const takingDownShowcase = ref(false)
+
+async function confirmTakedownShowcase(payload: { reason: string }) {
+  const target = takedownShowcaseTarget.value
+  if (!target) return
+  takingDownShowcase.value = true
+  try {
+    await api.takedownAdminShowcaseProduct(target.productId, { reason: payload.reason })
+    toast.success(t('commerce.storefront.showcase.takedownSuccess', { title: target.title }))
+    takedownShowcaseOpen.value = false
+    takedownShowcaseTarget.value = null
+    await showcaseQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('commerce.storefront.showcase.takedownFailed'))
+  } finally {
+    takingDownShowcase.value = false
+  }
+}
+
+const tabs = computed<DkTabItem[]>(() =>
+  [
+    {
+      id: 'vip',
+      label: t('commerce.storefront.tabVip'),
+      icon: 'award',
+      badge: vipPlansQ.isSuccess.value ? vipPlans.value.length : undefined,
+    },
+    {
+      id: 'vip-cs',
+      label: t('commerce.storefront.tabVipCs'),
+      icon: 'user-check',
+    },
+    {
+      id: 'mall',
+      label: t('commerce.storefront.tabMall'),
+      icon: 'sparkles',
+      badge: mallSkusQ.isSuccess.value ? mallTotalCount.value : undefined,
+    },
+    {
+      id: 'paid-offerings',
+      label: t('commerce.storefront.tabPaidOfferings'),
+      icon: 'book-open',
+    },
+    {
+      id: 'showcase',
+      label: t('commerce.storefront.tabShowcase'),
+      icon: 'shopping-bag',
+    },
+  ].filter(tab => (tab.id === 'vip' || tab.id === 'vip-cs' ? canManageVip.value : canManageMall.value)),
+)
+
+watch(
+  tabs,
+  (list) => {
+    if (list.length && !list.some(tab => tab.id === activeTab.value)) {
+      activeTab.value = list[0]!.id as StorefrontTabId
+    }
   },
-  {
-    id: 'mall',
-    label: t('commerce.storefront.tabMall'),
-    icon: 'sparkles',
-    badge: mallSkusQ.isSuccess.value ? mallTotalCount.value : undefined,
-  },
-].filter(tab => (tab.id === 'vip' ? canManageVip.value : canManageMall.value)))
-watch(tabs, list => {
-  if (list.length && !list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]!.id as 'vip' | 'mall'
-}, { immediate: true })
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -696,8 +953,8 @@ watch(tabs, list => {
 
     <DkGrid cols="auto" min-item-width="210px" gap="md">
       <DkStatCard
-        :label="t('commerce.storefront.kpiActiveVip')"
         v-if="canManageVip"
+        :label="t('commerce.storefront.kpiActiveVip')"
         :value="vipPlansQ.isSuccess.value ? formatNumber(activeVipCount) : '—'"
         :hint="t('commerce.storefront.kpiTotalHint', { count: vipPlans.length })"
         icon="award"
@@ -706,16 +963,16 @@ watch(tabs, list => {
         :refreshing="vipPlansQ.isFetching.value && vipPlansQ.isFetched.value"
       />
       <DkStatCard
-        :label="t('commerce.storefront.kpiTotalVip')"
         v-if="canManageVip"
+        :label="t('commerce.storefront.kpiTotalVip')"
         :value="vipPlansQ.isSuccess.value ? formatNumber(vipPlans.length) : '—'"
         icon="layers"
         :loading="vipPlansQ.isPending.value && !vipPlansQ.isFetched.value"
         :refreshing="vipPlansQ.isFetching.value && vipPlansQ.isFetched.value"
       />
       <DkStatCard
-        :label="t('commerce.storefront.kpiMallSkus')"
         v-if="canManageMall"
+        :label="t('commerce.storefront.kpiMallSkus')"
         :value="activeMallQuery.isSuccess.value ? formatNumber(mallTotalCount) : '—'"
         icon="shopping-bag"
         tone="success"
@@ -723,8 +980,8 @@ watch(tabs, list => {
         :refreshing="activeMallQuery.isFetching.value && activeMallQuery.isFetched.value"
       />
       <DkStatCard
-        :label="t('commerce.storefront.kpiCoBrandSkus')"
         v-if="canManageMall"
+        :label="t('commerce.storefront.kpiCoBrandSkus')"
         :value="activeMallQuery.isSuccess.value ? formatNumber(coBrandedSkuCount) : '—'"
         :hint="t('commerce.storefront.kpiPageScopeHint')"
         icon="sparkles"
@@ -737,7 +994,7 @@ watch(tabs, list => {
       :model-value="activeTab"
       :items="tabs"
       :label="t('commerce.storefront.title')"
-      @update:model-value="v => { activeTab = v as 'vip' | 'mall' }"
+      @update:model-value="v => { activeTab = v as StorefrontTabId }"
     />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
@@ -777,23 +1034,15 @@ watch(tabs, list => {
           <template #cell-planId="{ row }">
             <DkText as="code" variant="mono">{{ row.planId }}</DkText>
           </template>
-
           <template #cell-name="{ row }">
             <DkText as="strong" variant="body-strong" truncate>{{ row.name }}</DkText>
           </template>
-
           <template #cell-billingMonths="{ row }">
-            <DkText tabular>
-              {{ t('commerce.storefront.vip.monthsValue', { months: row.billingMonths }) }}
-            </DkText>
+            <DkText tabular>{{ t('commerce.storefront.vip.monthsValue', { months: row.billingMonths }) }}</DkText>
           </template>
-
           <template #cell-priceCents="{ row }">
-            <DkText as="strong" variant="body-strong" tabular>
-              {{ formatMoneyCents(row.priceCents, row.currency) }}
-            </DkText>
+            <DkText as="strong" variant="body-strong" tabular>{{ formatMoneyCents(row.priceCents, row.currency) }}</DkText>
           </template>
-
           <template #cell-perks="{ row }">
             <DkStack direction="row" align="center" gap="xs" wrap>
               <DkBadge tone="info" size="sm" icon="coins">
@@ -804,17 +1053,14 @@ watch(tabs, list => {
               </DkBadge>
             </DkStack>
           </template>
-
           <template #cell-active="{ row }">
             <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
               {{ row.active ? t('commerce.common.active') : t('commerce.common.inactive') }}
             </DkBadge>
           </template>
-
           <template #cell-updatedAt="{ row }">
             <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
           </template>
-
           <template #cell-actions="{ row }">
             <DkStack v-if="canManageVip" direction="row" align="center" justify="end" gap="xs">
               <DkButton
@@ -834,8 +1080,112 @@ watch(tabs, list => {
         </DkDataTable>
       </template>
 
-      <!-- TAB 2: Mall Decorations SKUs -->
-      <template v-else-if="canManageMall">
+      <!-- TAB 2: VIP Customer Support Entitlements -->
+      <template v-else-if="canManageVip && activeTab === 'vip-cs'">
+        <DkGrid :cols="2" gap="lg">
+          <DkSection padding="lg" :busy="vipCsQ.isFetching.value">
+            <template #header>
+              <DkStack gap="xs">
+                <DkText as="h2" variant="section-title">{{ t('commerce.storefront.vipCs.title') }}</DkText>
+                <DkText as="p" variant="caption" tone="muted">{{ t('commerce.storefront.vipCs.subtitle') }}</DkText>
+              </DkStack>
+            </template>
+
+            <AdminUserPicker
+              v-model="vipCsUid"
+              :selected-user="vipCsUser"
+              :label="t('commerce.storefront.vipCs.selectUserLabel')"
+              :placeholder="t('commerce.storefront.vipCs.selectUserPlaceholder')"
+              @select="u => { vipCsUser = u }"
+            />
+
+            <DkStack v-if="vipCsQ.data.value" gap="sm">
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.common.status') }}</DkText>
+                <DkBadge :tone="vipCsQ.data.value.isEffectiveVip ? 'success' : 'neutral'" size="sm">
+                  {{
+                    vipCsQ.data.value.isEffectiveVip
+                      ? t('commerce.storefront.vipCs.statusEffective')
+                      : t('commerce.storefront.vipCs.statusInactive')
+                  }}
+                </DkBadge>
+              </DkTonalRow>
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.storefront.vipCs.currentPlan') }}</DkText>
+                <DkText as="strong" variant="body-strong">
+                  {{ vipCsQ.data.value.subscription?.planName || t('commerce.storefront.vipCs.noSubscription') }}
+                </DkText>
+              </DkTonalRow>
+              <DkTonalRow v-if="vipCsQ.data.value.subscription">
+                <DkText variant="caption" tone="muted">{{ t('commerce.storefront.vipCs.periodWindow') }}</DkText>
+                <DkText tabular>
+                  {{ formatDateTime(vipCsQ.data.value.subscription.currentPeriodStart) }} →
+                  {{ formatDateTime(vipCsQ.data.value.subscription.currentPeriodEnd) }}
+                </DkText>
+              </DkTonalRow>
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.storefront.vipCs.playbackPolicy') }}</DkText>
+                <DkBadge tone="info" size="sm">
+                  {{ vipCsQ.data.value.playbackPolicy.maxHeight }}p · {{ vipCsQ.data.value.playbackPolicy.maxFps }}fps{{ vipCsQ.data.value.playbackPolicy.allowHdr ? ' · HDR' : '' }}
+                </DkBadge>
+              </DkTonalRow>
+              <DkTonalRow>
+                <DkText variant="caption" tone="muted">{{ t('commerce.storefront.vipCs.couponsCount') }}</DkText>
+                <DkText tabular>{{ formatNumber(vipCsQ.data.value.coupons.length) }}</DkText>
+              </DkTonalRow>
+            </DkStack>
+
+            <DkEmptyState
+              v-else
+              icon="user-check"
+              :title="t('commerce.storefront.vipCs.emptyPickTitle')"
+              :description="t('commerce.storefront.vipCs.emptyPickDesc')"
+            />
+          </DkSection>
+
+          <DkSection padding="lg" :busy="vipCsSubmitting">
+            <template #header>
+              <DkText as="h2" variant="section-title">{{ t('commerce.storefront.vipCs.actionTitle') }}</DkText>
+            </template>
+
+            <DkStack gap="md">
+              <DkSelect
+                v-model="vipCsForm.action"
+                :label="t('commerce.storefront.vipCs.actionLabel')"
+                :options="vipCsActionOptions"
+              />
+              <template v-if="vipCsForm.action !== 'revoke'">
+                <DkSelect
+                  v-model="vipCsForm.planId"
+                  :label="t('commerce.storefront.vipCs.planOptional')"
+                  :options="vipCsPlanOptions"
+                />
+                <DkField
+                  v-model="vipCsForm.days"
+                  type="number"
+                  :label="t('commerce.storefront.vipCs.daysLabel')"
+                  placeholder="30"
+                  :required="true"
+                />
+              </template>
+            </DkStack>
+
+            <template #footer>
+              <DkButton
+                :variant="vipCsForm.action === 'revoke' ? 'danger' : 'filled'"
+                icon="shield-alert"
+                :disabled="!vipCsCanSubmit"
+                @click="vipCsDialogOpen = true"
+              >
+                {{ t('commerce.storefront.vipCs.applyAction') }}
+              </DkButton>
+            </template>
+          </DkSection>
+        </DkGrid>
+      </template>
+
+      <!-- TAB 3: Mall Decorations SKUs -->
+      <template v-else-if="canManageMall && activeTab === 'mall'">
         <DkDataTable
           :rows="filteredMallItems"
           :columns="mallColumns"
@@ -875,22 +1225,20 @@ watch(tabs, list => {
           <template #cell-skuId="{ row }">
             <DkText as="code" variant="mono">{{ row.skuId }}</DkText>
           </template>
-
           <template #cell-title="{ row }">
-            <DkCellMeta :primary="row.title" :secondary="row.description" />
+            <DkStack direction="row" align="center" gap="sm">
+              <DkMediaThumb v-if="row.coverKey" :src="row.coverKey" :alt="row.title" :width="40" :height="40" />
+              <DkCellMeta :primary="row.title" :secondary="row.description" />
+            </DkStack>
           </template>
-
           <template #cell-bundleType="{ row }">
             <DkBadge tone="primary" size="sm">
               {{ t(`commerce.storefront.mall.bundle_${row.bundleType}`) }}
             </DkBadge>
           </template>
-
           <template #cell-items="{ row }">
             <DkStack gap="xs">
-              <DkText tabular>
-                {{ t('commerce.storefront.mall.itemsCount', { count: row.decorationItemIds.length }) }}
-              </DkText>
+              <DkText tabular>{{ t('commerce.storefront.mall.itemsCount', { count: row.decorationItemIds.length }) }}</DkText>
               <DkText variant="caption" tone="muted">
                 {{
                   row.grantDurationDays > 0
@@ -900,45 +1248,32 @@ watch(tabs, list => {
               </DkText>
             </DkStack>
           </template>
-
           <template #cell-pricing="{ row }">
             <DkStack align="end" gap="xs">
-              <DkText as="strong" variant="body-strong" tabular>
-                {{ formatMoneyCents(row.priceCents, row.currency) }}
-              </DkText>
+              <DkText as="strong" variant="body-strong" tabular>{{ formatMoneyCents(row.priceCents, row.currency) }}</DkText>
               <DkText v-if="row.vipPriceCents > 0" variant="caption" tone="muted" tabular>
                 VIP {{ formatMoneyCents(row.vipPriceCents, row.currency) }}
               </DkText>
             </DkStack>
           </template>
-
           <template #cell-stock="{ row }">
             <DkStack direction="row" align="center" gap="xs" wrap>
               <DkText v-if="row.stockLimit === 0" variant="caption" tone="muted">
                 {{ t('commerce.storefront.mall.unlimitedStock', { sold: formatNumber(row.stockSold) }) }}
               </DkText>
-              <DkText v-else tabular>
-                {{ formatNumber(row.stockSold) }} / {{ formatNumber(row.stockLimit) }}
-              </DkText>
-              <DkBadge v-if="row.soldOut" tone="danger" size="sm">
-                {{ t('commerce.storefront.mall.soldOut') }}
-              </DkBadge>
+              <DkText v-else tabular>{{ formatNumber(row.stockSold) }} / {{ formatNumber(row.stockLimit) }}</DkText>
+              <DkBadge v-if="row.soldOut" tone="danger" size="sm">{{ t('commerce.storefront.mall.soldOut') }}</DkBadge>
             </DkStack>
           </template>
-
           <template #cell-coBrand="{ row }">
-            <DkBadge v-if="row.coBrandSplitBps > 0" tone="info" size="sm">
-              {{ formatBpsPercent(row.coBrandSplitBps) }}
-            </DkBadge>
+            <DkBadge v-if="row.coBrandSplitBps > 0" tone="info" size="sm">{{ formatBpsPercent(row.coBrandSplitBps) }}</DkBadge>
             <DkText v-else variant="caption" tone="muted">—</DkText>
           </template>
-
           <template #cell-active="{ row }">
             <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
               {{ row.active ? t('commerce.common.active') : t('commerce.common.inactive') }}
             </DkBadge>
           </template>
-
           <template #cell-actions="{ row }">
             <DkStack v-if="canManageMall" direction="row" align="center" justify="end" gap="xs">
               <DkButton
@@ -954,6 +1289,195 @@ watch(tabs, list => {
               </DkButton>
               <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteMall(row)" />
             </DkStack>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- TAB 4: Creator Paid Offerings Moderation -->
+      <template v-else-if="canManageMall && activeTab === 'paid-offerings'">
+        <DkDataTable
+          :rows="offeringsQ.data.value?.items ?? []"
+          :columns="offeringColumns"
+          row-key="offeringId"
+          :loading="offeringsQ.isFetching.value"
+          :stale="offeringsQ.isPlaceholderData.value"
+          :failed="offeringsQ.isError.value"
+          @retry="offeringsQ.refetch()"
+          :page="offeringsPage"
+          :page-size="offeringsPageSize"
+          :page-meta="
+            offeringsQ.data.value
+              ? {
+                page: offeringsQ.data.value.page,
+                pageSize: offeringsQ.data.value.pageSize,
+                total: offeringsQ.data.value.total,
+                hasMore: offeringsQ.data.value.hasMore,
+              }
+              : null
+          "
+          :empty-title="t('commerce.storefront.offerings.emptyTitle')"
+          :empty-description="t('commerce.storefront.offerings.emptyDesc')"
+          @update:page="p => { offeringsPage = p }"
+          @update:page-size="s => { offeringsPageSize = s; offeringsPage = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="Boolean(offeringsKind || offeringsStatus || offeringsCreatorUid)"
+              :loading="offeringsQ.isFetching.value"
+              :reset-label="t('commerce.common.reset')"
+              :refresh-label="t('commerce.common.refresh')"
+              @reset="() => { offeringsKind = ''; offeringsStatus = ''; offeringsCreatorUid = null; offeringsPage = 1 }"
+              @refresh="offeringsQ.refetch()"
+            >
+              <DkSelect
+                v-model="offeringsKind"
+                :label="t('commerce.storefront.offerings.filterKind')"
+                :options="offeringKindOptions"
+              />
+              <DkSelect
+                v-model="offeringsStatus"
+                :label="t('commerce.storefront.offerings.filterStatus')"
+                :options="offeringStatusOptions"
+              />
+              <AdminUserPicker
+                v-model="offeringsCreatorUid"
+                :label="t('commerce.storefront.offerings.filterCreator')"
+                :placeholder="t('commerce.storefront.vipCs.selectUserPlaceholder')"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-title="{ row }">
+            <DkStack direction="row" align="center" gap="sm">
+              <DkMediaThumb v-if="row.coverKey" :src="row.coverKey" :alt="row.title" :width="44" :height="32" />
+              <DkCellMeta :primary="row.title" :secondary="row.offeringId" />
+            </DkStack>
+          </template>
+          <template #cell-creatorUid="{ row }">
+            <DkButton variant="text" size="sm" class="dk-tabular" @click.stop="jumpToUser(row.creatorUid)">
+              uid:{{ row.creatorUid }}
+            </DkButton>
+          </template>
+          <template #cell-kind="{ row }">
+            <DkBadge tone="info" size="sm">{{ t(`commerce.storefront.offerings.kind_${row.kind}`) }}</DkBadge>
+          </template>
+          <template #cell-price="{ row }">
+            <DkText as="strong" variant="body-strong" tabular>
+              {{ formatMoneyCents(row.priceCents, row.currency) }}
+            </DkText>
+          </template>
+          <template #cell-purchaseCount="{ row }">
+            <DkText tabular>{{ formatNumber(row.purchaseCount) }}</DkText>
+          </template>
+          <template #cell-status="{ row }">
+            <DkBadge :tone="row.status === 'published' ? 'success' : row.status === 'archived' ? 'danger' : 'neutral'" size="sm">
+              {{ t(`commerce.storefront.offerings.status_${row.status}`) }}
+            </DkBadge>
+          </template>
+          <template #cell-actions="{ row }">
+            <DkButton
+              v-if="row.status !== 'archived'"
+              variant="danger"
+              size="sm"
+              @click.stop="() => { takedownOfferingTarget = row; takedownOfferingOpen = true }"
+            >
+              {{ t('commerce.common.takedown') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- TAB 5: Creator Showcase Products Moderation -->
+      <template v-else-if="canManageMall">
+        <DkDataTable
+          :rows="showcaseQ.data.value?.items ?? []"
+          :columns="showcaseColumns"
+          row-key="productId"
+          :loading="showcaseQ.isFetching.value"
+          :stale="showcaseQ.isPlaceholderData.value"
+          :failed="showcaseQ.isError.value"
+          @retry="showcaseQ.refetch()"
+          :page="showcasePage"
+          :page-size="showcasePageSize"
+          :page-meta="
+            showcaseQ.data.value
+              ? {
+                page: showcaseQ.data.value.page,
+                pageSize: showcaseQ.data.value.pageSize,
+                total: showcaseQ.data.value.total,
+                hasMore: showcaseQ.data.value.hasMore,
+              }
+              : null
+          "
+          :empty-title="t('commerce.storefront.showcase.emptyTitle')"
+          :empty-description="t('commerce.storefront.showcase.emptyDesc')"
+          @update:page="p => { showcasePage = p }"
+          @update:page-size="s => { showcasePageSize = s; showcasePage = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="Boolean(showcaseKind || showcaseCreatorUid)"
+              :loading="showcaseQ.isFetching.value"
+              :reset-label="t('commerce.common.reset')"
+              :refresh-label="t('commerce.common.refresh')"
+              @reset="() => { showcaseKind = ''; showcaseCreatorUid = null; showcasePage = 1 }"
+              @refresh="showcaseQ.refetch()"
+            >
+              <DkSelect
+                v-model="showcaseKind"
+                :label="t('commerce.storefront.showcase.filterKind')"
+                :options="showcaseKindOptions"
+              />
+              <AdminUserPicker
+                v-model="showcaseCreatorUid"
+                :label="t('commerce.storefront.showcase.filterCreator')"
+                :placeholder="t('commerce.storefront.vipCs.selectUserPlaceholder')"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-title="{ row }">
+            <DkStack direction="row" align="center" gap="sm">
+              <DkMediaThumb v-if="row.imageKeys?.[0]" :src="row.imageKeys[0]" :alt="row.title" :width="40" :height="40" />
+              <DkCellMeta :primary="row.title" :secondary="row.productId" />
+            </DkStack>
+          </template>
+          <template #cell-creatorUid="{ row }">
+            <DkButton variant="text" size="sm" class="dk-tabular" @click.stop="jumpToUser(row.creatorUid)">
+              uid:{{ row.creatorUid }}
+            </DkButton>
+          </template>
+          <template #cell-kind="{ row }">
+            <DkBadge tone="primary" size="sm">{{ t(`commerce.storefront.showcase.kind_${row.kind}`) }}</DkBadge>
+          </template>
+          <template #cell-priceCents="{ row }">
+            <DkText as="strong" variant="body-strong" tabular>{{ formatMoneyCents(row.priceCents, row.currency) }}</DkText>
+          </template>
+          <template #cell-stock="{ row }">
+            <DkText variant="caption" tone="muted" tabular>
+              {{
+                t('commerce.storefront.showcase.stockSummary', {
+                  avail: formatNumber(row.availableStock),
+                  sold: formatNumber(row.soldStock),
+                  total: formatNumber(row.totalStock),
+                })
+              }}
+            </DkText>
+          </template>
+          <template #cell-active="{ row }">
+            <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
+              {{ row.active ? t('commerce.common.active') : t('commerce.common.inactive') }}
+            </DkBadge>
+          </template>
+          <template #cell-actions="{ row }">
+            <DkButton
+              v-if="row.active"
+              variant="danger"
+              size="sm"
+              @click.stop="() => { takedownShowcaseTarget = row; takedownShowcaseOpen = true }"
+            >
+              {{ t('commerce.common.takedown') }}
+            </DkButton>
           </template>
         </DkDataTable>
       </template>
@@ -1022,15 +1546,8 @@ watch(tabs, list => {
       </DkStack>
 
       <template #footer>
-        <DkButton variant="text" @click="vipDialogOpen = false">
-          {{ t('commerce.common.cancel') }}
-        </DkButton>
-        <DkButton
-          variant="filled"
-          :disabled="!vipFormValid"
-          :loading="vipSaving"
-          @click="submitVipForm"
-        >
+        <DkButton variant="text" @click="vipDialogOpen = false">{{ t('commerce.common.cancel') }}</DkButton>
+        <DkButton variant="filled" :disabled="!vipFormValid" :loading="vipSaving" @click="submitVipForm">
           {{ t('commerce.common.save') }}
         </DkButton>
       </template>
@@ -1053,7 +1570,27 @@ watch(tabs, list => {
       @confirm="confirmDeleteVip"
     />
 
-    <!-- Mall SKU Create / Edit Dialog -->
+    <!-- VIP CS Grant/Extend/Revoke High-Sec Danger Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="vipCsDialogOpen"
+      :title="t('commerce.storefront.vipCs.confirmTitle')"
+      :impact-summary="
+        t('commerce.storefront.vipCs.confirmImpact', {
+          uid: String(vipCsUid ?? 0),
+          action: t(`commerce.storefront.vipCs.action_${vipCsForm.action}`),
+          days: vipCsForm.action === 'revoke' ? '0' : vipCsForm.days,
+        })
+      "
+      :require-reason="true"
+      :reason-label="t('commerce.common.auditReason')"
+      :reason-placeholder="t('commerce.storefront.vipCs.reasonPlaceholder')"
+      :confirm-label="t('commerce.storefront.vipCs.applyAction')"
+      :cancel-label="t('commerce.common.cancel')"
+      :loading="vipCsSubmitting"
+      @confirm="confirmVipCsMutation"
+    />
+
+    <!-- Mall SKU Create / Edit Dialog (with AdminAssetUploader + AdminUserPicker) -->
     <DkDialog
       v-model:open="mallDialogOpen"
       :title="
@@ -1088,10 +1625,10 @@ watch(tabs, list => {
           :rows="2"
           :label="t('commerce.common.description')"
         />
-        <DkField
+        <AdminAssetUploader
           v-model="mallForm.coverKey"
+          purpose="commerce-cover"
           :label="t('commerce.storefront.mall.fieldCoverKey')"
-          placeholder="commerce/mall/sakura-set.webp"
         />
         <DkField
           v-model="mallForm.decorationItemIdsText"
@@ -1151,11 +1688,28 @@ watch(tabs, list => {
         </DkGrid>
 
         <DkGrid :cols="2" gap="md">
-          <DkField
-            v-model="mallForm.coBrandCreatorAccountId"
-            :label="t('commerce.storefront.mall.fieldCoBrandCreator')"
-            :placeholder="t('commerce.storefront.mall.coBrandCreatorPlaceholder')"
-          />
+          <DkStack gap="xs">
+            <AdminUserPicker
+              v-model="coBrandPickerUid"
+              :selected-user="coBrandPickedUser"
+              :label="t('commerce.storefront.mall.coBrandPickerLabel')"
+              :placeholder="t('commerce.storefront.mall.coBrandPickerPlaceholder')"
+              @select="onCoBrandUserSelected"
+            />
+            <DkStack v-if="mallForm.coBrandCreatorAccountId" direction="row" align="center" gap="xs">
+              <DkText variant="caption" tone="muted">
+                {{ t('commerce.storefront.mall.boundCreator') }}:
+              </DkText>
+              <DkText as="code" variant="mono">{{ mallForm.coBrandCreatorAccountId }}</DkText>
+              <DkButton
+                variant="text"
+                size="sm"
+                @click="() => { mallForm.coBrandCreatorAccountId = ''; coBrandPickerUid = null; coBrandPickedUser = null }"
+              >
+                {{ t('commerce.common.clear') }}
+              </DkButton>
+            </DkStack>
+          </DkStack>
           <DkField
             v-model="mallForm.coBrandSplitBps"
             type="number"
@@ -1168,15 +1722,8 @@ watch(tabs, list => {
       </DkStack>
 
       <template #footer>
-        <DkButton variant="text" @click="mallDialogOpen = false">
-          {{ t('commerce.common.cancel') }}
-        </DkButton>
-        <DkButton
-          variant="filled"
-          :disabled="!mallFormValid"
-          :loading="mallSaving"
-          @click="submitMallForm"
-        >
+        <DkButton variant="text" @click="mallDialogOpen = false">{{ t('commerce.common.cancel') }}</DkButton>
+        <DkButton variant="filled" :disabled="!mallFormValid" :loading="mallSaving" @click="submitMallForm">
           {{ t('commerce.common.save') }}
         </DkButton>
       </template>
@@ -1197,6 +1744,42 @@ watch(tabs, list => {
       :cancel-label="t('commerce.common.cancel')"
       :loading="deletingMall"
       @confirm="confirmDeleteMall"
+    />
+
+    <!-- Takedown Paid Offering Danger Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="takedownOfferingOpen"
+      :title="t('commerce.storefront.offerings.takedownTitle')"
+      :impact-summary="
+        t('commerce.storefront.offerings.takedownImpact', {
+          title: takedownOfferingTarget?.title ?? '',
+        })
+      "
+      :require-reason="true"
+      :reason-label="t('commerce.common.auditReason')"
+      :reason-placeholder="t('commerce.storefront.offerings.takedownReasonPlaceholder')"
+      :confirm-label="t('commerce.common.takedown')"
+      :cancel-label="t('commerce.common.cancel')"
+      :loading="takingDownOffering"
+      @confirm="confirmTakedownOffering"
+    />
+
+    <!-- Takedown Showcase Product Danger Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="takedownShowcaseOpen"
+      :title="t('commerce.storefront.showcase.takedownTitle')"
+      :impact-summary="
+        t('commerce.storefront.showcase.takedownImpact', {
+          title: takedownShowcaseTarget?.title ?? '',
+        })
+      "
+      :require-reason="true"
+      :reason-label="t('commerce.common.auditReason')"
+      :reason-placeholder="t('commerce.storefront.showcase.takedownReasonPlaceholder')"
+      :confirm-label="t('commerce.common.takedown')"
+      :cancel-label="t('commerce.common.cancel')"
+      :loading="takingDownShowcase"
+      @confirm="confirmTakedownShowcase"
     />
   </DkWorkPage>
 </template>

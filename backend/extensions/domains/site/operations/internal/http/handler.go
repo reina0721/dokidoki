@@ -15,8 +15,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/eventbus"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
@@ -72,6 +74,8 @@ type Handlers struct {
 	Objects         objectstore.Store
 	SearchIndex     search.IndexClient
 	Jobs            jobs.Enqueuer
+	EventBusAdmin   eventbus.OutboxAdmin
+	Maintenance     maintenance.Service
 	Realtime        realtime.Broker
 	Guard           Guard
 	Responder       transport.Responder
@@ -169,6 +173,19 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/admin/status/incidents/{incidentId}/updates", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminAddIncidentUpdate)},
 		{Method: http.MethodPatch, Path: "/api/v1/admin/status/incidents/{incidentId}", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminUpdateIncident)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/status/sample", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminTriggerHealthSample)},
+
+		// 5. System SRE Workbench (Jobs, Schedules, Outbox, Maintenance, HotCache)
+		{Method: http.MethodGet, Path: "/api/v1/admin/system/jobs", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminListSystemJobs)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/system/jobs/{jobId}/retry", Permission: permOperationsManage, Handle: h.Guard.RequireBearerOnly(permOperationsManage, h.adminRetrySystemJob)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/system/jobs/{jobId}/cancel", Permission: permOperationsManage, Handle: h.Guard.RequireBearerOnly(permOperationsManage, h.adminCancelSystemJob)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/system/job-schedules", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminListSystemJobSchedules)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/system/job-schedules/{scheduleId}/trigger", Permission: permOperationsManage, Handle: h.Guard.RequireBearerOnly(permOperationsManage, h.adminTriggerSystemJobSchedule)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/system/outbox", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminListSystemOutbox)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/system/outbox/replay", Permission: permOperationsManage, Handle: h.Guard.RequireBearerOnly(permOperationsManage, h.adminReplaySystemOutbox)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/system/maintenance", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminGetSystemMaintenance)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/system/maintenance", Permission: permOperationsManage, Handle: h.Guard.RequireBearerOnly(permOperationsManage, h.adminRunSystemMaintenance)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/system/hotcache", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminGetSystemHotCache)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/system/hotcache", Permission: permOperationsManage, Handle: h.Guard.RequireBearerOnly(permOperationsManage, h.adminFlushSystemHotCache)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "operations"

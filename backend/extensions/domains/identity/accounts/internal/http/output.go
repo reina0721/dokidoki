@@ -15,6 +15,7 @@ type Guard interface {
 	Optional(func(stdhttp.ResponseWriter, *stdhttp.Request, *access.Principal)) stdhttp.HandlerFunc
 	RequireSession(func(stdhttp.ResponseWriter, *stdhttp.Request, access.Principal)) stdhttp.HandlerFunc
 	RequirePermission(string, func(stdhttp.ResponseWriter, *stdhttp.Request, access.Principal)) stdhttp.HandlerFunc
+	RequireBearerOnly(string, func(stdhttp.ResponseWriter, *stdhttp.Request, access.Principal)) stdhttp.HandlerFunc
 }
 
 type CookiePolicy interface {
@@ -151,6 +152,48 @@ type PasswordUpdatedData struct {
 
 type PasswordResetData struct {
 	Reset bool `json:"reset"`
+}
+
+type AdminCreatedUserData struct {
+	AccountID string   `json:"accountId"`
+	UID       int64    `json:"uid"`
+	Email     string   `json:"email"`
+	Username  string   `json:"username"`
+	Nickname  string   `json:"nickname,omitempty"`
+	Roles     []string `json:"roles"`
+	CreatedAt string   `json:"createdAt"`
+}
+
+type AccountAccessStatusData struct {
+	AccountID               string   `json:"accountId"`
+	UID                     int64    `json:"uid"`
+	Email                   string   `json:"email,omitempty"`
+	Roles                   []string `json:"roles"`
+	RestrictionState        string   `json:"restrictionState"`
+	MutedUntil              *string  `json:"mutedUntil,omitempty"`
+	BannedUntil             *string  `json:"bannedUntil,omitempty"`
+	RestrictionReason       string   `json:"restrictionReason,omitempty"`
+	RestrictedAt            *string  `json:"restrictedAt,omitempty"`
+	LifecycleState          string   `json:"lifecycleState"`
+	DeactivationRequestedAt *string  `json:"deactivationRequestedAt,omitempty"`
+	ScheduledDeletionAt     *string  `json:"scheduledDeletionAt,omitempty"`
+	MemorializedAt          *string  `json:"memorializedAt,omitempty"`
+	MemorialReason          string   `json:"memorialReason,omitempty"`
+	MemorialCommentPolicy   string   `json:"memorialCommentPolicy,omitempty"`
+}
+
+type AdminPasswordResetData struct {
+	AccountID       string `json:"accountId"`
+	UID             int64  `json:"uid"`
+	Reset           bool   `json:"reset"`
+	SessionsRevoked bool   `json:"sessionsRevoked"`
+}
+
+type AdminCancelDeactivationData struct {
+	AccountID      string `json:"accountId"`
+	UID            int64  `json:"uid"`
+	LifecycleState string `json:"lifecycleState"`
+	Cancelled      bool   `json:"cancelled"`
 }
 
 func formatRFC3339Millis(ms int64) string {

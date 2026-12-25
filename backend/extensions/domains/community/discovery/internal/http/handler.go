@@ -183,10 +183,12 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPatch, Path: "/api/v1/admin/partitions/{slug}", Permission: permPartitionsWrite, Handle: h.Guard.RequirePermission(permPartitionsWrite, h.adminUpdatePartition)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/partitions/{slug}", Permission: permPartitionsWrite, Handle: h.Guard.RequirePermission(permPartitionsWrite, h.adminDeletePartition)},
 
-		// 2. Personalized For-You Feed, Signals & Admin Catalog Upsert
+		// 2. Personalized For-You Feed, Signals & Admin Catalog Curation
 		{Method: http.MethodGet, Path: "/api/v1/discovery/for-you", Handle: h.Guard.Optional(h.forYouFeed)},
 		{Method: http.MethodPost, Path: "/api/v1/discovery/signals", Handle: h.Guard.RequireSession(h.recordSignal)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/discovery/items", Permission: permDiscoveryCurate, Handle: h.Guard.RequirePermission(permDiscoveryCurate, h.adminListItems)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/discovery/items/upsert", Permission: permDiscoveryCurate, Handle: h.Guard.RequirePermission(permDiscoveryCurate, h.adminUpsertItem)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/discovery/items/{kind}/{targetId}", Permission: permDiscoveryCurate, Handle: h.Guard.RequirePermission(permDiscoveryCurate, h.adminDeleteItem)},
 
 		// 3. Similar / Related Content Recall
 		{Method: http.MethodGet, Path: "/api/v1/discovery/related/{kind}/{ref}", Handle: h.Guard.Optional(h.relatedItems)},

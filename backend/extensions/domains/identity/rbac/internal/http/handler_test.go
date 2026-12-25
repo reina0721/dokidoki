@@ -122,11 +122,11 @@ func TestRBACModernHTTPContractsAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 10 {
-		t.Fatalf("expected 10 modern RBAC routes, got %d", len(routes))
+	if len(routes) != 12 {
+		t.Fatalf("expected 12 modern RBAC routes, got %d", len(routes))
 	}
-	if len(guard.bearerPerms) != 6 {
-		t.Fatalf("expected all 6 RBAC mutation routes guarded by RequireBearerOnly, got %d (%v)", len(guard.bearerPerms), guard.bearerPerms)
+	if len(guard.bearerPerms) != 7 {
+		t.Fatalf("expected all 7 RBAC mutation routes guarded by RequireBearerOnly, got %d (%v)", len(guard.bearerPerms), guard.bearerPerms)
 	}
 
 	// Non-Bearer (cookie-only) requests on RBAC mutation endpoints must be rejected with 401!

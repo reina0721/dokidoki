@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from 'vitest'
 import DkAvatar from '../components/DkAvatar.vue'
 import DkBreadcrumbs from '../components/DkBreadcrumbs.vue'
 import DkButton from '../components/DkButton.vue'
+import DkConfirmDangerDialog from '../components/DkConfirmDangerDialog.vue'
 import DkDataTable from '../components/DkDataTable.vue'
+import DkDialog from '../components/DkDialog.vue'
+import DkDrawer from '../components/DkDrawer.vue'
 import DkLocaleProvider from '../components/DkLocaleProvider.vue'
 import DkMeter from '../components/DkMeter.vue'
 import DkOptionCard from '../components/DkOptionCard.vue'
@@ -57,6 +60,22 @@ describe('7-Layer Design System typography, layout, motion, and async feedback p
 
     await wrapper.setProps({ stageKey: 'unlisted' })
     expect(wrapper.find('.dk-stage').attributes('data-dk-stage-dir')).toBe('neutral')
+
+    // pageTransitionStyle === 'none' disables CSS transition so mode="out-in" never stalls on 0ms transitionend
+    const instantWrapper = mount(DkLocaleProvider, {
+      props: { locale: 'en', pageTransitionStyle: 'none' },
+      slots: {
+        default: () =>
+          h(
+            DkStageTransition,
+            { stageKey: 'overview', order },
+            { default: () => h('p', 'Instant body') },
+          ),
+      },
+    })
+    const stageComp = instantWrapper.findComponent(DkStageTransition)
+    expect(stageComp.find('.dk-stage').exists()).toBe(true)
+    expect(stageComp.text()).toContain('Instant body')
   })
 
   it('suppresses route progress bar flashes for sub-threshold navigations and sweeps on slow routes', async () => {
@@ -289,5 +308,61 @@ describe('7-Layer Design System typography, layout, motion, and async feedback p
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('maintains zero lingering document scroll or pointer locks across 4-layer nested overlays in both default and reduced-motion modes', async () => {
+    for (const reduced of ['false', 'true'] as const) {
+      document.documentElement.dataset.reducedMotion = reduced
+      document.body.style.overflow = ''
+      document.body.style.pointerEvents = ''
+      document.documentElement.style.overflow = ''
+
+      const drawer = mount(DkDrawer, {
+        attachTo: document.body,
+        props: { open: true, title: 'Layer 1 Drawer' },
+        slots: { default: '<p>Drawer body</p>' },
+      })
+      const dialog = mount(DkDialog, {
+        attachTo: document.body,
+        props: { open: true, title: 'Layer 2 Dialog' },
+        slots: { default: '<p>Dialog body</p>' },
+      })
+      const danger = mount(DkConfirmDangerDialog, {
+        attachTo: document.body,
+        props: {
+          open: true,
+          title: 'Layer 3 Danger',
+          impactSummary: 'Irreversible action',
+          confirmKeyword: 'CONFIRM',
+        },
+      })
+      const highSec = mount(DkDialog, {
+        attachTo: document.body,
+        props: { open: true, title: 'Layer 4 High-Sec', tier: 'security' },
+        slots: { default: '<p>Step-up auth</p>' },
+      })
+
+      await drawer.vm.$nextTick()
+      await highSec.vm.$nextTick()
+      expect(document.body.style.overflow).toBe('hidden')
+
+      // Unwind out-of-order: Layer 4 -> Layer 2 -> Layer 3 -> Layer 1
+      await highSec.setProps({ open: false })
+      await dialog.setProps({ open: false })
+      await danger.setProps({ open: false })
+      await drawer.setProps({ open: false })
+      await drawer.vm.$nextTick()
+      await drawer.vm.$nextTick()
+
+      expect(document.body.style.overflow).toBe('')
+      expect(document.body.style.pointerEvents).not.toBe('none')
+      expect(document.documentElement.style.overflow).toBe('')
+
+      highSec.unmount()
+      danger.unmount()
+      dialog.unmount()
+      drawer.unmount()
+    }
+    delete document.documentElement.dataset.reducedMotion
   })
 })

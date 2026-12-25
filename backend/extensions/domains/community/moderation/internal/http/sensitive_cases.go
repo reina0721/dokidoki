@@ -224,6 +224,7 @@ func (h Handlers) adminListCases(w http.ResponseWriter, r *http.Request, _ acces
 		Status:      q.Get("status"),
 		TargetType:  q.Get("targetType"),
 		MinPriority: minPriority,
+		Query:       strings.TrimSpace(q.Get("q")),
 		Sort:        q.Get("sort"),
 		Page:        page,
 		PageSize:    pageSize,

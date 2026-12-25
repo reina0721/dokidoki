@@ -56,9 +56,11 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/risk/captcha/verify", Handle: h.Guard.Optional(h.verifyCaptchaToken)},
 		{Method: http.MethodPost, Path: "/api/v1/risk/events", Handle: h.Guard.Optional(h.ingestRiskEvents)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/risk/incidents", Permission: "admin.risk.read", Handle: h.Guard.RequirePermission("admin.risk.read", h.adminListIncidents)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/risk/summary", Permission: "admin.risk.read", Handle: h.Guard.RequirePermission("admin.risk.read", h.adminGetRiskSummary)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/risk/incidents/{incidentId}/rollback", Permission: "admin.risk.manage", Handle: h.Guard.RequirePermission("admin.risk.manage", h.adminRollbackIncident)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/risk/incidents/{incidentId}/dismiss", Permission: "admin.risk.manage", Handle: h.Guard.RequirePermission("admin.risk.manage", h.adminDismissIncident)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/risk/quarantined", Permission: "admin.risk.manage", Handle: h.Guard.RequirePermission("admin.risk.manage", h.adminListQuarantined)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/risk/quarantined", Permission: "admin.risk.manage", Handle: h.Guard.RequirePermission("admin.risk.manage", h.adminCreateQuarantined)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/risk/quarantined/{actorKey}", Permission: "admin.risk.manage", Handle: h.Guard.RequirePermission("admin.risk.manage", h.adminReleaseQuarantined)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
@@ -497,6 +499,164 @@ func (h Handlers) adminListQuarantined(w http.ResponseWriter, r *http.Request, _
 			HasMore:  int64(pg.Page*pg.PageSize) < total,
 		},
 	})
+}
+
+type riskSummaryStore interface {
+	SummarizeIncidents(ctx context.Context, nowMillis int64) (api.IncidentSummary, error)
+}
+
+func (h Handlers) adminGetRiskSummary(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "riskcontrol.service_unavailable")
+		return
+	}
+	now := h.nowMillis()
+	if ss, ok := h.Store.(riskSummaryStore); ok {
+		sum, err := ss.SummarizeIncidents(r.Context(), now)
+		if err != nil {
+			h.writeDomainErr(w, r, err)
+			return
+		}
+		h.Responder.OK(w, r, IncidentSummaryDTO{
+			TotalIncidents:             sum.TotalIncidents,
+			DetectedCount:              sum.DetectedCount,
+			RolledBackCount:            sum.RolledBackCount,
+			DismissedCount:             sum.DismissedCount,
+			TotalEstimatedFakeDelta:    sum.TotalEstimatedFakeDelta,
+			DetectedEstimatedFakeDelta: sum.DetectedEstimatedFakeDelta,
+			TotalRolledBackDelta:       sum.TotalRolledBackDelta,
+			ActiveQuarantinedCount:     sum.ActiveQuarantinedCount,
+		})
+		return
+	}
+	rows, total, err := h.Store.ListIncidents(r.Context(), api.IncidentFilter{Page: 1, PageSize: 100})
+	if err != nil {
+		h.writeDomainErr(w, r, err)
+		return
+	}
+	var dto IncidentSummaryDTO
+	dto.TotalIncidents = total
+	for _, row := range rows {
+		dto.TotalEstimatedFakeDelta += row.EstimatedFakeDelta
+		dto.TotalRolledBackDelta += row.RollbackDelta
+		switch row.Status {
+		case api.IncidentStatusDetected:
+			dto.DetectedCount++
+			dto.DetectedEstimatedFakeDelta += row.EstimatedFakeDelta
+		case api.IncidentStatusRolledBack:
+			dto.RolledBackCount++
+		case api.IncidentStatusDismissed:
+			dto.DismissedCount++
+		}
+	}
+	_, qTotal, _ := h.Store.ListQuarantinedActors(r.Context(), api.QuarantinedFilter{Page: 1, PageSize: 1})
+	dto.ActiveQuarantinedCount = qTotal
+	h.Responder.OK(w, r, dto)
+}
+
+func (h Handlers) adminCreateQuarantined(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "riskcontrol.service_unavailable")
+		return
+	}
+	var in CreateQuarantinedActorRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	kind, ok := api.NormalizeActorKind(in.ActorKind)
+	if !ok {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "riskcontrol.invalid_input")
+		return
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" || len(reason) > maxReasonLen || in.DurationSeconds < 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "riskcontrol.invalid_input")
+		return
+	}
+	accountID := strings.TrimSpace(in.AccountID)
+	remotePeer := strings.TrimSpace(in.RemotePeer)
+	actorKey := strings.TrimSpace(in.ActorKey)
+	switch kind {
+	case api.ActorKindAccount:
+		if accountID == "" && strings.HasPrefix(actorKey, "account:") {
+			accountID = strings.TrimSpace(strings.TrimPrefix(actorKey, "account:"))
+		}
+		if accountID == "" {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "riskcontrol.invalid_input")
+			return
+		}
+		if actorKey == "" {
+			actorKey = "account:" + accountID
+		}
+	case api.ActorKindPeer:
+		if remotePeer == "" && strings.HasPrefix(actorKey, "peer:") {
+			remotePeer = strings.TrimSpace(strings.TrimPrefix(actorKey, "peer:"))
+		}
+		remotePeer = signal.NormalizeRemotePeer(remotePeer)
+		if remotePeer == "" {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "riskcontrol.invalid_input")
+			return
+		}
+		if actorKey == "" {
+			actorKey = "peer:" + remotePeer
+		}
+	case api.ActorKindPrefix:
+		if remotePeer == "" && strings.HasPrefix(actorKey, "prefix:") {
+			remotePeer = strings.TrimSpace(strings.TrimPrefix(actorKey, "prefix:"))
+		}
+		if remotePeer == "" {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "riskcontrol.invalid_input")
+			return
+		}
+		if !strings.Contains(remotePeer, "/") {
+			remotePeer = signal.PeerPrefix(remotePeer)
+		}
+		if remotePeer == "" {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "riskcontrol.invalid_input")
+			return
+		}
+		if actorKey == "" {
+			actorKey = "prefix:" + remotePeer
+		}
+	}
+
+	now := h.nowMillis()
+	var expiresAt *int64
+	if in.DurationSeconds > 0 {
+		ts := now + in.DurationSeconds*1000
+		expiresAt = &ts
+	}
+	riskScore := in.RiskScore
+	if riskScore <= 0 || riskScore > 1.0 {
+		riskScore = 1.0
+	}
+	saved, err := h.Store.UpsertQuarantinedActor(r.Context(), api.QuarantinedActor{
+		ActorKey:      actorKey,
+		ActorKind:     kind,
+		AccountID:     accountID,
+		RemotePeer:    remotePeer,
+		Reason:        reason,
+		RiskScore:     riskScore,
+		QuarantinedAt: now,
+		ExpiresAt:     expiresAt,
+		UpdatedAt:     now,
+	})
+	event := audit.Event{
+		Action:  audit.Define("riskcontrol.quarantine.create"),
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("quarantined_actor", actorKey),
+		Outcome: audit.Succeeded,
+	}
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeDomainErr(w, r, err)
+		return
+	}
+	_ = audit.Emit(r.Context(), h.Audit, event)
+	h.Responder.Created(w, r, toQuarantinedActorDTO(saved))
 }
 
 func (h Handlers) adminReleaseQuarantined(w http.ResponseWriter, r *http.Request, p access.Principal) {

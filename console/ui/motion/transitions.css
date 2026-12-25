@@ -21,30 +21,76 @@
   transform: translate3d(0, var(--dk-motion-shift-sm, 6px), 0);
 }
 
-/* Preset: Pure Cross-Fade (no spatial displacement) */
+/* 2. Bidirectional Directional Stage Transitions (DkStageTransition out-in)
+   Static transition name (.dk-stage-*) prevents mid-leave hook churn while outer [data-dk-stage-dir] controls axis. */
+.dk-stage-leave-active {
+  transition:
+    opacity var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit),
+    transform var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit);
+}
+.dk-stage-enter-active {
+  transition:
+    opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
+    transform var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
+
+.dk-stage[data-dk-stage-dir='forward'] .dk-stage-leave-to {
+  opacity: 0;
+  transform: translate3d(calc(-1 * var(--dk-motion-shift-sm, 6px)), 0, 0);
+}
+.dk-stage[data-dk-stage-dir='forward'] .dk-stage-enter-from {
+  opacity: 0;
+  transform: translate3d(var(--dk-motion-shift-sm, 6px), 0, 0);
+}
+
+.dk-stage[data-dk-stage-dir='backward'] .dk-stage-leave-to {
+  opacity: 0;
+  transform: translate3d(var(--dk-motion-shift-sm, 6px), 0, 0);
+}
+.dk-stage[data-dk-stage-dir='backward'] .dk-stage-enter-from {
+  opacity: 0;
+  transform: translate3d(calc(-1 * var(--dk-motion-shift-sm, 6px)), 0, 0);
+}
+
+.dk-stage[data-dk-stage-dir='neutral'] .dk-stage-leave-to,
+.dk-stage[data-dk-stage-dir='initial'] .dk-stage-leave-to {
+  opacity: 0;
+  transform: translate3d(0, calc(-1 * var(--dk-motion-shift-xs, 3px)), 0);
+}
+.dk-stage[data-dk-stage-dir='neutral'] .dk-stage-enter-from,
+.dk-stage[data-dk-stage-dir='initial'] .dk-stage-enter-from {
+  opacity: 0;
+  transform: translate3d(0, var(--dk-motion-shift-xs, 3px), 0);
+}
+
+/* Preset: Pure Cross-Fade (no spatial displacement; narrow transition-property to opacity so transitionend matches) */
+:root[data-page-transition='fade'] .dk-page-transition-leave-active {
+  transition: opacity var(--dk-duration-exit, 90ms) var(--dk-ease-exit);
+}
+:root[data-page-transition='fade'] .dk-page-transition-enter-active {
+  transition: opacity var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
+}
+:root[data-page-transition='fade'] .dk-stage-leave-active {
+  transition: opacity var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit);
+}
+:root[data-page-transition='fade'] .dk-stage-enter-active {
+  transition: opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
 :root[data-page-transition='fade'] .dk-page-transition-leave-to,
 :root[data-page-transition='fade'] .dk-page-transition-enter-from,
-:root[data-page-transition='fade'] .dk-stage-forward-leave-to,
-:root[data-page-transition='fade'] .dk-stage-forward-enter-from,
-:root[data-page-transition='fade'] .dk-stage-backward-leave-to,
-:root[data-page-transition='fade'] .dk-stage-backward-enter-from,
-:root[data-page-transition='fade'] .dk-stage-neutral-leave-to,
-:root[data-page-transition='fade'] .dk-stage-neutral-enter-from {
+:root[data-page-transition='fade'] .dk-stage .dk-stage-leave-to,
+:root[data-page-transition='fade'] .dk-stage .dk-stage-enter-from {
   transform: none;
 }
 
 /* Preset: Subtle Depth Scale */
 :root[data-page-transition='scale'] .dk-page-transition-leave-to,
-:root[data-page-transition='scale'] .dk-stage-forward-leave-to,
-:root[data-page-transition='scale'] .dk-stage-backward-leave-to,
-:root[data-page-transition='scale'] .dk-stage-neutral-leave-to {
+:root[data-page-transition='scale'] .dk-stage .dk-stage-leave-to {
   opacity: 0;
   transform: scale(0.988);
 }
 :root[data-page-transition='scale'] .dk-page-transition-enter-from,
-:root[data-page-transition='scale'] .dk-stage-forward-enter-from,
-:root[data-page-transition='scale'] .dk-stage-backward-enter-from,
-:root[data-page-transition='scale'] .dk-stage-neutral-enter-from {
+:root[data-page-transition='scale'] .dk-stage .dk-stage-enter-from {
   opacity: 0;
   transform: scale(0.982);
 }
@@ -52,56 +98,9 @@
 /* Preset: Instant (zero page/stage transition while keeping tactile control ripples if enabled) */
 :root[data-page-transition='none'] .dk-page-transition-leave-active,
 :root[data-page-transition='none'] .dk-page-transition-enter-active,
-:root[data-page-transition='none'] .dk-stage-forward-leave-active,
-:root[data-page-transition='none'] .dk-stage-forward-enter-active,
-:root[data-page-transition='none'] .dk-stage-backward-leave-active,
-:root[data-page-transition='none'] .dk-stage-backward-enter-active,
-:root[data-page-transition='none'] .dk-stage-neutral-leave-active,
-:root[data-page-transition='none'] .dk-stage-neutral-enter-active {
+:root[data-page-transition='none'] .dk-stage-leave-active,
+:root[data-page-transition='none'] .dk-stage-enter-active {
   transition-duration: 0ms !important;
-}
-
-/* 2. Bidirectional Directional Stage Transitions (DkStageTransition out-in) */
-.dk-stage-forward-leave-active,
-.dk-stage-backward-leave-active,
-.dk-stage-neutral-leave-active {
-  transition:
-    opacity var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit),
-    transform var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit);
-}
-.dk-stage-forward-enter-active,
-.dk-stage-backward-enter-active,
-.dk-stage-neutral-enter-active {
-  transition:
-    opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
-    transform var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
-}
-
-.dk-stage-forward-leave-to {
-  opacity: 0;
-  transform: translate3d(calc(-1 * var(--dk-motion-shift-sm, 6px)), 0, 0);
-}
-.dk-stage-forward-enter-from {
-  opacity: 0;
-  transform: translate3d(var(--dk-motion-shift-sm, 6px), 0, 0);
-}
-
-.dk-stage-backward-leave-to {
-  opacity: 0;
-  transform: translate3d(var(--dk-motion-shift-sm, 6px), 0, 0);
-}
-.dk-stage-backward-enter-from {
-  opacity: 0;
-  transform: translate3d(calc(-1 * var(--dk-motion-shift-sm, 6px)), 0, 0);
-}
-
-.dk-stage-neutral-leave-to {
-  opacity: 0;
-  transform: translate3d(0, calc(-1 * var(--dk-motion-shift-xs, 3px)), 0);
-}
-.dk-stage-neutral-enter-from {
-  opacity: 0;
-  transform: translate3d(0, var(--dk-motion-shift-xs, 3px), 0);
 }
 
 /* 3. Bidirectional Async State Cross-Dissolve (Skeleton <-> Data <-> Empty <-> Error, out-in) */

@@ -1,26 +1,3 @@
-<script lang="ts">
-let activeDrawerScrollLocks = 0
-let savedBodyOverflow = ''
-
-function lockDrawerBodyScroll() {
-  if (typeof document === 'undefined') return
-  if (activeDrawerScrollLocks === 0) {
-    savedBodyOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-  }
-  activeDrawerScrollLocks += 1
-}
-
-function unlockDrawerBodyScroll() {
-  if (typeof document === 'undefined' || activeDrawerScrollLocks <= 0) return
-  activeDrawerScrollLocks -= 1
-  if (activeDrawerScrollLocks === 0) {
-    document.body.style.overflow = savedBodyOverflow
-    savedBodyOverflow = ''
-  }
-}
-</script>
-
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
@@ -58,17 +35,6 @@ const emit = defineEmits<{
 
 const panel = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
 let opener: HTMLElement | null = null
-let hasBodyScrollLock = false
-
-function setBodyLock(locked: boolean) {
-  if (locked && !hasBodyScrollLock) {
-    hasBodyScrollLock = true
-    lockDrawerBodyScroll()
-  } else if (!locked && hasBodyScrollLock) {
-    hasBodyScrollLock = false
-    unlockDrawerBodyScroll()
-  }
-}
 
 function flushFocusRestore() {
   const target = opener
@@ -103,9 +69,7 @@ watch(
     if (typeof document === 'undefined') return
     if (isOpen && !wasOpen) {
       opener = captureActiveElement(document)
-      setBodyLock(true)
     } else if (!isOpen && wasOpen) {
-      setBodyLock(false)
       markOverlayFocusRestorationWindow()
     }
   },
@@ -114,7 +78,6 @@ watch(
 
 onBeforeUnmount(() => {
   notifyOverlayPortalChanged()
-  setBodyLock(false)
   if (opener) {
     const target = opener
     opener = null
@@ -137,6 +100,8 @@ function onUpdateOpen(next: boolean) {
         ref="panel"
         class="dk-drawer__panel"
         :class="`dk-drawer__panel--${width}`"
+        data-dk-modal-surface="drawer"
+        data-dk-modal-tier="drawer"
         v-bind="subtitle ? {} : { 'aria-describedby': undefined }"
         @open-auto-focus="onOpenAutoFocus"
         @close-auto-focus="onCloseAutoFocus"
@@ -167,10 +132,6 @@ function onUpdateOpen(next: boolean) {
 </template>
 
 <style scoped>
-:global(html:has(.dk-drawer__overlay[data-state='open'])) {
-  overflow: hidden;
-}
-
 .dk-drawer__overlay {
   position: fixed;
   inset: 0;
@@ -197,8 +158,14 @@ function onUpdateOpen(next: boolean) {
   animation: dk-drawer-slide var(--dk-duration-spatial, 230ms) var(--dk-ease-out-smooth);
 }
 
-.dk-drawer__panel[data-state='closed'] { animation: dk-drawer-slide var(--dk-duration-exit, 140ms) var(--dk-ease-exit) reverse; }
-.dk-drawer__overlay[data-state='closed'] { animation: dk-drawer-fade var(--dk-duration-exit, 140ms) var(--dk-ease-exit) reverse; }
+.dk-drawer__panel[data-state='closed'] {
+  pointer-events: none;
+  animation: dk-drawer-slide-out var(--dk-duration-exit, 140ms) var(--dk-ease-exit) forwards;
+}
+.dk-drawer__overlay[data-state='closed'] {
+  pointer-events: none;
+  animation: dk-drawer-fade-out var(--dk-duration-exit, 140ms) var(--dk-ease-exit) forwards;
+}
 
 .dk-drawer__panel--md { max-width: 520px; }
 .dk-drawer__panel--lg { max-width: 720px; }
@@ -262,6 +229,11 @@ function onUpdateOpen(next: boolean) {
   to { opacity: 1; }
 }
 
+@keyframes dk-drawer-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @keyframes dk-drawer-slide {
   from {
     opacity: 0;
@@ -270,6 +242,17 @@ function onUpdateOpen(next: boolean) {
   to {
     opacity: 1;
     transform: translateX(0);
+  }
+}
+
+@keyframes dk-drawer-slide-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(28px);
   }
 }
 </style>

@@ -1,24 +1,25 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminAssetPreview, reportApiErrorToast, useUrlTableState, type AdminPreviewItem } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
   DkBadge,
   DkButton,
   DkCellMeta,
+  DkConfirmDangerDialog,
   DkDataTable,
   DkDrawer,
   DkField,
   DkFilterBar,
   DkGrid,
+  DkIconButton,
   DkKeyValue,
   DkSection,
   DkSelect,
   DkStack,
   DkSwitch,
   DkText,
-  DkTonalRow,
   useToast,
   type DkKeyValueItem,
   type DkSelectOption,
@@ -45,7 +46,7 @@ const canModerate = computed(() => can({ allOf: ['admin.visualworks.moderate'] }
 const { state: tableState } = useUrlTableState({
   pageSize: 20,
   filters: {
-    status: 'pending' as 'pending' | 'published' | 'rejected' | '',
+    status: 'pending' as 'all' | 'pending' | 'published' | 'rejected' | '',
     kind: '' as VisualWorksKind | '',
     sensitivity: '' as VisualWorksSensitivity | '',
   },
@@ -58,14 +59,15 @@ const filterSensitivity = toRef(tableState.filters, 'sensitivity')
 const search = toRef(tableState, 'q')
 
 const worksQ = useQuery({
-  queryKey: ['community', 'visual-works', filterStatus, filterKind, filterSensitivity, page, pageSize],
+  queryKey: ['community', 'visual-works', filterStatus, filterKind, filterSensitivity, search, page, pageSize],
   placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listAdminVisualWorks(
       {
-        status: filterStatus.value,
+        status: filterStatus.value || 'all',
         kind: filterKind.value,
         sensitivity: filterSensitivity.value,
+        q: search.value.trim() || undefined,
         page: page.value,
         pageSize: pageSize.value,
       },
@@ -73,16 +75,7 @@ const worksQ = useQuery({
     ),
 })
 
-const filteredRows = computed<readonly VisualWorksWork[]>(() => {
-  const items = worksQ.data.value?.items ?? []
-  const q = search.value.trim().toLowerCase()
-  if (!q) return items
-  return items.filter(w =>
-    w.workId.toLowerCase().includes(q)
-    || w.title.toLowerCase().includes(q)
-    || String(w.authorUid).includes(q),
-  )
-})
+const filteredRows = computed<readonly VisualWorksWork[]>(() => worksQ.data.value?.items ?? [])
 
 const pageMeta = computed(() => {
   const d = worksQ.data.value
@@ -91,7 +84,7 @@ const pageMeta = computed(() => {
 })
 
 const statusOptions = computed<DkSelectOption[]>(() => [
-  { value: '', label: t('community.common.all') },
+  { value: 'all', label: t('community.common.all') },
   { value: 'pending', label: t('community.status.pending') },
   { value: 'published', label: t('community.status.published') },
   { value: 'rejected', label: t('community.status.rejected') },
@@ -125,16 +118,29 @@ const columns = computed<DkTableColumn<VisualWorksWork>[]>(() => [
   { key: 'sensitivityRating', label: t('community.visualWorks.colSensitivity'), width: '130px' },
   { key: 'status', label: t('community.common.status'), width: '105px' },
   { key: 'createdAt', label: t('community.common.createdAt'), width: '160px' },
-  { key: 'actions', label: t('community.common.actions'), width: '110px', align: 'right' },
+  { key: 'actions', label: t('community.common.actions'), width: '150px', align: 'right' },
 ])
 
 const drawerOpen = ref(false)
 const activeWork = ref<VisualWorksWork | null>(null)
 const submitting = ref(false)
+const deleteOpen = ref(false)
+const deleteTarget = ref<VisualWorksWork | null>(null)
+const deleting = ref(false)
 const reviewForm = reactive({
   ageRating: 'all' as CommunityAgeRating,
   youthPoolApproved: true,
   rejectReason: '',
+})
+
+const workPreviewAssets = computed<AdminPreviewItem[]>(() => {
+  const w = activeWork.value
+  if (!w) return []
+  return w.pages.map(pg => ({
+    key: pg.assetKey,
+    label: `#${pg.pageOrder}`,
+    caption: pg.width && pg.height ? `${pg.width}×${pg.height}` : undefined,
+  }))
 })
 
 const workMetaItems = computed<DkKeyValueItem[]>(() => {
@@ -208,6 +214,30 @@ async function rejectActive() {
     reportApiErrorToast(err, t('community.visualWorks.rejectFailed'))
   } finally {
     submitting.value = false
+  }
+}
+
+function openDelete(item: VisualWorksWork) {
+  deleteTarget.value = item
+  deleteOpen.value = true
+}
+
+async function confirmDelete() {
+  if (!deleteTarget.value) return
+  deleting.value = true
+  try {
+    await api.deleteVisualWork(deleteTarget.value.workId)
+    toast.success(t('community.visualWorks.deleteSuccess'))
+    deleteOpen.value = false
+    if (activeWork.value?.workId === deleteTarget.value.workId) {
+      drawerOpen.value = false
+    }
+    deleteTarget.value = null
+    await worksQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.visualWorks.deleteFailed'))
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -300,9 +330,12 @@ function resetFilters() {
       </template>
 
       <template #cell-actions="{ row }">
-        <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openReview(row)">
-          {{ t('community.common.review') }}
-        </DkButton>
+        <DkStack direction="row" gap="xs" align="center" justify="end" @click.stop>
+          <DkButton variant="tonal" size="sm" icon="eye" @click="openReview(row)">
+            {{ t('community.common.review') }}
+          </DkButton>
+          <DkIconButton v-if="canModerate" icon="trash" :label="t('community.common.delete')" @click="openDelete(row)" />
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -349,12 +382,7 @@ function resetFilters() {
         </DkSection>
 
         <DkSection v-if="activeWork.pages.length > 0" :title="t('community.visualWorks.assetsHeading')">
-          <DkStack gap="sm">
-            <DkTonalRow v-for="pg in activeWork.pages" :key="pg.pageId">
-              <DkText variant="body" tabular>#{{ pg.pageOrder }}</DkText>
-              <DkText as="code" variant="mono" truncate>{{ pg.assetKey }}</DkText>
-            </DkTonalRow>
-          </DkStack>
+          <AdminAssetPreview :assets="workPreviewAssets" :thumb-width="148" :thumb-height="112" />
         </DkSection>
 
         <DkSection v-if="canModerate" :title="t('community.common.moderationDecision')">
@@ -381,6 +409,9 @@ function resetFilters() {
           </DkStack>
 
           <template #footer>
+            <DkButton variant="text" icon="trash" :disabled="submitting" @click="openDelete(activeWork)">
+              {{ t('community.common.delete') }}
+            </DkButton>
             <DkButton
               variant="danger"
               icon="x"
@@ -397,6 +428,17 @@ function resetFilters() {
         </DkSection>
       </DkStack>
     </DkDrawer>
+
+    <DkConfirmDangerDialog
+      v-model:open="deleteOpen"
+      :title="t('community.visualWorks.deleteTitle')"
+      :impact-summary="deleteTarget ? t('community.visualWorks.deleteImpact', { title: deleteTarget.title }) : undefined"
+      :require-reason="false"
+      :confirm-label="t('community.common.delete')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="deleting"
+      @confirm="confirmDelete"
+    />
   </DkStack>
 </template>
 

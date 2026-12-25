@@ -13,6 +13,7 @@ import (
 const (
 	CircleStatusPending  = "pending"
 	CircleStatusActive   = "active"
+	CircleStatusFrozen   = "frozen"
 	CircleStatusRejected = "rejected"
 	CircleStatusArchived = "archived"
 
@@ -66,6 +67,7 @@ const (
 	ModActionUnban       = "unban"
 	ModActionJoinApprove = "join_approve"
 	ModActionJoinReject  = "join_reject"
+	ModActionAdminUpdate = "admin_update"
 
 	// Asset purposes aligned with the library assets reservation registry.
 	PurposeCircleIcon      = "group-cover"
@@ -380,6 +382,26 @@ type ListCirclesQuery struct {
 	PageSize int
 }
 
+type AdminListCirclesQuery struct {
+	Status   string
+	Category string
+	Query    string
+	Page     int
+	PageSize int
+}
+
+type AdminUpdateCircleInput struct {
+	CircleID       string
+	Status         *string
+	RejectReason   *string
+	OwnerAccountID *string
+	OwnerUID       *int64
+	ActorAccountID string
+	ActorUID       int64
+	Reason         string
+	Now            int64
+}
+
 type CreateJoinRequestInput struct {
 	CircleID  string
 	AccountID string
@@ -530,6 +552,8 @@ type Store interface {
 	ListCircles(ctx context.Context, q ListCirclesQuery) ([]Circle, int64, error)
 	UpdateCircle(ctx context.Context, in UpdateCircleInput) (Circle, error)
 	ListPendingCircles(ctx context.Context, page, pageSize int) ([]Circle, int64, error)
+	ListAdminCircles(ctx context.Context, q AdminListCirclesQuery) ([]Circle, int64, error)
+	AdminUpdateCircle(ctx context.Context, in AdminUpdateCircleInput) (Circle, error)
 	ApproveCircle(ctx context.Context, circleID string, now int64) (Circle, error)
 	RejectCircle(ctx context.Context, circleID, reason string, now int64) (Circle, error)
 

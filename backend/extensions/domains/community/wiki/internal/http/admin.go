@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -12,6 +13,103 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/wiki/api"
 )
+
+type adminWikiStore interface {
+	ListAllProposals(ctx context.Context, entryID, status string, page, pageSize int) ([]api.Proposal, int64, error)
+}
+
+func (h Handlers) adminListProposals(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if _, ok := h.requireEnabled(w, r); !ok {
+		return
+	}
+	q := r.URL.Query()
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "wiki.invalid_pagination", errs...)
+		return
+	}
+	status := strings.ToLower(strings.TrimSpace(q.Get("status")))
+	if status == "" {
+		status = api.ProposalStatusPending
+	}
+	if status != "all" &&
+		status != api.ProposalStatusPending &&
+		status != api.ProposalStatusApproved &&
+		status != api.ProposalStatusRejected &&
+		status != api.ProposalStatusWithdrawn {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "wiki.invalid_status")
+		return
+	}
+
+	var entryID string
+	if entryRef := strings.TrimSpace(q.Get("entryRef")); entryRef != "" {
+		entry, err := h.Store.GetEntryByRef(r.Context(), entryRef)
+		if errors.Is(err, api.ErrNotFound) {
+			h.Responder.OK(w, r, []ProposalSummaryDTO{}, &transport.Meta{
+				Page: &transport.PageMeta{Page: pg.Page, PageSize: pg.PageSize, Total: 0, HasMore: false},
+			})
+			return
+		}
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "wiki.service_unavailable")
+			return
+		}
+		entryID = entry.EntryID
+	}
+
+	var (
+		rows  []api.Proposal
+		total int64
+		err   error
+	)
+	if adminStore, ok := h.Store.(adminWikiStore); ok {
+		rows, total, err = adminStore.ListAllProposals(r.Context(), entryID, status, pg.Page, pg.PageSize)
+	} else if entryID != "" {
+		rows, total, err = h.Store.ListProposals(r.Context(), entryID, status, pg.Page, pg.PageSize)
+	}
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "wiki.service_unavailable")
+		return
+	}
+
+	accountIDs := make([]string, 0, len(rows))
+	allTagIDs := make([]int64, 0, len(rows)*2)
+	entryCache := make(map[string]api.Entry)
+	for _, row := range rows {
+		accountIDs = append(accountIDs, row.ProposerAccountID)
+		allTagIDs = append(allTagIDs, row.ProposedTagIDs...)
+		if row.EntryID != "" {
+			if _, ok := entryCache[row.EntryID]; !ok {
+				if e, eErr := h.Store.GetEntryByID(r.Context(), row.EntryID); eErr == nil {
+					entryCache[row.EntryID] = e
+				}
+			}
+		}
+	}
+	profiles := h.fetchProfileMap(r.Context(), accountIDs)
+	tagCards := h.fetchTagCards(r.Context(), allTagIDs, transport.AcceptedLocales(r.Context()))
+
+	items := make([]ProposalSummaryDTO, 0, len(rows))
+	for _, row := range rows {
+		dto := toProposalSummary(row, profiles, tagCards)
+		if e, ok := entryCache[row.EntryID]; ok {
+			dto.EntrySlug = e.Slug
+			dto.EntryTitle = e.Title
+			dto.CurrentRevision = e.CurrentRevision
+			dto.IsStale = e.CurrentRevision != row.BaseRevision
+		}
+		items = append(items, dto)
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
 
 func (h Handlers) adminApproveProposal(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")

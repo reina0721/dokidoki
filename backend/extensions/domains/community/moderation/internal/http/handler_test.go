@@ -320,8 +320,8 @@ func TestHTTPHandlersAcrossAllSevenModerationFeatures(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	if len(routes) != 38 {
-		t.Fatalf("expected 38 routes registered, got %d", len(routes))
+	if len(routes) != 44 {
+		t.Fatalf("expected 44 routes registered, got %d", len(routes))
 	}
 
 	doReq := func(routeID, method, target string, body string, pathVals map[string]string) *httptest.ResponseRecorder {

@@ -16,4 +16,6 @@ type Directory interface {
 	ByUID(ctx context.Context, uid int64) (AccountSummary, bool, error)
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]AccountSummary, error)
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
+	ListByRole(ctx context.Context, role string, page, pageSize int) ([]AccountSummary, int64, error)
+	CountByRoles(ctx context.Context, roles []string) (map[string]int64, error)
 }

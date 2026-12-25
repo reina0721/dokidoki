@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminUserPicker, reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkAsyncBoundary,
   DkBadge,
   DkButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
+  DkFilterBar,
   DkGrid,
   DkIconButton,
   DkSection,
@@ -25,6 +27,7 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, toRef, watch } from 'vue'
 import type {
+  VanityHandleProfile,
   VanityKind,
   VanitySkipPatternType,
   VanitySkipRule,
@@ -47,12 +50,29 @@ const kindOptions = computed<DkSelectOption[]>(() => [
   { value: 'video_id', label: t('community.vanity.kind_video_id') },
 ])
 
+const kindFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.common.all') },
+  ...kindOptions.value,
+])
+
 const tierOptions = computed<DkSelectOption[]>(() => [
   { value: 'legendary', label: t('community.vanity.tier_legendary') },
   { value: 'epic', label: t('community.vanity.tier_epic') },
   { value: 'rare', label: t('community.vanity.tier_rare') },
   { value: 'memorial', label: t('community.vanity.tier_memorial') },
   { value: 'standard', label: t('community.vanity.tier_standard') },
+])
+
+const tierFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.common.all') },
+  ...tierOptions.value,
+])
+
+const vaultStatusFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.common.all') },
+  { value: 'reserved', label: t('community.vanity.status_reserved') },
+  { value: 'available', label: t('community.vanity.status_available') },
+  { value: 'claimed', label: t('community.vanity.status_claimed') },
 ])
 
 const patternOptions = computed<DkSelectOption[]>(() => [
@@ -150,7 +170,7 @@ async function saveSkipRules() {
   }
 }
 
-// 2. Vault Entries (GET/POST/DELETE /api/v1/admin/vanity/vault)
+// 2. Vault Entries with Rendered Filters (GET/POST/DELETE /api/v1/admin/vanity/vault)
 const { state: vaultTableState } = useUrlTableState({
   pageSize: 20,
   filters: {
@@ -249,11 +269,46 @@ async function confirmDeleteVault() {
   }
 }
 
-// 3. Issue Voucher (POST /api/v1/admin/vanity/vouchers)
+// 3. Vouchers Ledger & Issue / Revoke (GET/POST /api/v1/admin/vanity/vouchers, POST .../revoke)
+const voucherStatusFilter = ref<'all' | 'active' | 'redeemed' | 'revoked'>('all')
+const voucherSearch = ref('')
+const voucherPage = ref(1)
+
+const voucherStatusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  { value: 'active', label: t('community.status.active') },
+  { value: 'redeemed', label: t('community.vanity.voucherStatusRedeemed') },
+  { value: 'revoked', label: t('community.vanity.voucherStatusRevoked') },
+])
+
+const vouchersQ = useQuery({
+  queryKey: ['community', 'vanity', 'vouchers', voucherStatusFilter, voucherSearch, voucherPage],
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listVanityVouchers(
+      {
+        status: voucherStatusFilter.value,
+        q: voucherSearch.value,
+        page: voucherPage.value,
+        pageSize: 20,
+      },
+      signal,
+    ),
+})
+
+const voucherColumns = computed<DkTableColumn<VanityVoucher>[]>(() => [
+  { key: 'voucherCode', label: t('community.vanity.colVoucherCode'), minWidth: '170px' },
+  { key: 'target', label: t('community.vanity.colVoucherTarget'), width: '160px' },
+  { key: 'status', label: t('community.common.status'), width: '110px' },
+  { key: 'expiresAt', label: t('community.vanity.colExpiresAt'), width: '155px' },
+  { key: 'actions', label: t('community.common.actions'), width: '120px', align: 'right' },
+])
+
+const issueDialogOpen = ref(false)
 const voucherForm = reactive({
   voucherCode: '',
   targetUid: '',
-  ownerUid: '',
+  ownerUid: null as number | null,
   tier: 'rare' as VanityTier,
   expiresInDays: '30',
   note: '',
@@ -265,25 +320,84 @@ async function submitVoucher() {
   issuingVoucher.value = true
   try {
     const targetUid = Number.parseInt(voucherForm.targetUid.trim(), 10)
-    const ownerUid = Number.parseInt(voucherForm.ownerUid.trim(), 10)
     const expiresInDays = Number.parseInt(voucherForm.expiresInDays.trim(), 10)
     issuedVoucher.value = await api.issueVanityVoucher({
       voucherCode: voucherForm.voucherCode.trim() || undefined,
       targetUid: Number.isSafeInteger(targetUid) && targetUid > 0 ? targetUid : undefined,
-      ownerUid: Number.isSafeInteger(ownerUid) && ownerUid > 0 ? ownerUid : undefined,
+      ownerUid: voucherForm.ownerUid && voucherForm.ownerUid > 0 ? voucherForm.ownerUid : undefined,
       allowedTiers: [voucherForm.tier],
       expiresInDays: Number.isSafeInteger(expiresInDays) && expiresInDays > 0 ? expiresInDays : undefined,
       note: voucherForm.note.trim() || undefined,
     })
     toast.success(t('community.vanity.voucherIssued'))
+    issueDialogOpen.value = false
     voucherForm.voucherCode = ''
     voucherForm.targetUid = ''
-    voucherForm.ownerUid = ''
+    voucherForm.ownerUid = null
     voucherForm.note = ''
+    await vouchersQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('community.vanity.voucherFailed'))
   } finally {
     issuingVoucher.value = false
+  }
+}
+
+const revokeVoucherTarget = ref<VanityVoucher | null>(null)
+const revokeVoucherOpen = ref(false)
+const revokingVoucher = ref(false)
+
+async function confirmRevokeVoucher() {
+  if (!revokeVoucherTarget.value) return
+  revokingVoucher.value = true
+  try {
+    await api.revokeVanityVoucher(revokeVoucherTarget.value.voucherCode)
+    toast.success(t('community.vanity.voucherRevoked'))
+    revokeVoucherOpen.value = false
+    revokeVoucherTarget.value = null
+    await vouchersQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.vanity.voucherRevokeFailed'))
+  } finally {
+    revokingVoucher.value = false
+  }
+}
+
+// 4. @handle Lookup & Force-Release (GET /api/v1/handles/{handle}, DELETE /api/v1/admin/vanity/handles/{handle})
+const handleInput = ref('')
+const lookingUpHandle = ref(false)
+const resolvedHandle = ref<VanityHandleProfile | null>(null)
+const releaseHandleOpen = ref(false)
+const releasingHandle = ref(false)
+
+async function lookupHandle() {
+  const clean = handleInput.value.trim().replace(/^@+/, '')
+  if (!clean) return
+  lookingUpHandle.value = true
+  try {
+    resolvedHandle.value = await api.resolveVanityHandle(clean)
+  } catch (err) {
+    resolvedHandle.value = null
+    reportApiErrorToast(err, t('community.vanity.handleLookupFailed'))
+  } finally {
+    lookingUpHandle.value = false
+  }
+}
+
+async function confirmReleaseHandle() {
+  const clean = (resolvedHandle.value?.handle || handleInput.value).trim().replace(/^@+/, '')
+  if (!clean) return
+  releasingHandle.value = true
+  try {
+    await api.releaseVanityHandle(clean)
+    toast.success(t('community.vanity.handleReleased', { handle: clean }))
+    releaseHandleOpen.value = false
+    resolvedHandle.value = null
+    handleInput.value = ''
+  } catch (err) {
+    reportApiErrorToast(err, t('community.vanity.handleReleaseFailed'))
+  } finally {
+    releasingHandle.value = false
   }
 }
 </script>
@@ -339,20 +453,11 @@ async function submitVoucher() {
       </DkAsyncBoundary>
     </DkSection>
 
-    <!-- Vault Card -->
+    <!-- Vault Card (Now With Full Filters) -->
     <DkSection
       :title="t('community.vanity.vaultTitle')"
       :description="t('community.vanity.vaultDesc')"
     >
-      <template #actions>
-        <DkButton variant="tonal" size="sm" icon="refresh" :loading="vaultQ.isFetching.value" @click="vaultQ.refetch()">
-          {{ t('community.common.refresh') }}
-        </DkButton>
-        <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="createVaultOpen = true">
-          {{ t('community.vanity.addVaultBtn') }}
-        </DkButton>
-      </template>
-
       <DkDataTable
         :rows="vaultQ.data.value?.items ?? []"
         :columns="vaultColumns"
@@ -361,7 +466,7 @@ async function submitVoucher() {
         :loading="vaultQ.isFetching.value"
         :stale="vaultQ.isPlaceholderData.value"
         :page="vaultPage"
-        :max-height="300"
+        :max-height="320"
         :page-meta="
           vaultQ.data.value
             ? {
@@ -376,8 +481,32 @@ async function submitVoucher() {
         @retry="vaultQ.refetch()"
         @update:page="p => { vaultPage = p }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            :show-search="false"
+            :show-reset="Boolean(vaultKind || vaultStatus || vaultTier)"
+            :loading="vaultQ.isFetching.value"
+            :reset-label="t('community.common.reset')"
+            :refresh-label="t('community.common.refresh')"
+            @reset="() => { vaultKind = ''; vaultStatus = ''; vaultTier = ''; vaultPage = 1 }"
+            @refresh="vaultQ.refetch()"
+          >
+            <DkSelect v-model="vaultKind" :label="t('community.vanity.colKind')" :options="kindFilterOptions" @update:model-value="vaultPage = 1" />
+            <DkSelect v-model="vaultStatus" :label="t('community.common.status')" :options="vaultStatusFilterOptions" @update:model-value="vaultPage = 1" />
+            <DkSelect v-model="vaultTier" :label="t('community.vanity.colTier')" :options="tierFilterOptions" @update:model-value="vaultPage = 1" />
+            <template #actions>
+              <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="createVaultOpen = true">
+                {{ t('community.vanity.addVaultBtn') }}
+              </DkButton>
+            </template>
+          </DkFilterBar>
+        </template>
+
         <template #cell-number="{ row }">
           <DkText variant="body-strong" tabular>#{{ row.number }}</DkText>
+        </template>
+        <template #cell-kind="{ row }">
+          <DkBadge tone="neutral" size="sm">{{ t(`community.vanity.kind_${row.kind}`) }}</DkBadge>
         </template>
         <template #cell-tier="{ row }">
           <DkBadge tone="primary" size="sm">{{ te(null, row.tier) }}</DkBadge>
@@ -401,36 +530,129 @@ async function submitVoucher() {
       </DkDataTable>
     </DkSection>
 
-    <!-- Issue Voucher Card -->
+    <!-- Issued Vouchers Ledger + Issue / Revoke -->
     <DkSection
-      v-if="canManage"
-      :title="t('community.vanity.voucherTitle')"
+      :title="t('community.vanity.vouchersLedgerTitle')"
       :description="t('community.vanity.voucherDesc')"
     >
-      <DkStack gap="md">
-        <DkGrid min-item-width="160px" gap="md">
-          <DkField v-model="voucherForm.voucherCode" :label="t('community.vanity.voucherCodeOptional')" />
-          <DkField v-model="voucherForm.targetUid" type="number" :label="t('community.vanity.targetVanityUid')" />
-          <DkField v-model="voucherForm.ownerUid" type="number" :label="t('community.vanity.ownerUidOptional')" />
-        </DkGrid>
-        <DkGrid min-item-width="160px" gap="md">
-          <DkSelect v-model="voucherForm.tier" :label="t('community.vanity.colTier')" :options="tierOptions" />
-          <DkField v-model="voucherForm.expiresInDays" type="number" :label="t('community.vanity.expiresDays')" />
-          <DkField v-model="voucherForm.note" :label="t('community.vanity.colNote')" />
-        </DkGrid>
-        <DkStack direction="row" justify="end">
-          <DkButton variant="filled" size="sm" icon="ticket" :loading="issuingVoucher" @click="submitVoucher">
-            {{ t('community.vanity.issueVoucherBtn') }}
-          </DkButton>
-        </DkStack>
-      </DkStack>
-
       <DkTonalRow v-if="issuedVoucher">
         <DkText as="code" variant="mono">{{ issuedVoucher.voucherCode }}</DkText>
         <DkBadge tone="success" size="sm">{{ te(null, issuedVoucher.status) }}</DkBadge>
       </DkTonalRow>
+
+      <DkDataTable
+        :rows="vouchersQ.data.value?.items ?? []"
+        :columns="voucherColumns"
+        row-key="voucherCode"
+        :failed="vouchersQ.isError.value"
+        :loading="vouchersQ.isFetching.value"
+        :stale="vouchersQ.isPlaceholderData.value"
+        :page="voucherPage"
+        :max-height="320"
+        :page-meta="
+          vouchersQ.data.value
+            ? {
+              page: vouchersQ.data.value.page,
+              pageSize: vouchersQ.data.value.pageSize,
+              total: vouchersQ.data.value.total,
+              hasMore: vouchersQ.data.value.hasMore,
+            }
+            : null
+        "
+        :empty-title="t('community.vanity.emptyVouchers')"
+        @retry="vouchersQ.refetch()"
+        @update:page="p => { voucherPage = p }"
+      >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="voucherSearch"
+            :search-placeholder="t('community.vanity.voucherSearchPlaceholder')"
+            :show-reset="Boolean(voucherSearch || voucherStatusFilter !== 'all')"
+            :loading="vouchersQ.isFetching.value"
+            :reset-label="t('community.common.reset')"
+            :refresh-label="t('community.common.refresh')"
+            @reset="() => { voucherSearch = ''; voucherStatusFilter = 'all'; voucherPage = 1 }"
+            @refresh="vouchersQ.refetch()"
+          >
+            <DkSelect
+              v-model="voucherStatusFilter"
+              :label="t('community.common.status')"
+              :options="voucherStatusOptions"
+              @update:model-value="voucherPage = 1"
+            />
+            <template #actions>
+              <DkButton v-if="canManage" variant="filled" size="sm" icon="ticket" @click="issueDialogOpen = true">
+                {{ t('community.vanity.issueVoucherBtn') }}
+              </DkButton>
+            </template>
+          </DkFilterBar>
+        </template>
+
+        <template #cell-voucherCode="{ row }">
+          <DkCellMeta :primary="row.voucherCode" :secondary="row.note || undefined" />
+        </template>
+        <template #cell-target="{ row }">
+          <DkText variant="caption" tone="muted" tabular>
+            {{ row.targetUid ? `UID #${row.targetUid}` : (row.allowedTiers ?? []).join(', ') || '—' }}
+          </DkText>
+        </template>
+        <template #cell-status="{ row }">
+          <DkBadge :tone="row.status === 'active' ? 'success' : row.status === 'redeemed' ? 'info' : 'danger'" size="sm">
+            {{ te(null, row.status) }}
+          </DkBadge>
+        </template>
+        <template #cell-expiresAt="{ row }">
+          <DkText variant="caption" tone="muted" tabular>{{ row.expiresAt ? formatDateTime(row.expiresAt) : '—' }}</DkText>
+        </template>
+        <template #cell-actions="{ row }">
+          <DkButton
+            v-if="canManage && row.status === 'active'"
+            variant="danger"
+            size="sm"
+            icon="ban"
+            @click.stop="() => { revokeVoucherTarget = row; revokeVoucherOpen = true }"
+          >
+            {{ t('community.vanity.revokeBtn') }}
+          </DkButton>
+        </template>
+      </DkDataTable>
     </DkSection>
 
+    <!-- Force-Release @handle Governance -->
+    <DkSection
+      v-if="canManage"
+      :title="t('community.vanity.handleReleaseTitle')"
+      :description="t('community.vanity.handleReleaseDesc')"
+    >
+      <DkStack gap="md">
+        <DkStack direction="row" gap="sm" align="end" wrap>
+          <DkField
+            v-model="handleInput"
+            :label="t('community.vanity.handleLabel')"
+            placeholder="dokidoki_official"
+            class="dk-flex-fill"
+            @enter="lookupHandle"
+          />
+          <DkButton variant="tonal" size="sm" icon="search" :loading="lookingUpHandle" :disabled="!handleInput.trim()" @click="lookupHandle">
+            {{ t('community.vanity.lookupHandleBtn') }}
+          </DkButton>
+          <DkButton variant="danger" size="sm" icon="trash" :disabled="!handleInput.trim()" @click="releaseHandleOpen = true">
+            {{ t('community.vanity.releaseHandleBtn') }}
+          </DkButton>
+        </DkStack>
+
+        <DkTonalRow v-if="resolvedHandle">
+          <DkStack direction="row" gap="xs" align="center" wrap>
+            <DkBadge tone="primary" size="sm">@{{ resolvedHandle.handle }}</DkBadge>
+            <DkText variant="body-strong">{{ resolvedHandle.nickname || resolvedHandle.username || '—' }}</DkText>
+            <DkBadge tone="neutral" size="sm">UID #{{ resolvedHandle.uid }}</DkBadge>
+          </DkStack>
+          <DkText as="code" variant="mono" tone="muted">{{ resolvedHandle.canonicalPath }}</DkText>
+        </DkTonalRow>
+      </DkStack>
+    </DkSection>
+
+    <!-- Add Vault Entry Dialog -->
     <DkDialog v-model:open="createVaultOpen" :title="t('community.vanity.addVaultBtn')" size="md">
       <DkStack gap="md">
         <DkGrid min-item-width="160px" gap="md">
@@ -451,6 +673,28 @@ async function submitVoucher() {
       </template>
     </DkDialog>
 
+    <!-- Issue Voucher Dialog -->
+    <DkDialog v-model:open="issueDialogOpen" :title="t('community.vanity.voucherTitle')" size="md">
+      <DkStack gap="md">
+        <DkGrid min-item-width="160px" gap="md">
+          <DkField v-model="voucherForm.voucherCode" :label="t('community.vanity.voucherCodeOptional')" />
+          <DkField v-model="voucherForm.targetUid" type="number" :label="t('community.vanity.targetVanityUid')" />
+        </DkGrid>
+        <AdminUserPicker v-model="voucherForm.ownerUid" :label="t('community.vanity.ownerUidOptional')" />
+        <DkGrid min-item-width="160px" gap="md">
+          <DkSelect v-model="voucherForm.tier" :label="t('community.vanity.colTier')" :options="tierOptions" />
+          <DkField v-model="voucherForm.expiresInDays" type="number" :label="t('community.vanity.expiresDays')" />
+        </DkGrid>
+        <DkField v-model="voucherForm.note" :label="t('community.vanity.colNote')" />
+      </DkStack>
+      <template #footer>
+        <DkButton variant="text" @click="issueDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
+        <DkButton variant="filled" icon="ticket" :loading="issuingVoucher" @click="submitVoucher">
+          {{ t('community.vanity.issueVoucherBtn') }}
+        </DkButton>
+      </template>
+    </DkDialog>
+
     <DkConfirmDangerDialog
       v-model:open="deleteVaultOpen"
       :title="t('community.vanity.deleteVaultTitle')"
@@ -460,6 +704,28 @@ async function submitVoucher() {
       :cancel-label="t('community.common.cancel')"
       :loading="vaultDeleting"
       @confirm="confirmDeleteVault"
+    />
+
+    <DkConfirmDangerDialog
+      v-model:open="revokeVoucherOpen"
+      :title="t('community.vanity.revokeVoucherTitle')"
+      :impact-summary="revokeVoucherTarget ? t('community.vanity.revokeVoucherImpact', { code: revokeVoucherTarget.voucherCode }) : undefined"
+      :require-reason="false"
+      :confirm-label="t('community.vanity.revokeBtn')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="revokingVoucher"
+      @confirm="confirmRevokeVoucher"
+    />
+
+    <DkConfirmDangerDialog
+      v-model:open="releaseHandleOpen"
+      :title="t('community.vanity.handleReleaseTitle')"
+      :impact-summary="t('community.vanity.handleReleaseImpact', { handle: handleInput.trim().replace(/^@+/, '') })"
+      :require-reason="false"
+      :confirm-label="t('community.vanity.releaseHandleBtn')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="releasingHandle"
+      @confirm="confirmReleaseHandle"
     />
   </DkStack>
 </template>

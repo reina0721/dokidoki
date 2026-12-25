@@ -13,6 +13,18 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: id
+          in: query
+          description: Exact 32-character lowercase hex audit fact ID.
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{32}$'
+        - name: correlationId
+          in: query
+          description: Exact 32-character lowercase hex request correlation ID to trace chained actions.
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{32}$'
         - name: action
           in: query
           description: Exact audit action identifier (for example `account.login` or `auditquery.logs.export`).
@@ -149,7 +161,7 @@ components:
   schemas:
     AuditQueryFactRecord:
       type: object
-      required: [id, correlationId, action, actor, object, outcome, occurredAt]
+      required: [id, correlationId, action, domain, actor, object, outcome, summary, occurredAt]
       properties:
         id:
           type: string
@@ -157,13 +169,21 @@ components:
           type: string
         action:
           type: string
+        domain:
+          type: string
         actor:
           type: string
+        actorKind:
+          type: string
         object:
+          type: string
+        objectKind:
           type: string
         outcome:
           type: string
           enum: [allowed, succeeded, denied, failed, unchanged, unconfirmed]
+        summary:
+          type: string
         occurredAt:
           type: string
           format: date-time
@@ -195,6 +215,12 @@ components:
           type: string
           enum: [ndjson, csv]
           default: ndjson
+        id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        correlationId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
         action:
           type: string
           maxLength: 160

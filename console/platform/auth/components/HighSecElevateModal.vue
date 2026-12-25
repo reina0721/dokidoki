@@ -71,6 +71,7 @@ async function submitPasskey() {
     :title="t('auth.highSecTitle')"
     :description="t('auth.highSecDesc')"
     size="sm"
+    tier="security"
   >
     <div class="dk-highsec-notice">
       <DkBadge tone="warning" icon="shield-check">{{ t('auth.highSecServerSealed') }}</DkBadge>
@@ -95,6 +96,7 @@ async function submitPasskey() {
         type="password"
         :label="t('auth.password')"
         autocomplete="current-password"
+        autofocus
         required
         @enter="submit"
       />

@@ -252,6 +252,8 @@
             "POST /api/v1/admin/vip/plans",
             "PATCH /api/v1/admin/vip/plans/{planId}",
             "DELETE /api/v1/admin/vip/plans/{planId}",
+            "GET /api/v1/admin/vip/subscriptions/{uid}",
+            "POST /api/v1/admin/vip/subscriptions/{uid}/grant",
             "GET /api/v1/me/vip",
             "POST /api/v1/me/vip/subscribe",
             "POST /api/v1/me/vip/cancel",
@@ -266,6 +268,8 @@
             "GET /api/v1/me/paid-offerings",
             "PUT /api/v1/me/courses/{offeringId}/progress",
             "GET /api/v1/me/courses/{offeringId}/progress",
+            "GET /api/v1/admin/paid-offerings",
+            "POST /api/v1/admin/paid-offerings/{offeringId}/takedown",
             "GET /api/v1/mall/decorations",
             "GET /api/v1/mall/decorations/{skuId}",
             "POST /api/v1/mall/decorations/{skuId}/purchase",
@@ -287,7 +291,9 @@
             "POST /api/v1/me/showcase/orders/{orderId}/confirm-receipt",
             "POST /api/v1/me/showcase/orders/{orderId}/digital-download",
             "GET /api/v1/creator/showcase/orders",
-            "PATCH /api/v1/creator/showcase/orders/{orderId}/fulfillment"
+            "PATCH /api/v1/creator/showcase/orders/{orderId}/fulfillment",
+            "GET /api/v1/admin/showcase/products",
+            "POST /api/v1/admin/showcase/products/{productId}/takedown"
           ],
           "to": "in.Routes"
         }

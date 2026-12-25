@@ -121,3 +121,16 @@ type SetRestrictionRequest struct {
 	DurationSeconds *int64  `json:"durationSeconds,omitempty"`
 	Reason          string  `json:"reason,omitempty"`
 }
+
+type AdminCreateUserRequest struct {
+	Email    string   `json:"email"`
+	Username string   `json:"username"`
+	Nickname *string  `json:"nickname,omitempty"`
+	Password string   `json:"password"`
+	Roles    []string `json:"roles,omitempty"`
+}
+
+type AdminResetPasswordRequest struct {
+	NewPassword string `json:"newPassword"`
+	Reason      string `json:"reason,omitempty"`
+}

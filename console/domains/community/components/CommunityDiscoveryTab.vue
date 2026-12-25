@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminUserPicker, AdminWorkPicker, reportApiErrorToast, useUrlTableState, type PickedAdminWork } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
   DkButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
+  DkFilterBar,
   DkGrid,
   DkIconButton,
   DkSection,
@@ -24,6 +26,7 @@ import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, toRef } from 'vue'
 import type {
   CommunityAgeRating,
+  DiscoveryItem,
   DiscoveryKind,
   DiscoveryPartition,
   DiscoveryWeeklyPickIssue,
@@ -31,7 +34,7 @@ import type {
 } from '../api/communityApi.ts'
 import { parseCsvStrings, useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, te, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -40,11 +43,11 @@ const canWritePartitions = computed(() => can({ allOf: ['admin.partitions.write'
 const canCurate = computed(() => can({ allOf: ['admin.discovery.curate'] }))
 
 // ---------------------------------------------------------------------------
-// 1. Partitions CRUD (3 endpoints: POST/PATCH/DELETE /api/v1/admin/partitions)
+// 1. Partitions CRUD (5-Locale Safe + L1 Parent Select)
 // ---------------------------------------------------------------------------
 
 const partitionsQ = useQuery({
-  enabled: canWritePartitions,
+  enabled: computed(() => canWritePartitions.value || canCurate.value),
   queryKey: ['community', 'discovery', 'partitions'],
   queryFn: ({ signal }) => api.listPartitions(true, signal),
 })
@@ -61,9 +64,27 @@ const flatPartitions = computed<DiscoveryPartition[]>(() => {
   return out
 })
 
+const l1ParentOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.discovery.parentRootOption') },
+  ...flatPartitions.value
+    .filter(p => p.level === 1 && p.slug !== editingPartSlug.value)
+    .map(p => ({
+      value: p.slug,
+      label: `${p.titles['zh-Hans'] || p.titles.en || p.slug} (${p.slug})`,
+    })),
+])
+
+const allPartitionFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.common.all') },
+  ...flatPartitions.value.map(p => ({
+    value: p.slug,
+    label: `${p.level === 2 ? '↳ ' : ''}${p.titles['zh-Hans'] || p.titles.en || p.slug} (${p.slug})`,
+  })),
+])
+
 const partitionColumns = computed<DkTableColumn<DiscoveryPartition>[]>(() => [
   { key: 'slug', label: t('community.discovery.colSlug'), width: '160px' },
-  { key: 'titles', label: t('community.discovery.colTitles'), minWidth: '200px' },
+  { key: 'titles', label: t('community.discovery.colTitles'), minWidth: '220px' },
   { key: 'level', label: t('community.discovery.colLevel'), width: '80px', align: 'center' },
   { key: 'sortOrder', label: t('community.common.sortOrder'), width: '90px', align: 'right' },
   { key: 'visible', label: t('community.common.visibility'), width: '100px' },
@@ -72,12 +93,16 @@ const partitionColumns = computed<DkTableColumn<DiscoveryPartition>[]>(() => [
 
 const partDialogOpen = ref(false)
 const editingPartSlug = ref<string | null>(null)
+const editingExtraTitles = ref<Record<string, string>>({})
 const partSaving = ref(false)
 const partForm = reactive({
   slug: '',
   parentSlug: '',
   titleEn: '',
   titleZhHans: '',
+  titleZhHant: '',
+  titleJa: '',
+  titleKo: '',
   description: '',
   icon: '',
   sortOrder: '0',
@@ -94,10 +119,14 @@ const ageRatingOptions = computed<DkSelectOption[]>(() => [
 
 function openCreatePartition() {
   editingPartSlug.value = null
+  editingExtraTitles.value = {}
   partForm.slug = ''
   partForm.parentSlug = ''
   partForm.titleEn = ''
   partForm.titleZhHans = ''
+  partForm.titleZhHant = ''
+  partForm.titleJa = ''
+  partForm.titleKo = ''
   partForm.description = ''
   partForm.icon = ''
   partForm.sortOrder = '0'
@@ -108,10 +137,19 @@ function openCreatePartition() {
 
 function openEditPartition(p: DiscoveryPartition) {
   editingPartSlug.value = p.slug
+  const knownKeys = new Set(['en', 'zh-Hans', 'zh-Hant', 'ja', 'ko'])
+  const extras: Record<string, string> = {}
+  for (const [k, v] of Object.entries(p.titles)) {
+    if (!knownKeys.has(k) && v) extras[k] = v
+  }
+  editingExtraTitles.value = extras
   partForm.slug = p.slug
   partForm.parentSlug = p.parentSlug ?? ''
   partForm.titleEn = p.titles.en ?? ''
   partForm.titleZhHans = p.titles['zh-Hans'] ?? ''
+  partForm.titleZhHant = p.titles['zh-Hant'] ?? ''
+  partForm.titleJa = p.titles.ja ?? ''
+  partForm.titleKo = p.titles.ko ?? ''
   partForm.description = p.description ?? ''
   partForm.icon = p.icon ?? ''
   partForm.sortOrder = String(p.sortOrder)
@@ -121,9 +159,12 @@ function openEditPartition(p: DiscoveryPartition) {
 }
 
 async function savePartition() {
-  const titles: Record<string, string> = {}
+  const titles: Record<string, string> = { ...editingExtraTitles.value }
   if (partForm.titleEn.trim()) titles.en = partForm.titleEn.trim()
   if (partForm.titleZhHans.trim()) titles['zh-Hans'] = partForm.titleZhHans.trim()
+  if (partForm.titleZhHant.trim()) titles['zh-Hant'] = partForm.titleZhHant.trim()
+  if (partForm.titleJa.trim()) titles.ja = partForm.titleJa.trim()
+  if (partForm.titleKo.trim()) titles.ko = partForm.titleKo.trim()
   if (Object.keys(titles).length === 0) {
     toast.warning(t('community.discovery.titleRequired'))
     return
@@ -187,14 +228,10 @@ async function confirmDeletePartition() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Weekly Picks CRUD (3 endpoints)
+// 2. Weekly Picks CRUD (with AdminWorkPicker)
 // ---------------------------------------------------------------------------
 
-const { state: picksTableState } = useUrlTableState({
-  pageSize: 20,
-  filters: {},
-})
-const picksPage = toRef(picksTableState, 'page')
+const picksPage = ref(1)
 const picksQ = useQuery({
   enabled: canCurate,
   queryKey: ['community', 'discovery', 'weekly-picks', picksPage],
@@ -236,6 +273,12 @@ function addPickItem() {
   if (!canCurate.value || pickForm.items.length >= MAX_PICK_ITEMS) return
   const nextOrder = Math.max(0, ...pickForm.items.map(row => Number(row.sortOrder) || 0)) + 1
   pickForm.items.push({ rowId: ++nextPickRowId, kind: 'video', targetId: '', editorialBlurb: '', badge: '', sortOrder: String(nextOrder) })
+}
+
+function searchKindForDiscovery(kind: string): string | undefined {
+  if (kind === 'circle_post') return 'post'
+  if (kind === 'activity') return undefined
+  return kind
 }
 
 function validKind(kind: string): kind is DiscoveryKind {
@@ -337,7 +380,7 @@ async function confirmDeletePick() {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Discovery Candidate Catalog Upsert (1 endpoint)
+// 3. Discovery Candidate Pool Table (GET / POST / DELETE /api/v1/admin/discovery/items)
 // ---------------------------------------------------------------------------
 
 const kindOptions = computed<DkSelectOption[]>(() => [
@@ -348,12 +391,67 @@ const kindOptions = computed<DkSelectOption[]>(() => [
   { value: 'activity', label: t('community.discovery.kindLabels.activity') },
 ])
 
+const kindFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.common.all') },
+  ...kindOptions.value,
+])
+
 const itemStatusOptions = computed<DkSelectOption[]>(() => [
   { value: 'active', label: t('community.status.active') },
   { value: 'hidden', label: t('community.common.hidden') },
   { value: 'archived', label: t('community.discovery.statusArchived') },
 ])
 
+const itemStatusFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  ...itemStatusOptions.value,
+])
+
+const { state: poolState } = useUrlTableState({
+  pageSize: 20,
+  filters: {
+    poolKind: '' as DiscoveryKind | '',
+    poolPartition: '',
+    poolStatus: 'all' as 'all' | 'active' | 'hidden' | 'archived',
+  },
+})
+const poolPage = toRef(poolState, 'page')
+const poolPageSize = toRef(poolState, 'pageSize')
+const poolSearch = toRef(poolState, 'q')
+const poolKind = toRef(poolState.filters, 'poolKind')
+const poolPartition = toRef(poolState.filters, 'poolPartition')
+const poolStatus = toRef(poolState.filters, 'poolStatus')
+
+const poolQ = useQuery({
+  enabled: canCurate,
+  queryKey: ['community', 'discovery', 'items', poolKind, poolPartition, poolStatus, poolSearch, poolPage, poolPageSize],
+  placeholderData: keepPreviousData,
+  queryFn: ({ signal }) =>
+    api.listAdminDiscoveryItems(
+      {
+        kind: poolKind.value,
+        partition: poolPartition.value,
+        status: poolStatus.value,
+        q: poolSearch.value,
+        page: poolPage.value,
+        pageSize: poolPageSize.value,
+      },
+      signal,
+    ),
+})
+
+const poolColumns = computed<DkTableColumn<DiscoveryItem>[]>(() => [
+  { key: 'title', label: t('community.common.title'), minWidth: '220px' },
+  { key: 'kind', label: t('community.discovery.itemKind'), width: '110px' },
+  { key: 'partition', label: t('community.discovery.partitionSlug'), width: '140px' },
+  { key: 'status', label: t('community.common.status'), width: '100px' },
+  { key: 'views', label: t('community.discovery.colPopularity'), width: '100px', align: 'right' },
+  { key: 'actions', label: t('community.common.actions'), width: '140px', align: 'right' },
+])
+
+const itemDialogOpen = ref(false)
+const editingItemKey = ref<string | null>(null)
+const upsertingItem = ref(false)
 const upsertForm = reactive({
   kind: 'video' as DiscoveryKind,
   targetId: '',
@@ -361,19 +459,57 @@ const upsertForm = reactive({
   summary: '',
   partition: '',
   subPartition: '',
-  authorUid: '',
+  authorUid: null as number | null,
   tagsCsv: '',
   ageRating: 'all' as CommunityAgeRating,
   youthApproved: true,
   status: 'active' as 'active' | 'hidden' | 'archived',
 })
-const upsertingItem = ref(false)
+
+function openCreateCandidate() {
+  editingItemKey.value = null
+  upsertForm.kind = 'video'
+  upsertForm.targetId = ''
+  upsertForm.title = ''
+  upsertForm.summary = ''
+  upsertForm.partition = ''
+  upsertForm.subPartition = ''
+  upsertForm.authorUid = null
+  upsertForm.tagsCsv = ''
+  upsertForm.ageRating = 'all'
+  upsertForm.youthApproved = true
+  upsertForm.status = 'active'
+  itemDialogOpen.value = true
+}
+
+function openEditCandidate(item: DiscoveryItem) {
+  editingItemKey.value = `${item.kind}:${item.targetId}`
+  upsertForm.kind = (['video', 'article', 'moment', 'circle_post', 'activity'].includes(item.kind) ? item.kind : 'video') as DiscoveryKind
+  upsertForm.targetId = item.targetId
+  upsertForm.title = item.title
+  upsertForm.summary = item.summary ?? ''
+  upsertForm.partition = item.partition ?? ''
+  upsertForm.subPartition = item.subPartition ?? ''
+  upsertForm.authorUid = item.authorUid && item.authorUid > 0 ? item.authorUid : null
+  upsertForm.tagsCsv = (item.tags ?? []).join(', ')
+  upsertForm.ageRating = (item.ageRating || 'all') as CommunityAgeRating
+  upsertForm.youthApproved = Boolean(item.youthApproved)
+  upsertForm.status = (item.status || 'active') as 'active' | 'hidden' | 'archived'
+  itemDialogOpen.value = true
+}
+
+function onCandidateWorkPicked(hit: PickedAdminWork | null) {
+  if (!hit) return
+  if (!upsertForm.title.trim()) upsertForm.title = hit.title
+  if (!upsertForm.partition && hit.partition) upsertForm.partition = hit.partition
+  if (!upsertForm.authorUid && hit.authorUid) upsertForm.authorUid = hit.authorUid
+  if (!upsertForm.tagsCsv && hit.tags?.length) upsertForm.tagsCsv = hit.tags.join(', ')
+}
 
 async function submitDiscoveryItemUpsert() {
   if (!upsertForm.targetId.trim() || !upsertForm.title.trim()) return
   upsertingItem.value = true
   try {
-    const authorUid = Number.parseInt(upsertForm.authorUid.trim(), 10)
     await api.upsertDiscoveryItem({
       kind: upsertForm.kind,
       targetId: upsertForm.targetId.trim(),
@@ -381,20 +517,39 @@ async function submitDiscoveryItemUpsert() {
       summary: upsertForm.summary.trim() || undefined,
       partition: upsertForm.partition.trim() || undefined,
       subPartition: upsertForm.subPartition.trim() || undefined,
-      authorUid: Number.isSafeInteger(authorUid) && authorUid > 0 ? authorUid : undefined,
+      authorUid: upsertForm.authorUid && upsertForm.authorUid > 0 ? upsertForm.authorUid : undefined,
       tags: parseCsvStrings(upsertForm.tagsCsv),
       ageRating: upsertForm.ageRating,
       youthApproved: upsertForm.youthApproved,
       status: upsertForm.status,
     })
     toast.success(t('community.discovery.upsertItemSuccess'))
-    upsertForm.targetId = ''
-    upsertForm.title = ''
-    upsertForm.summary = ''
+    itemDialogOpen.value = false
+    await poolQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('community.discovery.upsertItemFailed'))
   } finally {
     upsertingItem.value = false
+  }
+}
+
+const deleteItemOpen = ref(false)
+const deleteItemTarget = ref<DiscoveryItem | null>(null)
+const itemDeleting = ref(false)
+
+async function confirmDeleteItem() {
+  if (!deleteItemTarget.value) return
+  itemDeleting.value = true
+  try {
+    await api.deleteDiscoveryItem(deleteItemTarget.value.kind, deleteItemTarget.value.targetId)
+    toast.success(t('community.discovery.deleteItemSuccess'))
+    deleteItemOpen.value = false
+    deleteItemTarget.value = null
+    await poolQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.discovery.deleteItemFailed'))
+  } finally {
+    itemDeleting.value = false
   }
 }
 </script>
@@ -433,7 +588,10 @@ async function submitDiscoveryItemUpsert() {
           </DkText>
         </template>
         <template #cell-titles="{ row }">
-          <DkText variant="body">{{ row.titles['zh-Hans'] || row.titles.en || Object.values(row.titles)[0] || '—' }}</DkText>
+          <DkCellMeta
+            :primary="row.titles['zh-Hans'] || row.titles.en || Object.values(row.titles)[0] || '—'"
+            :secondary="Object.keys(row.titles).join(' · ')"
+          />
         </template>
         <template #cell-level="{ row }">
           <DkBadge :tone="row.level === 1 ? 'primary' : 'neutral'" size="sm">L{{ row.level }}</DkBadge>
@@ -518,50 +676,94 @@ async function submitDiscoveryItemUpsert() {
       </DkDataTable>
     </DkSection>
 
-    <!-- Candidate Item Upsert Section -->
+    <!-- Discovery Candidate Pool Table -->
     <DkSection
       v-if="canCurate"
-      :title="t('community.discovery.upsertItemTitle')"
-      :description="t('community.discovery.upsertItemDesc')"
+      :title="t('community.discovery.poolTitle')"
+      :description="t('community.discovery.poolDesc')"
     >
-      <DkStack gap="md">
-        <DkGrid min-item-width="170px" gap="md">
-          <DkSelect v-model="upsertForm.kind" :label="t('community.discovery.itemKind')" :options="kindOptions" />
-          <DkField v-model="upsertForm.targetId" :label="t('community.discovery.targetId')" :required="true" />
-          <DkSelect v-model="upsertForm.status" :label="t('community.common.status')" :options="itemStatusOptions" />
-        </DkGrid>
-        <DkGrid min-item-width="170px" gap="md">
-          <DkField v-model="upsertForm.title" :label="t('community.common.title')" :required="true" :maxlength="200" />
-          <DkField v-model="upsertForm.partition" :label="t('community.discovery.partitionSlug')" />
-          <DkField v-model="upsertForm.subPartition" :label="t('community.discovery.subPartitionSlug')" />
-        </DkGrid>
-        <DkGrid min-item-width="170px" gap="md">
-          <DkField v-model="upsertForm.authorUid" type="number" :label="t('community.common.authorUid')" />
-          <DkField v-model="upsertForm.tagsCsv" :label="t('community.common.tagsCsv')" />
-          <DkSelect v-model="upsertForm.ageRating" :label="t('community.common.ageRating')" :options="ageRatingOptions" />
-        </DkGrid>
-        <DkField v-model="upsertForm.summary" :label="t('community.common.summary')" />
-        <DkStack direction="row" align="center" justify="between" wrap gap="sm">
-          <DkSwitch v-model="upsertForm.youthApproved" :label="t('community.common.youthPoolApproved')" />
-          <DkButton
-            variant="filled"
-            size="sm"
-            icon="upload"
-            :loading="upsertingItem"
-            :disabled="!upsertForm.targetId.trim() || !upsertForm.title.trim()"
-            @click="submitDiscoveryItemUpsert"
+      <DkDataTable
+        :rows="poolQ.data.value?.items ?? []"
+        :columns="poolColumns"
+        row-key="itemKey"
+        :failed="poolQ.isError.value"
+        :loading="poolQ.isFetching.value"
+        :stale="poolQ.isPlaceholderData.value"
+        :page="poolPage"
+        :page-size="poolPageSize"
+        :max-height="360"
+        :page-meta="
+          poolQ.data.value
+            ? {
+              page: poolQ.data.value.page,
+              pageSize: poolQ.data.value.pageSize,
+              total: poolQ.data.value.total,
+              hasMore: poolQ.data.value.hasMore,
+            }
+            : null
+        "
+        :empty-title="t('community.discovery.emptyPool')"
+        :row-action-label="t('community.common.edit')"
+        @retry="poolQ.refetch()"
+        @row-click="openEditCandidate"
+        @update:page="p => { poolPage = p }"
+        @update:page-size="s => { poolPageSize = s; poolPage = 1 }"
+      >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="poolSearch"
+            :search-placeholder="t('community.discovery.poolSearchPlaceholder')"
+            :show-reset="Boolean(poolSearch || poolKind || poolPartition || poolStatus !== 'all')"
+            :loading="poolQ.isFetching.value"
+            :reset-label="t('community.common.reset')"
+            :refresh-label="t('community.common.refresh')"
+            @reset="() => { poolSearch = ''; poolKind = ''; poolPartition = ''; poolStatus = 'all'; poolPage = 1 }"
+            @refresh="poolQ.refetch()"
           >
-            {{ t('community.discovery.upsertAction') }}
-          </DkButton>
-        </DkStack>
-      </DkStack>
+            <DkSelect v-model="poolKind" :label="t('community.discovery.itemKind')" :options="kindFilterOptions" @update:model-value="poolPage = 1" />
+            <DkSelect v-model="poolPartition" :label="t('community.discovery.partitionSlug')" :options="allPartitionFilterOptions" @update:model-value="poolPage = 1" />
+            <DkSelect v-model="poolStatus" :label="t('community.common.status')" :options="itemStatusFilterOptions" @update:model-value="poolPage = 1" />
+            <template #actions>
+              <DkButton variant="filled" size="sm" icon="plus" @click="openCreateCandidate">
+                {{ t('community.discovery.upsertAction') }}
+              </DkButton>
+            </template>
+          </DkFilterBar>
+        </template>
+
+        <template #cell-title="{ row }">
+          <DkCellMeta :primary="row.title" :secondary="row.targetId" mono-secondary />
+        </template>
+        <template #cell-kind="{ row }">
+          <DkBadge tone="info" size="sm">{{ t(`community.discovery.kindLabels.${row.kind}`) }}</DkBadge>
+        </template>
+        <template #cell-partition="{ row }">
+          <DkText variant="caption" tone="muted">{{ row.partition || '—' }}</DkText>
+        </template>
+        <template #cell-status="{ row }">
+          <DkBadge :tone="(row.status ?? 'active') === 'active' ? 'success' : row.status === 'hidden' ? 'warning' : 'neutral'" size="sm">
+            {{ te(null, row.status ?? 'active') }}
+          </DkBadge>
+        </template>
+        <template #cell-views="{ row }">
+          <DkText variant="body" tabular>{{ formatNumber(row.views ?? 0) }}</DkText>
+        </template>
+        <template #cell-actions="{ row }">
+          <DkStack direction="row" gap="xs" align="center" justify="end" @click.stop>
+            <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditCandidate(row)">
+              {{ t('community.common.edit') }}
+            </DkButton>
+            <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteItemTarget = row; deleteItemOpen = true }" />
+          </DkStack>
+        </template>
+      </DkDataTable>
     </DkSection>
 
-    <!-- Partition Dialog -->
+    <!-- Partition Dialog (5-Locale Complete) -->
     <DkDialog
       v-model:open="partDialogOpen"
       :title="editingPartSlug ? t('community.discovery.editPartition') : t('community.discovery.createPartition')"
-      size="md"
+      size="lg"
     >
       <DkStack gap="md">
         <DkGrid min-item-width="170px" gap="md">
@@ -571,11 +773,20 @@ async function submitDiscoveryItemUpsert() {
             :disabled="Boolean(editingPartSlug)"
             :required="true"
           />
-          <DkField v-model="partForm.parentSlug" :label="t('community.discovery.parentSlugOptional')" />
+          <DkSelect
+            v-model="partForm.parentSlug"
+            :label="t('community.discovery.parentSlugOptional')"
+            :options="l1ParentOptions"
+          />
         </DkGrid>
         <DkGrid min-item-width="170px" gap="md">
           <DkField v-model="partForm.titleEn" :label="t('community.discovery.titleEn')" :required="true" />
           <DkField v-model="partForm.titleZhHans" :label="t('community.discovery.titleZh')" />
+          <DkField v-model="partForm.titleZhHant" :label="t('community.discovery.titleZhHant')" />
+        </DkGrid>
+        <DkGrid min-item-width="170px" gap="md">
+          <DkField v-model="partForm.titleJa" :label="t('community.discovery.titleJa')" />
+          <DkField v-model="partForm.titleKo" :label="t('community.discovery.titleKo')" />
         </DkGrid>
         <DkField v-model="partForm.description" :label="t('community.common.description')" :maxlength="500" />
         <DkGrid min-item-width="170px" gap="md">
@@ -593,7 +804,7 @@ async function submitDiscoveryItemUpsert() {
       </template>
     </DkDialog>
 
-    <!-- Weekly Pick Dialog -->
+    <!-- Weekly Pick Dialog (with AdminWorkPicker) -->
     <DkDialog
       v-model:open="pickDialogOpen"
       :title="editingIssueNum !== null ? t('community.discovery.editPick') : t('community.discovery.createPick')"
@@ -641,9 +852,13 @@ async function submitDiscoveryItemUpsert() {
             </div>
             <DkGrid min-item-width="170px" gap="md">
               <DkSelect v-model="row.kind" :label="t('community.discovery.itemKind')" :options="kindOptions" />
-              <DkField v-model="row.targetId" :label="t('community.discovery.targetId')" required />
               <DkField v-model="row.sortOrder" type="number" step="1" :label="t('community.common.sortOrder')" />
             </DkGrid>
+            <AdminWorkPicker
+              v-model="row.targetId"
+              :kind="searchKindForDiscovery(row.kind)"
+              :label="t('community.discovery.targetId')"
+            />
             <DkGrid min-item-width="170px" gap="md">
               <DkField
                 v-model="row.editorialBlurb"
@@ -663,6 +878,49 @@ async function submitDiscoveryItemUpsert() {
       <template #footer>
         <DkButton variant="text" @click="pickDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="pickSaving" :disabled="!canSavePick" @click="saveWeeklyPick">
+          {{ t('community.common.save') }}
+        </DkButton>
+      </template>
+    </DkDialog>
+
+    <!-- Discovery Candidate Upsert / Edit Dialog -->
+    <DkDialog
+      v-model:open="itemDialogOpen"
+      :title="editingItemKey ? t('community.discovery.editCandidateTitle') : t('community.discovery.upsertItemTitle')"
+      size="lg"
+    >
+      <DkStack gap="md">
+        <DkGrid min-item-width="170px" gap="md">
+          <DkSelect v-model="upsertForm.kind" :label="t('community.discovery.itemKind')" :options="kindOptions" :disabled="Boolean(editingItemKey)" />
+          <DkSelect v-model="upsertForm.status" :label="t('community.common.status')" :options="itemStatusOptions" />
+          <DkSelect v-model="upsertForm.ageRating" :label="t('community.common.ageRating')" :options="ageRatingOptions" />
+        </DkGrid>
+        <AdminWorkPicker
+          v-model="upsertForm.targetId"
+          :kind="searchKindForDiscovery(upsertForm.kind)"
+          :label="t('community.discovery.targetId')"
+          :disabled="Boolean(editingItemKey)"
+          @select="onCandidateWorkPicked"
+        />
+        <DkField v-model="upsertForm.title" :label="t('community.common.title')" :required="true" :maxlength="200" />
+        <DkField v-model="upsertForm.summary" :label="t('community.common.summary')" />
+        <DkGrid min-item-width="170px" gap="md">
+          <DkSelect v-model="upsertForm.partition" :label="t('community.discovery.partitionSlug')" :options="allPartitionFilterOptions" />
+          <DkField v-model="upsertForm.subPartition" :label="t('community.discovery.subPartitionSlug')" />
+        </DkGrid>
+        <AdminUserPicker v-model="upsertForm.authorUid" :label="t('community.common.author')" />
+        <DkField v-model="upsertForm.tagsCsv" :label="t('community.common.tagsCsv')" />
+        <DkSwitch v-model="upsertForm.youthApproved" :label="t('community.common.youthPoolApproved')" />
+      </DkStack>
+      <template #footer>
+        <DkButton variant="text" @click="itemDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
+        <DkButton
+          variant="filled"
+          icon="check"
+          :loading="upsertingItem"
+          :disabled="!upsertForm.targetId.trim() || !upsertForm.title.trim()"
+          @click="submitDiscoveryItemUpsert"
+        >
           {{ t('community.common.save') }}
         </DkButton>
       </template>
@@ -690,6 +948,18 @@ async function submitDiscoveryItemUpsert() {
       :cancel-label="t('community.common.cancel')"
       :loading="pickDeleting"
       @confirm="confirmDeletePick"
+    />
+
+    <!-- Delete Discovery Item Confirm -->
+    <DkConfirmDangerDialog
+      v-model:open="deleteItemOpen"
+      :title="t('community.discovery.deleteItemTitle')"
+      :impact-summary="deleteItemTarget ? t('community.discovery.deleteItemImpact', { title: deleteItemTarget.title }) : undefined"
+      :require-reason="false"
+      :confirm-label="t('community.common.delete')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="itemDeleting"
+      @confirm="confirmDeleteItem"
     />
   </DkStack>
 </template>

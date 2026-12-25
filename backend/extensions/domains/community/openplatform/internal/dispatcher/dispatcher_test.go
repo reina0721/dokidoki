@@ -98,6 +98,12 @@ func (s *memStore) ListWebhooks(_ context.Context, ownerType, ownerID string) ([
 	}
 	return out, nil
 }
+func (s *memStore) ListAdminWebhooks(_ context.Context, _ api.AdminListWebhooksQuery) ([]api.WebhookRecord, int64, error) {
+	return nil, 0, nil
+}
+func (s *memStore) AdminUpdateWebhookEnabled(_ context.Context, _ string, _ bool, _ int64) (api.WebhookRecord, error) {
+	return api.WebhookRecord{}, api.ErrNotFound
+}
 func (s *memStore) GetWebhook(_ context.Context, webhookID string) (api.WebhookRecord, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -231,6 +237,12 @@ func (s *memStore) ListSyndicationItems(_ context.Context, scope, scopeRef strin
 		}
 	}
 	return out, nil
+}
+func (s *memStore) ListAdminSyndicationItems(_ context.Context, _ api.AdminListFeedItemsQuery) ([]api.SyndicationRecord, int64, error) {
+	return nil, 0, nil
+}
+func (s *memStore) DeleteSyndicationItem(_ context.Context, _ string) error {
+	return api.ErrNotFound
 }
 func (s *memStore) ExportAccountData(context.Context, string) (api.ExportBundle, error) {
 	return api.ExportBundle{}, nil

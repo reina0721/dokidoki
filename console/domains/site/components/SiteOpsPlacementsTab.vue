@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reportApiErrorToast } from '~/platform/data'
+import { AdminAssetUploader, reportApiErrorToast } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
@@ -11,6 +11,7 @@ import {
   DkFilterBar,
   DkGrid,
   DkIconButton,
+  DkMediaThumb,
   DkSelect,
   DkStack,
   DkSwitch,
@@ -180,6 +181,33 @@ async function savePlacement() {
   }
 }
 
+const quickMutatingId = ref<string | null>(null)
+
+async function quickToggleEnabled(item: SiteOperationsPlacement) {
+  quickMutatingId.value = item.id
+  try {
+    await api.updatePlacement(item.id, { enabled: !item.enabled })
+    toast.success(t('site.ops.placements.updateSuccess'))
+    await placementsQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('site.ops.placements.saveFailed'))
+  } finally {
+    quickMutatingId.value = null
+  }
+}
+
+async function quickBumpPriority(item: SiteOperationsPlacement, delta: number) {
+  quickMutatingId.value = item.id
+  try {
+    await api.updatePlacement(item.id, { priority: Math.max(0, item.priority + delta) })
+    await placementsQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('site.ops.placements.saveFailed'))
+  } finally {
+    quickMutatingId.value = null
+  }
+}
+
 const deleteOpen = ref(false)
 const deleteTarget = ref<SiteOperationsPlacement | null>(null)
 const deleting = ref(false)
@@ -254,8 +282,34 @@ async function confirmDelete() {
           </template>
         </DkFilterBar>
       </template>
+      <template #cell-title="{ row }">
+        <DkStack direction="row" align="center" gap="sm">
+          <DkMediaThumb v-if="row.imageUrl" :src="row.imageUrl" :alt="row.title" :width="52" :height="32" />
+          <DkStack gap="xs">
+            <DkText as="strong" variant="body-strong" truncate>{{ row.title }}</DkText>
+            <DkText v-if="row.subtitle" variant="caption" tone="muted" truncate>{{ row.subtitle }}</DkText>
+          </DkStack>
+        </DkStack>
+      </template>
       <template #cell-kind="{ row }">
         <DkBadge tone="info" size="sm">{{ te(null, row.kind) }}</DkBadge>
+      </template>
+      <template #cell-priority="{ row }">
+        <DkStack direction="row" align="center" justify="end" gap="xs" @click.stop>
+          <DkIconButton
+            icon="chevron-up"
+            :label="t('site.ops.placements.priorityUp')"
+            :disabled="quickMutatingId === row.id"
+            @click="quickBumpPriority(row, 10)"
+          />
+          <DkText tabular>{{ row.priority }}</DkText>
+          <DkIconButton
+            icon="chevron-down"
+            :label="t('site.ops.placements.priorityDown')"
+            :disabled="quickMutatingId === row.id"
+            @click="quickBumpPriority(row, -10)"
+          />
+        </DkStack>
       </template>
       <template #cell-enabled="{ row }">
         <DkBadge :tone="row.enabled ? 'success' : 'neutral'" size="sm">
@@ -267,6 +321,14 @@ async function confirmDelete() {
       </template>
       <template #cell-actions="{ row }">
         <DkStack direction="row" align="center" justify="end" gap="xs" @click.stop>
+          <DkButton
+            variant="text"
+            size="sm"
+            :loading="quickMutatingId === row.id"
+            @click="quickToggleEnabled(row)"
+          >
+            {{ row.enabled ? t('site.common.disabled') : t('site.common.enabled') }}
+          </DkButton>
           <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
             {{ t('site.common.edit') }}
           </DkButton>
@@ -288,10 +350,12 @@ async function confirmDelete() {
         </DkGrid>
         <DkField v-model="form.title" :label="t('site.ops.placements.colTitle')" :required="true" />
         <DkField v-model="form.subtitle" :label="t('site.ops.placements.fieldSubtitle')" />
-        <DkGrid cols="auto" min-item-width="170px" gap="md">
-          <DkField v-model="form.imageUrl" type="url" :label="t('site.ops.placements.fieldImageUrl')" />
-          <DkField v-model="form.linkUrl" type="url" :label="t('site.ops.placements.fieldLinkUrl')" />
-        </DkGrid>
+        <AdminAssetUploader
+          v-model="form.imageUrl"
+          purpose="banner-image"
+          :label="t('site.ops.placements.fieldImageUrl')"
+        />
+        <DkField v-model="form.linkUrl" type="url" :label="t('site.ops.placements.fieldLinkUrl')" />
         <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkField v-model="form.partitionId" :label="t('site.ops.placements.fieldPartitionId')" />
           <DkField v-model="form.frequencyCapHours" type="number" :label="t('site.ops.placements.fieldFreqCap')" />

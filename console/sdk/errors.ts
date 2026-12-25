@@ -1,5 +1,12 @@
 import { ApiError, type ErrorEnvelope } from './http.ts'
 
+export class HighSecCancelledError extends Error {
+  constructor() {
+    super('High-security elevation cancelled by operator')
+    this.name = 'HighSecCancelledError'
+  }
+}
+
 export interface ApiDiagnosticRecord {
   readonly timestamp: string
   readonly method: string

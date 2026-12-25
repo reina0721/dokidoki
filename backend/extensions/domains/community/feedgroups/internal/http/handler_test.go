@@ -94,6 +94,16 @@ func (fakeRepo) AdminApprove(_ context.Context, id string, _ int64) error {
 	}
 	return nil
 }
+func (fakeRepo) AdminReject(_ context.Context, in api.AdminRejectInput) (api.Group, error) {
+	if in.GroupID == "missing" {
+		return api.Group{}, api.ErrNotFound
+	}
+	name := "Pending"
+	if in.ResetName {
+		name = "Follow Group"
+	}
+	return api.Group{GroupID: in.GroupID, OwnerID: "acct-1", Name: name, PendingReview: false}, nil
+}
 func (fakeRepo) AdminDelete(_ context.Context, id string) error {
 	if id == "missing" {
 		return api.ErrNotFound
@@ -121,8 +131,8 @@ func TestFeedGroupsModernRESTAndAdminFixes(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 10 {
-		t.Fatalf("expected 10 feedgroups routes, got %d", len(routes))
+	if len(routes) != 11 {
+		t.Fatalf("expected 11 feedgroups routes, got %d", len(routes))
 	}
 
 	// 1. Cover upload session -> 201 Created UploadGrant (fixes 204 bug!)
@@ -139,6 +149,15 @@ func TestFeedGroupsModernRESTAndAdminFixes(t *testing.T) {
 	routes["POST /api/v1/admin/feed-groups/{groupId}/approve"].ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"approved":true`) {
 		t.Fatalf("unexpected admin approve: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 2b. Admin reject -> 200 OK non-destructive sanitize
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/feed-groups/g1/reject", strings.NewReader(`{"clearCover":true,"resetName":true}`))
+	req.SetPathValue("groupId", "g1")
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/admin/feed-groups/{groupId}/reject"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"Follow Group"`) {
+		t.Fatalf("unexpected admin reject: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// 3. Admin delete -> 204 No Content (fixes legacy success:false & DELETE body!)

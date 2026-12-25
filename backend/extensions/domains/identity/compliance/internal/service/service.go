@@ -442,6 +442,58 @@ func (s Service) ExtendYouthMode(ctx context.Context, accountID, pin string, ext
 	return s.buildYouthStatus(updated), nil
 }
 
+// AdminUnbindRealname removes a user's real-name verification record on behalf of an elevated administrator.
+func (s Service) AdminUnbindRealname(ctx context.Context, actorAccountID, targetAccountID string) (bool, error) {
+	event := audit.Event{
+		Action:  audit.Define("compliance.admin.realname.unbind"),
+		Actor:   audit.UUID(actorAccountID),
+		Object:  audit.Ref("realname_verification", targetAccountID),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() {
+		_ = audit.Emit(ctx, s.Audit, event)
+	}()
+	if s.Store == nil {
+		event.Outcome = audit.Failed
+		return false, api.ErrStoreUnavailable
+	}
+	deleted, err := s.Store.DeleteRealname(ctx, targetAccountID)
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return false, err
+	}
+	if !deleted {
+		event.Outcome = audit.Unchanged
+		return false, nil
+	}
+	event.Outcome = audit.Succeeded
+	return true, nil
+}
+
+// AdminResetYouthModePin disables Youth Mode and clears a forgotten guardian PIN on behalf of an administrator.
+func (s Service) AdminResetYouthModePin(ctx context.Context, actorAccountID, targetAccountID string) (YouthModeStatus, error) {
+	event := audit.Event{
+		Action:  audit.Define("compliance.admin.youth_mode.reset_pin"),
+		Actor:   audit.UUID(actorAccountID),
+		Object:  audit.Ref("youth_mode", targetAccountID),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() {
+		_ = audit.Emit(ctx, s.Audit, event)
+	}()
+	if s.Store == nil {
+		event.Outcome = audit.Failed
+		return YouthModeStatus{}, api.ErrStoreUnavailable
+	}
+	rec, err := s.Store.ResetYouthModePin(ctx, targetAccountID, clock.Now(s.Clock).UnixMilli())
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return YouthModeStatus{}, err
+	}
+	event.Outcome = audit.Succeeded
+	return s.buildYouthStatus(rec), nil
+}
+
 // ExportAccountData serializes non-sensitive masked real-name status and Youth Mode settings for personal data export.
 func ExportAccountData(ctx context.Context, st api.Store, accountID string) ([]byte, error) {
 	if st == nil {

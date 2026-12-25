@@ -226,6 +226,7 @@ type engineMemStore struct {
 	webSubs      map[string][]api.WebPushSubscription
 	deviceTokens map[string][]api.DevicePushToken
 	digestState  map[string]api.DigestState
+	broadcasts   map[string]api.SystemBroadcast
 }
 
 func newEngineMemStore() *engineMemStore {
@@ -236,6 +237,7 @@ func newEngineMemStore() *engineMemStore {
 		webSubs:      make(map[string][]api.WebPushSubscription),
 		deviceTokens: make(map[string][]api.DevicePushToken),
 		digestState:  make(map[string]api.DigestState),
+		broadcasts:   make(map[string]api.SystemBroadcast),
 	}
 }
 
@@ -644,6 +646,29 @@ func (m *engineMemStore) ListUnreadForDigest(_ context.Context, accountID string
 		rows = rows[:limit]
 	}
 	return rows, nil
+}
+
+func (m *engineMemStore) SaveSystemBroadcast(_ context.Context, rec api.SystemBroadcast) (api.SystemBroadcast, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if rec.BroadcastID == "" {
+		m.seq++
+		rec.BroadcastID = fmt.Sprintf("b-%06d", m.seq)
+	}
+	m.broadcasts[rec.BroadcastID] = rec
+	return rec, nil
+}
+func (m *engineMemStore) ListSystemBroadcasts(_ context.Context, _, _ int) ([]api.SystemBroadcast, int64, error) {
+	return nil, 0, nil
+}
+func (m *engineMemStore) RecallSystemBroadcast(_ context.Context, broadcastID, _ string, _ int64) (api.SystemBroadcast, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b, ok := m.broadcasts[broadcastID]
+	if !ok {
+		return api.SystemBroadcast{}, api.ErrNotFound
+	}
+	return b, nil
 }
 
 func (m *engineMemStore) ExportAccountData(_ context.Context, _ string) (api.ExportBundle, error) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermittedTabs } from '~/platform/shell'
-import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
+import { AdminUserPicker, reportApiErrorToast, useUrlTableState, type PickedAdminUser } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkWorkPage,
@@ -21,12 +21,13 @@ import {
   DkStatCard,
   DkTabs,
   DkText,
+  DkTonalRow,
   useToast,
   type DkSelectOption,
   type DkTabItem,
   type DkTableColumn,
 } from '~/ui'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import type {
   RiskActorKind,
   RiskControlIncident,
@@ -35,10 +36,12 @@ import type {
   RiskIncidentStatus,
 } from '../../composables/moderationTypes.ts'
 import {
+  useCreateQuarantinedActorMutation,
   useDismissRiskIncidentMutation,
   useQuarantinedActorsQuery,
   useReleaseQuarantinedActorMutation,
   useRiskIncidentsQuery,
+  useRiskSummaryQuery,
   useRollbackRiskIncidentMutation,
 } from '../../composables/useModerationApi.ts'
 
@@ -49,6 +52,9 @@ const { activeTab, allowed } = usePermittedTabs({
   incidents: ['admin.risk.read'],
   quarantined: ['admin.risk.manage'],
 })
+
+// Authoritative server-wide summary KPIs
+const summaryQ = useRiskSummaryQuery(() => allowed('incidents'))
 
 // -----------------------------------------------------------------------------
 // Anti-Fraud Incidents
@@ -143,7 +149,7 @@ async function confirmDismiss() {
 }
 
 // -----------------------------------------------------------------------------
-// Quarantined Actors
+// Quarantined Actors + Manual Quarantine Dialog
 // -----------------------------------------------------------------------------
 const quarantinedPage = computed(() =>
   Math.max(1, Number.parseInt(incidentTable.filters.qPage || '1', 10) || 1),
@@ -161,7 +167,63 @@ const quarantinedQ = useQuarantinedActorsQuery(
   () => allowed('quarantined'),
 )
 
+const createQuarantineMut = useCreateQuarantinedActorMutation()
 const releaseActorMut = useReleaseQuarantinedActorMutation()
+
+const quarantineDialogOpen = ref(false)
+const pickedQuarantineUser = ref<PickedAdminUser | null>(null)
+const quarantineForm = reactive({
+  actorKind: 'peer' as RiskActorKind,
+  accountId: '',
+  remotePeer: '',
+  actorKey: '',
+  durationSeconds: '86400',
+  riskScore: '0.95',
+  reason: '',
+})
+
+function openManualQuarantine(preset?: { actorKind: RiskActorKind; accountId?: string; remotePeer?: string; actorKey?: string; reason?: string }) {
+  pickedQuarantineUser.value = null
+  quarantineForm.actorKind = preset?.actorKind ?? 'peer'
+  quarantineForm.accountId = preset?.accountId ?? ''
+  quarantineForm.remotePeer = preset?.remotePeer ?? ''
+  quarantineForm.actorKey = preset?.actorKey ?? ''
+  quarantineForm.durationSeconds = '86400'
+  quarantineForm.riskScore = '0.95'
+  quarantineForm.reason = preset?.reason ?? ''
+  quarantineDialogOpen.value = true
+}
+
+function onQuarantineUserPicked(u: PickedAdminUser | null) {
+  pickedQuarantineUser.value = u
+  quarantineForm.accountId = u?.accountId ?? ''
+}
+
+async function submitManualQuarantine() {
+  const reason = quarantineForm.reason.trim()
+  if (!reason) {
+    toast.warning(t('moderation.validation.reasonRequired'))
+    return
+  }
+  const durationSeconds = Number.parseInt(quarantineForm.durationSeconds, 10)
+  const riskScore = Number.parseFloat(quarantineForm.riskScore)
+  try {
+    await createQuarantineMut.mutateAsync({
+      actorKind: quarantineForm.actorKind,
+      accountId: quarantineForm.actorKind === 'account' ? quarantineForm.accountId.trim() || undefined : undefined,
+      remotePeer: quarantineForm.actorKind === 'peer' ? quarantineForm.remotePeer.trim() || undefined : undefined,
+      actorKey: quarantineForm.actorKind === 'prefix' ? quarantineForm.actorKey.trim() || undefined : undefined,
+      reason,
+      durationSeconds: Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : 86400,
+      riskScore: Number.isFinite(riskScore) ? Math.max(0, Math.min(1, riskScore)) : 0.95,
+    })
+    toast.success(t('moderation.risk.quarantineCreated'))
+    quarantineDialogOpen.value = false
+  } catch (err) {
+    reportApiErrorToast(err, t('moderation.risk.quarantineCreateFailed'))
+  }
+}
+
 const releaseTarget = ref<RiskControlQuarantinedActor | null>(null)
 const releaseOpen = ref(false)
 
@@ -218,6 +280,19 @@ const actorKindOptions = computed<DkSelectOption[]>(() => [
   { value: 'prefix', label: t('moderation.risk.actor_prefix') },
 ])
 
+const quarantineActorKindOptions = computed<DkSelectOption[]>(() => [
+  { value: 'account', label: t('moderation.risk.actor_account') },
+  { value: 'peer', label: t('moderation.risk.actor_peer') },
+  { value: 'prefix', label: t('moderation.risk.actor_prefix') },
+])
+
+const quarantineDurationOptions = computed<DkSelectOption[]>(() => [
+  { value: '3600', label: t('moderation.duration.1h') },
+  { value: '86400', label: t('moderation.duration.24h') },
+  { value: '604800', label: t('moderation.duration.7d') },
+  { value: '2592000', label: t('moderation.duration.30d') },
+])
+
 const incidentColumns = computed<DkTableColumn<RiskControlIncident>[]>(() => [
   { key: 'kind', label: t('moderation.risk.colKind'), width: '130px' },
   { key: 'target', label: t('moderation.risk.colTarget'), minWidth: '170px' },
@@ -242,10 +317,6 @@ function incidentStatusTone(status: RiskIncidentStatus): 'danger' | 'success' | 
   if (status === 'rolled_back') return 'success'
   return 'neutral'
 }
-
-const totalFakeDeltaOnPage = computed(() =>
-  (incidentsQ.data.value?.items ?? []).reduce((sum, item) => sum + (item.estimatedFakeDelta || 0), 0),
-)
 </script>
 
 <template>
@@ -257,25 +328,25 @@ const totalFakeDeltaOnPage = computed(() =>
     <DkGrid :cols="3" gap="md">
       <DkStatCard
         :label="t('moderation.risk.kpiIncidents')"
-        :value="incidentsQ.data.value?.total == null ? '—' : formatNumber(incidentsQ.data.value.total)"
-        :hint="t('moderation.risk.kpiTotalHint')"
-        :loading="allowed('incidents') && incidentsQ.isPending.value && incidentsQ.data.value === undefined"
-        :refreshing="incidentsQ.isFetching.value && incidentsQ.data.value !== undefined"
+        :value="summaryQ.data.value == null ? '—' : formatNumber(summaryQ.data.value.detectedCount)"
+        :hint="summaryQ.data.value ? t('moderation.risk.kpiDetectedOfTotal', { total: formatNumber(summaryQ.data.value.totalIncidents) }) : t('moderation.risk.kpiTotalHint')"
+        :loading="allowed('incidents') && summaryQ.isPending.value && summaryQ.data.value === undefined"
+        :refreshing="summaryQ.isFetching.value && summaryQ.data.value !== undefined"
         icon="shield-alert"
-        :tone="(incidentsQ.data.value?.total ?? 0) > 0 ? 'warning' : 'default'"
+        :tone="(summaryQ.data.value?.detectedCount ?? 0) > 0 ? 'warning' : 'default'"
       />
       <DkStatCard
         :label="t('moderation.risk.kpiFakeDelta')"
-        :value="incidentsQ.data.value ? formatNumber(totalFakeDeltaOnPage) : '—'"
-        :hint="t('moderation.risk.kpiPageScopeHint')"
-        :loading="allowed('incidents') && incidentsQ.isPending.value && incidentsQ.data.value === undefined"
-        :refreshing="incidentsQ.isFetching.value && incidentsQ.data.value !== undefined"
+        :value="summaryQ.data.value == null ? '—' : formatNumber(summaryQ.data.value.detectedEstimatedFakeDelta)"
+        :hint="summaryQ.data.value ? t('moderation.risk.kpiRolledBackHint', { delta: formatNumber(summaryQ.data.value.totalRolledBackDelta) }) : t('moderation.risk.kpiTotalHint')"
+        :loading="allowed('incidents') && summaryQ.isPending.value && summaryQ.data.value === undefined"
+        :refreshing="summaryQ.isFetching.value && summaryQ.data.value !== undefined"
         icon="trending-up"
         tone="danger"
       />
       <DkStatCard
         :label="t('moderation.risk.kpiQuarantined')"
-        :value="quarantinedQ.data.value?.total == null ? '—' : formatNumber(quarantinedQ.data.value.total)"
+        :value="summaryQ.data.value == null ? (quarantinedQ.data.value?.total == null ? '—' : formatNumber(quarantinedQ.data.value.total)) : formatNumber(summaryQ.data.value.activeQuarantinedCount)"
         :hint="t('moderation.risk.kpiTotalHint')"
         :loading="allowed('quarantined') && quarantinedQ.isPending.value && quarantinedQ.data.value === undefined"
         :refreshing="quarantinedQ.isFetching.value && quarantinedQ.data.value !== undefined"
@@ -318,7 +389,7 @@ const totalFakeDeltaOnPage = computed(() =>
               :reset-label="t('moderation.common.reset')"
               :refresh-label="t('moderation.common.refresh')"
               @reset="resetIncidents"
-              @refresh="incidentsQ.refetch()"
+              @refresh="() => { incidentsQ.refetch(); summaryQ.refetch() }"
             >
               <DkSelect
                 v-model="incidentTable.filters.status"
@@ -418,13 +489,18 @@ const totalFakeDeltaOnPage = computed(() =>
               :reset-label="t('moderation.common.reset')"
               :refresh-label="t('moderation.common.refresh')"
               @reset="() => { incidentTable.filters.actorKind = ''; incidentTable.filters.qPage = '1' }"
-              @refresh="quarantinedQ.refetch()"
+              @refresh="() => { quarantinedQ.refetch(); summaryQ.refetch() }"
             >
               <DkSelect
                 v-model="incidentTable.filters.actorKind"
                 :options="actorKindOptions"
                 @update:model-value="incidentTable.filters.qPage = '1'"
               />
+              <template #actions>
+                <DkButton variant="filled" size="sm" icon="lock" @click="openManualQuarantine()">
+                  {{ t('moderation.risk.addQuarantineBtn') }}
+                </DkButton>
+              </template>
             </DkFilterBar>
           </template>
           <template #cell-actorKey="{ row }">
@@ -457,7 +533,7 @@ const totalFakeDeltaOnPage = computed(() =>
       </template>
     </DkStageTransition>
 
-    <!-- Incident Detail Drawer -->
+    <!-- Incident Detail Drawer (Actionable Suspect Accounts & Prefixes) -->
     <DkDrawer
       v-model:open="incidentDrawerOpen"
       :title="t('moderation.risk.drawerTitle')"
@@ -511,31 +587,49 @@ const totalFakeDeltaOnPage = computed(() =>
         </DkSection>
 
         <DkSection :title="t('moderation.risk.suspectAccounts')" surface="low">
-          <DkStack direction="row" gap="xs" wrap>
-            <DkBadge
-              v-for="acc in selectedIncident.suspectAccountIds"
-              :key="acc"
-              tone="neutral"
-              size="sm"
-            >
-              {{ acc }}
-            </DkBadge>
-            <DkText v-if="selectedIncident.suspectAccountIds.length === 0" variant="caption" tone="muted">—</DkText>
+          <DkStack v-if="selectedIncident.suspectAccountIds.length > 0" gap="xs">
+            <DkTonalRow v-for="acc in selectedIncident.suspectAccountIds" :key="acc">
+              <DkText variant="mono">{{ acc }}</DkText>
+              <template v-if="allowed('quarantined')" #actions>
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="lock"
+                  @click="openManualQuarantine({
+                    actorKind: 'account',
+                    accountId: acc,
+                    reason: `Incident ${selectedIncident.incidentId} (${selectedIncident.kind})`,
+                  })"
+                >
+                  {{ t('moderation.risk.quarantineNowBtn') }}
+                </DkButton>
+              </template>
+            </DkTonalRow>
           </DkStack>
+          <DkText v-else variant="caption" tone="muted">—</DkText>
         </DkSection>
 
         <DkSection :title="t('moderation.risk.suspectPrefixes')" surface="low">
-          <DkStack direction="row" gap="xs" wrap>
-            <DkBadge
-              v-for="prefix in selectedIncident.suspectPeerPrefixes"
-              :key="prefix"
-              tone="info"
-              size="sm"
-            >
-              {{ prefix }}
-            </DkBadge>
-            <DkText v-if="selectedIncident.suspectPeerPrefixes.length === 0" variant="caption" tone="muted">—</DkText>
+          <DkStack v-if="selectedIncident.suspectPeerPrefixes.length > 0" gap="xs">
+            <DkTonalRow v-for="prefix in selectedIncident.suspectPeerPrefixes" :key="prefix">
+              <DkText variant="mono">{{ prefix }}</DkText>
+              <template v-if="allowed('quarantined')" #actions>
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="lock"
+                  @click="openManualQuarantine({
+                    actorKind: 'prefix',
+                    actorKey: prefix.startsWith('prefix:') ? prefix : `prefix:${prefix}`,
+                    reason: `Incident ${selectedIncident.incidentId} (${selectedIncident.kind})`,
+                  })"
+                >
+                  {{ t('moderation.risk.quarantineNowBtn') }}
+                </DkButton>
+              </template>
+            </DkTonalRow>
           </DkStack>
+          <DkText v-else variant="caption" tone="muted">—</DkText>
         </DkSection>
       </DkStack>
 
@@ -548,6 +642,84 @@ const totalFakeDeltaOnPage = computed(() =>
         </DkButton>
       </template>
     </DkDrawer>
+
+    <!-- Manual Quarantine Dialog -->
+    <DkDialog
+      v-model:open="quarantineDialogOpen"
+      :title="t('moderation.risk.addQuarantineTitle')"
+      :description="t('moderation.risk.addQuarantineDesc')"
+      size="md"
+    >
+      <DkStack gap="md">
+        <DkSelect
+          v-model="quarantineForm.actorKind"
+          :label="t('moderation.risk.colActorKind')"
+          :options="quarantineActorKindOptions"
+        />
+
+        <template v-if="quarantineForm.actorKind === 'account'">
+          <AdminUserPicker
+            :model-value="pickedQuarantineUser?.uid ?? null"
+            :selected-user="pickedQuarantineUser"
+            :label="t('moderation.userGov.uidLookupLabel')"
+            @select="onQuarantineUserPicked"
+          />
+          <DkField
+            v-model="quarantineForm.accountId"
+            :label="t('moderation.risk.accountIdLabel')"
+            placeholder="account UUID"
+          />
+        </template>
+        <DkField
+          v-else-if="quarantineForm.actorKind === 'peer'"
+          v-model="quarantineForm.remotePeer"
+          :label="t('moderation.risk.peerIpLabel')"
+          placeholder="203.0.113.42"
+        />
+        <DkField
+          v-else
+          v-model="quarantineForm.actorKey"
+          :label="t('moderation.risk.prefixKeyLabel')"
+          placeholder="prefix:203.0.113.0/24"
+        />
+
+        <DkGrid :cols="2" gap="sm">
+          <DkSelect
+            v-model="quarantineForm.durationSeconds"
+            :label="t('moderation.userGov.durationLabel')"
+            :options="quarantineDurationOptions"
+          />
+          <DkField
+            v-model="quarantineForm.riskScore"
+            type="number"
+            :min="0"
+            :max="1"
+            :step="0.05"
+            :label="t('moderation.risk.colRiskScore')"
+          />
+        </DkGrid>
+
+        <DkField
+          v-model="quarantineForm.reason"
+          type="textarea"
+          :rows="2"
+          :label="t('moderation.risk.colReason')"
+          :placeholder="t('moderation.risk.auditReasonPlaceholder')"
+          required
+        />
+      </DkStack>
+      <template #footer>
+        <DkButton variant="text" @click="quarantineDialogOpen = false">{{ t('moderation.common.cancel') }}</DkButton>
+        <DkButton
+          variant="danger"
+          icon="lock"
+          :loading="createQuarantineMut.isPending.value"
+          @click="submitManualQuarantine"
+        >
+          {{ t('moderation.risk.addQuarantineBtn') }}
+        </DkButton>
+      </template>
+    </DkDialog>
 
     <!-- Rollback Counter Confirmation (DkConfirmDangerDialog) -->
     <DkConfirmDangerDialog

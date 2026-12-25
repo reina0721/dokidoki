@@ -160,13 +160,25 @@ func (h Handlers) adminListRefundDisputes(w http.ResponseWriter, r *http.Request
 		h.writeStoreErr(w, r, err)
 		return
 	}
+	ids := make([]string, 0, len(items)*2)
+	for _, it := range items {
+		if it.BuyerAccountID != "" && !strings.HasPrefix(it.BuyerAccountID, "system:") {
+			ids = append(ids, it.BuyerAccountID)
+		}
+		if it.RecipientAccountID != "" && !strings.HasPrefix(it.RecipientAccountID, "system:") {
+			ids = append(ids, it.RecipientAccountID)
+		}
+	}
+	cards := h.hydrateProfileCards(r.Context(), ids)
 	rows := make([]RefundDisputeOrderData, 0, len(items))
 	for _, it := range items {
 		rows = append(rows, RefundDisputeOrderData{
 			OrderID:            it.OrderID,
 			TxID:               it.TxID,
 			BuyerAccountID:     it.BuyerAccountID,
+			Buyer:              h.toUserBadge(it.BuyerAccountID, cards),
 			RecipientAccountID: it.RecipientAccountID,
+			Recipient:          h.toUserBadge(it.RecipientAccountID, cards),
 			Category:           it.Category,
 			WorkKind:           it.WorkKind,
 			WorkID:             it.WorkID,

@@ -146,7 +146,17 @@
       "confirmBatchResolve": "Apply Batch Decision",
       "batchResolveSummary": "Batch completed: {succeeded} succeeded, {failed} failed",
       "batchResolveFailed": "Batch resolution request failed",
-      "batchFailedCount": "{count} cases failed"
+      "batchFailedCount": "{count} cases failed",
+      "searchPlaceholder": "Search cases by caseId, targetId, title, or UID...",
+      "alsoRestrictCapability": "Also apply capability restriction alongside content removal",
+      "batchDangerImpact": "Apply punitive decision \"{decision}\" to {count} selected cases.",
+      "reopenCase": "Reopen Case",
+      "reopenCaseTitle": "Reopen Closed Moderation Case",
+      "reopenCaseImpact": "Reopen case {id} back to open status for re-adjudication.",
+      "reopenReasonLabel": "Reopen Reason",
+      "reopenReasonPlaceholder": "Explain why this case requires re-adjudication...",
+      "reopenSuccess": "Moderation case reopened",
+      "reopenFailed": "Failed to reopen moderation case"
     },
     "qa": {
       "statTotal": "Total Samples",
@@ -276,7 +286,10 @@
       "submitResolution": "Resolve Appeal",
       "resolveSuccess": "Appeal resolved",
       "resolveFailed": "Failed to resolve appeal",
-      "outcomeHeading": "Resolution Outcome"
+      "outcomeHeading": "Resolution Outcome",
+      "openOriginalCase": "Open Original Case",
+      "originalViolationHeading": "Original Penalty & Frozen Violation Snapshot",
+      "noOriginalContext": "No linked penalty or frozen snapshot recorded for this appeal."
     },
     "jury": {
       "dispatchTitle": "Dispatch Case to Community Jury",
@@ -306,7 +319,34 @@
       "recentEmptyDesc": "Cases sent to the Discipline Jury will show their scrubbed preview and vote counts here.",
       "votesViolation": "Violation: {count}",
       "votesNoViolation": "No Violation: {count}",
-      "votesAbstain": "Abstain: {count}"
+      "votesAbstain": "Abstain: {count}",
+      "colContent": "Scrubbed Content",
+      "colVotes": "Juror Votes",
+      "statusSettled": "Settled",
+      "verdictLabel": "Final Verdict",
+      "verdict_violation": "Violation",
+      "verdict_no_violation": "No Violation",
+      "verdict_inconclusive": "Inconclusive",
+      "overrideBtn": "Override Verdict",
+      "overrideDialogTitle": "Admin Override Jury Verdict",
+      "overrideSuccess": "Jury verdict overridden",
+      "overrideFailed": "Failed to override jury verdict"
+    },
+    "notes": {
+      "tabNotes": "Community Notes",
+      "searchPlaceholder": "Search community notes by target or summary...",
+      "colSummary": "Note Summary",
+      "colTarget": "Target",
+      "colRatings": "Helpful Ratings",
+      "status_needs_more_ratings": "Needs More Ratings",
+      "status_helpful": "Helpful (Published)",
+      "status_not_helpful": "Not Helpful",
+      "emptyTitle": "No community notes found",
+      "emptyDesc": "No community notes match the selected filters.",
+      "overrideBtn": "Override Status",
+      "overrideDialogTitle": "Override Community Note Status",
+      "overrideSuccess": "Community note status updated",
+      "overrideFailed": "Failed to update community note status"
     },
     "userGov": {
       "uidLookupLabel": "Target User UID",
@@ -351,7 +391,21 @@
       "guardBannerTitle": "Runtime Account Safety Guardrail",
       "guardSelfForbidden": "Active runtime safety policy prevents applying capability restrictions or negative credit deductions to your own account.",
       "guardHierarchyDenied": "Active privilege hierarchy policy prevents non-super-admin operators from restricting or penalizing super-admin accounts.",
-      "guardRoleUnassignRequired": "Active runtime policy requires unassigning administrative RBAC roles from this account before applying punitive restrictions or credit deductions."
+      "guardRoleUnassignRequired": "Active runtime policy requires unassigning administrative RBAC roles from this account before applying punitive restrictions or credit deductions.",
+      "creditStandingTitle": "Live Credit Score & Standing",
+      "standing_excellent": "Excellent",
+      "standing_good": "Good",
+      "standing_warning": "Warning",
+      "standing_restricted": "Restricted",
+      "activeRestrictionsSummary": "{count} active restrictions",
+      "penaltiesSummary": "{count} penalty notices",
+      "creditLedgerTitle": "Recent Credit Ledger",
+      "noLedgerEntries": "No credit score adjustments recorded.",
+      "penaltyHistoryTitle": "Penalty Notice History",
+      "noPenalties": "No formal penalty notices on record.",
+      "penaltyStatus_active": "Active",
+      "penaltyStatus_overturned": "Overturned",
+      "penaltyStatus_expired": "Expired"
     },
     "risk": {
       "title": "Risk Control & Quarantine",
@@ -413,7 +467,18 @@
       "releaseConfirmTitle": "Release Quarantined Actor",
       "releaseConfirmImpact": "Lift quarantine immediately for {actorKey}.",
       "releaseSuccess": "Quarantined actor released",
-      "releaseFailed": "Failed to release quarantined actor"
+      "releaseFailed": "Failed to release quarantined actor",
+      "kpiDetectedOfTotal": "Active detected out of {total} total incidents",
+      "kpiRolledBackHint": "Rolled back total: {delta}",
+      "addQuarantineBtn": "Manual Quarantine",
+      "addQuarantineTitle": "Quarantine Account, IP, or Subnet",
+      "addQuarantineDesc": "Proactively isolate an abusive account, remote IP, or CIDR prefix.",
+      "accountIdLabel": "Account ID (UUID)",
+      "peerIpLabel": "Remote Peer IP",
+      "prefixKeyLabel": "Subnet Prefix Key",
+      "quarantineNowBtn": "Quarantine",
+      "quarantineCreated": "Actor added to quarantine list",
+      "quarantineCreateFailed": "Failed to quarantine actor"
     },
     "copyright": {
       "title": "Copyright DMCA & Source Replacements",
@@ -461,7 +526,28 @@
       "rejectReplacement": "Reject Request",
       "replacementApproved": "Source replacement approved and stream swapped",
       "replacementRejected": "Source replacement rejected",
-      "replacementActionFailed": "Failed to process source replacement"
+      "replacementActionFailed": "Failed to process source replacement",
+      "tabAlerts": "Collision Alerts",
+      "dmca_restored": "Restored",
+      "dmca_upheld_final": "Upheld (Final)",
+      "dmcaConfirmTitle": "Confirm DMCA Video Linkage Action",
+      "dmcaTakedownImpact": "Upholding this claim will soft-takedown linked work {work} from public playback.",
+      "dmcaRestoreImpact": "Restoring this claim will republish linked work {work} back to public visibility.",
+      "alert_open": "Open",
+      "alert_acknowledged": "Acknowledged",
+      "alert_dismissed": "Dismissed",
+      "colSourceWork": "Source Work",
+      "colMatchedWork": "Matched Work",
+      "colCollisionMetrics": "Fingerprint Match",
+      "alertsEmptyTitle": "No collision alerts",
+      "alertsEmptyDesc": "No video/audio fingerprint collisions match the current status filter.",
+      "ackAlertBtn": "Acknowledge",
+      "dismissAlertBtn": "Dismiss",
+      "alertUpdated": "Collision alert status updated",
+      "alertUpdateFailed": "Failed to update collision alert",
+      "currentLiveStream": "Current Live Stream",
+      "noCurrentStream": "No active live stream URL found for this video.",
+      "openStreamUrl": "Open Stream"
     }
   }
 }

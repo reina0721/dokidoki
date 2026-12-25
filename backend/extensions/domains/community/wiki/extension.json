@@ -193,6 +193,7 @@
             "GET /api/v1/wiki/entries/{entryRef}/revisions",
             "GET /api/v1/wiki/entries/{entryRef}/revisions/diff",
             "POST /api/v1/wiki/glossary/batch",
+            "GET /api/v1/admin/wiki/proposals",
             "POST /api/v1/admin/wiki/proposals/{proposalId}/approve",
             "POST /api/v1/admin/wiki/proposals/{proposalId}/reject",
             "POST /api/v1/admin/wiki/entries/{entryRef}/rollback",

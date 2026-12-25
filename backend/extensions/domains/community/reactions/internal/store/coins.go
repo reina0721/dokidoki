@@ -110,6 +110,21 @@ func (s *ReactionStore) GetWallet(ctx context.Context, accountID string, uid int
 	}, nil
 }
 
+// GetWalletByUID resolves a target user by UID and returns their virtual coin wallet summary.
+func (s *ReactionStore) GetWalletByUID(ctx context.Context, targetUID int64, now int64) (api.CoinWallet, error) {
+	if s.Accounts == nil {
+		return api.CoinWallet{}, api.ErrAccountDirectoryUnavailable
+	}
+	acct, found, err := s.Accounts.ByUID(s.detachTx(ctx), targetUID)
+	if err != nil {
+		return api.CoinWallet{}, err
+	}
+	if !found || acct.AccountID == "" {
+		return api.CoinWallet{}, api.ErrUserNotFound
+	}
+	return s.GetWallet(ctx, acct.AccountID, targetUID, now)
+}
+
 // ClaimDailyGrant idempotently credits +1 coin once per UTC calendar day inside a transaction.
 func (s *ReactionStore) ClaimDailyGrant(ctx context.Context, accountID string, uid int64, now int64) (api.DailyGrantResult, error) {
 	now = s.nowMilli(now)

@@ -427,6 +427,103 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/federation/actors:
+    get:
+      operationId: federationAdminListActors
+      tags: [admin, federation]
+      summary: List opted-in local federated actors with follower and outbox counts (never exposes private keys)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: enabled
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated local federated actors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FederationAdminActor'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/federation/actors/{handle}/disable:
+    post:
+      operationId: federationAdminDisableActor
+      tags: [admin, federation]
+      summary: Force-disable a local federated actor by handle
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Local actor disabled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FederationAdminActor'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     FederationWebFingerLink:
@@ -690,3 +787,38 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FederationDomainPolicy'
+
+    FederationAdminActor:
+      type: object
+      required: [accountId, uid, handle, enabled, actorUri, followerCount, outboxCount, createdAt, updatedAt]
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        handle:
+          type: string
+        displayName:
+          type: string
+        summary:
+          type: string
+        enabled:
+          type: boolean
+        actorUri:
+          type: string
+          format: uri
+        did:
+          type: string
+        followerCount:
+          type: integer
+          format: int64
+        outboxCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64

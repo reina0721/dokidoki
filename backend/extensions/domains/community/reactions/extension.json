@@ -167,6 +167,7 @@
             "GET /api/v1/me/coins/history",
             "GET /api/v1/users/{uid}/likes",
             "GET /api/v1/users/{uid}/coins",
+            "GET /api/v1/admin/users/{uid}/coins/wallet",
             "POST /api/v1/admin/users/{uid}/coins/grant"
           ],
           "to": "in.Routes"

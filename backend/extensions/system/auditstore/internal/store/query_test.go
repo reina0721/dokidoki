@@ -96,6 +96,7 @@ func TestSchemaDeclaresRequiredCollectionAndIndexes(t *testing.T) {
 		{datastore.AscKey("actorAccountId"), datastore.DescKey("occurredAt")},
 		{datastore.AscKey("action"), datastore.DescKey("occurredAt")},
 		{datastore.AscKey("object"), datastore.DescKey("occurredAt")},
+		{datastore.AscKey("correlationId"), datastore.DescKey("occurredAt")},
 		{datastore.AscKey("expiresAt")},
 	}
 	if len(col.Indexes) != len(wantKeys) {

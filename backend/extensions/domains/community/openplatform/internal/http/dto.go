@@ -74,6 +74,7 @@ type patchBotRequest struct {
 	CallbackURL     *string  `json:"callbackUrl,omitempty"`
 	AllowedCommands []string `json:"allowedCommands,omitempty"`
 	Active          *bool    `json:"active,omitempty"`
+	RotateSecret    bool     `json:"rotateSecret,omitempty"`
 }
 
 type botDTO struct {
@@ -82,10 +83,38 @@ type botDTO struct {
 	Name            string   `json:"name"`
 	Description     string   `json:"description"`
 	CallbackURL     string   `json:"callbackUrl,omitempty"`
+	SigningSecret   string   `json:"signingSecret,omitempty"`
 	AllowedCommands []string `json:"allowedCommands"`
 	Active          bool     `json:"active"`
 	CreatedAt       int64    `json:"createdAt"`
 	UpdatedAt       int64    `json:"updatedAt"`
+}
+
+type adminPatchWebhookRequest struct {
+	Enabled *bool `json:"enabled"`
+}
+
+type adminWebhookDTO struct {
+	webhookDTO
+	FailedCount        int    `json:"failedCount"`
+	RetryingCount      int    `json:"retryingCount"`
+	SucceededCount     int    `json:"succeededCount"`
+	LastDeliveryStatus string `json:"lastDeliveryStatus,omitempty"`
+	LastStatusCode     int    `json:"lastStatusCode,omitempty"`
+	LastDeliveredAt    *int64 `json:"lastDeliveredAt,omitempty"`
+}
+
+type feedItemDTO struct {
+	ItemID      string `json:"itemId"`
+	Scope       string `json:"scope"`
+	ScopeRef    string `json:"scopeRef"`
+	Title       string `json:"title"`
+	Summary     string `json:"summary,omitempty"`
+	LinkPath    string `json:"linkPath,omitempty"`
+	AuthorName  string `json:"authorName,omitempty"`
+	VideoRef    string `json:"videoRef,omitempty"`
+	PublishedAt int64  `json:"publishedAt"`
+	UpdatedAt   int64  `json:"updatedAt"`
 }
 
 type createBotResponse struct {

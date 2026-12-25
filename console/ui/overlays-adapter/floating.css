@@ -29,10 +29,15 @@
   animation: dk-floating-menu-in var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
 }
 .dk-select-menu[data-state='closed'], .dk-action-menu[data-state='closed'] {
-  animation: dk-floating-menu-in var(--dk-duration-exit, 90ms) var(--dk-ease-exit) reverse;
+  pointer-events: none;
+  animation: dk-floating-menu-out var(--dk-duration-exit, 90ms) var(--dk-ease-exit) forwards;
 }
 @keyframes dk-floating-menu-in {
   from { opacity: 0; transform: translateY(-3px) scale(.985); }
+}
+@keyframes dk-floating-menu-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-3px) scale(.985); }
 }
 .dk-select-menu__option {
   position: relative;

@@ -1,5 +1,6 @@
 {
   "decorations.grant_not_found": "該使用者未持有指定的數位裝扮。",
+  "decorations.invalid_active": "上架狀態篩選僅支援 all、true 或 false。",
   "decorations.invalid_asset_key": "裝扮資源鍵格式無效。",
   "decorations.invalid_color_hex": "顏色色碼必須為 #RGB、#RRGGBB 或 #RRGGBBAA 格式。",
   "decorations.invalid_description": "裝扮簡介長度不能超過 500 個字元。",

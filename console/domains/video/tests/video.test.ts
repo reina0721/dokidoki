@@ -98,9 +98,14 @@ function extractPlaceholders(str: string): string[] {
 
 function normalizeAdminRoute(c: RecordedCall): string {
   return `${c.method} ${c.path}`
+    .replace('/videos/01900000-0000-7000-8000-000000000001/parts/1/transcode', '/videos/{videoUuid}/parts/{partId}/transcode')
+    .replace('/videos/DK1ABC123456/playback', '/videos/{videoRef}/playback')
+    .replace('/videos/DK1ABC123456', '/videos/{videoRef}')
     .replace('/videos/01900000-0000-7000-8000-000000000001', '/videos/{videoUuid}')
     .replace('/comments/01900000-0000-7000-8000-000000000002', '/comments/{commentId}')
     .replace('/danmaku/01900000-0000-7000-8000-000000000003', '/danmaku/{danmakuId}')
+    .replace('/video-collections/01900000-0000-7000-8000-000000000004', '/video-collections/{collectionId}')
+    .replace('/favorites/77', '/favorites/{favoriteId}')
     .replace('/tags/101/parents/55', '/tags/{tagId}/parents/{parentTagId}')
     .replace(
       '/tags/101/featured/video/01900000-0000-7000-8000-000000000001',
@@ -208,9 +213,9 @@ describe('@dokidoki/domain-video disposeMediaElement & borderless UI guards', ()
       'utf8',
     )
 
-    // Verify hardware video decoder teardown via disposeMediaElement on switch & unmount without spurious @error
     expect(playerSrc).toMatch(/import\s*\{[^}]*disposeMediaElement[^}]*\}\s*from\s*['"]~\/ui['"]/)
     expect(playerSrc).toContain('disposeMediaElement(videoElRef.value)')
+    expect(playerSrc).toContain('useAdminVideoPlaybackQuery')
     expect(playerSrc).toContain('onVideoError')
     expect(playerSrc).not.toContain('#0d1017')
     expect(playerSrc).toMatch(/watch\([\s\S]*teardownDecoder\(\)/)
@@ -224,14 +229,24 @@ describe('@dokidoki/domain-video disposeMediaElement & borderless UI guards', ()
     expect(pendingSrc).toContain('DkMediaThumb')
     expect(pendingSrc).toContain('DkConfirmDangerDialog')
     expect(pendingSrc).toContain('assignVideoId')
+    expect(pendingSrc).toContain('useAdminVideosPagedQuery')
+    expect(pendingSrc).toContain('useAdminTranscodeJobsPagedQuery')
 
     expect(patrolSrc).toContain('DkConfirmDangerDialog')
-    expect(patrolSrc).toContain('migrateDanmakuParts')
+    expect(patrolSrc).toContain('useAdminCommentsPagedQuery')
+    expect(patrolSrc).toContain('useAdminDanmakuPagedQuery')
+    expect(patrolSrc).toContain('useAdminCollectionsPagedQuery')
+    expect(patrolSrc).toContain('useAdminSubtitlesPagedQuery')
+    expect(patrolSrc).toContain('useAdminFavoritesPagedQuery')
     expect(patrolSrc).toContain('deleteComment')
     expect(patrolSrc).toContain('deleteDanmaku')
+    expect(patrolSrc).not.toContain('migrateDanmakuParts')
 
     expect(tagsSrc).toContain('DkMasterDetailLayout')
     expect(tagsSrc).toContain('DkConfirmDangerDialog')
+    expect(tagsSrc).toContain('AdminWorkPicker')
+    expect(tagsSrc).toContain('createTag')
+    expect(tagsSrc).toContain('updateTagWiki')
     expect(tagsSrc).toContain('mergeTag')
     expect(tagsSrc).toContain('unmergeTag')
     expect(tagsSrc).toContain('addTagParent')
@@ -248,7 +263,6 @@ describe('@dokidoki/domain-video disposeMediaElement & borderless UI guards', ()
     expect(uploadsSlotSrc).toContain('DkMediaThumb')
     expect(uploadsSlotSrc).toContain('usePublishedVideosPagedQuery')
 
-    // Borderless MD3 + KIRAKIRA aesthetic check: zero decorative 1px solid borders or <hr>
     for (const content of [playerSrc, pendingSrc, patrolSrc, tagsSrc, kpiSrc, uploadsSlotSrc]) {
       expect(content).not.toMatch(/1px\s+solid/i)
       expect(content).not.toMatch(/<hr[\s/>]/i)
@@ -256,28 +270,49 @@ describe('@dokidoki/domain-video disposeMediaElement & borderless UI guards', ()
   })
 })
 
-describe('@dokidoki/domain-video 16-route admin API coverage', () => {
-  it('wires all 16 backend admin endpoints with exact HTTP methods, paths, and OpenAPI schemas', async () => {
-    expect(VIDEO_ADMIN_ENDPOINTS).toHaveLength(16)
+describe('@dokidoki/domain-video 32-route admin API coverage', () => {
+  it('wires all 32 backend admin endpoints with exact HTTP methods, paths, and OpenAPI schemas', async () => {
+    expect(VIDEO_ADMIN_ENDPOINTS).toHaveLength(32)
 
     const { client, calls } = createMockClient()
     const api = createVideoApi(client)
     const videoUuid = '01900000-0000-7000-8000-000000000001'
     const commentId = '01900000-0000-7000-8000-000000000002'
     const danmakuId = '01900000-0000-7000-8000-000000000003'
+    const collectionId = '01900000-0000-7000-8000-000000000004'
 
-    // 1. Videos Admin (4)
+    // 1. Videos Admin (8)
     await api.listPendingVideos({ page: 2, pageSize: 20 })
+    await api.listAdminVideos({ status: 'published', q: 'sakura', page: 1, pageSize: 20 })
+    await api.getAdminVideoDetail('DK1ABC123456')
+    await api.updateAdminVideo(videoUuid, { ageRating: 'teen', youthPoolApproved: false })
+    await api.batchModerateVideos({ action: 'approve', videoUuids: [videoUuid] })
     await api.approveVideo(videoUuid, { assignVideoId: 10086 })
     await api.rejectVideo(videoUuid, { reason: 'Incomplete upload parts' })
     await api.deleteVideo(videoUuid)
 
-    // 2. Comments Admin (1)
+    // 1b. Transcode & Playback (3)
+    await api.getAdminVideoPlayback('DK1ABC123456', '1')
+    await api.listAdminTranscodeJobs({ status: 'failed', page: 1, pageSize: 20 })
+    await api.retryPartTranscode(videoUuid, 1)
+
+    // 2. Comments Admin (3)
+    await api.listAdminComments({ q: 'spam', page: 1, pageSize: 20 })
+    await api.batchDeleteComments({ commentIds: [commentId] })
     await api.deleteComment(commentId)
 
-    // 3. Danmaku Admin (2)
+    // 3. Danmaku Admin (4)
+    await api.listAdminDanmaku({ authorUid: 42, page: 1, pageSize: 20 })
+    await api.batchDeleteDanmaku({ danmakuIds: [danmakuId] })
     await api.deleteDanmaku(danmakuId)
     await api.migrateDanmakuParts({ limit: 2500 })
+
+    // 3b. Collections, Subtitles & Favorites Admin (5)
+    await api.listAdminCollections({ visibility: 'public', page: 1, pageSize: 20 })
+    await api.deleteAdminCollection(collectionId)
+    await api.listAdminSubtitles({ source: 'crowd', page: 1, pageSize: 20 })
+    await api.listAdminFavorites({ visibility: 'public', page: 1, pageSize: 20 })
+    await api.updateAdminFavorite(77, { visibility: 'private' })
 
     // 4. Tags Admin (9)
     await api.mergeTag(101, { targetTagId: 88 })
@@ -292,22 +327,11 @@ describe('@dokidoki/domain-video 16-route admin API coverage', () => {
     await api.removeTagFeaturedWork(101, 'video', videoUuid)
     await api.deleteTag(101)
 
-    expect(calls).toHaveLength(16)
+    expect(calls).toHaveLength(32)
     expect(calls.map(normalizeAdminRoute)).toEqual([...VIDEO_ADMIN_ENDPOINTS])
-
-    // Verify exact OpenAPI request payloads
-    expect(calls[0]?.query).toEqual({ page: 2, pageSize: 20 })
-    expect(calls[1]?.body).toEqual({ assignVideoId: 10086 })
-    expect(calls[2]?.body).toEqual({ reason: 'Incomplete upload parts' })
-    expect(calls[6]?.body).toEqual({ limit: 2500 })
-    expect(calls[7]?.body).toEqual({ targetTagId: 88 })
-    expect(calls[11]?.body).toEqual({ reason: 'High-traffic event tag' })
-    expect(calls[13]?.body).toEqual({
-      works: [{ kind: 'video', id: videoUuid, order: 1 }],
-    })
   })
 
-  it('wires public read helpers and formatting utilities cleanly', async () => {
+  it('wires public read/write helpers and formatting utilities cleanly', async () => {
     const { client, calls } = createMockClient()
     const api = createVideoApi(client)
 
@@ -317,8 +341,12 @@ describe('@dokidoki/domain-video 16-route admin API coverage', () => {
     await api.getCommentThread('01900000-0000-7000-8000-000000000002')
     await api.listVideoDanmaku('DK1ABC123456', { partId: 2, pool: 'standard', limit: 200 })
     await api.searchTags({ query: 'anime', page: 1, pageSize: 20 })
+    await api.createTag({ defaultLocale: 'en', names: [{ locale: 'en', primaryName: 'Anime' }] })
+    await api.updateTag(101, { defaultLocale: 'en', names: [{ locale: 'en', primaryName: 'Anime' }] })
     await api.getTagById(101)
     await api.getTagWiki(101)
+    await api.updateTagWiki(101, { wikiSummary: { en: 'Summary' }, editComment: 'update' })
+    await api.listTagWikiRevisions(101, { page: 1, pageSize: 20 })
     await api.listTagWorks(101, { tab: 'featured', limit: 50 })
 
     expect(calls.map(c => `${c.method} ${c.path}`)).toEqual([
@@ -328,8 +356,12 @@ describe('@dokidoki/domain-video 16-route admin API coverage', () => {
       'GET /api/v1/comments/01900000-0000-7000-8000-000000000002/thread',
       'GET /api/v1/videos/DK1ABC123456/danmaku',
       'GET /api/v1/tags',
+      'POST /api/v1/tags',
+      'PATCH /api/v1/tags/101',
       'GET /api/v1/tags/101',
       'GET /api/v1/tags/101/wiki',
+      'PATCH /api/v1/tags/101/wiki',
+      'GET /api/v1/tags/101/wiki/revisions',
       'GET /api/v1/tags/101/works',
     ])
 

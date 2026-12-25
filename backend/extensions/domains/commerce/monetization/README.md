@@ -9,7 +9,11 @@
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
 | `GET /api/v1/me/commerce/wallet` | `RequireSession` | 只读 · `Cache-Control: no-store` | 查询当前账号预付余额、托管冻结额、创作者可结收益及分页复式总账流水 |
+| `GET /api/v1/admin/commerce/wallets/{uid}` | `RequirePermission` + `admin.commerce.wallet.write` | 只读 · `Cache-Control: no-store` | 管理端按 `uid` 检视指定账号钱包余额、托管额、冻结状态与近期流水 |
 | `POST /api/v1/admin/commerce/wallets/{uid}/credit` | `RequireBearerOnly` + `admin.commerce.wallet.write`（拒收 Cookie 与 PAT，直查主库） | 凭 `idempotencyKey` 强幂等 · `admission.Guarded` 限流 · 写审计 | 管理端或沙盒环境为指定正整数 `uid` 账号充值预付钱包余额 |
+| `POST /api/v1/admin/commerce/wallets/{uid}/debit` | `RequireBearerOnly` + `admin.commerce.wallet.write`（拒收 Cookie 与 PAT，直查主库） | 凭 `idempotencyKey` 强幂等 · `admission.Guarded` 限流 · 写审计 | 管理端针对指定订单执行预付钱包扣减冲正（强制关联订单与原因） |
+| `GET /api/v1/admin/commerce/ledger` | `RequirePermission` + `admin.commerce.wallet.write` | 只读 · `Cache-Control: no-store` | 管理端分页检索全站复式总账流水（支持按用户 `uid` 与交易类型筛选） |
+| `GET /api/v1/admin/commerce/orders` | `RequirePermission` + `admin.commerce.wallet.write` | 只读 · `Cache-Control: no-store` | 管理端分页检索全站充电打赏订单（支持按状态、买家/创作者 `uid` 筛选并水合资料卡） |
 | `GET /api/v1/admin/commerce/refund-disputes` | `RequireBearerOnly` + `admin.commerce.wallet.write`（拒收 Cookie 与 PAT，直查主库） | 只读 · `Cache-Control: no-store` | 分页列出因创作者可结收益不足转入人工审核（`refund_disputed`）的退款争议订单 |
 | `POST /api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute` | `RequireBearerOnly` + `admin.commerce.wallet.write`（拒收 Cookie 与 PAT，直查主库） | 状态机 CAS · 写审计 | 裁决退款争议订单：`complete_refund` 补记退款总账并解冻收益提现，`dismiss` 恢复已结算态并解冻 |
 | `POST /api/v1/commerce/payments/callback` | 公开回调（`X-Payment-Signature` + `X-Payment-Timestamp` HMAC-SHA256 验签） | 凭 `eventId`/`orderId` 强幂等 | 接收支付网关白名单事件（`settled` / `failed` / `refunded`），校验签名、载荷一致与金额币种后执行原子结算或已结算订单退款冲正 |
@@ -30,6 +34,7 @@
 | `POST /api/v1/admin/monetization/incentives/telemetry` | `RequireBearerOnly` + `admin.commerce.incentives.write`（拒收 Cookie 与 PAT，直查主库） | 按周期与作品幂等覆盖/增量 · 写审计 | 管理端批量写入指定月度周期（`YYYY-MM`）的作品有效完播时长与加权互动指标 |
 | `POST /api/v1/admin/monetization/incentives/runs` | `RequireBearerOnly` + `admin.commerce.incentives.write`（Bearer-Only 直查主库） | 按 `periodKey` 强幂等 · 写审计 | 手动触发指定月份的平台流量分成激励批结算，结合反作弊系数分配奖金池并按联合分账路由入账 |
 | `GET /api/v1/admin/monetization/incentives/runs` | `RequireBearerOnly` + `admin.commerce.incentives.read`（Bearer-Only 直查主库） | 只读 · `Cache-Control: no-store` | 分页查询历次流量分成激励结算批次记录与资金分配汇总 |
+| `GET /api/v1/admin/monetization/incentives/runs/{runId}/statements` | `RequirePermission` + `admin.commerce.incentives.read` | 只读 · `Cache-Control: no-store` | 管理端分页检视指定结算批次下的逐创作者激励分成明细账单 |
 | `GET /api/v1/creator/incentives/statements` | `RequireSession` | 只读 · `Cache-Control: no-store` | 创作者分页查询个人各月度流量分成激励结算账单及单作品得分与反作弊明细 |
 | `PUT /api/v1/creator/works/{workKind}/{workId}/split-agreement` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 替换待确认提案 · `admission.Guarded` 限流 | 发起或更新联合创作作品的基点分账协议（所有收款方正整数 `shareBps` 之和必须严格为 `10000`） |
 | `GET /api/v1/creator/works/{workKind}/{workId}/split-agreement` | `RequireSession`（仅协议参与方可读） | 只读 · `Cache-Control: no-store` | 查询指定作品当前生效中（`active`）及待确认（`pending`）的分账协议详情 |

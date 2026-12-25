@@ -337,6 +337,16 @@ type ItemQuery struct {
 	SortByHot     bool
 }
 
+// AdminItemQuery filters all discovery catalog items (including hidden/archived) for administrative curation.
+type AdminItemQuery struct {
+	Kind      string
+	Partition string
+	Status    string
+	Query     string
+	Page      int
+	PageSize  int
+}
+
 // RankingQuery fetches precomputed leaderboard rows from discovery-rankings.
 type RankingQuery struct {
 	Board     string
@@ -378,10 +388,12 @@ type Store interface {
 
 	// Discovery catalog items & interactions.
 	UpsertItem(ctx context.Context, item DiscoveryItem) (DiscoveryItem, error)
+	DeleteItem(ctx context.Context, kind, targetID string) error
 	GetItem(ctx context.Context, kind, targetID string) (DiscoveryItem, error)
 	GetItemByRef(ctx context.Context, kind, ref string) (DiscoveryItem, error)
 	BatchGetItems(ctx context.Context, itemKeys []string) (map[string]DiscoveryItem, error)
 	ListCandidateItems(ctx context.Context, q ItemQuery) ([]DiscoveryItem, error)
+	ListAdminItems(ctx context.Context, q AdminItemQuery) ([]DiscoveryItem, int64, error)
 	RecordSignal(ctx context.Context, inter Interaction) error
 	ListUserInteractions(ctx context.Context, accountID string, limit int) ([]Interaction, error)
 	ListItemCoInteractions(ctx context.Context, itemKeys []string, excludeAccountID string, limit int) ([]Interaction, error)

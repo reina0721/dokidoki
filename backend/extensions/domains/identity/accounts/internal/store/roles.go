@@ -251,3 +251,175 @@ func toRestrictedAccount(d document) api.RestrictedAccount {
 		RestrictedAt:      d.RestrictedAt,
 	}
 }
+
+func toAccountAccessSnapshot(d document, now int64) api.AccountAccessSnapshot {
+	cred := api.Credentials(d)
+	var uid int64
+	if d.UID != nil {
+		uid = *d.UID
+	}
+	rState := "active"
+	var mutedUntil, bannedUntil, restrictedAt *int64
+	var reason string
+	if cred.IsBanned(now) {
+		rState = "banned"
+		bannedUntil = d.BannedUntil
+		reason = d.RestrictionReason
+		restrictedAt = d.RestrictedAt
+	} else if cred.IsMuted(now) {
+		rState = "muted"
+		mutedUntil = d.MutedUntil
+		reason = d.RestrictionReason
+		restrictedAt = d.RestrictedAt
+	}
+	roles := slices.Clone(d.Roles)
+	if roles == nil {
+		roles = []string{}
+	}
+	return api.AccountAccessSnapshot{
+		AccountID:               d.UUID,
+		UID:                     uid,
+		Email:                   d.Email,
+		Roles:                   roles,
+		RestrictionState:        rState,
+		MutedUntil:              mutedUntil,
+		BannedUntil:             bannedUntil,
+		RestrictionReason:       reason,
+		RestrictedAt:            restrictedAt,
+		LifecycleState:          cred.EffectiveLifecycleState(),
+		DeactivationRequestedAt: d.DeactivationRequestedAt,
+		ScheduledDeletionAt:     d.ScheduledDeletionAt,
+		MemorializedAt:          d.MemorializedAt,
+		MemorialReason:          d.MemorialReason,
+		MemorialCommentPolicy:   d.MemorialCommentPolicy,
+	}
+}
+
+var snapshotFields = []string{
+	"UUID", "uid", "email", "roles",
+	"restrictionState", "mutedUntil", "bannedUntil", "restrictionReason", "restrictedAt",
+	"lifecycleState", "deactivationRequestedAt", "scheduledDeletionAt",
+	"memorializedAt", "memorialReason", "memorialCommentPolicy",
+}
+
+// BatchAccountStates resolves authoritative restriction & lifecycle snapshots for a batch of account IDs.
+func (s *Store) BatchAccountStates(ctx context.Context, accountIDs []string, now int64) (map[string]api.AccountAccessSnapshot, error) {
+	out := make(map[string]api.AccountAccessSnapshot, len(accountIDs))
+	if len(accountIDs) == 0 {
+		return out, nil
+	}
+	var rows []document
+	if err := s.accounts().Find(
+		ctx,
+		datastore.In("UUID", accountIDs),
+		datastore.FindOptions{Projection: snapshotFields},
+		&rows,
+	); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.UUID] = toAccountAccessSnapshot(row, now)
+	}
+	return out, nil
+}
+
+// ListByLifecycleState paginates accounts matching the specified lifecycleState (e.g. deactivating, memorialized).
+func (s *Store) ListByLifecycleState(ctx context.Context, lifecycleState string, page, pageSize int) ([]api.AccountAccessSnapshot, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	state := strings.TrimSpace(lifecycleState)
+	if state == "" {
+		return []api.AccountAccessSnapshot{}, 0, nil
+	}
+	filter := datastore.And(
+		datastore.Eq("lifecycleState", state),
+		datastore.Eq("userDataBootstrapHint", ""),
+	)
+	total, err := s.accounts().Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []api.AccountAccessSnapshot{}, 0, nil
+	}
+	var rows []document
+	if err := s.accounts().Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Projection: snapshotFields,
+			Sort:       []datastore.SortField{datastore.Desc("editDateTime"), datastore.Asc("uid")},
+			Skip:       int64(page-1) * int64(pageSize),
+			Limit:      int64(pageSize),
+		},
+		&rows,
+	); err != nil {
+		return nil, 0, err
+	}
+	now := s.nowMillis()
+	out := make([]api.AccountAccessSnapshot, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toAccountAccessSnapshot(row, now))
+	}
+	return out, total, nil
+}
+
+// SearchAccountIDsByEmail finds finalized account IDs whose emailLowerCase contains query.
+func (s *Store) SearchAccountIDsByEmail(ctx context.Context, query string, limit int) ([]string, error) {
+	kw := strings.ToLower(strings.TrimSpace(query))
+	if kw == "" {
+		return nil, nil
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+	var rows []struct {
+		UUID string `store:"UUID"`
+	}
+	if err := s.accounts().Find(
+		ctx,
+		datastore.And(
+			datastore.Contains("emailLowerCase", kw, false),
+			datastore.Eq("userDataBootstrapHint", ""),
+		),
+		datastore.FindOptions{
+			Projection: []string{"UUID"},
+			Limit:      int64(limit),
+		},
+		&rows,
+	); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.UUID != "" {
+			out = append(out, r.UUID)
+		}
+	}
+	return out, nil
+}
+
+// GetAccountAccessSnapshotByUID returns the authoritative restriction & lifecycle snapshot for one UID.
+func (s *Store) GetAccountAccessSnapshotByUID(ctx context.Context, uid int64, now int64) (api.AccountAccessSnapshot, error) {
+	if uid <= 0 {
+		return api.AccountAccessSnapshot{}, absentAccount{datastore.ErrNotFound}
+	}
+	var doc document
+	err := s.accounts().FindOne(
+		ctx,
+		datastore.Eq("uid", uid),
+		datastore.FindOneOptions{Projection: snapshotFields},
+		&doc,
+	)
+	if err != nil {
+		return api.AccountAccessSnapshot{}, normalizeMissing(err)
+	}
+	if isPendingBootstrap(doc.Hint) {
+		return api.AccountAccessSnapshot{}, absentAccount{datastore.ErrNotFound}
+	}
+	return toAccountAccessSnapshot(doc, now), nil
+}

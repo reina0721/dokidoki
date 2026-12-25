@@ -86,20 +86,21 @@ type UpdateCircleRequest struct {
 }
 
 type CircleSummaryDTO struct {
-	CircleID    string `json:"circleId"`
-	Slug        string `json:"slug"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Category    string `json:"category"`
-	Icon        string `json:"icon,omitempty"`
-	Banner      string `json:"banner,omitempty"`
-	JoinMode    string `json:"joinMode"`
-	Status      string `json:"status"`
-	OwnerUID    int64  `json:"ownerUid"`
-	MemberCount int64  `json:"memberCount"`
-	PostCount   int64  `json:"postCount"`
-	CreatedAt   string `json:"createdAt"`
-	UpdatedAt   string `json:"updatedAt"`
+	CircleID     string `json:"circleId"`
+	Slug         string `json:"slug"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Category     string `json:"category"`
+	Icon         string `json:"icon,omitempty"`
+	Banner       string `json:"banner,omitempty"`
+	JoinMode     string `json:"joinMode"`
+	Status       string `json:"status"`
+	RejectReason string `json:"rejectReason,omitempty"`
+	OwnerUID     int64  `json:"ownerUid"`
+	MemberCount  int64  `json:"memberCount"`
+	PostCount    int64  `json:"postCount"`
+	CreatedAt    string `json:"createdAt"`
+	UpdatedAt    string `json:"updatedAt"`
 }
 
 type MemberDTO struct {
@@ -335,6 +336,13 @@ type AdminRejectRequest struct {
 	Reason string `json:"reason"`
 }
 
+type AdminUpdateCircleRequest struct {
+	Status       *string `json:"status,omitempty"`
+	RejectReason *string `json:"rejectReason,omitempty"`
+	OwnerUID     *int64  `json:"ownerUid,omitempty"`
+	Reason       string  `json:"reason,omitempty"`
+}
+
 func formatMillis(ms int64) string {
 	if ms <= 0 {
 		return ""
@@ -402,20 +410,21 @@ func fromTemplateFieldDTOs(in []TemplateFieldDTO) []api.TemplateField {
 
 func toCircleSummary(c api.Circle) CircleSummaryDTO {
 	return CircleSummaryDTO{
-		CircleID:    c.CircleID,
-		Slug:        c.Slug,
-		Name:        c.Name,
-		Description: c.Description,
-		Category:    c.Category,
-		Icon:        c.Icon,
-		Banner:      c.Banner,
-		JoinMode:    c.JoinMode,
-		Status:      c.Status,
-		OwnerUID:    c.OwnerUID,
-		MemberCount: c.MemberCount,
-		PostCount:   c.PostCount,
-		CreatedAt:   formatMillis(c.CreatedAt),
-		UpdatedAt:   formatMillis(c.UpdatedAt),
+		CircleID:     c.CircleID,
+		Slug:         c.Slug,
+		Name:         c.Name,
+		Description:  c.Description,
+		Category:     c.Category,
+		Icon:         c.Icon,
+		Banner:       c.Banner,
+		JoinMode:     c.JoinMode,
+		Status:       c.Status,
+		RejectReason: c.RejectReason,
+		OwnerUID:     c.OwnerUID,
+		MemberCount:  c.MemberCount,
+		PostCount:    c.PostCount,
+		CreatedAt:    formatMillis(c.CreatedAt),
+		UpdatedAt:    formatMillis(c.UpdatedAt),
 	}
 }
 

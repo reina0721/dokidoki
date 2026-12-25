@@ -1265,6 +1265,12 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       parameters:
+        - name: q
+          in: query
+          description: Optional case-insensitive keyword filter across flag key, description, and variant.
+          schema:
+            type: string
+            maxLength: 128
         - name: page
           in: query
           schema:

@@ -32,6 +32,7 @@ import type {
   StorageLocality,
   StorageNodeHealthView,
   StoragePoolSpec,
+  StorageProbeResult,
   StorageTopologyView,
 } from '../types/site.ts'
 
@@ -126,6 +127,18 @@ function parseCsvIds(raw: string): string[] | undefined {
   return list.length > 0 ? list : undefined
 }
 
+function togglePoolListMember(field: 'readReplicasCsv' | 'standbysCsv', storeId: string) {
+  const current = parseCsvIds(poolForm[field]) ?? []
+  const next = current.includes(storeId)
+    ? current.filter(id => id !== storeId)
+    : [...current, storeId]
+  poolForm[field] = next.join(', ')
+}
+
+function poolListHas(field: 'readReplicasCsv' | 'standbysCsv', storeId: string): boolean {
+  return (parseCsvIds(poolForm[field]) ?? []).includes(storeId)
+}
+
 async function savePool() {
   const id = poolForm.id.trim()
   if (!props.canWrite || !id || !poolForm.primary) return
@@ -148,6 +161,7 @@ async function savePool() {
     poolDrawerOpen.value = false
     emit('refreshed')
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('site.pools.poolSaveFailed'))
   } finally {
     savingPool.value = false
@@ -176,6 +190,7 @@ async function confirmDeletePool(payload: { reason: string }) {
     deletePoolTarget.value = null
     emit('refreshed')
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('site.pools.poolDeleteFailed'))
   } finally {
     deletingPool.value = false
@@ -223,6 +238,9 @@ function poolDetailItems(pool: StoragePoolSpec): DkKeyValueItem[] {
 
 // --- Node Health & Cordon ---
 const cordoningStoreId = ref<string | null>(null)
+const cordonDialogOpen = ref(false)
+const cordonTarget = ref<StorageNodeHealthView | null>(null)
+const cordonNextState = ref(true)
 
 function healthTone(state: string): 'success' | 'warning' | 'danger' | 'info' {
   if (state === 'healthy') return 'success'
@@ -237,22 +255,33 @@ function diskTone(pct = 0): 'success' | 'warning' | 'danger' {
   return 'success'
 }
 
-async function toggleCordon(node: StorageNodeHealthView) {
+function requestToggleCordon(node: StorageNodeHealthView) {
   if (!props.canWrite) return
+  cordonTarget.value = node
+  cordonNextState.value = node.state !== 'cordoned' && !node.manualCordon
+  cordonDialogOpen.value = true
+}
+
+async function confirmToggleCordon(payload: { reason: string }) {
+  const node = cordonTarget.value
+  if (!props.canWrite || !node) return
   cordoningStoreId.value = node.storeId
-  const nextCordoned = node.state !== 'cordoned' && !node.manualCordon
+  const nextCordoned = cordonNextState.value
   try {
     await api.cordonStorageEndpoint(node.storeId, {
       cordoned: nextCordoned,
-      changeNote: nextCordoned ? 'manual cordon from console' : 'manual uncordon from console',
+      changeNote: payload.reason.trim() || (nextCordoned ? 'manual cordon from console' : 'manual uncordon from console'),
     })
     toast.success(
       nextCordoned
         ? t('site.pools.nodeCordonedToast', { id: node.storeId })
         : t('site.pools.nodeUncordonedToast', { id: node.storeId }),
     )
+    cordonDialogOpen.value = false
+    cordonTarget.value = null
     emit('refreshed')
   } catch (err) {
+    if (err instanceof HighSecCancelledError) return
     reportApiErrorToast(err, t('site.pools.cordonFailed'))
   } finally {
     cordoningStoreId.value = null
@@ -262,6 +291,8 @@ async function toggleCordon(node: StorageNodeHealthView) {
 // --- Remote Control-Store Migration (High-Sec) ---
 const controlDrawerOpen = ref(false)
 const migratingControl = ref(false)
+const probingControl = ref(false)
+const controlProbeResult = ref<StorageProbeResult | null>(null)
 const controlMigrationReceipt = ref<StorageControlMigrationResult | null>(null)
 const controlForm = reactive({
   id: 'control_remote',
@@ -275,26 +306,50 @@ const controlForm = reactive({
   changeNote: '',
 })
 
+function buildControlTargetEndpoint() {
+  const isSqlite = controlForm.driver === 'sqlite'
+  const kind: StorageKind = controlForm.driver === 'mongo' ? 'document' : 'relational'
+  const locality: StorageLocality = isSqlite ? 'embedded_local' : 'network_shared'
+  return {
+    id: controlForm.id.trim() || 'control_remote',
+    driver: controlForm.driver,
+    kind,
+    locality,
+    uri: isSqlite ? undefined : controlForm.uri.trim(),
+    path: isSqlite ? controlForm.path.trim() : undefined,
+    database: isSqlite ? undefined : controlForm.database.trim() || undefined,
+    username: controlForm.username.trim() || undefined,
+    password: controlForm.password || undefined,
+    tlsCa: controlForm.tlsCa.trim() || undefined,
+  }
+}
+
+async function probeControlTarget() {
+  if (!props.canWrite) return
+  probingControl.value = true
+  controlProbeResult.value = null
+  try {
+    const res = await api.probeStorageEndpoint(buildControlTargetEndpoint())
+    controlProbeResult.value = res
+    if (res.reachable) {
+      toast.success(t('site.topology.probeReachable', { ms: res.latencyMs }))
+    } else {
+      toast.warning(t('site.topology.probeUnreachable'), res.error)
+    }
+  } catch (err) {
+    if (err instanceof HighSecCancelledError) return
+    reportApiErrorToast(err, t('site.topology.probeFailed'))
+  } finally {
+    probingControl.value = false
+  }
+}
+
 async function submitControlMigration() {
   if (!props.canWrite) return
   migratingControl.value = true
   try {
-    const isSqlite = controlForm.driver === 'sqlite'
-    const kind: StorageKind = controlForm.driver === 'mongo' ? 'document' : 'relational'
-    const locality: StorageLocality = isSqlite ? 'embedded_local' : 'network_shared'
     const res = await api.migrateControlStore({
-      targetEndpoint: {
-        id: controlForm.id.trim() || 'control_remote',
-        driver: controlForm.driver,
-        kind,
-        locality,
-        uri: isSqlite ? undefined : controlForm.uri.trim(),
-        path: isSqlite ? controlForm.path.trim() : undefined,
-        database: isSqlite ? undefined : controlForm.database.trim() || undefined,
-        username: controlForm.username.trim() || undefined,
-        password: controlForm.password || undefined,
-        tlsCa: controlForm.tlsCa.trim() || undefined,
-      },
+      targetEndpoint: buildControlTargetEndpoint(),
       changeNote: controlForm.changeNote.trim() || undefined,
     })
     controlMigrationReceipt.value = res
@@ -531,7 +586,7 @@ async function submitRotateKey() {
               size="sm"
               :icon="node.state === 'cordoned' || node.manualCordon ? 'check-circle' : 'shield-alert'"
               :loading="cordoningStoreId === node.storeId"
-              @click="toggleCordon(node)"
+              @click="requestToggleCordon(node)"
             >
               {{
                 node.state === 'cordoned' || node.manualCordon
@@ -567,16 +622,46 @@ async function submitRotateKey() {
           :options="compatibleStores(poolForm.kind)"
           :placeholder="t('site.topology.selectStorePlaceholder')"
         />
-        <DkField
-          v-model="poolForm.readReplicasCsv"
-          :label="t('site.pools.fieldReadReplicasCsv')"
-          placeholder="pg_replica_1, pg_replica_2"
-        />
-        <DkField
-          v-model="poolForm.standbysCsv"
-          :label="t('site.pools.fieldStandbysCsv')"
-          placeholder="pg_standby_1"
-        />
+        <DkStack gap="xs">
+          <DkText variant="caption" tone="muted">{{ t('site.pools.fieldReadReplicas') }}</DkText>
+          <DkStack direction="row" gap="xs" wrap>
+            <DkButton
+              v-for="opt in compatibleStores(poolForm.kind).filter(o => o.value !== poolForm.primary)"
+              :key="`rr-${opt.value}`"
+              size="sm"
+              :variant="poolListHas('readReplicasCsv', opt.value) ? 'filled' : 'tonal'"
+              :icon="poolListHas('readReplicasCsv', opt.value) ? 'check' : 'plus'"
+              @click="togglePoolListMember('readReplicasCsv', opt.value)"
+            >
+              {{ opt.label }}
+            </DkButton>
+          </DkStack>
+          <DkField
+            v-model="poolForm.readReplicasCsv"
+            :label="t('site.pools.fieldReadReplicasCsv')"
+            placeholder="pg_replica_1, pg_replica_2"
+          />
+        </DkStack>
+        <DkStack gap="xs">
+          <DkText variant="caption" tone="muted">{{ t('site.pools.fieldStandbys') }}</DkText>
+          <DkStack direction="row" gap="xs" wrap>
+            <DkButton
+              v-for="opt in compatibleStores(poolForm.kind).filter(o => o.value !== poolForm.primary)"
+              :key="`sb-${opt.value}`"
+              size="sm"
+              :variant="poolListHas('standbysCsv', opt.value) ? 'filled' : 'tonal'"
+              :icon="poolListHas('standbysCsv', opt.value) ? 'check' : 'plus'"
+              @click="togglePoolListMember('standbysCsv', opt.value)"
+            >
+              {{ opt.label }}
+            </DkButton>
+          </DkStack>
+          <DkField
+            v-model="poolForm.standbysCsv"
+            :label="t('site.pools.fieldStandbysCsv')"
+            placeholder="pg_standby_1"
+          />
+        </DkStack>
         <DkSelect
           v-if="poolForm.kind === 'blob'"
           v-model="poolForm.coldStoreId"
@@ -649,8 +734,26 @@ async function submitRotateKey() {
           <DkField v-model="controlForm.tlsCa" type="textarea" :rows="2" :label="t('site.topology.tlsCa')" />
         </template>
         <DkField v-model="controlForm.changeNote" :label="t('site.common.auditReason')" :maxlength="300" />
+        <DkBanner
+          v-if="controlProbeResult"
+          :tone="controlProbeResult.reachable ? 'success' : 'danger'"
+          :title="controlProbeResult.reachable ? t('site.topology.probeOk') : t('site.topology.probeFail')"
+        >
+          {{ controlProbeResult.driver }} · {{ controlProbeResult.latencyMs }} ms
+          <template v-if="controlProbeResult.hint"> — {{ controlProbeResult.hint }}</template>
+          <template v-else-if="controlProbeResult.error"> — {{ controlProbeResult.error }}</template>
+        </DkBanner>
       </DkStack>
       <template #footer>
+        <DkButton
+          variant="tonal"
+          icon="activity"
+          :loading="probingControl"
+          :disabled="controlForm.driver === 'sqlite' ? !controlForm.path.trim() : !controlForm.uri.trim()"
+          @click="probeControlTarget"
+        >
+          {{ t('site.topology.probeConnectivity') }}
+        </DkButton>
         <DkButton variant="text" @click="controlDrawerOpen = false">{{ t('site.common.cancel') }}</DkButton>
         <DkButton
           variant="warning"
@@ -663,6 +766,25 @@ async function submitRotateKey() {
         </DkButton>
       </template>
     </DkDrawer>
+
+    <!-- Cordon / Uncordon Confirm Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="cordonDialogOpen"
+      :title="cordonNextState ? t('site.pools.cordonConfirmTitle') : t('site.pools.uncordonConfirmTitle')"
+      :impact-summary="
+        cordonTarget
+          ? (cordonNextState
+              ? t('site.pools.cordonConfirmImpact', { id: cordonTarget.storeId })
+              : t('site.pools.uncordonConfirmImpact', { id: cordonTarget.storeId }))
+          : undefined
+      "
+      :confirm-label="cordonNextState ? t('site.pools.cordonBtn') : t('site.pools.uncordonBtn')"
+      :cancel-label="t('site.common.cancel')"
+      :reason-label="t('site.common.auditReason')"
+      :require-reason="cordonNextState"
+      :loading="Boolean(cordoningStoreId)"
+      @confirm="confirmToggleCordon"
+    />
 
     <!-- Rotate Master Key Dialog (High-Sec) -->
     <DkDialog v-model:open="rotateDialogOpen" :title="t('site.pools.rotateKeyTitle')" size="md">

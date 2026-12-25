@@ -15,7 +15,9 @@
 | `DELETE /api/v1/admin/partitions/{slug}` | `RequirePermission` + `admin.partitions.write`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 删除无下属子分区的频道分区 |
 | `GET /api/v1/discovery/for-you` | `Optional` + `CheckCompliance`（青少年模式仅召回 `youthApproved` 且 `all` 分级作品） | 只读 · `Cache-Control: no-store` | 获取多路融合个性化推荐流，已登录用户自动记录曝光去重窗口 |
 | `POST /api/v1/discovery/signals` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 上报曝光、点击、点赞、投币、收藏或完播正向互动信号并刷新召回缓存 |
+| `GET /api/v1/admin/discovery/items` | `RequirePermission` + `admin.discovery.curate` | 只读 · `Cache-Control: no-store` | 按体裁、分区、状态与关键词分页检视推荐发现候选池目录 |
 | `POST /api/v1/admin/discovery/items/upsert` | `RequirePermission` + `admin.discovery.curate`（Cookie 写校验 `Origin`） | 幂等 · 写审计 | 向发现候选目录写入或更新作品元数据与初始热度分 |
+| `DELETE /api/v1/admin/discovery/items/{kind}/{targetId}` | `RequirePermission` + `admin.discovery.curate`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 从推荐发现候选池移除指定作品并失效排行榜缓存 |
 | `GET /api/v1/discovery/related/{kind}/{ref}` | `Optional` + `CheckCompliance` | 只读 · `Cache-Control: no-store` | 按标签 Jaccard 相似度、同分区加权与共现消费召回关联作品 |
 | `POST /api/v1/discovery/feedback` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 提交实时负反馈（不感兴趣、减少作者推荐、屏蔽标签或话题） |
 | `GET /api/v1/me/discovery-feedback` | `RequireSession` | 只读 · `Cache-Control: no-store` | 分页查看当前账号生效中的推荐负反馈记录 |

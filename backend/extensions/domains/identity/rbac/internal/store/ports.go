@@ -2,8 +2,11 @@ package store
 
 import (
 	"context"
+	"sync/atomic"
+
 	"github.com/reina0721/dokidoki/backend/contracts/domain"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
@@ -38,9 +41,12 @@ type CacheInvalidator interface {
 }
 
 type RBAC struct {
-	Observer telemetry.Observer
-	Store    datastore.Store
-	Grants   RoleWriter
-	Accounts AccountDirectory
-	Cache    CacheInvalidator
+	Observer   telemetry.Observer
+	Store      datastore.Store
+	Grants     RoleWriter
+	Accounts   AccountDirectory
+	Cache      CacheInvalidator
+	Clock      clock.Source
+	AutoSeed   bool
+	reconciled atomic.Bool
 }

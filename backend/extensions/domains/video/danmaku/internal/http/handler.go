@@ -239,6 +239,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/parts/{partId}/danmaku", Handle: h.Guard.Optional(h.listByPart)},
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoRef}/parts/{partId}/danmaku", Handle: h.Guard.RequireActiveSession(h.emitByPart)},
 		{Method: http.MethodDelete, Path: "/api/v1/danmaku/{danmakuId}", Handle: h.Guard.RequireSession(h.deleteOwned)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/danmaku", Permission: permAdminModerate, Handle: h.Guard.RequirePermission(permAdminModerate, h.adminListDanmaku)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/danmaku/batch-delete", Permission: permAdminModerate, Handle: h.Guard.RequirePermission(permAdminModerate, h.adminBatchDeleteDanmaku)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/danmaku/{danmakuId}", Permission: permAdminModerate, Handle: h.Guard.RequirePermission(permAdminModerate, h.adminDelete)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/danmaku/migrate-parts", Permission: permAdminModerate, Handle: h.Guard.RequirePermission(permAdminModerate, h.adminMigrateParts)},
 		{Method: http.MethodPut, Path: "/api/v1/danmaku/{danmakuId}/upvote", Handle: h.Guard.RequireActiveSession(h.upvote)},

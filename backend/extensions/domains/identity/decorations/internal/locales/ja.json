@@ -1,5 +1,6 @@
 {
   "decorations.grant_not_found": "このユーザーは指定されたデコレーションアイテムを保有していません。",
+  "decorations.invalid_active": "公開状態フィルタは all、true、または false で指定してください。",
   "decorations.invalid_asset_key": "デコレーション素材キーが無効です。",
   "decorations.invalid_color_hex": "カラーコードは #RGB、#RRGGBB、または #RRGGBBAA 形式で指定してください。",
   "decorations.invalid_description": "デコレーションの説明は500文字以内で指定してください。",

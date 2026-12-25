@@ -392,6 +392,79 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/subtitles:
+    get:
+      operationId: subtitlesAdminList
+      tags: [video, subtitles, admin]
+      summary: Search and paginate all published subtitle tracks across videos for moderation patrol
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, author, crowd, asr]
+        - name: videoUuid
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+        - name: contributorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated admin subtitle tracks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SubtitlesTrackData'
+                  meta:
+                    $ref: '#/components/schemas/SubtitlesResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     SubtitlesUploadRequest:

@@ -85,6 +85,20 @@
           "range": "1.0"
         },
         {
+          "to": "in.Accounts",
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Governance",
+          "name": "accounts.governance-guard",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
           "to": "in.Realname",
           "name": "identity.realname-provider",
           "range": "1.0",
@@ -134,7 +148,10 @@
             "GET /api/v1/me/youth-mode",
             "PUT /api/v1/me/youth-mode",
             "POST /api/v1/me/youth-mode/heartbeat",
-            "POST /api/v1/me/youth-mode/extend"
+            "POST /api/v1/me/youth-mode/extend",
+            "GET /api/v1/admin/users/{uid}/compliance",
+            "DELETE /api/v1/admin/users/{uid}/compliance/realname",
+            "POST /api/v1/admin/users/{uid}/compliance/youth-mode/reset-pin"
           ]
         }
       ]

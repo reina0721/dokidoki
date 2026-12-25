@@ -463,6 +463,9 @@ func (s *StorefrontStore) ListPaidOfferings(ctx context.Context, q api.ListPaidO
 	if id := strings.TrimSpace(q.CreatorAccountID); id != "" {
 		conds = append(conds, datastore.Eq("creatorAccountId", id))
 	}
+	if q.CreatorUID > 0 {
+		conds = append(conds, datastore.Eq("creatorUid", q.CreatorUID))
+	}
 	if kind := strings.TrimSpace(q.Kind); kind != "" {
 		if !api.ValidOfferingKind(kind) {
 			return nil, 0, api.ErrInvalidInput
@@ -476,6 +479,31 @@ func (s *StorefrontStore) ListPaidOfferings(ctx context.Context, q api.ListPaidO
 		conds = append(conds, datastore.Eq("status", status))
 	}
 	filter := datastore.And(conds...)
+	keyword := strings.ToLower(strings.TrimSpace(q.Query))
+	if keyword != "" {
+		var allDocs []paidOfferingDoc
+		if err := col.Find(ctx, filter, datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("offeringId")},
+			Limit: 1000,
+		}, &allDocs); err != nil {
+			return nil, 0, err
+		}
+		matched := make([]api.PaidOffering, 0, len(allDocs))
+		for _, d := range allDocs {
+			if strings.Contains(strings.ToLower(d.Title), keyword) ||
+				strings.Contains(strings.ToLower(d.Summary), keyword) ||
+				strings.Contains(strings.ToLower(d.OfferingID), keyword) {
+				matched = append(matched, d.toAPI())
+			}
+		}
+		total := int64(len(matched))
+		start := int(skip)
+		if start >= len(matched) {
+			return []api.PaidOffering{}, total, nil
+		}
+		end := min(start+pageSize, len(matched))
+		return matched[start:end], total, nil
+	}
 
 	total, err := col.Count(ctx, filter)
 	if err != nil {

@@ -301,8 +301,8 @@ func TestDecorationsHTTPWorkflowAuditAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 7 {
-		t.Fatalf("expected 7 routes, got %d", len(routes))
+	if len(routes) != 9 {
+		t.Fatalf("expected 9 routes, got %d", len(routes))
 	}
 
 	// Admin upsert catalog item.

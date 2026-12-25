@@ -23,13 +23,20 @@ type AddMembersRequest struct {
 }
 
 type GroupData struct {
-	GroupID       string   `json:"groupId"`
-	Name          string   `json:"name"`
-	Cover         string   `json:"cover,omitempty"`
-	MemberIDs     []string `json:"memberIds"`
-	PendingReview bool     `json:"pendingReview,omitempty"`
-	CreatedAt     string   `json:"createdAt,omitempty"`
-	UpdatedAt     string   `json:"updatedAt,omitempty"`
+	GroupID        string   `json:"groupId"`
+	OwnerAccountID string   `json:"ownerAccountId,omitempty"`
+	Name           string   `json:"name"`
+	Cover          string   `json:"cover,omitempty"`
+	MemberIDs      []string `json:"memberIds"`
+	PendingReview  bool     `json:"pendingReview,omitempty"`
+	CreatedAt      string   `json:"createdAt,omitempty"`
+	UpdatedAt      string   `json:"updatedAt,omitempty"`
+}
+
+type AdminRejectGroupRequest struct {
+	ClearCover *bool  `json:"clearCover,omitempty"`
+	ResetName  *bool  `json:"resetName,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 type UploadGrantData struct {
@@ -56,12 +63,13 @@ func toGroupData(g api.Group) GroupData {
 		members = []string{}
 	}
 	return GroupData{
-		GroupID:       g.GroupID,
-		Name:          g.Name,
-		Cover:         g.Cover,
-		MemberIDs:     members,
-		PendingReview: g.PendingReview,
-		CreatedAt:     formatMillis(g.CreatedAt),
-		UpdatedAt:     formatMillis(g.UpdatedAt),
+		GroupID:        g.GroupID,
+		OwnerAccountID: g.OwnerID,
+		Name:           g.Name,
+		Cover:          g.Cover,
+		MemberIDs:      members,
+		PendingReview:  g.PendingReview,
+		CreatedAt:      formatMillis(g.CreatedAt),
+		UpdatedAt:      formatMillis(g.UpdatedAt),
 	}
 }

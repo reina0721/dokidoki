@@ -134,6 +134,20 @@
           "to": "in.Jobs"
         },
         {
+          "name": "eventbus.admin",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.EventBusAdmin"
+        },
+        {
+          "name": "maintenance.service",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Maintenance"
+        },
+        {
           "name": "realtime.broker",
           "range": "1.0",
           "optional": true,
@@ -214,7 +228,18 @@
             "POST /api/v1/admin/status/incidents",
             "POST /api/v1/admin/status/incidents/{incidentId}/updates",
             "PATCH /api/v1/admin/status/incidents/{incidentId}",
-            "POST /api/v1/admin/status/sample"
+            "POST /api/v1/admin/status/sample",
+            "GET /api/v1/admin/system/jobs",
+            "POST /api/v1/admin/system/jobs/{jobId}/retry",
+            "POST /api/v1/admin/system/jobs/{jobId}/cancel",
+            "GET /api/v1/admin/system/job-schedules",
+            "POST /api/v1/admin/system/job-schedules/{scheduleId}/trigger",
+            "GET /api/v1/admin/system/outbox",
+            "POST /api/v1/admin/system/outbox/replay",
+            "GET /api/v1/admin/system/maintenance",
+            "POST /api/v1/admin/system/maintenance",
+            "GET /api/v1/admin/system/hotcache",
+            "POST /api/v1/admin/system/hotcache"
           ],
           "to": "in.Routes"
         }

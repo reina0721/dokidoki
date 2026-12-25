@@ -259,6 +259,48 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/rbac/roles/{roleId}:
+    patch:
+      operationId: rbacUpdateRole
+      summary: Update category, color, or description metadata of an RBAC role (RequireBearerOnly step-up)
+      tags: [identity, rbac, admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: roleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RbacUpdateRoleRequest'
+      responses:
+        "200":
+          description: Updated RBAC role metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RbacRoleData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
       operationId: rbacDeleteRole
       summary: Delete an RBAC role by UUIDv7 (RequireBearerOnly step-up)
@@ -282,6 +324,65 @@ paths:
         "404":
           $ref: '#/components/responses/Error'
         "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/rbac/roles/{roleId}/users:
+    get:
+      operationId: rbacListRoleUsers
+      summary: List user accounts currently holding a specific RBAC role
+      tags: [identity, rbac, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: roleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of accounts holding the specified RBAC role
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RbacRoleHolderData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -448,6 +549,17 @@ components:
           pattern: '^#[0-9A-Fa-f]{6}$'
         description:
           type: string
+    RbacUpdateRoleRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+        color:
+          type: string
+          pattern: '^$|^#[0-9A-Fa-f]{6}$'
+        description:
+          type: string
     RbacSetRolePermissionsRequest:
       type: object
       required: [permissions]
@@ -495,7 +607,7 @@ components:
           format: date-time
     RbacRoleData:
       type: object
-      required: [roleId, name, permissions, createdAt, updatedAt]
+      required: [roleId, name, permissions, holderCount, createdAt, updatedAt]
       properties:
         roleId:
           type: string
@@ -512,10 +624,33 @@ components:
           type: array
           items:
             type: string
+        holderCount:
+          type: integer
+          format: int64
+          minimum: 0
         createdAt:
           type: string
           format: date-time
         updatedAt:
+          type: string
+          format: date-time
+    RbacRoleHolderData:
+      type: object
+      required: [accountId, uid, roles]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        email:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        createdAt:
           type: string
           format: date-time
     RbacUserRolesData:

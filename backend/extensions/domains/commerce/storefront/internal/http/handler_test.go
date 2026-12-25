@@ -94,6 +94,10 @@ func (g *fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *
 	}
 }
 
+func (g *fakeGuard) RequireBearerOnly(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return g.RequirePermission(perm, next)
+}
+
 type stubResponder struct{}
 
 func (stubResponder) OK(w http.ResponseWriter, _ *http.Request, data any, meta ...*transport.Meta) {
@@ -310,8 +314,8 @@ func TestHTTPEndToEndAllFourStorefrontPillars(t *testing.T) {
 	}).Register(routes); err != nil {
 		t.Fatalf("Register HTTP routes: %v", err)
 	}
-	if len(routes.routes) != 41 {
-		t.Fatalf("expected 41 registered HTTP routes, got %d", len(routes.routes))
+	if len(routes.routes) != 47 {
+		t.Fatalf("expected 47 registered HTTP routes, got %d", len(routes.routes))
 	}
 
 	adminP := &access.Principal{AccountID: "admin-1", UID: 1}

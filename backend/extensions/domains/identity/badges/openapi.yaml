@@ -70,10 +70,79 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/official-verifications:
+    get:
+      operationId: badgesAdminListVerifications
+      summary: List currently active (unexpired) official verification badge holders
+      tags: [identity, badges, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: tier
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [creator_yellow, organization_blue, domain_expert]
+        - name: uid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of active official verification badge holders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BadgesVerificationData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/official-verifications/applications:
     get:
       operationId: badgesAdminListApplications
-      summary: List official verification applications for moderation with optional status filter
+      summary: List official verification applications for moderation with optional status, tier, UID, and keyword filters
       tags: [identity, badges, admin]
       security:
         - sessionCookie: []
@@ -85,6 +154,24 @@ paths:
           schema:
             type: string
             enum: [pending, approved, rejected]
+        - name: tier
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [creator_yellow, organization_blue, domain_expert]
+        - name: uid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
         - name: page
           in: query
           required: false

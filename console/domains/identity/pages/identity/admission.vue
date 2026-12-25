@@ -9,6 +9,7 @@ import {
   DkRadio,
   DkBadge,
   DkButton,
+  DkDialog,
   DkElevatedCard,
   DkEmptyState,
   DkConfirmDangerDialog,
@@ -19,17 +20,19 @@ import {
   DkMasterDetailLayout,
   DkRefreshVeil,
   DkSkeletonForm,
+  DkStack,
   DkStateTransition,
   DkSwitch,
+  DkText,
   DkVerticalTabs,
   useToast,
   type DkVerticalTabItem,
 } from '~/ui'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { EntranceQuizQuestionInput, RegistrationPolicyMode } from '../../api/identityApi.ts'
 import {
+  useAdminEntranceQuizQuery,
   useIdentityApi,
-  usePublicEntranceQuizQuery,
   useRegistrationPolicyQuery,
 } from '../../composables/useIdentityQueries.ts'
 
@@ -45,6 +48,7 @@ const policyQ = useRegistrationPolicyQuery()
 const selectedMode = ref<RegistrationPolicyMode>('invite_only')
 const policyUpdatedAt = ref<string | undefined>(undefined)
 const policySaving = ref(false)
+const confirmPolicyOpen = ref(false)
 
 watch(
   () => policyQ.data.value,
@@ -80,6 +84,10 @@ const modeOptions = computed<
   },
 ])
 
+const selectedModeTitle = computed(
+  () => modeOptions.value.find(o => o.mode === selectedMode.value)?.title ?? selectedMode.value,
+)
+
 async function saveRegistrationPolicy() {
   if (!canModerate.value || !policyQ.data.value?.mode) return
   policySaving.value = true
@@ -87,6 +95,7 @@ async function saveRegistrationPolicy() {
     const updated = await api.updateRegistrationPolicy(selectedMode.value)
     selectedMode.value = updated.mode
     policyUpdatedAt.value = updated.updatedAt
+    confirmPolicyOpen.value = false
     toast.success(t('identity.admission.policySaved'))
     void policyQ.refetch()
   } catch (err) {
@@ -96,14 +105,44 @@ async function saveRegistrationPolicy() {
   }
 }
 
-// --- Entrance Quiz Bank Editor ---
-const quizQ = usePublicEntranceQuizQuery()
+// --- Entrance Quiz Bank Editor (dirty-aware hydration so Refresh always updates cleanly!) ---
+const quizQ = useAdminEntranceQuizQuery()
 const questions = ref<EntranceQuizQuestionInput[]>([])
-const hydratedFromPublic = ref(false)
+const quizDirty = ref(false)
 const quizSaving = ref(false)
 const confirmQuizOpen = ref(false)
 const activeQuestionIndex = ref(0)
 const quizListEl = ref<HTMLElement | null>(null)
+
+function hydrateQuestionsFromServer(raw: readonly EntranceQuizQuestionInput[]) {
+  questions.value = raw.map(q => ({
+    questionId: q.questionId,
+    prompt: q.prompt,
+    options: q.options.length >= 2 ? [...q.options] : ['', ''],
+    correctIndex: q.correctIndex,
+    active: q.active,
+  }))
+  quizDirty.value = false
+}
+
+watch(
+  () => quizQ.data.value,
+  (data) => {
+    if (!Array.isArray(data?.questions)) return
+    if (!quizDirty.value) {
+      hydrateQuestionsFromServer(data.questions)
+    }
+  },
+  { immediate: true },
+)
+
+async function refreshAll() {
+  quizDirty.value = false
+  await Promise.all([policyQ.refetch(), quizQ.refetch()])
+  if (Array.isArray(quizQ.data.value?.questions)) {
+    hydrateQuestionsFromServer(quizQ.data.value.questions)
+  }
+}
 
 watch(
   () => questions.value.length,
@@ -133,25 +172,8 @@ function focusQuestion(index: number) {
   card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 }
 
-watch(
-  () => quizQ.data.value,
-  (data) => {
-    if (!Array.isArray(data?.questions) || questions.value.length > 0) return
-    if (data.questions.length > 0) {
-      questions.value = data.questions.map(q => ({
-        questionId: q.questionId,
-        prompt: q.prompt,
-        options: q.options.length >= 2 ? [...q.options] : ['', ''],
-        correctIndex: -1,
-        active: true,
-      }))
-      hydratedFromPublic.value = true
-    }
-  },
-  { immediate: true },
-)
-
 function addQuestion() {
+  quizDirty.value = true
   const nextNum = questions.value.length + 1
   questions.value.push({
     questionId: `q_${nextNum}_${Date.now().toString(36).slice(-4)}`,
@@ -166,6 +188,7 @@ function addQuestion() {
 }
 
 function removeQuestion(index: number) {
+  quizDirty.value = true
   questions.value.splice(index, 1)
   if (activeQuestionIndex.value >= questions.value.length) {
     activeQuestionIndex.value = Math.max(0, questions.value.length - 1)
@@ -175,6 +198,7 @@ function removeQuestion(index: number) {
 function moveQuestion(index: number, delta: -1 | 1) {
   const target = index + delta
   if (target < 0 || target >= questions.value.length) return
+  quizDirty.value = true
   const [moved] = questions.value.splice(index, 1)
   if (moved) {
     questions.value.splice(target, 0, moved)
@@ -189,12 +213,14 @@ function moveQuestion(index: number, delta: -1 | 1) {
 function addOption(qIndex: number) {
   const q = questions.value[qIndex]
   if (!q || q.options.length >= 10) return
+  quizDirty.value = true
   q.options.push('')
 }
 
 function removeOption(qIndex: number, optIndex: number) {
   const q = questions.value[qIndex]
   if (!q || q.options.length <= 2) return
+  quizDirty.value = true
   q.options.splice(optIndex, 1)
   if (q.correctIndex === optIndex) {
     q.correctIndex = -1
@@ -206,6 +232,7 @@ function removeOption(qIndex: number, optIndex: number) {
 function setOptionText(qIndex: number, optIndex: number, value: string) {
   const q = questions.value[qIndex]
   if (!q) return
+  quizDirty.value = true
   q.options[optIndex] = value
 }
 
@@ -255,36 +282,70 @@ async function saveEntranceQuiz() {
       active: q.active,
     }))
     const saved = await api.updateEntranceQuiz(normalized)
-    questions.value = saved.questions.map(q => ({
-      questionId: q.questionId,
-      prompt: q.prompt,
-      options: [...q.options],
-      correctIndex: q.correctIndex,
-      active: q.active,
-    }))
+    hydrateQuestionsFromServer(saved.questions)
     confirmQuizOpen.value = false
-    hydratedFromPublic.value = false
     toast.success(t('identity.admission.quizSaved', { count: saved.questions.length }))
+    void quizQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('identity.admission.quizSaveFailed'))
   } finally {
     quizSaving.value = false
   }
 }
+
+// --- Applicant Quiz Preview Sandbox ---
+const previewOpen = ref(false)
+const previewAnswers = reactive<Record<string, number>>({})
+const previewGraded = ref<{ correct: number; total: number; pct: number; passed: boolean } | null>(null)
+
+const activePreviewQuestions = computed(() => questions.value.filter(q => q.active))
+
+function openQuizPreview() {
+  for (const key of Object.keys(previewAnswers)) delete previewAnswers[key]
+  previewGraded.value = null
+  previewOpen.value = true
+}
+
+function gradePreviewAttempt() {
+  const active = activePreviewQuestions.value
+  if (active.length === 0) return
+  let correct = 0
+  for (const q of active) {
+    if (previewAnswers[q.questionId] === q.correctIndex) correct += 1
+  }
+  const pct = Math.round((correct / active.length) * 100)
+  previewGraded.value = { correct, total: active.length, pct, passed: pct >= 80 }
+}
+
+function resetPreviewAttempt() {
+  for (const key of Object.keys(previewAnswers)) delete previewAnswers[key]
+  previewGraded.value = null
+}
 </script>
 
 <template>
   <DkWorkPage class="dk-admission-page" :title="t('identity.admission.title')" :description="t('identity.admission.subtitle')">
     <template #actions>
-      <DkButton
-        variant="tonal"
-        size="sm"
-        icon="refresh"
-        :loading="policyQ.isFetching.value || quizQ.isFetching.value"
-        @click="() => { void policyQ.refetch(); void quizQ.refetch() }"
-      >
-        {{ t('identity.common.refresh') }}
-      </DkButton>
+      <DkStack direction="row" gap="xs" align="center">
+        <DkButton
+          v-if="activePreviewQuestions.length > 0"
+          variant="tonal"
+          size="sm"
+          icon="eye"
+          @click="openQuizPreview"
+        >
+          {{ t('identity.admission.previewQuizAction') }}
+        </DkButton>
+        <DkButton
+          variant="tonal"
+          size="sm"
+          icon="refresh"
+          :loading="policyQ.isFetching.value || quizQ.isFetching.value"
+          @click="refreshAll"
+        >
+          {{ t('identity.common.refresh') }}
+        </DkButton>
+      </DkStack>
     </template>
 
     <DkStateTransition>
@@ -327,7 +388,7 @@ async function saveEntranceQuiz() {
               variant="filled"
               icon="check"
               :loading="policySaving"
-              @click="saveRegistrationPolicy"
+              @click="confirmPolicyOpen = true"
             >
               {{ t('identity.admission.savePolicy') }}
             </DkButton>
@@ -372,10 +433,6 @@ async function saveEntranceQuiz() {
             </div>
           </div>
 
-          <DkBanner v-if="hydratedFromPublic" tone="info" class="dk-admission-banner">
-            {{ t('identity.admission.publicHydrationNotice') }}
-          </DkBanner>
-
           <DkBanner v-if="quizValidationError && questions.length > 0" tone="warning" class="dk-admission-banner">
             {{ quizValidationError }}
           </DkBanner>
@@ -406,123 +463,197 @@ async function saveEntranceQuiz() {
 
             <template #detail>
               <div ref="quizListEl" class="dk-quiz-list">
-              <DkElevatedCard
-                v-for="(q, qIdx) in questions"
-                :key="qIdx"
-                :data-quiz-idx="qIdx"
-                padding="md"
-                tone="low"
-                class="dk-quiz-card"
-                @focusin="activeQuestionIndex = qIdx"
-              >
-                <div class="dk-quiz-item-head">
-                  <div class="dk-quiz-item-title">
-                    <DkBadge tone="primary" size="sm">#{{ qIdx + 1 }}</DkBadge>
-                    <DkSwitch
-                      v-model="q.active"
-                      :label="q.active ? t('identity.admission.questionActive') : t('identity.admission.questionInactive')"
-                      :disabled="!canModerate"
-                    />
-                  </div>
-                  <div v-if="canModerate" class="dk-quiz-item-actions">
-                    <DkIconButton
-                      icon="chevron-left"
-                      :label="t('identity.admission.moveUp')"
-                      :disabled="qIdx === 0"
-                      @click="moveQuestion(qIdx, -1)"
-                    />
-                    <DkIconButton
-                      icon="chevron-right"
-                      :label="t('identity.admission.moveDown')"
-                      :disabled="qIdx === questions.length - 1"
-                      @click="moveQuestion(qIdx, 1)"
-                    />
-                    <DkIconButton
-                      icon="trash"
-                      :label="t('identity.common.delete')"
-                      @click="removeQuestion(qIdx)"
-                    />
-                  </div>
-                </div>
-
-                <div class="dk-quiz-fields">
-                  <DkField
-                    v-model="q.questionId"
-                    :label="t('identity.admission.questionId')"
-                    :maxlength="64"
-                    :disabled="!canModerate"
-                  />
-                  <DkField
-                    v-model="q.prompt"
-                    type="textarea"
-                    :rows="2"
-                    :label="t('identity.admission.questionPrompt')"
-                    :maxlength="500"
-                    :disabled="!canModerate"
-                  />
-                </div>
-
-                <div class="dk-options-section">
-                  <div class="dk-options-head">
-                    <span class="dk-options-label">{{ t('identity.admission.optionsTitle') }}</span>
-                    <DkButton
-                      v-if="canModerate && q.options.length < 10"
-                      variant="text"
-                      size="sm"
-                      icon="plus"
-                      @click="addOption(qIdx)"
-                    >
-                      {{ t('identity.admission.addOption') }}
-                    </DkButton>
-                  </div>
-
-                  <div class="dk-options-list">
-                    <div
-                      v-for="(opt, optIdx) in q.options"
-                      :key="optIdx"
-                      class="dk-option-row"
-                      :class="{ 'dk-option-row--correct': q.correctIndex === optIdx }"
-                    >
-                      <DkRadio
-                        :name="'quiz-answer-' + qIdx"
-                        :value="String(optIdx)"
-                        :model-value="String(q.correctIndex)"
-                        :label="q.correctIndex === optIdx ? t('identity.admission.correctAnswer') : '#' + (optIdx + 1)"
+                <DkElevatedCard
+                  v-for="(q, qIdx) in questions"
+                  :key="qIdx"
+                  :data-quiz-idx="qIdx"
+                  padding="md"
+                  tone="low"
+                  class="dk-quiz-card"
+                  @focusin="activeQuestionIndex = qIdx"
+                >
+                  <div class="dk-quiz-item-head">
+                    <div class="dk-quiz-item-title">
+                      <DkBadge tone="primary" size="sm">#{{ qIdx + 1 }}</DkBadge>
+                      <DkSwitch
+                        v-model="q.active"
+                        :label="q.active ? t('identity.admission.questionActive') : t('identity.admission.questionInactive')"
                         :disabled="!canModerate"
-                        @update:model-value="q.correctIndex = optIdx"
+                        @update:model-value="quizDirty = true"
                       />
-                      <DkField
-                        :model-value="opt"
-                        :placeholder="t('identity.admission.optionPlaceholder', { index: optIdx + 1 })"
-                        :maxlength="300"
-                        :disabled="!canModerate"
-                        @update:model-value="v => setOptionText(qIdx, optIdx, v)"
+                    </div>
+                    <div v-if="canModerate" class="dk-quiz-item-actions">
+                      <DkIconButton
+                        icon="chevron-left"
+                        :label="t('identity.admission.moveUp')"
+                        :disabled="qIdx === 0"
+                        @click="moveQuestion(qIdx, -1)"
                       />
                       <DkIconButton
-                        v-if="canModerate && q.options.length > 2"
-                        icon="x"
+                        icon="chevron-right"
+                        :label="t('identity.admission.moveDown')"
+                        :disabled="qIdx === questions.length - 1"
+                        @click="moveQuestion(qIdx, 1)"
+                      />
+                      <DkIconButton
+                        icon="trash"
                         :label="t('identity.common.delete')"
-                        @click="removeOption(qIdx, optIdx)"
+                        @click="removeQuestion(qIdx)"
                       />
                     </div>
                   </div>
-                </div>
-              </DkElevatedCard>
+
+                  <div class="dk-quiz-fields">
+                    <DkField
+                      v-model="q.questionId"
+                      :label="t('identity.admission.questionId')"
+                      :maxlength="64"
+                      :disabled="!canModerate"
+                      @update:model-value="quizDirty = true"
+                    />
+                    <DkField
+                      v-model="q.prompt"
+                      type="textarea"
+                      :rows="2"
+                      :label="t('identity.admission.questionPrompt')"
+                      :maxlength="500"
+                      :disabled="!canModerate"
+                      @update:model-value="quizDirty = true"
+                    />
+                  </div>
+
+                  <div class="dk-options-section">
+                    <div class="dk-options-head">
+                      <span class="dk-options-label">{{ t('identity.admission.optionsTitle') }}</span>
+                      <DkButton
+                        v-if="canModerate && q.options.length < 10"
+                        variant="text"
+                        size="sm"
+                        icon="plus"
+                        @click="addOption(qIdx)"
+                      >
+                        {{ t('identity.admission.addOption') }}
+                      </DkButton>
+                    </div>
+
+                    <div class="dk-options-list">
+                      <div
+                        v-for="(opt, optIdx) in q.options"
+                        :key="optIdx"
+                        class="dk-option-row"
+                        :class="{ 'dk-option-row--correct': q.correctIndex === optIdx }"
+                      >
+                        <DkRadio
+                          :name="'quiz-answer-' + qIdx"
+                          :value="String(optIdx)"
+                          :model-value="String(q.correctIndex)"
+                          :label="q.correctIndex === optIdx ? t('identity.admission.correctAnswer') : '#' + (optIdx + 1)"
+                          :disabled="!canModerate"
+                          @update:model-value="() => { q.correctIndex = optIdx; quizDirty = true }"
+                        />
+                        <DkField
+                          :model-value="opt"
+                          :placeholder="t('identity.admission.optionPlaceholder', { index: optIdx + 1 })"
+                          :maxlength="300"
+                          :disabled="!canModerate"
+                          @update:model-value="v => setOptionText(qIdx, optIdx, v)"
+                        />
+                        <DkIconButton
+                          v-if="canModerate && q.options.length > 2"
+                          icon="x"
+                          :label="t('identity.common.delete')"
+                          @click="removeOption(qIdx, optIdx)"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </DkElevatedCard>
               </div>
             </template>
           </DkMasterDetailLayout>
         </DkRefreshVeil>
       </DkElevatedCard>
     </DkStateTransition>
+
+    <!-- Policy Switch Confirm Dialog -->
     <DkConfirmDangerDialog
-      v-model:open="confirmQuizOpen" :title="t('identity.admission.saveQuiz')" :impact-summary="t('identity.admission.replaceImpact', { count: questions.length })"
-      :confirm-label="t('identity.admission.saveQuiz')" :cancel-label="t('identity.common.cancel')" :require-reason="false" :loading="quizSaving" @confirm="saveEntranceQuiz"
+      v-model:open="confirmPolicyOpen"
+      :title="t('identity.admission.policyConfirmTitle')"
+      :impact-summary="t('identity.admission.policyConfirmImpact', { mode: selectedModeTitle })"
+      :require-reason="false"
+      :confirm-label="t('identity.admission.savePolicy')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="policySaving"
+      @confirm="saveRegistrationPolicy"
     />
+
+    <!-- Quiz Bank Save Confirm Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="confirmQuizOpen"
+      :title="t('identity.admission.saveQuiz')"
+      :impact-summary="t('identity.admission.replaceImpact', { count: questions.length })"
+      :confirm-label="t('identity.admission.saveQuiz')"
+      :cancel-label="t('identity.common.cancel')"
+      :require-reason="false"
+      :loading="quizSaving"
+      @confirm="saveEntranceQuiz"
+    />
+
+    <!-- Applicant Quiz Preview Sandbox Dialog -->
+    <DkDialog
+      v-model:open="previewOpen"
+      :title="t('identity.admission.previewQuizTitle')"
+      :description="t('identity.admission.previewQuizDesc')"
+      size="lg"
+    >
+      <DkStack gap="md">
+        <DkBanner
+          v-if="previewGraded"
+          :tone="previewGraded.passed ? 'success' : 'warning'"
+        >
+          {{
+            previewGraded.passed
+              ? t('identity.admission.previewResultPass', { correct: previewGraded.correct, total: previewGraded.total, pct: previewGraded.pct })
+              : t('identity.admission.previewResultFail', { correct: previewGraded.correct, total: previewGraded.total, pct: previewGraded.pct })
+          }}
+        </DkBanner>
+
+        <DkElevatedCard
+          v-for="(q, idx) in activePreviewQuestions"
+          :key="q.questionId"
+          padding="md"
+          tone="low"
+        >
+          <DkStack gap="sm">
+            <DkText variant="body-strong">#{{ idx + 1 }} {{ q.prompt }}</DkText>
+            <DkStack gap="xs">
+              <DkRadio
+                v-for="(opt, optIdx) in q.options"
+                :key="optIdx"
+                :name="'preview-' + q.questionId"
+                :value="String(optIdx)"
+                :model-value="previewAnswers[q.questionId] !== undefined ? String(previewAnswers[q.questionId]) : ''"
+                :label="opt"
+                @update:model-value="previewAnswers[q.questionId] = optIdx"
+              />
+            </DkStack>
+          </DkStack>
+        </DkElevatedCard>
+      </DkStack>
+
+      <template #footer>
+        <DkButton variant="text" @click="resetPreviewAttempt">
+          {{ t('identity.admission.previewReset') }}
+        </DkButton>
+        <DkButton variant="filled" icon="check" @click="gradePreviewAttempt">
+          {{ t('identity.admission.previewSubmit') }}
+        </DkButton>
+      </template>
+    </DkDialog>
   </DkWorkPage>
 </template>
 
 <style scoped>
-
 .dk-admission-banner {
   margin-bottom: 14px;
 }

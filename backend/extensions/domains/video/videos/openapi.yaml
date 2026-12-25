@@ -1047,6 +1047,168 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/videos:
+    get:
+      operationId: videosAdminList
+      tags: [video, videos, admin]
+      summary: List all videos across moderation statuses and visibility tiers for console governance
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, draft, pending, rejected, scheduled, published]
+            default: all
+        - name: visibility
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, public, unlisted, followers_only, password, private, sponsors_only, vip_only, paid]
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, standard, short_vertical, story]
+        - name: partition
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: ageRating
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, teen, mature, adult]
+        - name: authorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [updatedAt, uploadedAt, watchedCount]
+            default: updatedAt
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated admin video directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/videos/batch-moderate:
+    post:
+      operationId: videosAdminBatchModerate
+      tags: [video, videos, admin]
+      summary: Batch approve or reject up to 50 pending video submissions
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosAdminBatchModerateRequest'
+      responses:
+        "200":
+          description: Batch moderation outcome summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosAdminBatchModerateEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/videos/{videoRef}:
+    get:
+      operationId: videosAdminGet
+      tags: [video, videos, admin]
+      summary: Inspect any video regardless of publication status, visibility, or access locks
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Authoritative admin video record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/videos/pending:
     get:
       operationId: videosAdminListPending
@@ -1174,6 +1336,45 @@ paths:
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/videos/{videoUuid}:
+    patch:
+      operationId: videosAdminUpdate
+      tags: [video, videos, admin]
+      summary: Apply moderator governance edits (soft takedown, restore, partition, visibility, rating, comment policy)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosAdminUpdateRequest'
+      responses:
+        "200":
+          description: Updated video record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
       operationId: videosAdminDelete
       tags: [video, videos, admin]
@@ -1908,3 +2109,86 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/VideosUploadGrantData'
+
+    VideosAdminUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [draft, pending, rejected, published]
+        rejectReason:
+          type: string
+          maxLength: 500
+        partition:
+          type: string
+          maxLength: 64
+        subPartition:
+          type: string
+          maxLength: 64
+        category:
+          type: string
+          maxLength: 64
+        visibility:
+          type: string
+          enum: [public, unlisted, followers_only, password, private, sponsors_only, vip_only, paid]
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: boolean
+        commentPolicy:
+          $ref: '#/components/schemas/VideosCommentPolicy'
+
+    VideosAdminBatchModerateRequest:
+      type: object
+      required: [action, videoUuids]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [approve, reject]
+        videoUuids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          maxLength: 500
+
+    VideosAdminBatchModerateFailure:
+      type: object
+      required: [videoUuid, code]
+      properties:
+        videoUuid:
+          type: string
+        code:
+          type: string
+
+    VideosAdminBatchModerateResult:
+      type: object
+      required: [action, requestedCount, succeededCount, failedCount, failures]
+      properties:
+        action:
+          type: string
+          enum: [approve, reject]
+        requestedCount:
+          type: integer
+        succeededCount:
+          type: integer
+        failedCount:
+          type: integer
+        failures:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideosAdminBatchModerateFailure'
+
+    VideosAdminBatchModerateEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideosAdminBatchModerateResult'

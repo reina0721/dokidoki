@@ -49,6 +49,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/feed-groups/cover-upload-sessions", Handle: h.Guard.RequireActiveSession(h.coverUpload)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/feed-groups/pending", Permission: "admin.feed_groups.write", Handle: h.Guard.RequirePermission("admin.feed_groups.write", h.adminListPending)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/feed-groups/{groupId}/approve", Permission: "admin.feed_groups.write", Handle: h.Guard.RequirePermission("admin.feed_groups.write", h.adminApprove)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/feed-groups/{groupId}/reject", Permission: "admin.feed_groups.write", Handle: h.Guard.RequirePermission("admin.feed_groups.write", h.adminReject)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/feed-groups/{groupId}", Permission: "admin.feed_groups.write", Handle: h.Guard.RequirePermission("admin.feed_groups.write", h.adminDelete)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
@@ -366,6 +367,58 @@ func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.
 	}
 	audit.Emit(r.Context(), h.Audit, event)
 	h.Responder.OK(w, r, ApprovalData{GroupID: groupID, Approved: true})
+}
+
+func (h Handlers) adminReject(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	groupID := strings.TrimSpace(r.PathValue("groupId"))
+	if groupID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "feedgroups.invalid_input")
+		return
+	}
+	var in AdminRejectGroupRequest
+	if r.Body != nil && r.ContentLength != 0 {
+		if !h.Responder.Decode(w, r, &in) {
+			return
+		}
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(in.Reason)) > 500 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "feedgroups.invalid_input")
+		return
+	}
+	clearCover := true
+	if in.ClearCover != nil {
+		clearCover = *in.ClearCover
+	}
+	resetName := false
+	if in.ResetName != nil {
+		resetName = *in.ResetName
+	}
+	if in.ClearCover != nil && in.ResetName != nil && !clearCover && !resetName {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "feedgroups.invalid_input")
+		return
+	}
+	saved, err := h.Store.AdminReject(r.Context(), api.AdminRejectInput{
+		GroupID:    groupID,
+		ClearCover: clearCover,
+		ResetName:  resetName,
+		Now:        clock.Now(h.Clock).UnixMilli(),
+	})
+	event := audit.Event{Action: audit.Define("feedgroups.admin.reject"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("feed_group", groupID), Outcome: audit.Succeeded}
+	if errors.Is(err, api.ErrNotFound) {
+		event.Outcome = audit.Denied
+		audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "feedgroups.not_found")
+		return
+	}
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "feedgroups.service_unavailable")
+		return
+	}
+	audit.Emit(r.Context(), h.Audit, event)
+	h.Responder.OK(w, r, toGroupData(saved))
 }
 
 func (h Handlers) adminDelete(w http.ResponseWriter, r *http.Request, p access.Principal) {

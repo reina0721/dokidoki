@@ -5,9 +5,12 @@ import {
   DkAsyncBoundary,
   DkBadge,
   DkButton,
+  DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
+  DkDrawer,
   DkField,
+  DkFilterBar,
   DkFilterChips,
   DkGrid,
   DkSection,
@@ -109,6 +112,20 @@ const incidentStatusOptions = computed<DkSelectOption[]>(() => [
   { label: t('site.ops.status.status_resolved'), value: 'resolved' },
 ])
 
+const incidentStatusFilterOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.common.all'), value: '' },
+  ...incidentStatusOptions.value,
+])
+
+const selectedIncident = ref<SiteOperationsStatusIncident | null>(null)
+const timelineDrawerOpen = ref(false)
+const criticalConfirmOpen = ref(false)
+
+function openIncidentTimeline(inc: SiteOperationsStatusIncident) {
+  selectedIncident.value = inc
+  timelineDrawerOpen.value = true
+}
+
 const incidentColumns = computed<DkTableColumn<SiteOperationsStatusIncident>[]>(() => [
   { key: 'title', label: t('site.ops.status.colTitle'), minWidth: '200px' },
   { key: 'severity', label: t('site.ops.status.colSeverity'), width: '115px' },
@@ -150,6 +167,15 @@ function openEditIncident(inc: SiteOperationsStatusIncident) {
   incidentDialogOpen.value = true
 }
 
+function requestSaveIncident() {
+  if (!incidentForm.title.trim()) return
+  if (incidentForm.severity === 'critical') {
+    criticalConfirmOpen.value = true
+    return
+  }
+  void saveIncident()
+}
+
 async function saveIncident() {
   if (!incidentForm.title.trim()) return
   savingIncident.value = true
@@ -172,6 +198,7 @@ async function saveIncident() {
       })
       toast.success(t('site.ops.status.incidentCreated'))
     }
+    criticalConfirmOpen.value = false
     incidentDialogOpen.value = false
     await Promise.all([incidentsQ.refetch(), statusSummaryQ.refetch()])
   } catch (err) {
@@ -293,9 +320,29 @@ async function submitIncidentUpdate() {
           : null
       "
       :empty-title="t('site.ops.status.noIncidents')"
+      :row-action-label="t('site.ops.status.timelineButton')"
+      @row-click="openIncidentTimeline"
       @update:page="p => { incidentPage = p }"
       @update:page-size="s => { incidentPageSize = s; incidentPage = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          :show-search="false"
+          :show-reset="Boolean(filterIncidentStatus)"
+          :loading="incidentsQ.isFetching.value"
+          :reset-label="t('site.common.reset')"
+          :refresh-label="t('site.common.refresh')"
+          @reset="() => { filterIncidentStatus = ''; incidentPage = 1 }"
+          @refresh="incidentsQ.refetch()"
+        >
+          <DkSelect
+            v-model="filterIncidentStatus"
+            :label="t('site.ops.status.colStatus')"
+            :options="incidentStatusFilterOptions"
+            @update:model-value="incidentPage = 1"
+          />
+        </DkFilterBar>
+      </template>
       <template #cell-severity="{ row }">
         <DkBadge :tone="severityTone(row.severity)" size="sm">{{ te(null, row.severity) }}</DkBadge>
       </template>
@@ -353,12 +400,58 @@ async function submitIncidentUpdate() {
           icon="check"
           :loading="savingIncident"
           :disabled="!incidentForm.title.trim() || (!editingIncidentId && !incidentForm.message.trim())"
-          @click="saveIncident"
+          @click="requestSaveIncident"
         >
           {{ t('site.common.save') }}
         </DkButton>
       </template>
     </DkDialog>
+
+    <!-- Incident Timeline Drawer -->
+    <DkDrawer
+      v-model:open="timelineDrawerOpen"
+      :title="selectedIncident?.title ?? t('site.ops.status.timelineTitle')"
+      :subtitle="selectedIncident ? `${selectedIncident.severity} · ${selectedIncident.status}` : undefined"
+      width="md"
+    >
+      <template #header-actions>
+        <DkButton
+          v-if="selectedIncident"
+          variant="filled"
+          size="sm"
+          icon="message-square"
+          @click="openAddUpdate(selectedIncident)"
+        >
+          {{ t('site.ops.status.addUpdateButton') }}
+        </DkButton>
+      </template>
+      <DkStack v-if="selectedIncident" gap="sm">
+        <DkTonalRow v-for="(upd, idx) in selectedIncident.updates" :key="idx">
+          <DkStack gap="xs">
+            <DkStack direction="row" align="center" gap="xs">
+              <DkBadge :tone="upd.status === 'resolved' ? 'success' : 'warning'" size="sm">
+                {{ te(null, upd.status) }}
+              </DkBadge>
+              <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(upd.createdAt) }}</DkText>
+            </DkStack>
+            <DkText>{{ upd.message }}</DkText>
+          </DkStack>
+        </DkTonalRow>
+      </DkStack>
+    </DkDrawer>
+
+    <!-- Critical Outage Broadcast Guard -->
+    <DkConfirmDangerDialog
+      v-model:open="criticalConfirmOpen"
+      :title="t('site.ops.status.criticalConfirmTitle')"
+      :impact-summary="t('site.ops.status.criticalConfirmImpact', { title: incidentForm.title.trim() })"
+      confirm-keyword="OUTAGE"
+      :require-reason="false"
+      :confirm-label="t('site.common.save')"
+      :cancel-label="t('site.common.cancel')"
+      :loading="savingIncident"
+      @confirm="saveIncident"
+    />
 
     <!-- Append Incident Timeline Update Dialog -->
     <DkDialog

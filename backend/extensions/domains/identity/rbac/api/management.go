@@ -25,10 +25,19 @@ type RoleRecord struct {
 	Color       string
 	Description string
 	Permissions []string
+	HolderCount int64
 	CreatorID   string
 	EditorID    string
 	CreatedAt   int64
 	EditedAt    int64
+}
+
+type RoleHolder struct {
+	AccountID string
+	UID       int64
+	Email     string
+	Roles     []string
+	CreatedAt int64
 }
 
 type UserRolesRecord struct {

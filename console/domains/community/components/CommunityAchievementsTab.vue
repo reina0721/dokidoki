@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '~/platform/auth'
-import { reportApiErrorToast, useRouteQueryState } from '~/platform/data'
+import { AdminAssetUploader, AdminUserPicker, reportApiErrorToast, useRouteQueryState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import {
   DkBadge,
@@ -13,6 +13,7 @@ import {
   DkFilterBar,
   DkGrid,
   DkIconButton,
+  DkMediaThumb,
   DkSelect,
   DkStack,
   DkSwitch,
@@ -37,16 +38,28 @@ const api = useCommunityApi()
 const canManage = computed(() => can({ allOf: ['admin.playgrounds.manage'] }))
 
 const search = useRouteQueryState('q', '')
+const statusFilter = ref<'all' | 'enabled' | 'disabled'>('all')
+
+const statusFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  { value: 'enabled', label: t('community.common.enabled') },
+  { value: 'disabled', label: t('community.common.disabled') },
+])
+
 const achievementsQ = useQuery({
-  queryKey: ['community', 'playgrounds', 'achievements'],
-  queryFn: ({ signal }) => api.listPublicAchievements(signal),
+  queryKey: ['community', 'playgrounds', 'admin-achievements'],
+  queryFn: ({ signal }) => api.listAdminAchievements(signal),
 })
 
 const filteredRows = computed<readonly PlaygroundsAchievementCatalog[]>(() => {
   const items = achievementsQ.data.value ?? []
   const q = search.value.trim().toLowerCase()
-  if (!q) return items
-  return items.filter(a => a.title.toLowerCase().includes(q) || a.achievementId.toLowerCase().includes(q))
+  return items.filter((a) => {
+    if (statusFilter.value === 'enabled' && !a.enabled) return false
+    if (statusFilter.value === 'disabled' && a.enabled) return false
+    if (q && !a.title.toLowerCase().includes(q) && !a.achievementId.toLowerCase().includes(q)) return false
+    return true
+  })
 })
 
 const criteriaOptions = computed<DkSelectOption[]>(() => [
@@ -58,6 +71,7 @@ const criteriaOptions = computed<DkSelectOption[]>(() => [
 ])
 
 const columns = computed<DkTableColumn<PlaygroundsAchievementCatalog>[]>(() => [
+  { key: 'icon', label: t('community.achievements.colIcon'), width: '68px' },
   { key: 'title', label: t('community.common.title'), minWidth: '210px' },
   { key: 'criteriaType', label: t('community.achievements.colCriteria'), width: '140px' },
   { key: 'unlockCount', label: t('community.achievements.colUnlocks'), width: '110px', align: 'right' },
@@ -74,6 +88,7 @@ const form = reactive({
   title: '',
   description: '',
   clueText: '',
+  iconKey: '',
   category: '',
   certPrefix: 'DK',
   criteriaType: 'manual' as PlaygroundsAchievementCriteriaType,
@@ -92,6 +107,7 @@ function openCreate() {
   form.title = ''
   form.description = ''
   form.clueText = ''
+  form.iconKey = ''
   form.category = ''
   form.certPrefix = 'DK'
   form.criteriaType = 'manual'
@@ -111,13 +127,14 @@ function openEdit(item: PlaygroundsAchievementCatalog) {
   form.title = item.title
   form.description = item.description ?? ''
   form.clueText = item.clueText ?? ''
+  form.iconKey = item.iconKey ?? ''
   form.category = item.category ?? ''
   form.certPrefix = item.certPrefix ?? ''
   form.criteriaType = item.criteriaType
-  form.minAccountAgeDays = item.minAccountAgeDays !== undefined ? String(item.minAccountAgeDays) : ''
-  form.maxUid = item.maxUid !== undefined ? String(item.maxUid) : ''
+  form.minAccountAgeDays = item.minAccountAgeDays !== undefined && item.minAccountAgeDays > 0 ? String(item.minAccountAgeDays) : ''
+  form.maxUid = item.maxUid !== undefined && item.maxUid > 0 ? String(item.maxUid) : ''
   form.claimCode = ''
-  form.maxSupply = item.maxSupply !== undefined ? String(item.maxSupply) : ''
+  form.maxSupply = item.maxSupply !== undefined && item.maxSupply > 0 ? String(item.maxSupply) : ''
   form.sortOrder = String(item.sortOrder ?? 0)
   form.hidden = item.hidden
   form.enabled = item.enabled
@@ -130,28 +147,45 @@ async function saveAchievement() {
   const minAge = Number.parseInt(form.minAccountAgeDays.trim(), 10)
   const maxUid = Number.parseInt(form.maxUid.trim(), 10)
   const maxSupply = Number.parseInt(form.maxSupply.trim(), 10)
-  const common = {
-    title: form.title.trim(),
-    description: form.description.trim() || undefined,
-    clueText: form.clueText.trim() || undefined,
-    category: form.category.trim() || undefined,
-    certPrefix: form.certPrefix.trim() || undefined,
-    criteriaType: form.criteriaType,
-    minAccountAgeDays: Number.isSafeInteger(minAge) && minAge >= 0 ? minAge : undefined,
-    maxUid: Number.isSafeInteger(maxUid) && maxUid >= 0 ? maxUid : undefined,
-    claimCode: form.claimCode.trim() || undefined,
-    maxSupply: Number.isSafeInteger(maxSupply) && maxSupply >= 0 ? maxSupply : undefined,
-    sortOrder: Number.parseInt(form.sortOrder, 10) || 0,
-    hidden: form.hidden,
-    enabled: form.enabled,
-  }
   try {
     if (editingId.value) {
-      await api.updateAchievement(editingId.value, common)
+      // Send explicit empty strings / 0 on PATCH so admins can clear optional fields
+      await api.updateAchievement(editingId.value, {
+        title: form.title.trim(),
+        description: form.description.trim(),
+        clueText: form.clueText.trim(),
+        iconKey: form.iconKey.trim(),
+        category: form.category.trim(),
+        certPrefix: form.certPrefix.trim(),
+        criteriaType: form.criteriaType,
+        minAccountAgeDays: Number.isSafeInteger(minAge) && minAge >= 0 ? minAge : 0,
+        maxUid: Number.isSafeInteger(maxUid) && maxUid >= 0 ? maxUid : 0,
+        claimCode: form.claimCode.trim() || undefined,
+        maxSupply: Number.isSafeInteger(maxSupply) && maxSupply >= 0 ? maxSupply : 0,
+        sortOrder: Number.parseInt(form.sortOrder, 10) || 0,
+        hidden: form.hidden,
+        enabled: form.enabled,
+      })
       toast.success(t('community.achievements.updateSuccess'))
     } else {
       if (!form.achievementId.trim()) return
-      await api.createAchievement({ achievementId: form.achievementId.trim(), ...common })
+      await api.createAchievement({
+        achievementId: form.achievementId.trim(),
+        title: form.title.trim(),
+        description: form.description.trim() || undefined,
+        clueText: form.clueText.trim() || undefined,
+        iconKey: form.iconKey.trim() || undefined,
+        category: form.category.trim() || undefined,
+        certPrefix: form.certPrefix.trim() || undefined,
+        criteriaType: form.criteriaType,
+        minAccountAgeDays: Number.isSafeInteger(minAge) && minAge >= 0 ? minAge : undefined,
+        maxUid: Number.isSafeInteger(maxUid) && maxUid >= 0 ? maxUid : undefined,
+        claimCode: form.claimCode.trim() || undefined,
+        maxSupply: Number.isSafeInteger(maxSupply) && maxSupply >= 0 ? maxSupply : undefined,
+        sortOrder: Number.parseInt(form.sortOrder, 10) || 0,
+        hidden: form.hidden,
+        enabled: form.enabled,
+      })
       toast.success(t('community.achievements.createSuccess'))
     }
     dialogOpen.value = false
@@ -163,27 +197,23 @@ async function saveAchievement() {
   }
 }
 
-// Grant Dialog (POST /api/v1/admin/users/{uid}/achievements/{achievementId}/grant)
+// Grant Dialog with AdminUserPicker
 const grantOpen = ref(false)
 const grantTarget = ref<PlaygroundsAchievementCatalog | null>(null)
-const grantUid = ref('')
+const grantUid = ref<number | null>(null)
 const grantReason = ref('')
 const granting = ref(false)
 
 function openGrant(item: PlaygroundsAchievementCatalog) {
   grantTarget.value = item
-  grantUid.value = ''
+  grantUid.value = null
   grantReason.value = ''
   grantOpen.value = true
 }
 
 async function submitGrant() {
-  if (!grantTarget.value) return
-  const uid = Number.parseInt(grantUid.value.trim(), 10)
-  if (!Number.isSafeInteger(uid) || uid <= 0) {
-    toast.warning(t('community.common.invalidUid'))
-    return
-  }
+  if (!grantTarget.value || !grantUid.value) return
+  const uid = grantUid.value
   granting.value = true
   try {
     const res = await api.grantUserAchievement(uid, grantTarget.value.achievementId, {
@@ -239,19 +269,25 @@ async function confirmDelete() {
         <DkFilterBar
           v-model:search="search"
           :search-placeholder="t('community.achievements.searchPlaceholder')"
-          :show-reset="Boolean(search)"
+          :show-reset="Boolean(search || statusFilter !== 'all')"
           :loading="achievementsQ.isFetching.value"
           :reset-label="t('community.common.reset')"
           :refresh-label="t('community.common.refresh')"
-          @reset="search = ''"
+          @reset="() => { search = ''; statusFilter = 'all' }"
           @refresh="achievementsQ.refetch()"
         >
+          <DkSelect v-model="statusFilter" :label="t('community.common.status')" :options="statusFilterOptions" />
           <template #actions>
             <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
               {{ t('community.achievements.createBtn') }}
             </DkButton>
           </template>
         </DkFilterBar>
+      </template>
+
+      <template #cell-icon="{ row }">
+        <DkMediaThumb v-if="row.iconKey" :src="row.iconKey" :alt="row.title" :width="36" :height="36" rounded="sm" />
+        <DkText v-else variant="caption" tone="muted">—</DkText>
       </template>
 
       <template #cell-title="{ row }">
@@ -293,7 +329,13 @@ async function confirmDelete() {
           <DkField v-model="form.achievementId" :label="t('community.achievements.idLabel')" :disabled="Boolean(editingId)" :required="true" />
           <DkField v-model="form.title" :label="t('community.common.title')" :required="true" />
         </DkGrid>
+        <AdminAssetUploader
+          v-model="form.iconKey"
+          purpose="commerce-asset"
+          :label="t('community.achievements.iconLabel')"
+        />
         <DkField v-model="form.description" :label="t('community.common.description')" />
+        <DkField v-model="form.clueText" :label="t('community.achievements.clueLabel')" />
         <DkGrid min-item-width="160px" gap="md">
           <DkSelect v-model="form.criteriaType" :label="t('community.achievements.colCriteria')" :options="criteriaOptions" />
           <DkField v-model="form.certPrefix" :label="t('community.achievements.certPrefixLabel')" />
@@ -302,6 +344,7 @@ async function confirmDelete() {
         <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="form.category" :label="t('community.common.category')" />
           <DkField v-model="form.minAccountAgeDays" type="number" :label="t('community.achievements.minAgeLabel')" />
+          <DkField v-model="form.maxUid" type="number" :label="t('community.achievements.maxUidLabel')" />
           <DkField v-model="form.claimCode" :label="t('community.achievements.claimCodeLabel')" />
         </DkGrid>
         <DkStack direction="row" gap="lg" align="center" wrap>
@@ -321,15 +364,15 @@ async function confirmDelete() {
       v-model:open="grantOpen"
       :title="t('community.achievements.grantDialogTitle')"
       :description="grantTarget?.title"
-      size="sm"
+      size="md"
     >
       <DkStack gap="md">
-        <DkField v-model="grantUid" type="number" :label="t('community.common.targetUid')" :required="true" />
+        <AdminUserPicker v-model="grantUid" :label="t('community.common.targetUid')" />
         <DkField v-model="grantReason" :label="t('community.common.reason')" />
       </DkStack>
       <template #footer>
         <DkButton variant="text" @click="grantOpen = false">{{ t('community.common.cancel') }}</DkButton>
-        <DkButton variant="filled" icon="award" :loading="granting" :disabled="!grantUid.trim()" @click="submitGrant">
+        <DkButton variant="filled" icon="award" :loading="granting" :disabled="!grantUid" @click="submitGrant">
           {{ t('community.achievements.grantBtn') }}
         </DkButton>
       </template>

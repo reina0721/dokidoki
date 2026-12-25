@@ -196,6 +196,7 @@ type Notification struct {
 	Priority           string
 	ReadAt             int64
 	FoldWindowEnd      int64
+	BroadcastID        string
 	CreatedAt          int64
 	UpdatedAt          int64
 }
@@ -213,6 +214,7 @@ type UpsertNotificationInput struct {
 	Summary            string
 	LinkPath           string
 	Priority           string
+	BroadcastID        string
 	Foldable           bool
 	FoldWindowMillis   int64
 	MaxRecentActors    int
@@ -414,8 +416,29 @@ type SystemNoticeInput struct {
 
 // SystemNoticeOutcome reports how many system notices were delivered or enqueued.
 type SystemNoticeOutcome struct {
-	Delivered int
-	Broadcast bool
+	BroadcastID string
+	Delivered   int
+	Broadcast   bool
+}
+
+// SystemBroadcast records an administrative system notice or site-wide broadcast dispatch for audit and recall.
+type SystemBroadcast struct {
+	BroadcastID      string
+	EventType        string
+	Title            string
+	Summary          string
+	LinkPath         string
+	TargetKind       string
+	TargetID         string
+	Broadcast        bool
+	RecipientCount   int
+	Delivered        int
+	ActorAccountID   string
+	ActorUID         int64
+	CreatedAt        int64
+	RecalledAt       int64
+	RecalledBy       string
+	RecalledCount    int64
 }
 
 // ExportBundle aggregates all notification data belonging to one account for GDPR/data export.
@@ -462,6 +485,10 @@ type Store interface {
 	GetDigestState(ctx context.Context, accountID string) (DigestState, bool, error)
 	SaveDigestState(ctx context.Context, state DigestState) error
 	ListUnreadForDigest(ctx context.Context, accountID string, sinceMillis int64, categories []string, limit int) ([]Notification, error)
+
+	SaveSystemBroadcast(ctx context.Context, rec SystemBroadcast) (SystemBroadcast, error)
+	ListSystemBroadcasts(ctx context.Context, page, pageSize int) ([]SystemBroadcast, int64, error)
+	RecallSystemBroadcast(ctx context.Context, broadcastID, actorAccountID string, now int64) (SystemBroadcast, error)
 
 	ExportAccountData(ctx context.Context, accountID string) (ExportBundle, error)
 	CleanupAccountData(ctx context.Context, accountID string) error

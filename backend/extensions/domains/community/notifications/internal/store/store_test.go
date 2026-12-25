@@ -12,7 +12,7 @@ import (
 
 func TestStoreDocumentConversionsAndSchemaMetadata(t *testing.T) {
 	spec := Schema()
-	if spec.ID != "notifications" || len(spec.Collections) != 6 {
+	if spec.ID != "notifications" || len(spec.Collections) != 7 {
 		t.Fatalf("unexpected schema metadata: %+v", spec)
 	}
 

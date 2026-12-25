@@ -26,6 +26,9 @@
 | `GET /api/v1/answers/{answerId}/revisions` | `Optional` | 只读 | 按版本号倒序分页查询回答历史修订快照 |
 | `PUT /api/v1/answers/{answerId}/vote` | `RequireActiveSession` | 幂等 · `admission.Guarded` | 投赞成票（`up`）或反对票（`down`），重算加权分与自动折叠态 |
 | `DELETE /api/v1/answers/{answerId}/vote` | `RequireSession` | 幂等 | 撤销当前账号对回答的投票并重算加权分与自动折叠态 |
+| `GET /api/v1/admin/qa/questions` | `RequirePermission` + `admin.qa.moderate` | 只读 · `no-store` | 管理端按状态（含已删除）、作者、悬赏标记与关键词 `q` 检索全量问题 |
+| `DELETE /api/v1/admin/qa/questions/{questionId}` | `RequirePermission` + `admin.qa.moderate` | 非幂等 · `no-store` | 管理端强制下架违规问题并自动触发在途悬赏托管退回，记录审计日志 |
+| `DELETE /api/v1/admin/qa/answers/{answerId}` | `RequirePermission` + `admin.qa.moderate` | 非幂等 · `no-store` | 管理端强制移除违规回答并记录审计日志 |
 | `PUT /api/v1/admin/answers/{answerId}/collapse` | `RequirePermission` + `admin.qa.moderate` | 幂等 · `no-store` | 管理员人工折叠回答并记录审计日志（后续投票不覆盖人工折叠） |
 | `DELETE /api/v1/admin/answers/{answerId}/collapse` | `RequirePermission` + `admin.qa.moderate` | 幂等 · `no-store` | 管理员解除回答折叠状态并记录审计日志 |
 

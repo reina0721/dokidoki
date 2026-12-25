@@ -15,6 +15,7 @@
 | `PUT /api/v1/admin/auth/registration-policy` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 切换平台注册准入模式并记录审计日志 |
 | `GET /api/v1/auth/entrance-quiz` | 匿名公开 | 只读 | 随机乱序获取当前启用的入站答题题目（剥离标准答案） |
 | `POST /api/v1/auth/entrance-quiz/submit` | 匿名公开 | 非幂等 · `Cache-Control: no-store` | 判卷入站答卷，得分率不少于 `80%` 时签发 `30` 分钟单次注册通行证 |
+| `GET /api/v1/admin/auth/entrance-quiz` | `RequirePermission` + `admin.accounts.moderate` | 只读 · `Cache-Control: no-store` | 按原始顺序读取完整入站答题题库（含 `correctIndex` 与停用题 `active: false`；未自定义时返回内置默认题库） |
 | `PUT /api/v1/admin/auth/entrance-quiz` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 整体替换入站答题题库（`1–100` 题） |
 | `GET /api/v1/accounts/availability` | 匿名公开 | 只读 · `admission.Lookup` 限流 | 检查邮箱地址是否尚未被注册 |
 | `POST /api/v1/auth/register` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Register` + Argon2id 并发槽保护 | 通过三步补偿 Saga 完成账号创建、准入凭证核销与资料初始化，默认下发 `30` 天 `dokidoki_session` Cookie（原生/桌面端可请求 Bearer 双令牌下发） |
@@ -34,8 +35,15 @@
 | `POST /api/v1/auth/password-reset` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Credentials` + Argon2id 槽保护 | 凭 `forgot-password` 邮箱验证码重置密码并吊销该账号全部活跃会话 |
 | `POST /api/v1/me/deactivation` | `RequireSession`（校验当前密码；Cookie 写校验 `Origin`） | 非幂等 · `Cache-Control: no-store` | 冻结账号进入 `7–30` 天注销冷静期，立即吊销全部会话并排期自动匿名化 |
 | `POST /api/v1/auth/deactivation/cancel` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Login` 限流 | 在冷静期内凭账号密码撤销注销申请、恢复为 `active` 并签发新会话 |
+| `POST /api/v1/admin/users` | `RequireBearerOnly` + `admin.accounts.moderate`（High-Sec Bearer） | 非幂等 · Argon2id 槽保护 · `Cache-Control: no-store` | 管理端直接开通新用户账号并初始化资料（支持初始角色配置与特权层级校验） |
+| `GET /api/v1/admin/users/{uid}/restriction` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 读取目标账号的权威封控态（`active`/`muted`/`banned`）与生命周期快照 |
 | `PUT /api/v1/admin/users/{uid}/restriction` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 按公开 `uid` 对目标账号施加限时或永久禁言（`muted`）或封禁（`banned`） |
 | `DELETE /api/v1/admin/users/{uid}/restriction` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 按公开 `uid` 解除目标账号的禁言或封禁限制 |
+| `POST /api/v1/admin/users/{uid}/password-reset` | `RequireBearerOnly` + `admin.accounts.moderate`（High-Sec Bearer） | 非幂等 · Argon2id 槽保护 · `Cache-Control: no-store` | 管理端强制重置目标账号密码并立即级联吊销全部会话、刷新令牌与个人访问令牌 |
+| `GET /api/v1/admin/users/{uid}/sessions` | `RequirePermission` + `admin.users.read` | 只读 · `Cache-Control: no-store` | 查看目标账号当前全部活跃交互设备会话 |
+| `DELETE /api/v1/admin/users/{uid}/sessions/{sessionId}` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 非幂等 · `Cache-Control: no-store` | 强制踢下线目标账号的指定设备会话 |
+| `DELETE /api/v1/admin/users/{uid}/sessions` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 一键强制踢下线目标账号全部设备会话与刷新令牌家族 |
+| `DELETE /api/v1/admin/users/{uid}/deactivation` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 管理端协助撤销冷静期内的账号注销申请并恢复为 `active` |
 | `POST /api/v1/admin/users/{uid}/memorialize` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 将指定 `uid` 账号转为永久纪念保护状态并立即吊销全部活跃会话 |
 | `DELETE /api/v1/admin/users/{uid}/memorialize` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 解除指定 `uid` 账号的纪念保护状态并恢复为 `active` |
 
@@ -53,7 +61,7 @@
   4. 调用 `POST /api/v1/auth/register` 提交注册。服务端严格禁止跨叶共享底层数据库事务，采用三步补偿 Saga 编排：先在 `domains.accounts` 所属库内原子写入账号、递增公开 `uid`、初始会话并核销邮箱/答题准入凭证；随后独立调用 `invitations.claim@1` 单叶 CAS 核销邀请码；最后调用 `profiles.seed@1` 初始化公开资料。若后两步任一失败，按逆序触发 `ReleaseClaim` 与 `RollbackRegistration` 补偿回滚；全部成功后通过 `Set-Cookie` 写入有效期 `30` 天的 `dokidoki_session` 会话 Cookie。
 - **字段与配额约束**：
   - `password` 原始 UTF-8 字节长度上限为 `1024` 字节（超出返回 `422 accounts.password_too_long`，绝不静默截断）。
-  - 管理端调用 `PUT /api/v1/admin/auth/entrance-quiz` 更新题库时，题目总数为 `1–100` 题，单题 `questionId` 唯一且不超过 `64` 字节，`prompt` 不超过 `500` 个 Unicode 字符，`options` 为 `2–10` 个非空选项（每项不超过 `300` 字符），`correctIndex` 须落在 `[0, len(options)-1]` 范围内。
+  - 管理端先调用 `GET /api/v1/admin/auth/entrance-quiz` 读取未打乱顺序且包含真实 `correctIndex` 与停用题的完整题库，再调用 `PUT /api/v1/admin/auth/entrance-quiz` 更新题库时，题目总数为 `1–100` 题，单题 `questionId` 唯一且不超过 `64` 字节，`prompt` 不超过 `500` 个 Unicode 字符，`options` 为 `2–10` 个非空选项（每项不超过 `300` 字符），`correctIndex` 须落在 `[0, len(options)-1]` 范围内。
 
 请求示例（答题准入模式下提交注册）：
 
@@ -334,7 +342,8 @@ Cookie: dokidoki_session=<opaque-session>
 | `accounts.rate_limited` | `429` | 注册、登录、邮箱查重或凭据变更触发频控，或 Argon2id 哈希并发槽满载（附 `Retry-After` 头） | 读取 `Retry-After` 秒数倒计时退避，避免立即重放 |
 | `accounts.invitation_unavailable` | `422` | `invite_only` 注册模式下未传邀请码、邀请码不存在或已被耗尽 | 提示更换有效邀请码 |
 | `accounts.quiz_pass_unavailable` | `422` | `quiz_pass` 注册模式下未传 `quizPassToken`、通行证已超过 30 分钟有效期或已被消费 | 引导用户重新完成入站答题获取新通行证 |
-| `accounts.email_taken` | `409` | 注册提交的邮箱地址已被现有账号绑定 | 引导用户直接登录、找回密码或更换邮箱 |
+| `accounts.email_taken` | `409` | 注册或管理员创建账号提交的邮箱地址已被现有账号绑定 | 引导用户直接登录、找回密码或更换邮箱 |
+| `accounts.username_taken` | `409` | 管理员创建账号提交的用户名已被现有账号占用 | 提示更换可用用户名并重试 |
 | `accounts.already_initialized` | `409` | 站点已存在账号后重复调用 `POST /api/v1/auth/setup` 首次初始化接口 | 跳转到常规登录页，使用既有管理员账号登录 |
 | `accounts.verification_failed` | `422` | 注册、改邮箱、改密码或重置密码提交的验证码错误、`purpose` 不匹配或已过期 | 提示重新获取对应 `purpose` 的 6 位验证码 |
 | `accounts.invalid_credentials` | `401` | 登录或撤销注销提交的账号标识不存在、已匿名化或密码不匹配 | 提示账号或密码错误，提供忘记密码与魔法链接入口 |

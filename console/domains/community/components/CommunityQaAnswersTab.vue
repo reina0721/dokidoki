@@ -4,20 +4,20 @@ import { reportApiErrorToast, useUrlTableState } from '~/platform/data'
 import { useConsoleI18n } from '~/platform/i18n'
 import { useEntityNavigator } from '~/platform/shell'
 import {
-  DkAsyncBoundary,
   DkBadge,
   DkButton,
-  DkCodeBlock,
+  DkCellMeta,
+  DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
-  DkGrid,
-  DkSection,
+  DkIconButton,
+  DkSelect,
   DkStack,
   DkText,
-  DkTonalRow,
   useToast,
+  type DkSelectOption,
   type DkTableColumn,
 } from '~/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
@@ -33,64 +33,35 @@ const api = useCommunityApi()
 
 const canModerate = computed(() => can({ allOf: ['admin.qa.moderate'] }))
 
-// Direct Answer Moderation by ID
-const directAnswerId = ref('')
-const directCollapseReason = ref('')
-const directAnswer = ref<QAAnswer | null>(null)
-const directLoading = ref(false)
-const directLookupFailed = ref(false)
-
-async function lookupAnswer() {
-  const id = directAnswerId.value.trim()
-  if (!id) return
-  directLoading.value = true
-  directLookupFailed.value = false
-  try {
-    directAnswer.value = await api.getAnswerDetail(id)
-  } catch (err) {
-    directLookupFailed.value = true
-    reportApiErrorToast(err, t('community.qa.lookupFailed'))
-  } finally {
-    directLoading.value = false
-  }
-}
-
-function requestDirectCollapse() {
-  const id = directAnswerId.value.trim()
-  if (!id || !canModerate.value) return
-  collapseTargetId.value = id
-  collapseReasonInput.value = directCollapseReason.value
-  collapseDialogOpen.value = true
-}
-
-async function runDirectUncollapse() {
-  const id = directAnswerId.value.trim()
-  if (!id) return
-  directLoading.value = true
-  try {
-    directAnswer.value = await api.uncollapseAnswer(id)
-    directLookupFailed.value = false
-    toast.success(t('community.qa.uncollapseSuccess'))
-    if (selectedQuestion.value) void answersQ.refetch()
-  } catch (err) {
-    reportApiErrorToast(err, t('community.qa.uncollapseFailed'))
-  } finally {
-    directLoading.value = false
-  }
-}
-
-// Question Browser + Answers Queue
+// Question Governance Queue (Server-side search + status filter)
 const { state: qTableState } = useUrlTableState({
-  pageSize: 10,
-  filters: {},
+  pageSize: 15,
+  filters: {
+    status: 'all' as 'all' | 'open' | 'resolved' | 'closed',
+  },
 })
 const qPage = toRef(qTableState, 'page')
 const qPageSize = toRef(qTableState, 'pageSize')
+const qSearch = toRef(qTableState, 'q')
+const qStatus = toRef(qTableState.filters, 'status')
+
 const questionsQ = useQuery({
-  queryKey: ['community', 'qa', 'questions', qPage, qPageSize],
+  queryKey: ['community', 'qa', 'admin-questions', qSearch, qStatus, qPage, qPageSize],
   placeholderData: keepPreviousData,
-  queryFn: ({ signal }) => api.listQuestions({ sort: 'latest', page: qPage.value, pageSize: qPageSize.value }, signal),
+  queryFn: ({ signal }) => api.listAdminQaQuestions({
+    q: qSearch.value.trim() || undefined,
+    status: qStatus.value,
+    page: qPage.value,
+    pageSize: qPageSize.value,
+  }, signal),
 })
+
+const statusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('community.common.all') },
+  { value: 'open', label: te(null, 'open') },
+  { value: 'resolved', label: te(null, 'resolved') },
+  { value: 'closed', label: te(null, 'closed') },
+])
 
 const selectedQuestion = ref<QAQuestionSummary | null>(null)
 const aPage = ref(1)
@@ -110,19 +81,21 @@ const answersQ = useQuery<Awaited<ReturnType<typeof api.listQuestionAnswers>>>({
 })
 
 const questionColumns = computed<DkTableColumn<QAQuestionSummary>[]>(() => [
-  { key: 'title', label: t('community.qa.colQuestion'), minWidth: '220px' },
-  { key: 'status', label: t('community.common.status'), width: '105px' },
-  { key: 'answerCount', label: t('community.qa.colAnswers'), width: '90px', align: 'right' },
-  { key: 'bountyCoins', label: t('community.qa.colBounty'), width: '96px', align: 'right' },
+  { key: 'title', label: t('community.qa.colQuestion'), minWidth: '240px' },
+  { key: 'authorUid', label: t('community.common.author'), width: '100px' },
+  { key: 'status', label: t('community.common.status'), width: '100px' },
+  { key: 'answerCount', label: t('community.qa.colAnswers'), width: '84px', align: 'right' },
+  { key: 'bountyCoins', label: t('community.qa.colBounty'), width: '90px', align: 'right' },
   { key: 'createdAt', label: t('community.common.createdAt'), width: '155px' },
+  { key: 'actions', label: t('community.common.actions'), width: '130px', align: 'right' },
 ])
 
 const answerColumns = computed<DkTableColumn<QAAnswer>[]>(() => [
   { key: 'authorUid', label: t('community.common.author'), width: '100px' },
   { key: 'body', label: t('community.qa.colAnswerBody'), minWidth: '260px' },
   { key: 'netVotes', label: t('community.qa.colVotes'), width: '90px', align: 'right' },
-  { key: 'collapsed', label: t('community.qa.colCollapseState'), width: '130px' },
-  { key: 'actions', label: t('community.common.actions'), width: '150px', align: 'right' },
+  { key: 'collapsed', label: t('community.qa.colCollapseState'), width: '120px' },
+  { key: 'actions', label: t('community.common.actions'), width: '180px', align: 'right' },
 ])
 
 // Collapse Dialog
@@ -141,12 +114,11 @@ async function submitCollapse() {
   if (!collapseTargetId.value || !canModerate.value || actionPending.value) return
   actionPending.value = true
   try {
-    const answer = await api.collapseAnswer(collapseTargetId.value, {
+    await api.collapseAnswer(collapseTargetId.value, {
       reason: collapseReasonInput.value.trim() || undefined,
     })
     toast.success(t('community.qa.collapseSuccess'))
     collapseDialogOpen.value = false
-    if (directAnswerId.value.trim() === answer.answerId) directAnswer.value = answer
     if (selectedQuestion.value) await answersQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('community.qa.collapseFailed'))
@@ -167,82 +139,64 @@ async function uncollapseRow(ans: QAAnswer) {
     actionPending.value = false
   }
 }
+
+// Delete Question / Answer Danger Dialogs
+const deleteQuestionOpen = ref(false)
+const deleteQuestionTarget = ref<QAQuestionSummary | null>(null)
+const deletingQuestion = ref(false)
+
+function promptDeleteQuestion(q: QAQuestionSummary) {
+  deleteQuestionTarget.value = q
+  deleteQuestionOpen.value = true
+}
+
+async function confirmDeleteQuestion() {
+  if (!deleteQuestionTarget.value) return
+  deletingQuestion.value = true
+  try {
+    await api.deleteQaQuestion(deleteQuestionTarget.value.questionId)
+    toast.success(t('community.qa.deleteQuestionSuccess'))
+    if (selectedQuestion.value?.questionId === deleteQuestionTarget.value.questionId) {
+      selectedQuestion.value = null
+    }
+    deleteQuestionOpen.value = false
+    deleteQuestionTarget.value = null
+    await questionsQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.qa.deleteQuestionFailed'))
+  } finally {
+    deletingQuestion.value = false
+  }
+}
+
+const deleteAnswerOpen = ref(false)
+const deleteAnswerTarget = ref<QAAnswer | null>(null)
+const deletingAnswer = ref(false)
+
+function promptDeleteAnswer(ans: QAAnswer) {
+  deleteAnswerTarget.value = ans
+  deleteAnswerOpen.value = true
+}
+
+async function confirmDeleteAnswer() {
+  if (!deleteAnswerTarget.value) return
+  deletingAnswer.value = true
+  try {
+    await api.deleteQaAnswer(deleteAnswerTarget.value.answerId)
+    toast.success(t('community.qa.deleteAnswerSuccess'))
+    deleteAnswerOpen.value = false
+    deleteAnswerTarget.value = null
+    await Promise.all([answersQ.refetch(), questionsQ.refetch()])
+  } catch (err) {
+    reportApiErrorToast(err, t('community.qa.deleteAnswerFailed'))
+  } finally {
+    deletingAnswer.value = false
+  }
+}
 </script>
 
 <template>
   <DkStack gap="md">
-    <DkSection
-      :title="t('community.qa.directCardTitle')"
-      :description="t('community.qa.directCardDesc')"
-      :busy="directLoading && directAnswer !== null"
-    >
-      <DkGrid min-item-width="220px" gap="md">
-        <DkField
-          v-model="directAnswerId"
-          :label="t('community.qa.answerIdLabel')"
-          :placeholder="t('community.qa.answerIdPlaceholder')"
-          @enter="lookupAnswer"
-        />
-        <DkField
-          v-model="directCollapseReason"
-          :label="t('community.qa.collapseReasonLabel')"
-          :placeholder="t('community.qa.collapseReasonPlaceholder')"
-          :maxlength="200"
-        />
-      </DkGrid>
-
-      <DkStack direction="row" gap="sm" align="center" wrap>
-        <DkButton variant="tonal" size="sm" icon="search" :loading="directLoading" :disabled="!directAnswerId.trim()" @click="lookupAnswer">
-          {{ t('community.qa.inspectAnswer') }}
-        </DkButton>
-        <DkButton
-          v-if="canModerate"
-          variant="danger"
-          size="sm"
-          icon="eye-off"
-          :loading="directLoading"
-          :disabled="!directAnswerId.trim()"
-          @click="requestDirectCollapse"
-        >
-          {{ t('community.qa.collapseAction') }}
-        </DkButton>
-        <DkButton
-          v-if="canModerate"
-          variant="filled"
-          size="sm"
-          icon="eye"
-          :loading="directLoading"
-          :disabled="!directAnswerId.trim()"
-          @click="runDirectUncollapse"
-        >
-          {{ t('community.qa.uncollapseAction') }}
-        </DkButton>
-      </DkStack>
-
-      <DkAsyncBoundary
-        v-if="directLoading || directLookupFailed || directAnswer !== null"
-        :loading="directLoading"
-        :failed="directLookupFailed"
-        :resolved="directAnswer !== null"
-        :has-data="directAnswer !== null"
-        :empty="false"
-        :show-progress="false"
-        skeleton-variant="detail"
-        :skeleton-lines="3"
-        @retry="lookupAnswer"
-      >
-        <DkStack v-if="directAnswer" gap="sm">
-          <DkTonalRow>
-            <DkText variant="body" tabular>{{ directAnswer.answerId }} (UID #{{ directAnswer.authorUid }})</DkText>
-            <DkBadge :tone="directAnswer.collapsed ? 'danger' : 'success'" size="sm">
-              {{ directAnswer.collapsed ? t('community.qa.stateCollapsed') : t('community.qa.stateVisible') }}
-            </DkBadge>
-          </DkTonalRow>
-          <DkCodeBlock :code="directAnswer.bodyMarkdown" max-height="220px" />
-        </DkStack>
-      </DkAsyncBoundary>
-    </DkSection>
-
     <DkDataTable
       :rows="questionsQ.data.value?.items ?? []"
       :columns="questionColumns"
@@ -253,7 +207,7 @@ async function uncollapseRow(ans: QAAnswer) {
       :active-key="selectedQuestion?.questionId ?? null"
       :page="qPage"
       :page-size="qPageSize"
-      :max-height="280"
+      :max-height="340"
       :page-meta="
         questionsQ.data.value
           ? {
@@ -273,17 +227,42 @@ async function uncollapseRow(ans: QAAnswer) {
     >
       <template #toolbar>
         <DkFilterBar
-          :show-search="false"
+          v-model:search="qSearch"
+          :search-placeholder="t('community.qa.searchPlaceholder')"
+          :show-reset="Boolean(qSearch || qStatus !== 'all')"
           :loading="questionsQ.isFetching.value"
+          :reset-label="t('community.common.reset')"
           :refresh-label="t('community.common.refresh')"
+          @reset="() => { qSearch = ''; qStatus = 'all'; qPage = 1 }"
           @refresh="questionsQ.refetch()"
         >
-          <DkText variant="label" tone="muted">{{ t('community.qa.browseQuestionsHint') }}</DkText>
+          <DkSelect
+            v-model="qStatus"
+            :label="t('community.common.status')"
+            :options="statusOptions"
+            @update:model-value="qPage = 1"
+          />
         </DkFilterBar>
       </template>
 
+      <template #cell-title="{ row }">
+        <DkCellMeta :primary="row.title" :secondary="row.questionId" />
+      </template>
+
+      <template #cell-authorUid="{ row }">
+        <DkButton
+          variant="text"
+          size="sm"
+          @click.stop="navigateToEntity({ kind: 'account', uid: row.authorUid })"
+        >
+          #{{ row.authorUid }}
+        </DkButton>
+      </template>
+
       <template #cell-status="{ row }">
-        <DkBadge :tone="row.status === 'resolved' ? 'success' : 'info'" size="sm">{{ te(null, row.status) }}</DkBadge>
+        <DkBadge :tone="row.status === 'resolved' ? 'success' : row.status === 'closed' ? 'neutral' : 'info'" size="sm">
+          {{ te(null, row.status) }}
+        </DkBadge>
       </template>
 
       <template #cell-answerCount="{ row }">
@@ -296,6 +275,20 @@ async function uncollapseRow(ans: QAAnswer) {
 
       <template #cell-createdAt="{ row }">
         <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
+      </template>
+
+      <template #cell-actions="{ row }">
+        <DkStack direction="row" gap="xs" align="center" justify="end" @click.stop>
+          <DkButton variant="tonal" size="sm" icon="eye" @click="selectedQuestion = row; aPage = 1">
+            {{ t('community.common.review') }}
+          </DkButton>
+          <DkIconButton
+            v-if="canModerate"
+            icon="trash"
+            :label="t('community.common.delete')"
+            @click="promptDeleteQuestion(row)"
+          />
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -359,7 +352,7 @@ async function uncollapseRow(ans: QAAnswer) {
           <DkStack v-if="canModerate" direction="row" gap="xs" align="center" justify="end" @click.stop>
             <DkButton
               v-if="!row.collapsed"
-              variant="danger"
+              variant="tonal"
               size="sm"
               icon="eye-off"
               :loading="actionPending"
@@ -377,6 +370,11 @@ async function uncollapseRow(ans: QAAnswer) {
             >
               {{ t('community.qa.uncollapseAction') }}
             </DkButton>
+            <DkIconButton
+              icon="trash"
+              :label="t('community.common.delete')"
+              @click="promptDeleteAnswer(row)"
+            />
           </DkStack>
         </template>
       </DkDataTable>
@@ -398,5 +396,34 @@ async function uncollapseRow(ans: QAAnswer) {
         </DkButton>
       </template>
     </DkDialog>
+
+    <DkConfirmDangerDialog
+      v-model:open="deleteQuestionOpen"
+      :title="t('community.qa.deleteQuestionTitle')"
+      :impact-summary="
+        deleteQuestionTarget
+          ? t('community.qa.deleteQuestionImpact', {
+            title: deleteQuestionTarget.title,
+            bounty: String(deleteQuestionTarget.bountyCoins),
+          })
+          : undefined
+      "
+      :require-reason="false"
+      :confirm-label="t('community.common.delete')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="deletingQuestion"
+      @confirm="confirmDeleteQuestion"
+    />
+
+    <DkConfirmDangerDialog
+      v-model:open="deleteAnswerOpen"
+      :title="t('community.qa.deleteAnswerTitle')"
+      :impact-summary="deleteAnswerTarget ? t('community.qa.deleteAnswerImpact', { id: deleteAnswerTarget.answerId }) : undefined"
+      :require-reason="false"
+      :confirm-label="t('community.common.delete')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="deletingAnswer"
+      @confirm="confirmDeleteAnswer"
+    />
   </DkStack>
 </template>

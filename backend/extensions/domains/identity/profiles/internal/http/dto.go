@@ -164,9 +164,24 @@ type DecorationsData struct {
 }
 
 type LifecycleData struct {
-	State                 string `json:"state"`
-	MemorializedAt        string `json:"memorializedAt,omitempty"`
-	MemorialCommentPolicy string `json:"memorialCommentPolicy,omitempty"`
+	State                   string `json:"state"`
+	DeactivationRequestedAt string `json:"deactivationRequestedAt,omitempty"`
+	ScheduledDeletionAt     string `json:"scheduledDeletionAt,omitempty"`
+	MemorializedAt          string `json:"memorializedAt,omitempty"`
+	MemorialReason          string `json:"memorialReason,omitempty"`
+	MemorialCommentPolicy   string `json:"memorialCommentPolicy,omitempty"`
+}
+
+type RestrictionData struct {
+	State        string `json:"state"`
+	MutedUntil   string `json:"mutedUntil,omitempty"`
+	BannedUntil  string `json:"bannedUntil,omitempty"`
+	Reason       string `json:"reason,omitempty"`
+	RestrictedAt string `json:"restrictedAt,omitempty"`
+}
+
+type AdminProfileModerationRequest struct {
+	Reason string `json:"reason,omitempty"`
 }
 
 type ProfileData struct {
@@ -193,6 +208,7 @@ type ProfileData struct {
 	Badge         *BadgeData               `json:"badge,omitempty"`
 	Decorations   *DecorationsData         `json:"decorations,omitempty"`
 	Lifecycle     *LifecycleData           `json:"lifecycle,omitempty"`
+	Restriction   *RestrictionData         `json:"restriction,omitempty"`
 	TimelineRange string                   `json:"timelineRange,omitempty"`
 	CreatedAt     string                   `json:"createdAt,omitempty"`
 	UpdatedAt     string                   `json:"updatedAt,omitempty"`
@@ -464,10 +480,27 @@ func toProfileData(p api.Profile) ProfileData {
 	}
 	if p.Lifecycle != nil {
 		out.Lifecycle = &LifecycleData{
-			State:                 p.Lifecycle.State,
-			MemorializedAt:        formatMillis(p.Lifecycle.MemorializedAt),
-			MemorialCommentPolicy: p.Lifecycle.MemorialCommentPolicy,
+			State:                   p.Lifecycle.State,
+			DeactivationRequestedAt: formatMillis(p.Lifecycle.DeactivationRequestedAt),
+			ScheduledDeletionAt:     formatMillis(p.Lifecycle.ScheduledDeletionAt),
+			MemorializedAt:          formatMillis(p.Lifecycle.MemorializedAt),
+			MemorialReason:          p.Lifecycle.MemorialReason,
+			MemorialCommentPolicy:   p.Lifecycle.MemorialCommentPolicy,
 		}
+	}
+	if p.Restriction != nil {
+		rd := &RestrictionData{
+			State:        p.Restriction.State,
+			Reason:       p.Restriction.Reason,
+			RestrictedAt: formatMillis(p.Restriction.RestrictedAt),
+		}
+		if p.Restriction.MutedUntil != nil && *p.Restriction.MutedUntil > 0 {
+			rd.MutedUntil = formatMillis(*p.Restriction.MutedUntil)
+		}
+		if p.Restriction.BannedUntil != nil && *p.Restriction.BannedUntil > 0 {
+			rd.BannedUntil = formatMillis(*p.Restriction.BannedUntil)
+		}
+		out.Restriction = rd
 	}
 	return out
 }

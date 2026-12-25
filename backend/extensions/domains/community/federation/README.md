@@ -22,6 +22,8 @@
 | `GET /api/v1/admin/federation/domains` | `RequirePermission("admin.federation.manage")` | 只读 · `Cache-Control: no-store` | 列出实例级远端联邦域名访问控制策略 |
 | `PUT /api/v1/admin/federation/domains/{domain}` | `RequirePermission("admin.federation.manage")` | 幂等覆盖 · 记录持久审计事件 | 对指定远端域名设置 `allow`、`silence` 或 `block`（断联封禁）策略 |
 | `DELETE /api/v1/admin/federation/domains/{domain}` | `RequirePermission("admin.federation.manage")` | 非幂等（不存在返回 `404`）· 记录持久审计事件 | 移除针对指定远端域名的自定义联邦策略覆盖 |
+| `GET /api/v1/admin/federation/actors` | `RequirePermission("admin.federation.manage")` | 只读 · `Cache-Control: no-store` | 分页检视站内已开通联邦身份的本地 Actor 清单、关注数与发件数（永不暴露私钥） |
+| `POST /api/v1/admin/federation/actors/{handle}/disable` | `RequirePermission("admin.federation.manage")` | 幂等 · 记录持久审计事件 | 强制停用违规本地联邦账号的对外 ActivityPub/ATProto 暴露 |
 
 ## 能力详解与调用示例
 

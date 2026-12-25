@@ -15,6 +15,7 @@ import {
   type VideoItem,
   type VideoPart,
 } from '../api/videoApi.ts'
+import { useAdminVideoPlaybackQuery } from '../composables/useVideoQueries.ts'
 
 export interface VideoPreviewLabels {
   noStreamSource?: string
@@ -56,9 +57,43 @@ const currentPart = computed<VideoPart | null>(() => {
   return parts.value[activePartIndex.value] ?? parts.value[0] ?? null
 })
 
+const activePartId = computed(() => String(currentPart.value?.partId ?? activePartIndex.value + 1))
+
+const adminPlaybackQ = useAdminVideoPlaybackQuery(
+  () => props.video.videoUuid || String(props.video.videoId ?? ''),
+  activePartId,
+  () => Boolean(props.video.videoUuid || props.video.videoId),
+)
+
+const supportsNativeHls = computed(() => {
+  if (typeof document === 'undefined') return false
+  const probe = document.createElement('video')
+  return Boolean(probe.canPlayType('application/vnd.apple.mpegurl'))
+})
+
 const currentPartUrl = computed<string>(() => {
+  const pb = adminPlaybackQ.data.value
+  if (pb) {
+    if (supportsNativeHls.value && pb.hlsMasterUrl && isPlayableMediaUrl(pb.hlsMasterUrl)) {
+      return pb.hlsMasterUrl
+    }
+    if (pb.fallbackPreviewUrl && isPlayableMediaUrl(pb.fallbackPreviewUrl)) {
+      return pb.fallbackPreviewUrl
+    }
+    if (pb.hlsMasterUrl && isPlayableMediaUrl(pb.hlsMasterUrl)) {
+      return pb.hlsMasterUrl
+    }
+  }
   const link = currentPart.value?.link?.trim() ?? ''
   return isPlayableMediaUrl(link) ? link : ''
+})
+
+const renditionSummary = computed<string>(() => {
+  const renditions = adminPlaybackQ.data.value?.renditions ?? []
+  if (renditions.length === 0) return ''
+  const maxHeight = Math.max(...renditions.map(r => r.height || 0))
+  const hasHdr = renditions.some(r => r.hdr)
+  return maxHeight > 0 ? `${maxHeight}p${hasHdr ? ' HDR' : ''}` : ''
 })
 
 function teardownDecoder() {
@@ -78,7 +113,7 @@ function onVideoError(event: Event) {
 }
 
 // Synchronously tear down hardware video decoder buffer BEFORE Vue patches a new stream source
-// when switching active pending video items or multi-part episodes.
+// when switching active video items or multi-part episodes.
 watch(
   () => [props.video.videoUuid, activePartIndex.value, currentPartUrl.value] as const,
   ([nextUuid], [prevUuid]) => {
@@ -170,8 +205,8 @@ defineExpose({
             {{ labels.noStreamSource || 'No directly playable stream URL attached to this part.' }}
           </template>
         </p>
-        <code v-if="currentPart?.link" class="dk-video-player__raw-link">
-          {{ labels.rawLinkLabel ? `${labels.rawLinkLabel}: ` : '' }}{{ currentPart.link }}
+        <code v-if="currentPart?.link || adminPlaybackQ.data.value?.sourceLink" class="dk-video-player__raw-link">
+          {{ labels.rawLinkLabel ? `${labels.rawLinkLabel}: ` : '' }}{{ adminPlaybackQ.data.value?.sourceLink || currentPart?.link }}
         </code>
       </div>
     </div>
@@ -179,10 +214,13 @@ defineExpose({
     <div class="dk-video-player__toolbar">
       <div class="dk-video-player__badges">
         <DkBadge tone="neutral" icon="clock" size="sm" class="dk-tabular">
-          {{ formatVideoDuration(currentPart?.duration ?? video.duration) }}
+          {{ formatVideoDuration(currentPart?.duration ?? adminPlaybackQ.data.value?.durationSeconds ?? video.duration) }}
         </DkBadge>
         <DkBadge v-if="video.format" tone="info" icon="film" size="sm">
           {{ te(null, video.format) }}
+        </DkBadge>
+        <DkBadge v-if="renditionSummary" tone="success" size="sm" class="dk-tabular">
+          {{ renditionSummary }}
         </DkBadge>
         <DkBadge v-if="video.aspectWidth && video.aspectHeight" tone="neutral" size="sm" class="dk-tabular">
           {{ video.aspectWidth }}×{{ video.aspectHeight }}

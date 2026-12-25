@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -155,6 +156,25 @@ func (c *reader) activeState(ctx context.Context) *readerState {
 
 func (c *reader) Configured() bool {
 	return c.activeState(context.Background()).adapter.Configured()
+}
+
+// Inventory returns sorted logical secret binding metadata without exposing any plaintext values.
+func (c *reader) Inventory(ctx context.Context) (configured bool, driver string, region string, items []secrets.ResourceInfo) {
+	st := c.activeState(ctx)
+	configured = st.adapter.Configured()
+	driver = "kms_secretreader"
+	region = st.region
+	names := slices.Sorted(maps.Keys(st.resources))
+	items = make([]secrets.ResourceInfo, 0, len(names))
+	for _, name := range names {
+		items = append(items, secrets.ResourceInfo{
+			Resource: name,
+			Bound:    strings.TrimSpace(st.resources[name]) != "",
+			Driver:   driver,
+			Region:   region,
+		})
+	}
+	return configured, driver, region, items
 }
 
 func (c *reader) getString(ctx context.Context, st *readerState, name string) (value string, present bool, err error) {

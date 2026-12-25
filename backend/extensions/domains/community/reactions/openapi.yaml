@@ -547,6 +547,44 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/users/{uid}/coins/wallet:
+    get:
+      operationId: reactionsAdminGetCoinWallet
+      tags: [community, reactions, coins, admin]
+      summary: Read a target user's virtual coin wallet balance, daily grant state, and creator accruals (admin.users.read)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Target user virtual coin wallet summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsCoinWallet'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/coins/grant:
     post:
       operationId: reactionsAdminGrantCoins

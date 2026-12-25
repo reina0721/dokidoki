@@ -1637,7 +1637,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [all, open, upheld, rejected, counter_noticed]
+            enum: [all, open, upheld, rejected, counter_noticed, restored, upheld_final]
         - name: page
           in: query
           schema:
@@ -1704,6 +1704,101 @@ paths:
         "404":
           $ref: '#/components/responses/Error'
         "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/copyright/alerts:
+    get:
+      operationId: studioAdminListCollisionAlerts
+      tags: [admin, studio]
+      summary: List perceptual fingerprint collision alerts globally for copyright moderation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, open, acknowledged, dismissed]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated global collision alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StudioCollisionAlert'
+                  meta:
+                    $ref: '#/components/schemas/StudioPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/copyright/alerts/{alertId}:
+    patch:
+      operationId: studioAdminUpdateCollisionAlert
+      tags: [admin, studio]
+      summary: Update status of a fingerprint collision alert with audit trail
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: alertId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudioUpdateCollisionAlertRequest'
+      responses:
+        "200":
+          description: Updated collision alert
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StudioCollisionAlert'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -2936,9 +3031,18 @@ components:
       properties:
         status:
           type: string
-          enum: [upheld, rejected, counter_noticed]
+          enum: [upheld, rejected, counter_noticed, restored, upheld_final]
         note:
           type: string
+
+    StudioUpdateCollisionAlertRequest:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [open, acknowledged, dismissed]
 
     StudioDMCAClaim:
       type: object
@@ -2979,7 +3083,7 @@ components:
             type: string
         status:
           type: string
-          enum: [open, upheld, rejected, counter_noticed]
+          enum: [open, upheld, rejected, counter_noticed, restored, upheld_final]
         resolutionNote:
           type: string
         createdAt:

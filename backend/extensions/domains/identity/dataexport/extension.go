@@ -15,11 +15,13 @@ import (
 )
 
 type Guard = endpoint.Guard
+type AccountDirectory = endpoint.AccountDirectory
 
 type HTTPInputs struct {
 	Decisions Guard
 	Responder transport.Responder
 	Store     api.Store
+	Accounts  AccountDirectory
 	Enqueuer  jobs.Enqueuer
 	Objects   objectstore.Store
 	Admission admission.Policy
@@ -39,5 +41,5 @@ func BindHTTP(in HTTPInputs) error {
 		Clock:     in.Clock,
 		Random:    in.Random,
 	}
-	return endpoint.Register(in.Routes, svc, in.Decisions, in.Responder)
+	return endpoint.RegisterWithAdmin(in.Routes, svc, in.Decisions, in.Responder, in.Accounts)
 }

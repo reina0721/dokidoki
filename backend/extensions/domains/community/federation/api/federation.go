@@ -156,11 +156,21 @@ type RemoteKey struct {
 // RemoteKeyFetcher validates the actor document against the requested key ID.
 type RemoteKeyFetcher func(ctx context.Context, keyID string) (RemoteKey, error)
 
+// AdminListActorsQuery filters local federated actor directory listings.
+type AdminListActorsQuery struct {
+	Enabled  *bool
+	Query    string
+	Page     int
+	PageSize int
+}
+
 // Store defines persistence operations owned by domains.federation.
 type Store interface {
 	UpsertActor(ctx context.Context, in UpsertActorInput) (ActorRecord, error)
 	GetActorByAccount(ctx context.Context, accountID string) (ActorRecord, bool, error)
 	GetActorByHandle(ctx context.Context, handle string) (ActorRecord, bool, error)
+	ListActors(ctx context.Context, q AdminListActorsQuery) ([]ActorRecord, int64, error)
+	DisableActorByHandle(ctx context.Context, handle string, now int64) (ActorRecord, error)
 
 	ApplyInbox(ctx context.Context, rec ActivityRecord, inboxURL string) (acceptPending bool, err error)
 	MarkAcceptQueued(ctx context.Context, rec ActivityRecord) error

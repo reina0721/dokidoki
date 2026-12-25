@@ -221,11 +221,15 @@
             "POST /api/v1/me/search-history",
             "DELETE /api/v1/me/search-history",
             "DELETE /api/v1/me/search-history/{termId}",
+            "GET /api/v1/admin/search/stats",
             "POST /api/v1/admin/search/schema/sync",
             "GET /api/v1/admin/search/synonyms",
             "PUT /api/v1/admin/search/synonyms",
+            "GET /api/v1/admin/search/hot-terms",
             "PUT /api/v1/admin/search/hot-terms",
+            "GET /api/v1/admin/search/documents",
             "POST /api/v1/admin/search/documents/upsert",
+            "POST /api/v1/admin/search/documents/{kind}/{id}/reindex",
             "DELETE /api/v1/admin/search/documents/{kind}/{id}"
           ],
           "to": "in.Routes"

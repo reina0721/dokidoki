@@ -7,5 +7,6 @@
   "invitations.not_found": "The invitation code was not found.",
   "invitations.unassigned": "This invitation code has not been used yet.",
   "invitations.invalid_pagination": "The pagination parameters are invalid.",
+  "invitations.invalid_input": "The invitation request parameters are invalid.",
   "invitations.service_unavailable": "Invitation service is temporarily unavailable. Please try again later."
 }

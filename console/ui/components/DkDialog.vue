@@ -20,10 +20,11 @@ const props = withDefaults(
     title: string
     description?: string
     size?: 'sm' | 'md' | 'lg' | 'xl'
+    tier?: 'default' | 'confirm' | 'security'
     dismissible?: boolean
     alert?: boolean
   }>(),
-  { size: 'md', dismissible: true, alert: false },
+  { size: 'md', tier: 'default', dismissible: true, alert: false },
 )
 
 const emit = defineEmits<{
@@ -123,11 +124,13 @@ function blockWhenLocked(event: Event) {
 <template>
   <DialogRoot :open="open" :modal="true" @update:open="onUpdateOpen">
     <DialogPortal>
-      <DialogOverlay class="dk-dialog__overlay" />
+      <DialogOverlay class="dk-dialog__overlay" :class="`dk-dialog__overlay--${tier}`" />
       <DialogContent
         ref="panel"
         class="dk-dialog"
-        :class="`dk-dialog--${size}`"
+        :class="[`dk-dialog--${size}`, `dk-dialog--${tier}`]"
+        data-dk-modal-surface="dialog"
+        :data-dk-modal-tier="tier"
         :role="alert ? 'alertdialog' : 'dialog'"
         :aria-label="title"
         v-bind="description ? {} : { 'aria-describedby': undefined }"
@@ -159,10 +162,6 @@ function blockWhenLocked(event: Event) {
 </template>
 
 <style scoped>
-:global(html:has(.dk-dialog__overlay[data-state='open'])) {
-  overflow: hidden;
-}
-
 .dk-dialog__overlay {
   position: fixed;
   inset: 0;
@@ -172,8 +171,17 @@ function blockWhenLocked(event: Event) {
   animation: dk-dialog-scrim-in var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
 }
 
+.dk-dialog__overlay--confirm {
+  z-index: var(--dk-z-confirm-backdrop, 920);
+}
+
+.dk-dialog__overlay--security {
+  z-index: var(--dk-z-security-backdrop, 960);
+}
+
 .dk-dialog__overlay[data-state='closed'] {
-  animation: dk-dialog-scrim-in var(--dk-duration-micro, 110ms) var(--dk-ease-exit) reverse;
+  pointer-events: none;
+  animation: dk-dialog-scrim-out var(--dk-duration-micro, 110ms) var(--dk-ease-exit) forwards;
 }
 
 .dk-dialog {
@@ -195,7 +203,16 @@ function blockWhenLocked(event: Event) {
 }
 
 .dk-dialog[data-state='closed'] {
-  animation: dk-dialog-panel-in var(--dk-duration-micro, 110ms) var(--dk-ease-exit) reverse;
+  pointer-events: none;
+  animation: dk-dialog-panel-out var(--dk-duration-micro, 110ms) var(--dk-ease-exit) forwards;
+}
+
+.dk-dialog--confirm {
+  z-index: var(--dk-z-confirm, 930);
+}
+
+.dk-dialog--security {
+  z-index: var(--dk-z-security, 965);
 }
 
 .dk-dialog--sm { max-width: 420px; }
@@ -265,6 +282,11 @@ function blockWhenLocked(event: Event) {
   to { opacity: 1; }
 }
 
+@keyframes dk-dialog-scrim-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @keyframes dk-dialog-panel-in {
   from {
     opacity: 0;
@@ -273,6 +295,17 @@ function blockWhenLocked(event: Event) {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes dk-dialog-panel-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, var(--dk-motion-shift-sm, 6px), 0) scale(var(--dk-motion-scale-overlay, 0.976));
   }
 }
 

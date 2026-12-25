@@ -22,11 +22,11 @@
 
 - **并发修改热点**：`backend/{kernel,contracts,go.mod}`、`backend/extensions/{assemble,catalog}`、`backend/docs/specs/surface-lock.json`、`console/{ui,sdk,platform}`、`frontend/packages/{contracts-sdk,host-ports,i18n,design-system,app-shell}`。多会话并发修改时加载 `dokidoki-task-triage`；生成文件出现冲突时直接丢弃冲突标记重跑对应生成器。
 - **`.agents/skills/` 通用认知层与创作者心性层分工**（除 `dokidoki-*` 外均保持跨仓库可移植、零本仓路径耦合，且分类与文件数随认知演进开放生长、不设死板上限）：
-  - **跨领域通用认知与蒸馏底座**（保持跨团队客观通用，不混入个人偏好）：顶层推演、一手开源取经与火花捕获 `autonomous-thinking-and-breakthrough`、开放式认知定界与双盲验真 `meta-skill-distiller`、跨栈架构 `architect-design-mindset`、跨画风界面物理与人体工学 `frontend-design-mindset`、复合插槽与空间编排架构 `frontend-system-composition`、`api-contract-and-usage-design`、`context-ripple-and-sync`、`direct-technical-writing`、`repo-facade-design`；
+  - **跨领域通用认知与蒸馏底座**（保持跨团队客观通用，不混入个人偏好）：顶层推演、一手开源取经与火花捕获 `autonomous-thinking-and-breakthrough`、逆向目的推演与全维细节实跑巡检 `systemic-deduction-and-walkthrough`、开放式认知定界与双盲验真 `meta-skill-distiller`、跨栈架构 `architect-design-mindset`、跨画风界面物理与人体工学 `frontend-design-mindset`、复合插槽与空间编排架构 `frontend-system-composition`、`api-contract-and-usage-design`、`context-ripple-and-sync`、`direct-technical-writing`、`repo-facade-design`；
   - **技术栈与系统层专项**（按已选语言、框架或工程层激活）：`master-go-pike-cox`、`master-systems-hashimoto-fitzpatrick`、`master-data-kleppmann-ousterhout`、`master-monolith-dhh-linsley`、`master-web-roe-harris`、`master-vue-evan-you`、`master-react-abramov-vercel`、`master-craft-rauno-emil`；
   - **通用生产交付关卡**：`lifecycle-wedge-and-scope`、`lifecycle-adversarial-qa`、`lifecycle-capacity-and-cost`、`lifecycle-security-and-antiabuse`、`lifecycle-ship-and-deploy`、`lifecycle-sre-and-antifragile`、`lifecycle-public-launch-readiness`；
   - **选配场域、垂直赛道与特定风格包**：效率工作台 `master-design-karri-jobs`、消费级视觉世界 `master-design-world-and-delight`、流媒体与实时房间 `master-media-realtime-streaming`、社区生态 `master-product-community-soul`、早期网络冷启动 `master-growth-pg-coldstart`，以及按工作区显式挂载的 `style-*` 特定流派包（如 `style-luminous-acrylic-expressive`）；
-  - **创作者团队心性与协作偏好层（`creator-craft-ethos`）**：与客观通用技术解耦，专门承载团队为热爱死磕细节的内驱作品精神、主创级全权自治担当、守护作品灵气并果断重塑粗糙底层的审美共情，随协作新默契持续有机生长；
+  - **创作者团队心性与协作偏好层（`creator-craft-ethos`）**：与客观通用技术解耦，专门承载团队为热爱死磕细节的内驱作品精神、主创级全权自治与主动找茬兜底担当、守护作品灵气并果断重塑粗糙底层的审美共情，随协作新默契持续有机生长；
   - **本仓工作流适配层（`dokidoki-*`）**：承载当前仓库专属工具链（`extcatalog`、`taskcoord`、`surfacecheck`、`testgate`、`doccheck`）与三端清单流转规程。
 
 ## 三、分层验证命令（Linux 环境执行）

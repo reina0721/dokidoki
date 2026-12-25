@@ -116,6 +116,37 @@ func (m *memStore) SetYouthExtension(_ context.Context, accountID string, extend
 	return ym, true, nil
 }
 
+func (m *memStore) DeleteRealname(_ context.Context, accountID string) (bool, error) {
+	v, ok := m.verifications[accountID]
+	if !ok {
+		return false, nil
+	}
+	delete(m.verifications, accountID)
+	delete(m.docHashes, v.DocumentHash)
+	return true, nil
+}
+
+func (m *memStore) ResetYouthModePin(_ context.Context, accountID string, updatedAt int64) (api.YouthModeRecord, error) {
+	ym := m.youthModes[accountID]
+	ym.AccountID = accountID
+	ym.Enabled = false
+	ym.PinHash = ""
+	ym.ExtendedUntil = nil
+	if ym.CurfewStartHour == 0 && ym.CurfewEndHour == 0 {
+		ym.CurfewStartHour = api.DefaultCurfewStartHour
+		ym.CurfewEndHour = api.DefaultCurfewEndHour
+	}
+	if ym.DailyLimitMinutes == 0 {
+		ym.DailyLimitMinutes = api.DefaultDailyLimitMinutes
+	}
+	if ym.Timezone == "" {
+		ym.Timezone = api.DefaultTimezone
+	}
+	ym.UpdatedAt = updatedAt
+	m.youthModes[accountID] = ym
+	return ym, nil
+}
+
 func (m *memStore) DeleteAccountCompliance(_ context.Context, accountID string) error {
 	if v, ok := m.verifications[accountID]; ok {
 		delete(m.docHashes, v.DocumentHash)

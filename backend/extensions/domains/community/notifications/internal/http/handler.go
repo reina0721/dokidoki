@@ -109,10 +109,22 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodDelete, Path: "/api/v1/me/push-subscriptions/device", Handle: h.Guard.RequireSession(h.deleteDevicePushToken)},
 
 		{
+			Method:     http.MethodGet,
+			Path:       "/api/v1/admin/notifications/system",
+			Permission: permissionAdminSend,
+			Handle:     h.Guard.RequirePermission(permissionAdminSend, h.adminListSystemNotices),
+		},
+		{
 			Method:     http.MethodPost,
 			Path:       "/api/v1/admin/notifications/system",
 			Permission: permissionAdminSend,
 			Handle:     h.Guard.RequirePermission(permissionAdminSend, h.adminSendSystemNotice),
+		},
+		{
+			Method:     http.MethodDelete,
+			Path:       "/api/v1/admin/notifications/system/{broadcastId}",
+			Permission: permissionAdminSend,
+			Handle:     h.Guard.RequirePermission(permissionAdminSend, h.adminRecallSystemNotice),
 		},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
@@ -745,9 +757,65 @@ func (h Handlers) adminSendSystemNotice(w http.ResponseWriter, r *http.Request, 
 	// Audit emission is non-fatal after administrative system notice delivery commits.
 	_ = audit.Emit(r.Context(), h.Audit, event)
 	h.Responder.Created(w, r, AdminSendSystemNoticeDTO{
-		Delivered: out.Delivered,
-		Broadcast: out.Broadcast,
+		BroadcastID: out.BroadcastID,
+		Delivered:   out.Delivered,
+		Broadcast:   out.Broadcast,
 	})
+}
+
+func (h Handlers) adminListSystemNotices(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "notifications.invalid_pagination", errs...)
+		return
+	}
+	rows, total, err := h.Store.ListSystemBroadcasts(r.Context(), pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "notifications.service_unavailable")
+		return
+	}
+	items := make([]SystemBroadcastDTO, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, toSystemBroadcastDTO(row))
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminRecallSystemNotice(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	bid := strings.TrimSpace(r.PathValue("broadcastId"))
+	if bid == "" {
+		h.writeErr(w, r, http.StatusNotFound, "notifications.not_found")
+		return
+	}
+	rec, err := h.Store.RecallSystemBroadcast(r.Context(), bid, p.AccountID, clock.Now(h.Clock).UnixMilli())
+	event := audit.Event{
+		Action:  audit.Define("notifications.system.recall"),
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("notification_broadcast", bid),
+		Outcome: audit.Succeeded,
+	}
+	switch {
+	case err == nil:
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.Responder.OK(w, r, toSystemBroadcastDTO(rec))
+	case errors.Is(err, api.ErrNotFound):
+		event.Outcome = audit.Denied
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "notifications.not_found")
+	default:
+		event.Outcome = audit.WriteFailure(err)
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "notifications.service_unavailable")
+	}
 }
 
 func isValidPushEndpoint(raw string) bool {

@@ -13,8 +13,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/eventbus"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
@@ -78,6 +80,8 @@ type RouteInputs struct {
 	Objects        objectstore.Store
 	SearchIndex    search.IndexClient
 	Jobs           jobs.Enqueuer
+	EventBusAdmin  eventbus.OutboxAdmin
+	Maintenance    maintenance.Service
 	Realtime       realtime.Broker
 	Guard          Guard
 	Responder      transport.Responder
@@ -96,6 +100,8 @@ func RegisterHTTP(in RouteInputs) error {
 		Objects:        in.Objects,
 		SearchIndex:    in.SearchIndex,
 		Jobs:           in.Jobs,
+		EventBusAdmin:  in.EventBusAdmin,
+		Maintenance:    in.Maintenance,
 		Realtime:       in.Realtime,
 		Guard:          in.Guard,
 		Responder:      in.Responder,

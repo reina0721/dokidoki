@@ -36,6 +36,21 @@ export function useRouteQueryState<T extends string = string>(
 
   const state = ref<T>(parseQueryValue(route.query[key])) as Ref<T>
 
+  function normalizeDisallowedQueryValue(raw: unknown) {
+    if (route.path !== ownerPath || !options.allowed || options.allowed.length === 0) return
+    const rawStr = Array.isArray(raw) ? String(raw[0] ?? '') : raw !== undefined && raw !== null ? String(raw) : ''
+    if (!rawStr || options.allowed.includes(rawStr as T)) return
+    const query = { ...route.query }
+    if (!state.value || (state.value === defaultValue && !options.keepDefaultInUrl)) {
+      delete query[key]
+    } else {
+      query[key] = state.value
+    }
+    void router.replace({ query, hash: route.hash })
+  }
+
+  normalizeDisallowedQueryValue(route.query[key])
+
   watch(
     () => route.query[key],
     (nextRaw) => {
@@ -44,6 +59,7 @@ export function useRouteQueryState<T extends string = string>(
       if (state.value !== parsed) {
         state.value = parsed
       }
+      normalizeDisallowedQueryValue(nextRaw)
     },
   )
 

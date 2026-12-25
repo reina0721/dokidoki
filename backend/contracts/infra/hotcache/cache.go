@@ -59,6 +59,35 @@ type Factory interface {
 	Namespace(spec Spec) (Namespace, error)
 }
 
+// NamespaceStats reports bounded L1 cache occupancy and hit/miss counters for one namespace.
+type NamespaceStats struct {
+	Name         string `json:"name"`
+	Enabled      bool   `json:"enabled"`
+	Weighted     bool   `json:"weighted"`
+	Entries      int    `json:"entries"`
+	MaxEntries   int    `json:"maxEntries"`
+	DefaultTTLMs int64  `json:"defaultTtlMs"`
+	Hits         int64  `json:"hits"`
+	Misses       int64  `json:"misses"`
+	Loads        int64  `json:"loads"`
+	Errors       int64  `json:"errors"`
+	Evictions    int64  `json:"evictions"`
+}
+
+// FactoryStats aggregates L1 cache health across all registered namespaces on the active node.
+type FactoryStats struct {
+	Enabled    bool             `json:"enabled"`
+	NodeID     string           `json:"nodeId"`
+	Namespaces []NamespaceStats `json:"namespaces"`
+}
+
+// Inspector is an optional operational facet implemented by concrete L1 hotcache factories.
+type Inspector interface {
+	Stats() FactoryStats
+	FlushNamespace(name string) bool
+	FlushAll()
+}
+
 // GetOrLoad fetches or coalesces a typed value using the namespace's DefaultTTL
 // without requiring byte-size estimation. If ns is nil, load executes directly.
 func GetOrLoad[T any](ctx context.Context, ns Namespace, key string, load func(context.Context) (T, error)) (T, error) {

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '~/platform/i18n'
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { ReportView } from '../composables/useBiPresentation.ts'
 
 const props = defineProps<{ trend: NonNullable<ReportView['trend']>; range: NonNullable<ReportView['range']> }>()
 const { formatNumber } = useConsoleI18n()
 const gradientId = useId()
+const hoveredIndex = ref<number | null>(null)
 
 const chart = computed(() => {
   const start = Date.parse(props.range.from)
@@ -59,19 +60,45 @@ const chart = computed(() => {
   const latestPoint = points.at(-1)
   return { max, mid: Math.round(max / 2), linePath, areaPath, points, latestPoint, singlePoint }
 })
+
+const activePoint = computed(() =>
+  hoveredIndex.value !== null ? (chart.value.points[hoveredIndex.value] ?? chart.value.latestPoint) : chart.value.latestPoint,
+)
+
+function onSvgPointerMove(event: PointerEvent) {
+  const svg = event.currentTarget as SVGSVGElement | null
+  if (!svg || chart.value.points.length === 0) return
+  const rect = svg.getBoundingClientRect()
+  if (rect.width <= 0) return
+  const svgX = ((event.clientX - rect.left) / rect.width) * 600
+  let bestIdx = 0
+  let bestDist = Infinity
+  for (let i = 0; i < chart.value.points.length; i += 1) {
+    const dist = Math.abs(chart.value.points[i]!.x - svgX)
+    if (dist < bestDist) {
+      bestDist = dist
+      bestIdx = i
+    }
+  }
+  hoveredIndex.value = bestIdx
+}
+
+function onSvgPointerLeave() {
+  hoveredIndex.value = null
+}
 </script>
 
 <template>
   <figure class="bi-trend" role="img" :aria-label="trend.label">
-    <div class="bi-trend__header">
-      <figcaption>{{ trend.label }}</figcaption>
+    <figcaption class="bi-trend__header">
+      <span class="bi-trend__title">{{ trend.label }}</span>
       <div class="bi-trend__meta">
-        <span v-if="chart.latestPoint" class="bi-trend__latest">
-          {{ chart.latestPoint.day }} · <strong>{{ formatNumber(chart.latestPoint.value) }}</strong>
+        <span v-if="activePoint" class="bi-trend__latest">
+          {{ activePoint.day }} · <strong>{{ formatNumber(activePoint.value) }}</strong>
         </span>
         <span class="bi-trend__range">{{ range.from }} → {{ range.to }}</span>
       </div>
-    </div>
+    </figcaption>
 
     <div class="bi-chart-surface" aria-hidden="true">
       <div class="bi-chart">
@@ -80,7 +107,12 @@ const chart = computed(() => {
           <span>{{ formatNumber(chart.mid) }}</span>
           <span>0</span>
         </div>
-        <svg viewBox="0 0 600 104" preserveAspectRatio="none">
+        <svg
+          viewBox="0 0 600 104"
+          preserveAspectRatio="none"
+          @pointermove="onSvgPointerMove"
+          @pointerleave="onSvgPointerLeave"
+        >
           <defs>
             <linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="var(--md-sys-color-primary)" stop-opacity="0.18" />
@@ -90,10 +122,19 @@ const chart = computed(() => {
           <path class="grid" d="M0 12H600 M0 54H600 M0 96H600" />
           <path v-if="chart.areaPath" class="area" :d="chart.areaPath" :style="{ fill: `url(#${gradientId})` }" />
           <path class="line" :d="chart.linePath" />
+          <line
+            v-if="hoveredIndex !== null && activePoint"
+            class="crosshair"
+            :x1="activePoint.x"
+            y1="8"
+            :x2="activePoint.x"
+            y2="96"
+          />
           <path
-            v-for="point in chart.points"
+            v-for="(point, idx) in chart.points"
             :key="point.day"
             class="point"
+            :class="{ 'point--active': hoveredIndex === idx }"
             :d="`M${point.x} ${point.y}h0.01`"
           >
             <title>{{ point.day }} · {{ formatNumber(point.value) }}</title>
@@ -119,6 +160,7 @@ const chart = computed(() => {
 }
 
 .bi-trend__header {
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -126,8 +168,7 @@ const chart = computed(() => {
   gap: 8px 14px;
 }
 
-figcaption {
-  margin: 0;
+.bi-trend__title {
   font-weight: var(--dk-weight-semibold);
   font-size: var(--dk-text-subhead);
   color: var(--md-sys-color-on-surface);
@@ -196,6 +237,18 @@ figcaption {
   stroke: var(--md-sys-color-primary);
   stroke-width: 5.5;
   stroke-linecap: round;
+}
+
+.point--active {
+  stroke-width: 9.5;
+}
+
+.crosshair {
+  stroke: var(--md-sys-color-primary);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+  stroke-opacity: 0.65;
+  vector-effect: non-scaling-stroke;
 }
 
 .bi-scale,

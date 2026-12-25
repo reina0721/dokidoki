@@ -27,6 +27,21 @@
       "unit": "domains.openplatform.http"
     },
     {
+      "route": "DELETE /api/v1/admin/cocreate/debates/{debateId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/cocreate/forms/{formId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/cocreate/polls/{pollId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/comments/{commentId}",
       "leaf": "extensions/domains/video/comments",
       "unit": "domains.comments.http"
@@ -40,6 +55,11 @@
       "route": "DELETE /api/v1/admin/decorations/catalog/{itemId}",
       "leaf": "extensions/domains/identity/decorations",
       "unit": "domains.decorations.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/discovery/items/{kind}/{targetId}",
+      "leaf": "extensions/domains/community/discovery",
+      "unit": "domains.discovery.http"
     },
     {
       "route": "DELETE /api/v1/admin/discovery/weekly-picks/{issueNumber}",
@@ -62,6 +82,11 @@
       "unit": "domains.feedgroups.http"
     },
     {
+      "route": "DELETE /api/v1/admin/feeds/items/{itemId}",
+      "leaf": "extensions/domains/community/openplatform",
+      "unit": "domains.openplatform.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/invitations/{code}",
       "leaf": "extensions/domains/identity/invitations",
       "unit": "domains.invitations.http"
@@ -82,9 +107,24 @@
       "unit": "domains.moments.http"
     },
     {
+      "route": "DELETE /api/v1/admin/notifications/system/{broadcastId}",
+      "leaf": "extensions/domains/community/notifications",
+      "unit": "domains.notifications.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/partitions/{slug}",
       "leaf": "extensions/domains/community/discovery",
       "unit": "domains.discovery.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/qa/answers/{answerId}",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/qa/questions/{questionId}",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
     },
     {
       "route": "DELETE /api/v1/admin/quizzes/questions/{questionId}",
@@ -172,6 +212,11 @@
       "unit": "domains.growth.http"
     },
     {
+      "route": "DELETE /api/v1/admin/time-capsules/{capsuleId}",
+      "leaf": "extensions/domains/community/playgrounds",
+      "unit": "domains.playgrounds.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/topics/{topicRef}/hosts/{uid}",
       "leaf": "extensions/domains/community/topics",
       "unit": "domains.topics.http"
@@ -182,9 +227,24 @@
       "unit": "domains.translation.http"
     },
     {
+      "route": "DELETE /api/v1/admin/users/{uid}/2fa",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/users/{uid}/capability-restrictions/{capability}",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/users/{uid}/compliance/realname",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/users/{uid}/deactivation",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
     },
     {
       "route": "DELETE /api/v1/admin/users/{uid}/decorations/{itemId}",
@@ -202,14 +262,44 @@
       "unit": "domains.badges.http"
     },
     {
+      "route": "DELETE /api/v1/admin/users/{uid}/passkeys/{credentialId}",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/users/{uid}/restriction",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
     },
     {
+      "route": "DELETE /api/v1/admin/users/{uid}/sessions",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/users/{uid}/sessions/{sessionId}",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/users/{uid}/tokens/{tokenId}",
+      "leaf": "extensions/domains/identity/pats",
+      "unit": "domains.pats.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/vanity/handles/{handle}",
+      "leaf": "extensions/domains/community/vanity",
+      "unit": "domains.vanity.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/vanity/vault/{entryId}",
       "leaf": "extensions/domains/community/vanity",
       "unit": "domains.vanity.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/video-collections/{collectionId}",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
     },
     {
       "route": "DELETE /api/v1/admin/videos/{videoUuid}",
@@ -220,6 +310,11 @@
       "route": "DELETE /api/v1/admin/vip/plans/{planId}",
       "leaf": "extensions/domains/commerce/storefront",
       "unit": "domains.storefront.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/visual-works/{workId}",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
     },
     {
       "route": "DELETE /api/v1/admin/wiki/entries/{entryRef}/lock",
@@ -657,6 +752,11 @@
       "unit": "domains.playgrounds.http"
     },
     {
+      "route": "GET /api/v1/admin/achievements",
+      "leaf": "extensions/domains/community/playgrounds",
+      "unit": "domains.playgrounds.http"
+    },
+    {
       "route": "GET /api/v1/admin/airdrops",
       "leaf": "extensions/domains/community/playgrounds",
       "unit": "domains.playgrounds.http"
@@ -665,6 +765,11 @@
       "route": "GET /api/v1/admin/appeals",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
+    },
+    {
+      "route": "GET /api/v1/admin/articles",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
     },
     {
       "route": "GET /api/v1/admin/articles/pending",
@@ -677,9 +782,19 @@
       "unit": "domains.articles.http"
     },
     {
+      "route": "GET /api/v1/admin/articles/{articleId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "GET /api/v1/admin/audit-logs",
       "leaf": "extensions/domains/site/auditquery",
       "unit": "domains.auditquery.http"
+    },
+    {
+      "route": "GET /api/v1/admin/auth/entrance-quiz",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
     },
     {
       "route": "GET /api/v1/admin/auth/governance-policy",
@@ -722,9 +837,19 @@
       "unit": "domains.promotions.http"
     },
     {
+      "route": "GET /api/v1/admin/brand-deals/briefs",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
       "route": "GET /api/v1/admin/brand-deals/{dealId}",
       "leaf": "extensions/domains/commerce/promotions",
       "unit": "domains.promotions.http"
+    },
+    {
+      "route": "GET /api/v1/admin/circles",
+      "leaf": "extensions/domains/community/circles",
+      "unit": "domains.circles.http"
     },
     {
       "route": "GET /api/v1/admin/circles/pending",
@@ -732,9 +857,49 @@
       "unit": "domains.circles.http"
     },
     {
+      "route": "GET /api/v1/admin/cocreate/debates",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/admin/cocreate/forms",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/admin/cocreate/polls",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/admin/comments",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "GET /api/v1/admin/commerce/ledger",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/admin/commerce/orders",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "GET /api/v1/admin/commerce/refund-disputes",
       "leaf": "extensions/domains/commerce/monetization",
       "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/admin/commerce/wallets/{uid}",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/admin/community-notes",
+      "leaf": "extensions/domains/community/moderation",
+      "unit": "domains.moderation.http"
     },
     {
       "route": "GET /api/v1/admin/contests/{contestId}/rewards",
@@ -742,14 +907,44 @@
       "unit": "domains.operations.http"
     },
     {
+      "route": "GET /api/v1/admin/copyright/alerts",
+      "leaf": "extensions/domains/community/studio",
+      "unit": "domains.studio.http"
+    },
+    {
       "route": "GET /api/v1/admin/copyright/claims",
       "leaf": "extensions/domains/community/studio",
       "unit": "domains.studio.http"
     },
     {
+      "route": "GET /api/v1/admin/danmaku",
+      "leaf": "extensions/domains/video/danmaku",
+      "unit": "domains.danmaku.http"
+    },
+    {
+      "route": "GET /api/v1/admin/decorations/catalog",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
+    },
+    {
+      "route": "GET /api/v1/admin/discovery/items",
+      "leaf": "extensions/domains/community/discovery",
+      "unit": "domains.discovery.http"
+    },
+    {
+      "route": "GET /api/v1/admin/favorites",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
+    },
+    {
       "route": "GET /api/v1/admin/feature-flags",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "GET /api/v1/admin/federation/actors",
+      "leaf": "extensions/domains/community/federation",
+      "unit": "domains.federation.http"
     },
     {
       "route": "GET /api/v1/admin/federation/domains",
@@ -762,14 +957,39 @@
       "unit": "domains.feedgroups.http"
     },
     {
+      "route": "GET /api/v1/admin/feeds/items",
+      "leaf": "extensions/domains/community/openplatform",
+      "unit": "domains.openplatform.http"
+    },
+    {
+      "route": "GET /api/v1/admin/invitations",
+      "leaf": "extensions/domains/identity/invitations",
+      "unit": "domains.invitations.http"
+    },
+    {
       "route": "GET /api/v1/admin/invitations/{code}",
       "leaf": "extensions/domains/identity/invitations",
       "unit": "domains.invitations.http"
     },
     {
+      "route": "GET /api/v1/admin/jury/cases",
+      "leaf": "extensions/domains/community/moderation",
+      "unit": "domains.moderation.http"
+    },
+    {
+      "route": "GET /api/v1/admin/mail-deliveries",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
       "route": "GET /api/v1/admin/mall/decorations",
       "leaf": "extensions/domains/commerce/storefront",
       "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/admin/media/preview",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
     },
     {
       "route": "GET /api/v1/admin/moderation/cases",
@@ -792,6 +1012,11 @@
       "unit": "domains.moderation.http"
     },
     {
+      "route": "GET /api/v1/admin/moments",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
       "route": "GET /api/v1/admin/moments/pending",
       "leaf": "extensions/domains/community/moments",
       "unit": "domains.moments.http"
@@ -802,9 +1027,29 @@
       "unit": "domains.monetization.http"
     },
     {
+      "route": "GET /api/v1/admin/monetization/incentives/runs/{runId}/statements",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/admin/notifications/system",
+      "leaf": "extensions/domains/community/notifications",
+      "unit": "domains.notifications.http"
+    },
+    {
+      "route": "GET /api/v1/admin/official-verifications",
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.http"
+    },
+    {
       "route": "GET /api/v1/admin/official-verifications/applications",
       "leaf": "extensions/domains/identity/badges",
       "unit": "domains.badges.http"
+    },
+    {
+      "route": "GET /api/v1/admin/paid-offerings",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "GET /api/v1/admin/promotions/campaigns",
@@ -812,9 +1057,19 @@
       "unit": "domains.promotions.http"
     },
     {
+      "route": "GET /api/v1/admin/qa/questions",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
       "route": "GET /api/v1/admin/quizzes/questions",
       "leaf": "extensions/domains/community/growth",
       "unit": "domains.growth.http"
+    },
+    {
+      "route": "GET /api/v1/admin/raffles",
+      "leaf": "extensions/domains/community/playgrounds",
+      "unit": "domains.playgrounds.http"
     },
     {
       "route": "GET /api/v1/admin/rbac/permissions",
@@ -827,12 +1082,22 @@
       "unit": "domains.rbac.http"
     },
     {
+      "route": "GET /api/v1/admin/rbac/roles/{roleId}/users",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
       "route": "GET /api/v1/admin/risk/incidents",
       "leaf": "extensions/domains/community/riskcontrol",
       "unit": "domains.riskcontrol.http"
     },
     {
       "route": "GET /api/v1/admin/risk/quarantined",
+      "leaf": "extensions/domains/community/riskcontrol",
+      "unit": "domains.riskcontrol.http"
+    },
+    {
+      "route": "GET /api/v1/admin/risk/summary",
       "leaf": "extensions/domains/community/riskcontrol",
       "unit": "domains.riskcontrol.http"
     },
@@ -892,14 +1157,39 @@
       "unit": "domains.runtimeconfig.http"
     },
     {
+      "route": "GET /api/v1/admin/search/documents",
+      "leaf": "extensions/domains/community/search",
+      "unit": "domains.search.http"
+    },
+    {
+      "route": "GET /api/v1/admin/search/hot-terms",
+      "leaf": "extensions/domains/community/search",
+      "unit": "domains.search.http"
+    },
+    {
+      "route": "GET /api/v1/admin/search/stats",
+      "leaf": "extensions/domains/community/search",
+      "unit": "domains.search.http"
+    },
+    {
       "route": "GET /api/v1/admin/search/synonyms",
       "leaf": "extensions/domains/community/search",
       "unit": "domains.search.http"
     },
     {
+      "route": "GET /api/v1/admin/secrets",
+      "leaf": "extensions/domains/site/secrets",
+      "unit": "domains.secrets.http"
+    },
+    {
       "route": "GET /api/v1/admin/secrets/{resource}",
       "leaf": "extensions/domains/site/secrets",
       "unit": "domains.secrets.http"
+    },
+    {
+      "route": "GET /api/v1/admin/showcase/products",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "GET /api/v1/admin/site/docs",
@@ -920,6 +1210,11 @@
       "route": "GET /api/v1/admin/studio/source-replacements",
       "leaf": "extensions/domains/community/studio",
       "unit": "domains.studio.http"
+    },
+    {
+      "route": "GET /api/v1/admin/subtitles",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
     },
     {
       "route": "GET /api/v1/admin/support-tickets",
@@ -967,9 +1262,44 @@
       "unit": "domains.systemupdate.http"
     },
     {
+      "route": "GET /api/v1/admin/system/hotcache",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system/job-schedules",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system/jobs",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system/maintenance",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system/outbox",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
       "route": "GET /api/v1/admin/tasks",
       "leaf": "extensions/domains/community/growth",
       "unit": "domains.growth.http"
+    },
+    {
+      "route": "GET /api/v1/admin/time-capsules",
+      "leaf": "extensions/domains/community/playgrounds",
+      "unit": "domains.playgrounds.http"
+    },
+    {
+      "route": "GET /api/v1/admin/transcode/jobs",
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.http"
     },
     {
       "route": "GET /api/v1/admin/translate/cache/stats",
@@ -987,14 +1317,64 @@
       "unit": "domains.profiles.http"
     },
     {
+      "route": "GET /api/v1/admin/users/{uid}/2fa",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
       "route": "GET /api/v1/admin/users/{uid}/capability-restrictions",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
     },
     {
+      "route": "GET /api/v1/admin/users/{uid}/coins/wallet",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/compliance",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/data-exports",
+      "leaf": "extensions/domains/identity/dataexport",
+      "unit": "domains.dataexport.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/decorations",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/governance",
+      "leaf": "extensions/domains/community/moderation",
+      "unit": "domains.moderation.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/passkeys",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/restriction",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
       "route": "GET /api/v1/admin/users/{uid}/roles",
       "leaf": "extensions/domains/identity/rbac",
       "unit": "domains.rbac.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/sessions",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/tokens",
+      "leaf": "extensions/domains/identity/pats",
+      "unit": "domains.pats.http"
     },
     {
       "route": "GET /api/v1/admin/vanity/skip-rules",
@@ -1007,9 +1387,34 @@
       "unit": "domains.vanity.http"
     },
     {
+      "route": "GET /api/v1/admin/vanity/vouchers",
+      "leaf": "extensions/domains/community/vanity",
+      "unit": "domains.vanity.http"
+    },
+    {
+      "route": "GET /api/v1/admin/video-collections",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
+    },
+    {
+      "route": "GET /api/v1/admin/videos",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
       "route": "GET /api/v1/admin/videos/pending",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.http"
+    },
+    {
+      "route": "GET /api/v1/admin/videos/{videoRef}",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "GET /api/v1/admin/videos/{videoRef}/playback",
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.http"
     },
     {
       "route": "GET /api/v1/admin/vip/plans",
@@ -1017,9 +1422,24 @@
       "unit": "domains.storefront.http"
     },
     {
+      "route": "GET /api/v1/admin/vip/subscriptions/{uid}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
       "route": "GET /api/v1/admin/visual-works",
       "leaf": "extensions/domains/community/visualworks",
       "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "GET /api/v1/admin/webhooks",
+      "leaf": "extensions/domains/community/openplatform",
+      "unit": "domains.openplatform.http"
+    },
+    {
+      "route": "GET /api/v1/admin/wiki/proposals",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
     },
     {
       "route": "GET /api/v1/answers/{answerId}",
@@ -2247,6 +2667,11 @@
       "unit": "domains.tags.http"
     },
     {
+      "route": "GET /api/v1/tags/{tagId}/wiki/revisions",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
       "route": "GET /api/v1/tags/{tagId}/works",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
@@ -2552,14 +2977,34 @@
       "unit": "domains.openplatform.http"
     },
     {
+      "route": "PATCH /api/v1/admin/circles/{circleId}",
+      "leaf": "extensions/domains/community/circles",
+      "unit": "domains.circles.http"
+    },
+    {
+      "route": "PATCH /api/v1/admin/community-notes/{noteId}",
+      "leaf": "extensions/domains/community/moderation",
+      "unit": "domains.moderation.http"
+    },
+    {
       "route": "PATCH /api/v1/admin/contests/{contestId}",
       "leaf": "extensions/domains/site/operations",
       "unit": "domains.operations.http"
     },
     {
+      "route": "PATCH /api/v1/admin/copyright/alerts/{alertId}",
+      "leaf": "extensions/domains/community/studio",
+      "unit": "domains.studio.http"
+    },
+    {
       "route": "PATCH /api/v1/admin/discovery/weekly-picks/{issueNumber}",
       "leaf": "extensions/domains/community/discovery",
       "unit": "domains.discovery.http"
+    },
+    {
+      "route": "PATCH /api/v1/admin/favorites/{favoriteId}",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
     },
     {
       "route": "PATCH /api/v1/admin/feature-flags/{key}",
@@ -2585,6 +3030,11 @@
       "route": "PATCH /api/v1/admin/quizzes/questions/{questionId}",
       "leaf": "extensions/domains/community/growth",
       "unit": "domains.growth.http"
+    },
+    {
+      "route": "PATCH /api/v1/admin/rbac/roles/{roleId}",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
     },
     {
       "route": "PATCH /api/v1/admin/site/docs/{docId}",
@@ -2622,9 +3072,19 @@
       "unit": "domains.profiles.http"
     },
     {
+      "route": "PATCH /api/v1/admin/videos/{videoUuid}",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
       "route": "PATCH /api/v1/admin/vip/plans/{planId}",
       "leaf": "extensions/domains/commerce/storefront",
       "unit": "domains.storefront.http"
+    },
+    {
+      "route": "PATCH /api/v1/admin/webhooks/{webhookId}",
+      "leaf": "extensions/domains/community/openplatform",
+      "unit": "domains.openplatform.http"
     },
     {
       "route": "PATCH /api/v1/answers/{answerId}",
@@ -2862,6 +3322,11 @@
       "unit": "domains.openplatform.http"
     },
     {
+      "route": "POST /api/v1/admin/brand-deals/briefs/{briefId}/takedown",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
       "route": "POST /api/v1/admin/brand-deals/{dealId}/resolve",
       "leaf": "extensions/domains/commerce/promotions",
       "unit": "domains.promotions.http"
@@ -2877,12 +3342,22 @@
       "unit": "domains.circles.http"
     },
     {
+      "route": "POST /api/v1/admin/comments/batch-delete",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
       "route": "POST /api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute",
       "leaf": "extensions/domains/commerce/monetization",
       "unit": "domains.monetization.http"
     },
     {
       "route": "POST /api/v1/admin/commerce/wallets/{uid}/credit",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "POST /api/v1/admin/commerce/wallets/{uid}/debit",
       "leaf": "extensions/domains/commerce/monetization",
       "unit": "domains.monetization.http"
     },
@@ -2910,6 +3385,11 @@
       "route": "POST /api/v1/admin/copyright/claims/{claimId}/resolve",
       "leaf": "extensions/domains/community/studio",
       "unit": "domains.studio.http"
+    },
+    {
+      "route": "POST /api/v1/admin/danmaku/batch-delete",
+      "leaf": "extensions/domains/video/danmaku",
+      "unit": "domains.danmaku.http"
     },
     {
       "route": "POST /api/v1/admin/danmaku/migrate-parts",
@@ -2942,7 +3422,17 @@
       "unit": "domains.runtimeconfig.http"
     },
     {
+      "route": "POST /api/v1/admin/federation/actors/{handle}/disable",
+      "leaf": "extensions/domains/community/federation",
+      "unit": "domains.federation.http"
+    },
+    {
       "route": "POST /api/v1/admin/feed-groups/{groupId}/approve",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "POST /api/v1/admin/feed-groups/{groupId}/reject",
       "leaf": "extensions/domains/community/feedgroups",
       "unit": "domains.feedgroups.http"
     },
@@ -2952,9 +3442,24 @@
       "unit": "domains.openplatform.http"
     },
     {
+      "route": "POST /api/v1/admin/invitations/batch",
+      "leaf": "extensions/domains/identity/invitations",
+      "unit": "domains.invitations.http"
+    },
+    {
       "route": "POST /api/v1/admin/jury/cases",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
+    },
+    {
+      "route": "POST /api/v1/admin/jury/cases/{juryCaseId}/override",
+      "leaf": "extensions/domains/community/moderation",
+      "unit": "domains.moderation.http"
+    },
+    {
+      "route": "POST /api/v1/admin/mail-deliveries/{deliveryId}/ack",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
     },
     {
       "route": "POST /api/v1/admin/mall/decorations",
@@ -2973,6 +3478,11 @@
     },
     {
       "route": "POST /api/v1/admin/moderation/cases/{caseId}/release",
+      "leaf": "extensions/domains/community/moderation",
+      "unit": "domains.moderation.http"
+    },
+    {
+      "route": "POST /api/v1/admin/moderation/cases/{caseId}/reopen",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
     },
@@ -3042,12 +3552,22 @@
       "unit": "domains.badges.http"
     },
     {
+      "route": "POST /api/v1/admin/paid-offerings/{offeringId}/takedown",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
       "route": "POST /api/v1/admin/partitions",
       "leaf": "extensions/domains/community/discovery",
       "unit": "domains.discovery.http"
     },
     {
       "route": "POST /api/v1/admin/promotions/campaigns/{campaignId}/approve",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/admin/promotions/campaigns/{campaignId}/pause",
       "leaf": "extensions/domains/commerce/promotions",
       "unit": "domains.promotions.http"
     },
@@ -3078,6 +3598,11 @@
     },
     {
       "route": "POST /api/v1/admin/risk/incidents/{incidentId}/rollback",
+      "leaf": "extensions/domains/community/riskcontrol",
+      "unit": "domains.riskcontrol.http"
+    },
+    {
+      "route": "POST /api/v1/admin/risk/quarantined",
       "leaf": "extensions/domains/community/riskcontrol",
       "unit": "domains.riskcontrol.http"
     },
@@ -3147,9 +3672,19 @@
       "unit": "domains.search.http"
     },
     {
+      "route": "POST /api/v1/admin/search/documents/{kind}/{id}/reindex",
+      "leaf": "extensions/domains/community/search",
+      "unit": "domains.search.http"
+    },
+    {
       "route": "POST /api/v1/admin/search/schema/sync",
       "leaf": "extensions/domains/community/search",
       "unit": "domains.search.http"
+    },
+    {
+      "route": "POST /api/v1/admin/showcase/products/{productId}/takedown",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "POST /api/v1/admin/site/docs",
@@ -3222,6 +3757,36 @@
       "unit": "domains.systemupdate.http"
     },
     {
+      "route": "POST /api/v1/admin/system/hotcache",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system/job-schedules/{scheduleId}/trigger",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system/jobs/{jobId}/cancel",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system/jobs/{jobId}/retry",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system/maintenance",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system/outbox/replay",
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.http"
+    },
+    {
       "route": "POST /api/v1/admin/tags/{tagId}/merge",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
@@ -3230,6 +3795,11 @@
       "route": "POST /api/v1/admin/tasks",
       "leaf": "extensions/domains/community/growth",
       "unit": "domains.growth.http"
+    },
+    {
+      "route": "POST /api/v1/admin/users",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
     },
     {
       "route": "POST /api/v1/admin/users/{uid}/achievements/{achievementId}/grant",
@@ -3242,9 +3812,19 @@
       "unit": "domains.reactions.http"
     },
     {
+      "route": "POST /api/v1/admin/users/{uid}/compliance/youth-mode/reset-pin",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
       "route": "POST /api/v1/admin/users/{uid}/credit-score/adjust",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
+    },
+    {
+      "route": "POST /api/v1/admin/users/{uid}/data-exports/reset-cooldown",
+      "leaf": "extensions/domains/identity/dataexport",
+      "unit": "domains.dataexport.http"
     },
     {
       "route": "POST /api/v1/admin/users/{uid}/decorations",
@@ -3262,12 +3842,22 @@
       "unit": "domains.accounts.security-http"
     },
     {
+      "route": "POST /api/v1/admin/users/{uid}/password-reset",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
       "route": "POST /api/v1/admin/users/{uid}/profile/approve",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
     },
     {
       "route": "POST /api/v1/admin/users/{uid}/profile/clear",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "POST /api/v1/admin/users/{uid}/profile/reject",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
     },
@@ -3282,9 +3872,24 @@
       "unit": "domains.vanity.http"
     },
     {
+      "route": "POST /api/v1/admin/vanity/vouchers/{code}/revoke",
+      "leaf": "extensions/domains/community/vanity",
+      "unit": "domains.vanity.http"
+    },
+    {
+      "route": "POST /api/v1/admin/videos/batch-moderate",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
       "route": "POST /api/v1/admin/videos/{videoUuid}/approve",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.http"
+    },
+    {
+      "route": "POST /api/v1/admin/videos/{videoUuid}/parts/{partId}/transcode",
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.http"
     },
     {
       "route": "POST /api/v1/admin/videos/{videoUuid}/reject",
@@ -3293,6 +3898,11 @@
     },
     {
       "route": "POST /api/v1/admin/vip/plans",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/admin/vip/subscriptions/{uid}/grant",
       "leaf": "extensions/domains/commerce/storefront",
       "unit": "domains.storefront.http"
     },
@@ -4870,19 +5480,19 @@
   "openAPIFiles": [
     {
       "leaf": "extensions/domains/commerce/monetization",
-      "sha256": "a50e1cf6c1c09b8eb9621852ca6f0a9165d91e558f74acdbd61f2e103e3a5b63"
+      "sha256": "557a50305a7c497cb8005344ea932dd9f568b23b8f5315c3c14338180e988f0d"
     },
     {
       "leaf": "extensions/domains/commerce/promotions",
-      "sha256": "8246f4d209ccead07a2f7c151d38a536c607808830c8140bc4bdf5ac48b14e58"
+      "sha256": "5c64e1216705599c7f72f1765e8711d15c97c8e44b6537a2c2563f9f18032e99"
     },
     {
       "leaf": "extensions/domains/commerce/storefront",
-      "sha256": "9f36faae3e1b9fde70c528a7e8daf1c24c1cb09df5326cb3e0e2eb3cede8e2fb"
+      "sha256": "73f4b0065ed9a73665f7c848db95589a9a3435732c46db8bc309613e8100eb90"
     },
     {
       "leaf": "extensions/domains/community/articles",
-      "sha256": "e3ef14df73e572848c47414f7fd7392c29a07623a9289ff74a28d094e4494147"
+      "sha256": "04d3f6b6320bef55b09f63ae0b95ae75a564e422d5f03f607d0e1f4ab0512b29"
     },
     {
       "leaf": "extensions/domains/community/blocking",
@@ -4890,19 +5500,19 @@
     },
     {
       "leaf": "extensions/domains/community/circles",
-      "sha256": "aeab9f3c6de1d340729e0d6fb3d255104eae479cac7da65d65a782c7ff5c7444"
+      "sha256": "10c53833498688a2055746e55d5eaceadd93e1f728a595703af8a5eff62aa621"
     },
     {
       "leaf": "extensions/domains/community/cocreate",
-      "sha256": "1d3a6747327ff1e170c0d91ffdc83318bbc954a5b5486d57c134dd7cefe25a47"
+      "sha256": "f7bc8a7e259efb1f58426d63dda8aaaec558cf9a892b15a2616550a429089402"
     },
     {
       "leaf": "extensions/domains/community/discovery",
-      "sha256": "a149e316018fb61df5eb758e3db96f55f8cff047f45a35765e321ba82822105a"
+      "sha256": "eb25c386693dba600ffdda60566ffe0d258f7604ba14ff3439dd39d0a9494b85"
     },
     {
       "leaf": "extensions/domains/community/federation",
-      "sha256": "eb7bc8fdb134ab8bfff10c48ca71a30b8d44bf01d49560886bbce7d5bd44e295"
+      "sha256": "4d6f4ea3cffb75d670f1433b79624b9a447c64bd9c55ca22401bebbac6cea893"
     },
     {
       "leaf": "extensions/domains/community/feed",
@@ -4910,7 +5520,7 @@
     },
     {
       "leaf": "extensions/domains/community/feedgroups",
-      "sha256": "9afeca846c29b7e47bbcfa8e04234ceceab15fd9a06bbb864790c7d62a232fd3"
+      "sha256": "e0a09f1cc88811651fde3545d170db1c4f540aaedbbc7cb6932111a307137b46"
     },
     {
       "leaf": "extensions/domains/community/growth",
@@ -4918,31 +5528,31 @@
     },
     {
       "leaf": "extensions/domains/community/moderation",
-      "sha256": "c7bd90abdb0df142216b0b4ef58aceafa0e912588ccfb943779b1b74929cbc37"
+      "sha256": "a830a1149319032d11da98f59f01bcfce35b56e6513c4a28f55ba8a38c6934eb"
     },
     {
       "leaf": "extensions/domains/community/moments",
-      "sha256": "54f80b5305af83fe716f383f3313a0448311de7f5ec4f2a2dbb79d7b6a86bbb9"
+      "sha256": "0d34491a7139fc912a623da40041102272e048d614795a7aaa6a7b18f345b55a"
     },
     {
       "leaf": "extensions/domains/community/notifications",
-      "sha256": "66984a6a268cc0a6c3e82bdb25cf4e0066a9af0a9c11a00a92e2d6dbd0b61ec8"
+      "sha256": "21bdbafd7c8a4e27c4d46843d7cbdca6964ffeb99c33843b4a653273a359282e"
     },
     {
       "leaf": "extensions/domains/community/openplatform",
-      "sha256": "e6ae84a08930036191a6301ae1625e649f09b350d3461d86973285e267845b6d"
+      "sha256": "c1f7abead9f05f2cdba17f6064eb25d650be96092242227c2d4f1463c34410c1"
     },
     {
       "leaf": "extensions/domains/community/playgrounds",
-      "sha256": "232c45d4665b12de2e4381ac6c53223ab9e464775fe2c54030a274a42024cf86"
+      "sha256": "42d805a48ed2632df388e35327fd2fdbb6b037c0b8e916aa5bc21d4506182d1d"
     },
     {
       "leaf": "extensions/domains/community/qa",
-      "sha256": "3ee740b76484cd62e574065a8159c6548156b3b263cb5c5baf83cffd3bd0e90a"
+      "sha256": "0346b61337dc3b581133421a2155c34663be7ca64a3ae24b076bd2a8e2af1113"
     },
     {
       "leaf": "extensions/domains/community/reactions",
-      "sha256": "dffa899bf0a2bca69e403b892f09b0bbeceea6e109f3649714b47eba7f41c076"
+      "sha256": "459c9176a91c62bf905018c9dc068601d836b08b1b9912e324c22b8d6eadb0a7"
     },
     {
       "leaf": "extensions/domains/community/relationships",
@@ -4950,11 +5560,11 @@
     },
     {
       "leaf": "extensions/domains/community/riskcontrol",
-      "sha256": "9319d8c802e078254a8f02ffe9cceeb43f25cae3b680037aea9d199b3dc1a79f"
+      "sha256": "a4865c3f2ca0516797e6fba337c4b1ac7e0ffe3fb16b88f7d0d966df9dddd404"
     },
     {
       "leaf": "extensions/domains/community/search",
-      "sha256": "3eb7e45d0cb8628984cbb106971e3b054a650b6b3470538f0ce940926e69001b"
+      "sha256": "91193fa0626bd0eab2365285c1e6b443206da7a9020145a59d050e32e5d06cd3"
     },
     {
       "leaf": "extensions/domains/community/space",
@@ -4962,7 +5572,7 @@
     },
     {
       "leaf": "extensions/domains/community/studio",
-      "sha256": "8ad59aebb4682e9446ef9875b392842237cd0b00b460bf189874ca666523c2e0"
+      "sha256": "740ba3efc690bfef5afc03dd1bf2cbf6417ece1e0c788d54067cab63513f0d36"
     },
     {
       "leaf": "extensions/domains/community/topics",
@@ -4974,59 +5584,59 @@
     },
     {
       "leaf": "extensions/domains/community/vanity",
-      "sha256": "97afc9dc8a8f6d4f8403e12a7101098afc1b002dd76a13ab803fd22031cea5c8"
+      "sha256": "29fd069ed6166a0eb0f08a031a259de56a15db045bc5081f62c6f04e48867d69"
     },
     {
       "leaf": "extensions/domains/community/visualworks",
-      "sha256": "d9a7fb947cb6aea05c0af71a5eecf5ee57fc13ef7baffcee61f2b73f423079aa"
+      "sha256": "3a802c37fd2285d9eac71c3cdfc3d3dfd38bd854de213d9a1c5ef9965c153818"
     },
     {
       "leaf": "extensions/domains/community/wiki",
-      "sha256": "906a9448560c3e98b2392a509dcdf9464e91006feac9ae50a20e9e3bf69a30f6"
+      "sha256": "ccda5a317b9352e71df764c479f55d98c2f7deb663b048b01e05d5a1c398d4c5"
     },
     {
       "leaf": "extensions/domains/identity/accounts",
-      "sha256": "736d6c79bd8f218bc9ff91d47ac8121b74226beb60f7989f4c425cc5d5e70215"
+      "sha256": "2beb0285c81c2c460a238148b8a86cf3f346c97fd86ae1bebee9299fec72ce6b"
     },
     {
       "leaf": "extensions/domains/identity/badges",
-      "sha256": "554eaf4330aabb0575aeb44a7c513f8c293ff5e0fe1ce2888c93c2ad2fbad37e"
+      "sha256": "bed8d8731bf316826d1dc7f33bc5d434ae1b37bee49f8a239120fabc99ef9a7a"
     },
     {
       "leaf": "extensions/domains/identity/compliance",
-      "sha256": "7dcd9206d2bbdd003c57b82498ab459f0e239d0913108b29846e3a5e0ad7baa1"
+      "sha256": "91f2eb29aac025fd1843c4434deddc97437c9032f80bfe331bed443e3b9aaaca"
     },
     {
       "leaf": "extensions/domains/identity/dataexport",
-      "sha256": "e83c7607763fffddc0cbfa72832df52432dced500ec7fc6251491ba1b7d9757e"
+      "sha256": "4f5ff62bb6d99a4f3c584a75b632d63713da3ef87a6da087aa91ecfe24fee247"
     },
     {
       "leaf": "extensions/domains/identity/decorations",
-      "sha256": "f61e2792a0dbd5c169f99dafaed5414df2e05182407ed2e3b47f31d1717c592f"
+      "sha256": "3898e2b33f9ad079b0fbef935109d320afdc74b77b1f08c81f01bbe85a4380e6"
     },
     {
       "leaf": "extensions/domains/identity/invitations",
-      "sha256": "b8e0f74f770efb554818b22fca837198c2ee9607d4ef3c0e2007d5883f037450"
+      "sha256": "c66eed47226306ce20780604527cbeb19199f4d6362f6e8a504254d2bc40b2bc"
     },
     {
       "leaf": "extensions/domains/identity/passkeys",
-      "sha256": "9c5902e348c12172a7cf2ecf44e9b5463062a4f15e1129d54e968602c0f741c3"
+      "sha256": "8756269c525ee23a7439864324497681d6b11950de70c215923d04af4b8dc1bb"
     },
     {
       "leaf": "extensions/domains/identity/pats",
-      "sha256": "2c628c6fa90e37a1e9c91887d163ded8c0a4acdc7c34e12739db9947cdc24aea"
+      "sha256": "eb97f169052006f5e172bac0ee7ac7008ad70e2be01c7cd4ddb2503430f7146e"
     },
     {
       "leaf": "extensions/domains/identity/profiles",
-      "sha256": "4704cd7792518b92a6d0fcff62ffdae4276e0ee5becbdf1f0f48e587801c6eb4"
+      "sha256": "b0b0802cd5a6bc0cbafd4b7fc5061fd9820c0a05349f473705d5a2361d176d13"
     },
     {
       "leaf": "extensions/domains/identity/rbac",
-      "sha256": "fc0a39d8c656d1c6426ef8c3beec39195bf8ceaf38e81bb0b784eedb4d2708b3"
+      "sha256": "6420aa2dc864818f03c8d871f0205cf0cadc2e625941ce68b117c6139e2cf53d"
     },
     {
       "leaf": "extensions/domains/identity/verification",
-      "sha256": "67311d5dc823bf26b6221fd354c0c8d95a9e58da671668dc72a3561060df9282"
+      "sha256": "e4f949c77ead9c918f2afa570e1788e0bf136e6d9499da343d0379c81b5618cc"
     },
     {
       "leaf": "extensions/domains/library/bookmarks",
@@ -5034,7 +5644,7 @@
     },
     {
       "leaf": "extensions/domains/library/favorites",
-      "sha256": "f676f63a0fb859f3792317e9e33fe7de09ed2fe9e3bbcbf4e4babbbb948f4d2d"
+      "sha256": "8f86b24412ad733572a0d59468be7cb74ff1c2e7b7ce427226a4726aaf44ee4a"
     },
     {
       "leaf": "extensions/domains/library/history",
@@ -5042,7 +5652,7 @@
     },
     {
       "leaf": "extensions/domains/library/mediaedge",
-      "sha256": "1f7b15a4492c390d0f922f530c517a54b570912716fdc76059ed2cabb9bdfdbf"
+      "sha256": "9b2e3f35082180f8167f607c8085f65c051e0027bdbfceb16d699a99df0aafc3"
     },
     {
       "leaf": "extensions/domains/realtime/gateway",
@@ -5054,7 +5664,7 @@
     },
     {
       "leaf": "extensions/domains/site/auditquery",
-      "sha256": "215eb23cf70644efda489da026a1b2094de7b215e4f22223fcf9b7a699c85e79"
+      "sha256": "4522c28e6da2489a14d1fa4033e965e7eadfa60c1438ec166cf7405c02198cd7"
     },
     {
       "leaf": "extensions/domains/site/oembed",
@@ -5062,7 +5672,7 @@
     },
     {
       "leaf": "extensions/domains/site/operations",
-      "sha256": "45cec57ea405d3990310c973e45eb80772806f27ab13f7c37d716438e47fb28b"
+      "sha256": "a87a13438b4f8174004c7de4b3ef9615320563f75cdd54652638b13416662ae3"
     },
     {
       "leaf": "extensions/domains/site/probes",
@@ -5070,11 +5680,11 @@
     },
     {
       "leaf": "extensions/domains/site/runtimeconfig",
-      "sha256": "ea903c6bc29697f5f01b376aadb30c0ebb55c62e16451ea3e97c3eb7536a78ca"
+      "sha256": "5e50f51718921078b4c193b6bf4d2d746a650623a423dffddbbd9eed8346bfaa"
     },
     {
       "leaf": "extensions/domains/site/secrets",
-      "sha256": "f5caa66e99a251275723c5db4e64fc180a06a465a3d69515c950b3dc6261a48b"
+      "sha256": "ab6b2c5e1aad5d5d5470cd36b5aa3d93a39521ad5fd853f05f484997092b1cc4"
     },
     {
       "leaf": "extensions/domains/site/systemupdate",
@@ -5082,15 +5692,15 @@
     },
     {
       "leaf": "extensions/domains/video/collections",
-      "sha256": "8a2e2b34ea25241bb66b67402ae65888e73e49a8e90d135086122b6392199d10"
+      "sha256": "9bfcf077a710b4c1df62f027329bd3eb73a1a69ea4b60f4f190d1f6ad00e2920"
     },
     {
       "leaf": "extensions/domains/video/comments",
-      "sha256": "67af85573c3a571cffc4ecb4466190eaa8be64d846eec3ffedd099efb586f136"
+      "sha256": "2eba3e04646ea4db2e92a599e812fc8d319274efa2441a2885c54917263b0d3c"
     },
     {
       "leaf": "extensions/domains/video/danmaku",
-      "sha256": "da7db915b0e8d1a3aab159b46ccd136637ecfa70affe24952c1915336d1cd272"
+      "sha256": "4fd7c591c4797d4d3d71ca7b2d14aa902498e9d7653d219e97289f57c2019793"
     },
     {
       "leaf": "extensions/domains/video/interactive",
@@ -5098,19 +5708,19 @@
     },
     {
       "leaf": "extensions/domains/video/subtitles",
-      "sha256": "6a9ebeed211d889f94b718cb29d4da7fb6ad267580f7675d59372ddd5e9f8d3b"
+      "sha256": "e18e326c86c0784952b5bb197b9a9a3c228c8569b8936e780db189139ba0dbae"
     },
     {
       "leaf": "extensions/domains/video/tags",
-      "sha256": "36dbad60c2e7c3f1bb1b65cfcf9f13c245454758a0e7909646420ae317259a29"
+      "sha256": "13e2fb0750fc22c6e7233481be27cbb12839c09a37970288965009a7e8b92c9e"
     },
     {
       "leaf": "extensions/domains/video/transcode",
-      "sha256": "11e118275816b2ad8ea2252d80f0d13d0233ace621f99237f19223f696238512"
+      "sha256": "390e7138ee3ca4252d09c5787f8a3c92a69d0e1a2e1abdea43817991248f325e"
     },
     {
       "leaf": "extensions/domains/video/videos",
-      "sha256": "e7bfbcbd722c503b6f1b5830d8ee030c6b132bf9032f692191b8df5d83290dcc"
+      "sha256": "9db174ad4a64ae78ff5eaee020a5380d32fb97de0acf16a1a5dc3415d30b3a66"
     },
     {
       "leaf": "extensions/domains/video/votes",

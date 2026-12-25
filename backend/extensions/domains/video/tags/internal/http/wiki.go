@@ -154,6 +154,46 @@ func (h Handlers) getWiki(w http.ResponseWriter, r *http.Request, viewer *access
 	h.Responder.OK(w, r, data)
 }
 
+func (h Handlers) listWikiRevisions(w http.ResponseWriter, r *http.Request) {
+	id, ok := parsePositiveTagID(r.PathValue("tagId"))
+	if !ok {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "tags.invalid_id")
+		return
+	}
+	pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "tags.invalid_pagination", errs...)
+		return
+	}
+	canonicalID := id
+	existing, err := h.Store.GetByID(r.Context(), id, nil)
+	if errors.Is(err, api.ErrNotFound) {
+		h.writeErr(w, r, http.StatusNotFound, "tags.not_found")
+		return
+	}
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "tags.service_unavailable")
+		return
+	}
+	if existing.MergedIntoTagID > 0 {
+		if canonIDs, cErr := h.Store.CanonicalizeIDs(r.Context(), []int64{id}); cErr == nil && len(canonIDs) > 0 {
+			canonicalID = canonIDs[0]
+		}
+	}
+	revs, total, err := h.Store.ListWikiRevisions(r.Context(), canonicalID, pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "tags.service_unavailable")
+		return
+	}
+	out := make([]TagWikiRevisionDTO, 0, len(revs))
+	for _, rev := range revs {
+		out = append(out, toTagWikiRevisionDTO(rev))
+	}
+	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
+		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
+	}})
+}
+
 func (h Handlers) updateWiki(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	id, ok := parsePositiveTagID(r.PathValue("tagId"))

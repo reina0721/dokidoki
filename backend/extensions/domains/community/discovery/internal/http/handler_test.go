@@ -390,6 +390,17 @@ func (m *memStore) RemoveCatalogItem(_ context.Context, kind, targetID string) e
 	return nil
 }
 
+func (m *memStore) DeleteItem(_ context.Context, kind, targetID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := api.MakeItemKey(kind, targetID)
+	if _, ok := m.items[k]; !ok {
+		return api.ErrItemNotFound
+	}
+	delete(m.items, k)
+	return nil
+}
+
 func (m *memStore) UpsertItem(_ context.Context, item api.DiscoveryItem) (api.DiscoveryItem, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -469,6 +480,35 @@ func (m *memStore) ListCandidateItems(_ context.Context, q api.ItemQuery) ([]api
 		out = append(out, it)
 	}
 	return out, nil
+}
+
+func (m *memStore) ListAdminItems(_ context.Context, q api.AdminItemQuery) ([]api.DiscoveryItem, int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []api.DiscoveryItem
+	needle := strings.ToLower(strings.TrimSpace(q.Query))
+	for _, it := range m.items {
+		if q.Kind != "" && it.Kind != q.Kind {
+			continue
+		}
+		if q.Partition != "" && it.Partition != q.Partition && it.SubPartition != q.Partition {
+			continue
+		}
+		if q.Status != "" && q.Status != "all" && it.Status != q.Status {
+			continue
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(it.Title), needle) && !strings.Contains(strings.ToLower(it.TargetID), needle) {
+			continue
+		}
+		out = append(out, it)
+	}
+	total := int64(len(out))
+	start := (q.Page - 1) * q.PageSize
+	if start > len(out) {
+		start = len(out)
+	}
+	end := min(start+q.PageSize, len(out))
+	return out[start:end], total, nil
 }
 
 func (m *memStore) RecordSignal(_ context.Context, inter api.Interaction) error {

@@ -20,7 +20,10 @@
 | `DELETE /api/v1/admin/vanity/vault/{entryId}` | `RequirePermission` + `admin.vanity.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 从金库移除尚未被认领的靓号记录并刷新跳号快照 |
 | `GET /api/v1/admin/vanity/skip-rules` | `RequirePermission` + `admin.vanity.manage` | 只读 | 查询已配置的 `uid` 或 `video_id` 分配器跳号规则列表 |
 | `PUT /api/v1/admin/vanity/skip-rules` | `RequirePermission` + `admin.vanity.manage`（Cookie 写校验 `Origin`） | 幂等全量替换 · 写审计 | 替换指定号码域的跳号规则集，立即编译并原子热切换内存 `NextEligible` 快照 |
+| `GET /api/v1/admin/vanity/vouchers` | `RequirePermission` + `admin.vanity.manage` | 只读 | 分页查询全量已签发靓号兑换券台账（支持状态与券码/备注筛选） |
 | `POST /api/v1/admin/vanity/vouchers` | `RequirePermission` + `admin.vanity.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 签发绑定特定号码或限定稀有度档位的定向/公开靓号兑换券 |
+| `POST /api/v1/admin/vanity/vouchers/{code}/revoke` | `RequirePermission` + `admin.vanity.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 吊销尚未核销的靓号兑换券（支持券码或券 ID） |
+| `DELETE /api/v1/admin/vanity/handles/{handle}` | `RequirePermission` + `admin.vanity.manage`（Cookie 写校验 `Origin`） | 非幂等 · 写审计 | 强制释放侵权或违规占用的个人 `@handle` 并立即失效 L1 短链缓存 |
 
 ## 能力详解与调用示例
 
