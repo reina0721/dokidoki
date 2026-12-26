@@ -56,6 +56,7 @@ export interface DesignSystemLinkRenderProps {
   readonly 'data-dkf-ripple-tone'?: string
   readonly 'data-dkf-ripple-centered'?: string
   readonly 'data-dkf-ripple-layer'?: string
+  readonly 'data-dkf-ripple-passthrough'?: 'true'
   readonly 'data-interactive'?: string
   readonly 'data-checked'?: string
   readonly 'data-duplicate'?: string

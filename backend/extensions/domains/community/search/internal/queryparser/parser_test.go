@@ -37,11 +37,15 @@ func TestParseDirectJumpNumericAndDK1ShortCode(t *testing.T) {
 		wantKind string
 		wantRef  string
 		wantNum  int64
+		wantKw   string
 	}{
-		{"10086", queryparser.DirectJumpVideoID, "10086", 10086},
-		{"  42  ", queryparser.DirectJumpVideoID, "42", 42},
-		{"DK1AbCdEf123", queryparser.DirectJumpShortCode, "DK1AbCdEf123", 0},
-		{"  DK19zXy78WqA  ", queryparser.DirectJumpShortCode, "DK19zXy78WqA", 0},
+		{"10086", queryparser.DirectJumpVideoID, "10086", 10086, "10086"},
+		{"  42  ", queryparser.DirectJumpVideoID, "42", 42, "42"},
+		{"DK1AbCdEf123", queryparser.DirectJumpShortCode, "DK1AbCdEf123", 0, "DK1AbCdEf123"},
+		{"  DK19zXy78WqA  ", queryparser.DirectJumpShortCode, "DK19zXy78WqA", 0, "DK19zXy78WqA"},
+		{"cv10042", queryparser.DirectJumpArticleNo, "cv10042", 10042, "cv10042"},
+		{"  CV88  ", queryparser.DirectJumpArticleNo, "cv88", 88, "CV88"},
+		{"DA1AbCdEf123", queryparser.DirectJumpArticleShortCode, "DA1AbCdEf123", 0, "DA1AbCdEf123"},
 	}
 	for _, tc := range cases {
 		parsed := queryparser.Parse(tc.raw)
@@ -51,12 +55,12 @@ func TestParseDirectJumpNumericAndDK1ShortCode(t *testing.T) {
 		if parsed.DirectJump.Kind != tc.wantKind || parsed.DirectJump.Ref != tc.wantRef || parsed.DirectJump.NumericID != tc.wantNum {
 			t.Fatalf("%q: got %+v, want kind=%s ref=%s num=%d", tc.raw, parsed.DirectJump, tc.wantKind, tc.wantRef, tc.wantNum)
 		}
-		if parsed.Keyword != tc.wantRef {
-			t.Fatalf("%q: Keyword = %q, want %q so normal hits still execute", tc.raw, parsed.Keyword, tc.wantRef)
+		if parsed.Keyword != tc.wantKw {
+			t.Fatalf("%q: Keyword = %q, want %q so normal hits still execute", tc.raw, parsed.Keyword, tc.wantKw)
 		}
 	}
 
-	for _, nonJump := range []string{"", "0", "-10086", "DK1short", "DK2AbCdEf123", "DK1AbCdEf1234", "10086 live"} {
+	for _, nonJump := range []string{"", "0", "-10086", "cv0", "DK1short", "DA1short", "DK2AbCdEf123", "DA2AbCdEf123", "DK1AbCdEf1234", "10086 live"} {
 		if parsed := queryparser.Parse(nonJump); parsed.DirectJump != nil {
 			t.Fatalf("%q: unexpected DirectJump %+v", nonJump, parsed.DirectJump)
 		}

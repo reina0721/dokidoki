@@ -8,7 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/search` | `Optional` | 只读 · `Cache-Control: no-store`（首屏非空查询附带热搜计数与历史同步旁路） | 跨 18 种内容体裁联邦检索，解析结构化搜索算子、视频号/`DK1` 直跳与多维过滤，外部引擎故障时按配置自动降级本地回退 |
+| `GET /api/v1/search` | `Optional` | 只读 · `Cache-Control: no-store`（首屏非空查询附带热搜计数与历史同步旁路） | 跨 18 种内容体裁联邦检索，解析结构化搜索算子、视频号/`cv`专栏号/`DK1`/`DA1` 直跳与多维过滤，外部引擎故障时按配置自动降级本地回退 |
 | `GET /api/v1/search/suggest` | `Optional` | 只读 · `public, max-age=15` · L1 缓存 30 秒 | 中日韩繁简归一、拼音前缀联想补全及基于 Levenshtein 编辑距离的拼写纠错（`didYouMean`） |
 | `GET /api/v1/search/hot` | `Optional` | 只读 · `public, max-age=<ttl>` · L1 热缓存 | 读取按小时桶独立访客去重并指数衰减的实时热搜榜（含运营置顶、加权与黑名单剔除） |
 | `POST /api/v1/search/semantic` | `Optional` | 只读 · `Cache-Control: no-store` | 执行关键词词法检索与稠密嵌入向量的混合语义检索，通过 RRF 融合排序 |
@@ -38,7 +38,7 @@
   - `"精确短语"`：双引号包裹的词组必须连续完整命中；
   - `-排除词` 或 `-"排除短语"`：剔除标题/正文/标签中包含指定词项的文档；
   - `#话题` 或 `#话题#`：按话题标签过滤。
-- **视频号与 `DK1` 短码直跳（`directMatch`）**：当整段 `q` 恰好为正整数视频号（`^[1-9][0-9]{0,17}$`）或 12 位公开短码（`^DK1[A-Za-z0-9]{9}$`）时，服务端通过 `videos.resolver@1` 校验已发布视频并在响应顶层填充 `directMatch`（含 `videoId`、`shortCode`、`id` 与 `matchType: "video_id" | "short_code"`），前端可直接渲染顶部一键直达卡片。
+- **视频号、文章号与 `DK1`/`DA1` 短码直跳（`directMatch`）**：当整段 `q` 恰好为正整数编号（`^[1-9][0-9]{0,17}$`）、`cv<articleNo>` 文章号（`(?i)^cv[1-9][0-9]{0,17}$`）或 12 位公开短码（`^DK1[A-Za-z0-9]{9}$` / `^DA1[A-Za-z0-9]{9}$`）时，服务端通过 `videos.resolver@1` 与 `articles.resolver@1` 校验已发布作品并在响应顶层填充 `directMatch`（含 `kind`、`id`、`videoId`/`articleNo`、`shortCode`、`title` 与 `matchType: "video_id" | "article_no" | "short_code"`），前端可直接渲染顶部一键直达卡片。
 - **多维过滤与无感本地降级**：
   - 时间与时长：`publishedFrom` / `publishedTo` 同时接受毫秒时间戳或 `RFC3339` 字符串；`durationBucket` 提供四档预设（`under_10m` `<600s`、`10m_30m` `600..1800s`、`30m_60m` `1800..3600s`、`over_60m` `>3600s`），也可通过 `minDuration` / `maxDuration`（秒）精确覆盖；
   - 排序枚举：`relevance`（默认）、`views`、`latest`、`danmaku`、`favorites`；

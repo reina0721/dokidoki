@@ -31,6 +31,7 @@ import (
 
 type Guard = httpapi.Guard
 type VideoResolver = httpapi.VideoResolver
+type ArticleResolver = httpapi.ArticleResolver
 type PreferencesReader = httpapi.PreferencesReader
 type Sources = registry.Sources
 
@@ -100,6 +101,7 @@ type RouteInputs struct {
 	IndexClient searchcontract.IndexClient
 	Embedder    searchcontract.Embedder
 	Videos      VideoResolver
+	Articles    ArticleResolver
 	RuntimeCfg  runtimecfg.Reader
 	HotCache    hotcache.Factory
 	Preferences PreferencesReader
@@ -121,6 +123,7 @@ func RegisterHTTP(in RouteInputs) error {
 		IndexClient: in.IndexClient,
 		Embedder:    in.Embedder,
 		Videos:      in.Videos,
+		Articles:    in.Articles,
 		RuntimeCfg:  in.RuntimeCfg,
 		HotCache:    in.HotCache,
 		Preferences: in.Preferences,

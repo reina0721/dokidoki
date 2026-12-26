@@ -104,20 +104,23 @@ export function PillSwitcher<T extends string = string>({
   }, [measure, size, tone, wrap])
 
   useEffect(() => {
-    if (!railRef.current) return
+    if (!railRef.current || typeof window === 'undefined') return
     let active = true
-    const ro =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null
-    ro?.observe(railRef.current)
-    for (const el of Object.values(itemRefs.current)) {
-      if (el) ro?.observe(el)
+    let rafId = 0
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        if (active) measure()
+      })
     }
+    window.addEventListener('resize', scheduleMeasure, { passive: true })
     void document.fonts?.ready?.then(() => {
-      if (active) measure()
+      if (active) scheduleMeasure()
     })
     return () => {
       active = false
-      ro?.disconnect()
+      cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', scheduleMeasure)
     }
   }, [measure, options])
 

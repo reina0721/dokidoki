@@ -120,7 +120,10 @@ type Comment struct {
 	MentionAccountIDs    []string
 	MentionUIDs          []int64
 	ModerationStatus     string
+	BlockID              string
 	ParagraphHash        string
+	QuoteExcerpt         string
+	Sage                 bool
 	IPRegion             *IPRegion
 	Upvotes              int64
 	Downvotes            int64
@@ -142,24 +145,29 @@ type CreateInput struct {
 	Images          []string
 	StickerID       string
 	MentionUIDs     []int64
+	BlockID         string
 	ParagraphHash   string
+	QuoteExcerpt    string
+	Sage            bool
 	IPRegion        *IPRegion
 	Now             int64
 }
 
 type ListQuery struct {
-	TargetType      string
-	TargetRef       string
-	VideoRef        string
-	UnlockToken     string
-	ViewerAccountID string
-	Page            int
-	PageSize        int
-	SortBy          string
-	SortOrder       string
-	AuthorOnly      bool
-	ParagraphHash   string
-	PreviewReplies  int
+	TargetType         string
+	TargetRef          string
+	VideoRef           string
+	UnlockToken        string
+	ViewerAccountID    string
+	Page               int
+	PageSize           int
+	SortBy             string
+	SortOrder          string
+	AuthorOnly         bool
+	BlockID            string
+	ParagraphHash      string
+	ExcludeAnnotations bool
+	PreviewReplies     int
 }
 
 type ReplyCursor struct {
@@ -246,4 +254,5 @@ type Store interface {
 	Approve(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) (Comment, error)
 	Reject(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) error
 	ParagraphCounts(ctx context.Context, targetType, targetRef, viewerAccountID, unlockToken string) (ParagraphCountsResult, error)
+	BlockCounts(ctx context.Context, targetType, targetRef, viewerAccountID, unlockToken string) (ParagraphCountsResult, error)
 }

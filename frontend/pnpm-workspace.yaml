@@ -1,5 +1,6 @@
 packages:
   - 'packages/*'
+  - 'packages/domains/*'
   - 'apps/*'
 minimumReleaseAgeExclude:
   - '@oxlint/binding-android-arm-eabi@1.99.0'

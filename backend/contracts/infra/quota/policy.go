@@ -76,9 +76,10 @@ func DefaultCachePolicy() CachePolicy {
 			"rbac-permissions":  {MaxEntries: 8192, DefaultTTLSeconds: 60},
 			"profiles-card":     {MaxEntries: 16384, DefaultTTLSeconds: 60},
 			"blocking-policy":   {MaxEntries: 8192, DefaultTTLSeconds: 60},
-			"videos-detail":     {MaxEntries: 8192, DefaultTTLSeconds: 30},
-			"votes-summary":     {MaxEntries: 16384, DefaultTTLSeconds: 5},
-			"videos-view-dedup": {MaxEntries: 65536, DefaultTTLSeconds: 21600},
+			"videos-detail":       {MaxEntries: 8192, DefaultTTLSeconds: 30},
+			"votes-summary":       {MaxEntries: 16384, DefaultTTLSeconds: 5},
+			"videos-view-dedup":   {MaxEntries: 65536, DefaultTTLSeconds: 21600},
+			"articles-view-dedup": {MaxEntries: 65536, DefaultTTLSeconds: 21600},
 		},
 	}
 }
@@ -167,8 +168,22 @@ var (
 	stdImages  = []string{"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"}
 	richImages = []string{"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/tiff"}
 	stdVideos  = []string{"video/mp4", "video/webm", "video/quicktime", "video/x-matroska"}
-	subMIMEs   = []string{"text/vtt", "application/x-subrip", "text/plain", "application/json"}
-	docMIMEs   = []string{"application/pdf", "application/zip", "image/jpeg", "image/png", "image/webp", "video/mp4"}
+	subMIMEs               = []string{"text/vtt", "application/x-subrip", "text/plain", "application/json"}
+	docMIMEs               = []string{"application/pdf", "application/zip", "image/jpeg", "image/png", "image/webp", "video/mp4"}
+	articleAttachmentMIMEs = []string{
+		"application/pdf",
+		"application/zip",
+		"application/x-zip-compressed",
+		"application/x-7z-compressed",
+		"application/gzip",
+		"application/x-gzip",
+		"application/x-tar",
+		"application/epub+zip",
+		"application/json",
+		"text/csv",
+		"text/plain",
+		"text/markdown",
+	}
 )
 
 // DefaultUploadPolicy returns the canonical upload quota matrix covering all 36 asset purposes across tiers.
@@ -199,6 +214,7 @@ func DefaultUploadPolicy() UploadPolicy {
 		"moment-image":       imgRule(20, 40, 50, 100),
 		"article-cover":      imgRule(15, 30, 40, 80),
 		"article-image":      imgRule(20, 40, 50, 100),
+		"article-attachment": {MaxFileBytes: 25 * MiB, CreatorMaxFileBytes: 100 * MiB, VIPMaxFileBytes: 150 * MiB, AdminMaxFileBytes: 250 * MiB, AllowedMIMEs: slices.Clone(articleAttachmentMIMEs), PartSizeBytes: 8 * MiB, DailyQuotaBytes: 5 * GiB},
 		"comment-image":      imgRule(15, 25, 30, 60),
 		"collection-cover":   imgRule(15, 25, 30, 60),
 		"qa-image":           imgRule(20, 35, 50, 100),

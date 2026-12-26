@@ -85,6 +85,153 @@ type ResolvedVideo = struct {
 	Published       bool
 }
 
+// ResolvedArticle carries resolved public/internal article identity metadata (articles.resolver@1).
+type ResolvedArticle = struct {
+	ArticleID       string
+	ArticleNo       int64
+	ShortCode       string
+	Title           string
+	CoverURL        string
+	AuthorAccountID string
+	AuthorUID       int64
+	CircleID        string
+	Published       bool
+}
+
+// CircleTemplateIssue carries one structured Flair template validation failure (circles.venue@1).
+type CircleTemplateIssue = struct {
+	Field string
+	Code  string
+}
+
+// CircleVenueAccess summarizes circle state, viewer membership, and flair validation result (circles.venue@1).
+type CircleVenueAccess = struct {
+	Found          bool
+	CircleID       string
+	Slug           string
+	Name           string
+	Icon           string
+	JoinMode       string
+	Status         string
+	OwnerAccountID string
+	IsMember       bool
+	MemberRole     string
+	IsBanned       bool
+	IsMuted        bool
+	FlairID        string
+	FlairExists    bool
+	FlairName      string
+	FlairColor     string
+	TemplateValid  bool
+	TemplateIssues []CircleTemplateIssue
+	ValidatedProps map[string]string
+}
+
+// CircleModAuditRecord records an autonomous circle moderation action from articles onto circle-mod-logs (circles.venue@1).
+type CircleModAuditRecord = struct {
+	CircleID       string
+	ActorAccountID string
+	ActorUID       int64
+	Action         string
+	TargetType     string
+	TargetID       string
+	TargetUID      int64
+	Reason         string
+	Detail         string
+	Now            int64
+}
+
+// CircleBoardPost projects a unified circle-mounted article into the legacy circle-posts wire contract (articles.circle-board@1).
+type CircleBoardPost = struct {
+	PostID          string
+	ArticleNo       int64
+	ShortCode       string
+	CircleID        string
+	FlairID         string
+	CircleOnly      bool
+	AuthorAccountID string
+	AuthorUID       int64
+	Title           string
+	Body            string
+	TemplateValues  map[string]string
+	MediaKeys       []string
+	TagIDs          []int64
+	Status          string
+	Pinned          bool
+	Essence         bool
+	EssenceCategory string
+	Locked          bool
+	Flagged         bool
+	ReplyCount      int64
+	LikeCount       int64
+	ViewCount       int64
+	HotScore        float64
+	IPCountryCode   string
+	IPRegionName    string
+	LastRepliedAt   int64
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
+// CircleBoardCreateInput creates a circle-mounted post in domains.articles (articles.circle-board@1).
+type CircleBoardCreateInput = struct {
+	CircleID        string
+	PrivateCircle   bool
+	FlairID         string
+	CircleOnly      bool
+	AuthorAccountID string
+	AuthorUID       int64
+	Title           string
+	Body            string
+	TemplateValues  map[string]string
+	MediaKeys       []string
+	TagIDs          []int64
+	Status          string
+	Flagged         bool
+	HotScore        float64
+	IPCountryCode   string
+	IPRegionName    string
+	Now             int64
+}
+
+// CircleBoardUpdateInput updates a circle-mounted post in domains.articles (articles.circle-board@1).
+type CircleBoardUpdateInput = struct {
+	PostID            string
+	ActorAccountID    string
+	FlairID           *string
+	Title             *string
+	Body              *string
+	TemplateValues    map[string]string
+	TemplateValuesSet bool
+	MediaKeys         []string
+	MediaKeysSet      bool
+	TagIDs            []int64
+	TagIDsSet         bool
+	Flagged           *bool
+	Now               int64
+}
+
+// CircleBoardListQuery queries circle-mounted posts in domains.articles (articles.circle-board@1).
+type CircleBoardListQuery = struct {
+	CircleID        string
+	FlairID         string
+	EssenceOnly     bool
+	EssenceCategory string
+	Query           string
+	ExcludedAuthors []string
+	ExcludedTagIDs  []int64
+	Sort            string
+	Page            int
+	PageSize        int
+}
+
+// CircleBoardEssenceResult returns curated circle essence articles and distinct essence categories (articles.circle-board@1).
+type CircleBoardEssenceResult = struct {
+	Posts      []CircleBoardPost
+	Total      int64
+	Categories []string
+}
+
 // VideoCard carries compact video card display metadata (videos.cards@1).
 type VideoCard = struct {
 	VideoUUID       string

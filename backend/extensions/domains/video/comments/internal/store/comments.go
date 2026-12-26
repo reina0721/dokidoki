@@ -178,7 +178,10 @@ type commentDoc struct {
 	MentionAccountIDs    []string       `store:"mentionAccountIds,omitempty"`
 	MentionUIDs          []int64        `store:"mentionUids,omitempty"`
 	ModerationStatus     string         `store:"moderationStatus,omitempty"`
+	BlockID              string         `store:"blockId,omitempty"`
 	ParagraphHash        string         `store:"paragraphHash,omitempty"`
+	QuoteExcerpt         string         `store:"quoteExcerpt,omitempty"`
+	Sage                 bool           `store:"sage,omitempty"`
 	IPRegion             *ipRegionDoc   `store:"ipRegion,omitempty"`
 	Upvotes              int64          `store:"upvotes"`
 	Downvotes            int64          `store:"downvotes"`
@@ -255,7 +258,10 @@ func toAPIComment(d commentDoc) api.Comment {
 		MentionAccountIDs:    d.MentionAccountIDs,
 		MentionUIDs:          d.MentionUIDs,
 		ModerationStatus:     effectiveModerationStatus(d.ModerationStatus),
+		BlockID:              d.BlockID,
 		ParagraphHash:        d.ParagraphHash,
+		QuoteExcerpt:         d.QuoteExcerpt,
+		Sage:                 d.Sage,
 		IPRegion:             ipReg,
 		Upvotes:              d.Upvotes,
 		Downvotes:            d.Downvotes,
@@ -593,11 +599,16 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 		}
 	}
 
-	// Paragraph anchor validation (#51).
+	// Block / Paragraph anchor validation (#51).
+	blockID := strings.TrimSpace(in.BlockID)
+	if blockID != "" && target.BlockExists != nil && !target.BlockExists(blockID) {
+		return api.Comment{}, api.ErrInvalidParagraphAnchor
+	}
 	paragraphHash := strings.TrimSpace(in.ParagraphHash)
 	if paragraphHash != "" && target.ParagraphExists != nil && !target.ParagraphExists(paragraphHash) {
 		return api.Comment{}, api.ErrInvalidParagraphAnchor
 	}
+	quoteExcerpt := strings.TrimSpace(in.QuoteExcerpt)
 
 	st, err := s.requireStore()
 	if err != nil {
@@ -649,6 +660,13 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 		parentCommentID = parent.CommentID
 		replyToAccountID = parent.AuthorAccountID
 		replyToUID = parent.AuthorUID
+		if parent.BlockID != "" {
+			if blockID == "" {
+				blockID = parent.BlockID
+			} else if blockID != parent.BlockID {
+				return api.Comment{}, api.ErrInvalidParagraphAnchor
+			}
+		}
 		if parent.ParagraphHash != "" {
 			if paragraphHash == "" {
 				paragraphHash = parent.ParagraphHash
@@ -740,7 +758,10 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 		MentionAccountIDs:    mentionAccounts,
 		MentionUIDs:          mentionUIDs,
 		ModerationStatus:     moderationStatus,
+		BlockID:              blockID,
 		ParagraphHash:        paragraphHash,
+		QuoteExcerpt:         quoteExcerpt,
+		Sage:                 in.Sage,
 		IPRegion:             ipRegDoc,
 		CreatedAt:            in.Now,
 		UpdatedAt:            in.Now,
@@ -776,6 +797,20 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 	}
 	if err != nil {
 		return api.Comment{}, err
+	}
+
+	if moderationStatus == api.ModerationApproved && target.OnCommentCommitted != nil {
+		target.OnCommentCommitted(st.DetachTx(ctx), content.CommentCommitEvent{
+			CommentID:     saved.CommentID,
+			TargetType:    target.TargetType,
+			TargetID:      target.TargetID,
+			RootCommentID: saved.RootCommentID,
+			BlockID:       saved.BlockID,
+			ParagraphHash: saved.ParagraphHash,
+			Sage:          saved.Sage,
+			Delta:         1,
+			CommittedAt:   in.Now,
+		})
 	}
 
 	out := []api.Comment{toAPIComment(saved)}
@@ -880,8 +915,17 @@ func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment
 			clauses = append(clauses, datastore.Eq("isTargetAuthor", true))
 		}
 	}
+	if bid := strings.TrimSpace(q.BlockID); bid != "" {
+		clauses = append(clauses, datastore.Eq("blockId", bid))
+	}
 	if ph := strings.TrimSpace(q.ParagraphHash); ph != "" {
 		clauses = append(clauses, datastore.Eq("paragraphHash", ph))
+	}
+	if q.ExcludeAnnotations {
+		clauses = append(clauses,
+			datastore.Or(datastore.Exists("blockId", false), datastore.InAny("blockId", "", nil)),
+			datastore.Or(datastore.Exists("paragraphHash", false), datastore.InAny("paragraphHash", "", nil)),
+		)
 	}
 	blockedAuthors, textMatch := s.viewerBlockingRules(ctx, q.ViewerAccountID)
 	if len(blockedAuthors) > 0 {
@@ -1243,7 +1287,8 @@ func (s *CommentStore) Delete(ctx context.Context, commentID, actorAccountID str
 		}
 	}
 
-	return s.withTx(ctx, func(tx context.Context) error {
+	var deletedApproved *commentDoc
+	err = s.withTx(ctx, func(tx context.Context) error {
 		var latest commentDoc
 		if err := col.FindOne(tx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &latest); err != nil {
 			if errors.Is(err, datastore.ErrNotFound) {
@@ -1253,6 +1298,10 @@ func (s *CommentStore) Delete(ctx context.Context, commentID, actorAccountID str
 		}
 		if latest.Tombstoned {
 			return api.ErrNotFound
+		}
+		if effectiveModerationStatus(latest.ModerationStatus) == api.ModerationApproved {
+			cp := latest
+			deletedApproved = &cp
 		}
 		snapshot := latest
 		snapshot.UpdatedAt = now
@@ -1346,6 +1395,38 @@ func (s *CommentStore) Delete(ctx context.Context, commentID, actorAccountID str
 			return uErr
 		}
 		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if deletedApproved != nil {
+		s.notifyTargetCommitted(st.DetachTx(ctx), *deletedApproved, -1, now)
+	}
+	return nil
+}
+
+func (s *CommentStore) notifyTargetCommitted(ctx context.Context, doc commentDoc, delta, committedAt int64) {
+	if s.Targets == nil {
+		return
+	}
+	tt, tid := effectiveTarget(doc)
+	if tid == "" || !s.Targets.Has(tt) {
+		return
+	}
+	resolved, found, err := s.Targets.Resolve(ctx, tt, tid, doc.TargetOwnerAccountID, "")
+	if err != nil || !found || resolved.OnCommentCommitted == nil {
+		return
+	}
+	resolved.OnCommentCommitted(ctx, content.CommentCommitEvent{
+		CommentID:     doc.CommentID,
+		TargetType:    tt,
+		TargetID:      resolved.TargetID,
+		RootCommentID: doc.RootCommentID,
+		BlockID:       doc.BlockID,
+		ParagraphHash: doc.ParagraphHash,
+		Sage:          doc.Sage,
+		Delta:         delta,
+		CommittedAt:   committedAt,
 	})
 }
 

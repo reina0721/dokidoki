@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { DokiDokiClient, RequestOptions } from '~/sdk'
+import { parseEntityQuickJump, type DokiDokiClient, type RequestOptions } from '~/sdk'
 import { describe, expect, it } from 'vitest'
 import {
   COMMUNITY_ADMIN_ENDPOINTS,
@@ -173,7 +173,7 @@ describe('@dokidoki/domain-community manifest, routes & contributions', () => {
     }
   })
 
-  it('resolves circle EntityRef to /community/structure?tab=circles&circleId=... and rejects invalid refs', () => {
+  it('resolves circle and article EntityRefs and parses cv/DA1 quick-jump tokens', () => {
     const circleRoute = manifest.entityRoutes?.find(r => r.kind === 'circle')
     expect(circleRoute).toBeDefined()
     expect(circleRoute!.resolve({ kind: 'circle', circleId: 'circle-abc-1' }))
@@ -183,6 +183,23 @@ describe('@dokidoki/domain-community manifest, routes & contributions', () => {
     expect(circleRoute!.resolve({ kind: 'circle', circleId: '' })).toBeNull()
     expect(circleRoute!.resolve({ kind: 'circle', circleId: '   ' })).toBeNull()
     expect(circleRoute!.resolve({ kind: 'account', uid: 1001 })).toBeNull()
+
+    const articleRoute = manifest.entityRoutes?.find(r => r.kind === 'article')
+    expect(articleRoute).toBeDefined()
+    expect(articleRoute!.resolve({ kind: 'article', articleRef: 'cv10042' }))
+      .toBe('/community/content?tab=articles&articleId=cv10042')
+    expect(articleRoute!.resolve({ kind: 'article', articleRef: 'DA1abcdefghj' }))
+      .toBe('/community/content?tab=articles&articleId=DA1abcdefghj')
+    expect(articleRoute!.resolve({ kind: 'article', articleRef: '  cv88  ' }))
+      .toBe('/community/content?tab=articles&articleId=cv88')
+    expect(articleRoute!.resolve({ kind: 'article', articleRef: '   ' })).toBeNull()
+    expect(articleRoute!.resolve({ kind: 'account', uid: 1001 })).toBeNull()
+
+    expect(parseEntityQuickJump('cv10042')).toEqual({ kind: 'article', articleRef: 'cv10042' })
+    expect(parseEntityQuickJump('CV88')).toEqual({ kind: 'article', articleRef: 'cv88' })
+    expect(parseEntityQuickJump('cv0')).toBeNull()
+    expect(parseEntityQuickJump('DA1abcdefghj')).toEqual({ kind: 'article', articleRef: 'DA1abcdefghj' })
+    expect(parseEntityQuickJump('DA10OIlshort')).toBeNull()
   })
 })
 
@@ -458,5 +475,55 @@ describe('@dokidoki/domain-community 119-route admin API coverage', () => {
     expect(msToLocalDateTimeInput(sampleMs)).toBe('2026-04-15T09:30')
     expect(localDateTimeInputToMs('')).toBeUndefined()
     expect(msToLocalDateTimeInput(undefined)).toBe('')
+  })
+
+  it('supports venue/risk filters, article revision diffs, and circle autonomous mod-log queries', async () => {
+    const { client, calls } = createMockClient()
+    const api = createCommunityApi(client)
+
+    await api.listAdminArticles({
+      status: 'published',
+      venue: 'circle',
+      circleId: 'circle-1',
+      flagged: true,
+      hasAttachments: true,
+      tag: 'latex',
+      q: 'cv10042',
+      page: 1,
+      pageSize: 20,
+    })
+    await api.listArticleRevisions('article-1', { page: 1, pageSize: 10 })
+    await api.diffArticleRevisions('article-1', 1, 2)
+    await api.listCircleModLogs('circle-1', { page: 1, pageSize: 10 })
+
+    expect(calls[0]).toMatchObject({
+      kind: 'requestList',
+      method: 'GET',
+      path: '/api/v1/admin/articles',
+      query: {
+        status: 'published',
+        venue: 'circle',
+        circleId: 'circle-1',
+        flagged: 'true',
+        hasAttachments: 'true',
+        tag: 'latex',
+        q: 'cv10042',
+      },
+    })
+    expect(calls[1]).toMatchObject({
+      kind: 'requestList',
+      method: 'GET',
+      path: '/api/v1/articles/article-1/revisions',
+    })
+    expect(calls[2]).toMatchObject({
+      kind: 'requestData',
+      method: 'GET',
+      path: '/api/v1/articles/article-1/revisions/1/diff/2',
+    })
+    expect(calls[3]).toMatchObject({
+      kind: 'requestList',
+      method: 'GET',
+      path: '/api/v1/circles/circle-1/mod-logs',
+    })
   })
 })

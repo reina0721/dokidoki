@@ -19,6 +19,11 @@ type BlockingRelations interface {
 	BlockRelations(context.Context, string, string, int64) (bool, bool, bool, error)
 }
 
+// UnifiedCommentTargetResolver optionally resolves unified circle-mounted articles on comments.targets@1.
+type UnifiedCommentTargetResolver interface {
+	ResolveCommentTarget(ctx context.Context, postRef, viewerAccountID, unlockToken string) (content.ResolvedTarget, bool, error)
+}
+
 func firstMedia(keys []string) string {
 	for _, k := range keys {
 		if k != "" {
@@ -238,13 +243,22 @@ func NewPostEmbedResolver(st api.Store) content.EmbedResolver {
 }
 
 // NewCommentTargetResolver builds the comments.targets@1 resolver for TargetType "circle_post".
-// It enforces post lock status, private circle membership, circle-local bans/mutes, and user blocks.
-func NewCommentTargetResolver(st api.Store, blocking BlockingRelations, clk clock.Source) content.TargetResolver {
+// It delegates unified circle-mounted articles to ArticleBoard first, falling back to legacy circle-posts.
+func NewCommentTargetResolver(st api.Store, board UnifiedCommentTargetResolver, blocking BlockingRelations, clk clock.Source) content.TargetResolver {
 	return content.TargetResolver{
 		TargetType: "circle_post",
-		Resolve: func(ctx context.Context, ref, viewerAccountID, _ string) (content.ResolvedTarget, bool, error) {
+		Resolve: func(ctx context.Context, ref, viewerAccountID, unlockToken string) (content.ResolvedTarget, bool, error) {
 			postID := strings.TrimSpace(ref)
 			if postID == "" {
+				return content.ResolvedTarget{}, false, nil
+			}
+			if board != nil {
+				resolved, found, err := board.ResolveCommentTarget(ctx, postID, viewerAccountID, unlockToken)
+				if err != nil || found {
+					return resolved, found, err
+				}
+			}
+			if st == nil {
 				return content.ResolvedTarget{}, false, nil
 			}
 			post, err := st.GetPost(ctx, postID)
@@ -477,6 +491,44 @@ func NewTagContentSource(st api.Store) content.TagContentSource {
 				return 0, nil
 			}
 			return st.CountPostsByTagIDs(ctx, tagIDs)
+		},
+	}
+}
+
+// NewSearchSource builds the search.sources@1 fallback contributor for legacy circle-posts (Kind "post").
+func NewSearchSource(st api.Store) content.SearchSource {
+	return content.SearchSource{
+		Kind: "post",
+		SearchLocal: func(ctx context.Context, q content.SearchFallbackQuery) ([]content.SearchItem, error) {
+			if st == nil {
+				return []content.SearchItem{}, nil
+			}
+			return st.SearchLocalPosts(ctx, q)
+		},
+	}
+}
+
+// NewModerationTarget builds the moderation.targets@1 contributor for legacy circle-posts (TargetType "circle_post").
+func NewModerationTarget(st api.Store) content.ModerationTarget {
+	return content.ModerationTarget{
+		TargetType: "circle_post",
+		Snapshot: func(ctx context.Context, targetID string) (content.ModerationSnapshot, bool, error) {
+			if st == nil {
+				return content.ModerationSnapshot{}, false, nil
+			}
+			return st.ModerationSnapshot(ctx, targetID)
+		},
+		Remove: func(ctx context.Context, targetID, moderatorID, reason string) error {
+			if st == nil {
+				return api.ErrPostNotFound
+			}
+			return st.ModerationRemove(ctx, targetID, moderatorID, reason)
+		},
+		Restore: func(ctx context.Context, targetID, moderatorID, reason string) error {
+			if st == nil {
+				return api.ErrPostNotFound
+			}
+			return st.ModerationRestore(ctx, targetID, moderatorID, reason)
 		},
 	}
 }

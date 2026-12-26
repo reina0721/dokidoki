@@ -11,9 +11,15 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as Char91_webChar93HealthzRouteImport } from './routes/[_web].healthz'
+import { Route as AnthologiesAnthologyIdRouteImport } from './routes/anthologies.$anthologyId'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as ArticlesArticleRefRouteImport } from './routes/articles.$articleRef'
+import { Route as CirclesIndexRouteImport } from './routes/circles.index'
+import { Route as CirclesCircleRefRouteImport } from './routes/circles.$circleRef'
 import { Route as DevIndexRouteImport } from './routes/dev.index'
 import { Route as DevComponentsRouteImport } from './routes/dev.components'
+import { Route as StudioArticlesIndexRouteImport } from './routes/studio.articles.index'
+import { Route as StudioArticlesArticleIdRouteImport } from './routes/studio.articles.$articleId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -25,9 +31,29 @@ const Char91_webChar93HealthzRoute = Char91_webChar93HealthzRouteImport.update({
   path: '/_web/healthz',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AnthologiesAnthologyIdRoute = AnthologiesAnthologyIdRouteImport.update({
+  id: '/anthologies/$anthologyId',
+  path: '/anthologies/$anthologyId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArticlesArticleRefRoute = ArticlesArticleRefRouteImport.update({
+  id: '/articles/$articleRef',
+  path: '/articles/$articleRef',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CirclesIndexRoute = CirclesIndexRouteImport.update({
+  id: '/circles/',
+  path: '/circles/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CirclesCircleRefRoute = CirclesCircleRefRouteImport.update({
+  id: '/circles/$circleRef',
+  path: '/circles/$circleRef',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevIndexRoute = DevIndexRouteImport.update({
@@ -40,44 +66,111 @@ const DevComponentsRoute = DevComponentsRouteImport.update({
   path: '/dev/components',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StudioArticlesIndexRoute = StudioArticlesIndexRouteImport.update({
+  id: '/studio/articles/',
+  path: '/studio/articles/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioArticlesArticleIdRoute = StudioArticlesArticleIdRouteImport.update({
+  id: '/studio/articles/$articleId',
+  path: '/studio/articles/$articleId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/_web/healthz': typeof Char91_webChar93HealthzRoute
+  '/anthologies/$anthologyId': typeof AnthologiesAnthologyIdRoute
   '/api/$': typeof ApiSplatRoute
+  '/articles/$articleRef': typeof ArticlesArticleRefRoute
+  '/circles/$circleRef': typeof CirclesCircleRefRoute
   '/dev/components': typeof DevComponentsRoute
+  '/circles/': typeof CirclesIndexRoute
   '/dev/': typeof DevIndexRoute
+  '/studio/articles/$articleId': typeof StudioArticlesArticleIdRoute
+  '/studio/articles/': typeof StudioArticlesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/_web/healthz': typeof Char91_webChar93HealthzRoute
+  '/anthologies/$anthologyId': typeof AnthologiesAnthologyIdRoute
   '/api/$': typeof ApiSplatRoute
+  '/articles/$articleRef': typeof ArticlesArticleRefRoute
+  '/circles/$circleRef': typeof CirclesCircleRefRoute
   '/dev/components': typeof DevComponentsRoute
+  '/circles': typeof CirclesIndexRoute
   '/dev': typeof DevIndexRoute
+  '/studio/articles/$articleId': typeof StudioArticlesArticleIdRoute
+  '/studio/articles': typeof StudioArticlesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_web/healthz': typeof Char91_webChar93HealthzRoute
+  '/anthologies/$anthologyId': typeof AnthologiesAnthologyIdRoute
   '/api/$': typeof ApiSplatRoute
+  '/articles/$articleRef': typeof ArticlesArticleRefRoute
+  '/circles/$circleRef': typeof CirclesCircleRefRoute
   '/dev/components': typeof DevComponentsRoute
+  '/circles/': typeof CirclesIndexRoute
   '/dev/': typeof DevIndexRoute
+  '/studio/articles/$articleId': typeof StudioArticlesArticleIdRoute
+  '/studio/articles/': typeof StudioArticlesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/_web/healthz' | '/api/$' | '/dev/components' | '/dev/'
+  fullPaths:
+    | '/'
+    | '/_web/healthz'
+    | '/anthologies/$anthologyId'
+    | '/api/$'
+    | '/articles/$articleRef'
+    | '/circles/$circleRef'
+    | '/dev/components'
+    | '/circles/'
+    | '/dev/'
+    | '/studio/articles/$articleId'
+    | '/studio/articles/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/_web/healthz' | '/api/$' | '/dev/components' | '/dev'
+  to:
+    | '/'
+    | '/_web/healthz'
+    | '/anthologies/$anthologyId'
+    | '/api/$'
+    | '/articles/$articleRef'
+    | '/circles/$circleRef'
+    | '/dev/components'
+    | '/circles'
+    | '/dev'
+    | '/studio/articles/$articleId'
+    | '/studio/articles'
   id:
-    '__root__' | '/' | '/_web/healthz' | '/api/$' | '/dev/components' | '/dev/'
+    | '__root__'
+    | '/'
+    | '/_web/healthz'
+    | '/anthologies/$anthologyId'
+    | '/api/$'
+    | '/articles/$articleRef'
+    | '/circles/$circleRef'
+    | '/dev/components'
+    | '/circles/'
+    | '/dev/'
+    | '/studio/articles/$articleId'
+    | '/studio/articles/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   Char91_webChar93HealthzRoute: typeof Char91_webChar93HealthzRoute
+  AnthologiesAnthologyIdRoute: typeof AnthologiesAnthologyIdRoute
   ApiSplatRoute: typeof ApiSplatRoute
+  ArticlesArticleRefRoute: typeof ArticlesArticleRefRoute
+  CirclesCircleRefRoute: typeof CirclesCircleRefRoute
   DevComponentsRoute: typeof DevComponentsRoute
+  CirclesIndexRoute: typeof CirclesIndexRoute
   DevIndexRoute: typeof DevIndexRoute
+  StudioArticlesArticleIdRoute: typeof StudioArticlesArticleIdRoute
+  StudioArticlesIndexRoute: typeof StudioArticlesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -96,11 +189,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91_webChar93HealthzRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/anthologies/$anthologyId': {
+      id: '/anthologies/$anthologyId'
+      path: '/anthologies/$anthologyId'
+      fullPath: '/anthologies/$anthologyId'
+      preLoaderRoute: typeof AnthologiesAnthologyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
       fullPath: '/api/$'
       preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/articles/$articleRef': {
+      id: '/articles/$articleRef'
+      path: '/articles/$articleRef'
+      fullPath: '/articles/$articleRef'
+      preLoaderRoute: typeof ArticlesArticleRefRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/circles/': {
+      id: '/circles/'
+      path: '/circles'
+      fullPath: '/circles/'
+      preLoaderRoute: typeof CirclesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/circles/$circleRef': {
+      id: '/circles/$circleRef'
+      path: '/circles/$circleRef'
+      fullPath: '/circles/$circleRef'
+      preLoaderRoute: typeof CirclesCircleRefRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/': {
@@ -117,15 +238,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevComponentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/studio/articles/': {
+      id: '/studio/articles/'
+      path: '/studio/articles'
+      fullPath: '/studio/articles/'
+      preLoaderRoute: typeof StudioArticlesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio/articles/$articleId': {
+      id: '/studio/articles/$articleId'
+      path: '/studio/articles/$articleId'
+      fullPath: '/studio/articles/$articleId'
+      preLoaderRoute: typeof StudioArticlesArticleIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   Char91_webChar93HealthzRoute: Char91_webChar93HealthzRoute,
+  AnthologiesAnthologyIdRoute: AnthologiesAnthologyIdRoute,
   ApiSplatRoute: ApiSplatRoute,
+  ArticlesArticleRefRoute: ArticlesArticleRefRoute,
+  CirclesCircleRefRoute: CirclesCircleRefRoute,
   DevComponentsRoute: DevComponentsRoute,
+  CirclesIndexRoute: CirclesIndexRoute,
   DevIndexRoute: DevIndexRoute,
+  StudioArticlesArticleIdRoute: StudioArticlesArticleIdRoute,
+  StudioArticlesIndexRoute: StudioArticlesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

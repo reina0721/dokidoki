@@ -57,10 +57,13 @@ import type {
   AppShellSession,
   BrowsingPreferencesSnapshot,
   BrowsingQualityMode,
+  DirectJumpTarget,
+  QuickPostIntentPayload,
   SettingsTabId,
   ShellBackgroundTask,
   ShellBackgroundTaskStatus,
   ShellNetworkStatus,
+  ShellStageMode,
 } from './types.ts'
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
@@ -74,14 +77,41 @@ export type {
   AppShellSession,
   BrowsingPreferencesSnapshot,
   BrowsingQualityMode,
+  DirectJumpTarget,
+  QuickPostIntentPayload,
   SettingsTabId,
   ShellBackgroundTask,
   ShellBackgroundTaskStatus,
   ShellNetworkStatus,
+  ShellStageMode,
 }
 
 export const BROWSING_PREF_STORAGE_KEY = 'prefs:browsing:v1'
 export const RECENT_SEARCH_STORAGE_KEY = 'prefs:recent-searches:v1'
+export const STAGE_MODE_STORAGE_KEY = 'prefs:stage-mode:v1'
+export const STUDIO_UPGRADE_HANDOFF_KEY = 'studio:article:upgrade-handoff:v1'
+
+export function parseDirectJumpToken(rawInput: string): DirectJumpTarget | null {
+  const trimmed = rawInput.trim()
+  if (!trimmed) return null
+  const cvMatch = /^cv(\d+)$/i.exec(trimmed)
+  if (cvMatch?.[1]) {
+    const num = Number(cvMatch[1])
+    if (Number.isSafeInteger(num) && num > 0) {
+      const ref = `cv${num}`
+      return { kind: 'article', ref, href: `/articles/${encodeURIComponent(ref)}` }
+    }
+  }
+  if (/^DA1[1-9A-HJ-NP-Za-km-z]{9}$/.test(trimmed)) {
+    return { kind: 'article', ref: trimmed, href: `/articles/${encodeURIComponent(trimmed)}` }
+  }
+  const circleMatch = /^(?:c\/|circle:)([a-z0-9][a-z0-9_-]{1,63})$/i.exec(trimmed)
+  if (circleMatch?.[1]) {
+    const slug = circleMatch[1].toLowerCase()
+    return { kind: 'circle', ref: slug, href: `/circles/${encodeURIComponent(slug)}` }
+  }
+  return null
+}
 
 export const DEFAULT_BROWSING_PREFERENCES: BrowsingPreferencesSnapshot = {
   qualityMode: 'standard',
@@ -194,6 +224,8 @@ export function AppShellProvider({
   const [browsingPrefs, setBrowsingPrefs] = useState<BrowsingPreferencesSnapshot>(
     DEFAULT_BROWSING_PREFERENCES,
   )
+  const [stageMode, setStageModeState] = useState<ShellStageMode>('media')
+  const [quickPostIntent, setQuickPostIntent] = useState<QuickPostIntentPayload | null>(null)
   const prefsRef = useRef<VisualPreferencesSnapshot>(DEFAULT_VISUAL_PREFERENCES)
   const isDarkRef = useRef<boolean>(false)
   const hasUserMutatedPrefsRef = useRef(false)
@@ -421,6 +453,15 @@ export function AppShellProvider({
         setBrowsingPrefs(hydrateBrowsingPrefs(saved))
       })
 
+    void ports.storage
+      .getJSON<ShellStageMode>(STAGE_MODE_STORAGE_KEY)
+      .then(saved => {
+        if (cancelled) return
+        if (saved === 'media' || saved === 'community') {
+          setStageModeState(saved)
+        }
+      })
+
     const onStorageSync = (event: StorageEvent) => {
       if (!event.key || !event.newValue) return
       try {
@@ -633,6 +674,22 @@ export function AppShellProvider({
     },
     [ports],
   )
+
+  const setStageMode = useCallback(
+    (next: ShellStageMode) => {
+      setStageModeState(next)
+      void ports.storage.setJSON(STAGE_MODE_STORAGE_KEY, next)
+    },
+    [ports],
+  )
+
+  const openQuickPostIntent = useCallback((payload: QuickPostIntentPayload = {}) => {
+    setQuickPostIntent(payload)
+  }, [])
+
+  const clearQuickPostIntent = useCallback(() => {
+    setQuickPostIntent(null)
+  }, [])
 
   const setLocale = useCallback((next: SupportedLocale) => {
     const normalized = normalizeLocale(next)
@@ -849,6 +906,11 @@ export function AppShellProvider({
       setReducedMotion,
       browsingPrefs,
       updateBrowsingPrefs,
+      stageMode,
+      setStageMode,
+      quickPostIntent,
+      openQuickPostIntent,
+      clearQuickPostIntent,
       appearanceOpen,
       setAppearanceOpen,
       settingsTab,
@@ -900,6 +962,11 @@ export function AppShellProvider({
       setReducedMotion,
       browsingPrefs,
       updateBrowsingPrefs,
+      stageMode,
+      setStageMode,
+      quickPostIntent,
+      openQuickPostIntent,
+      clearQuickPostIntent,
       appearanceOpen,
       setAppearanceOpen,
       settingsTab,

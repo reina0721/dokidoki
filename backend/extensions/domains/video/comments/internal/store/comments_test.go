@@ -895,3 +895,101 @@ func TestBatchedPreviewRepliesAndConcurrentAtomicReplyVoteCounters(t *testing.T)
 		}
 	}
 }
+
+func TestBlockIdAnnotationsSageExcludeAnnotationsAndCommitHook(t *testing.T) {
+	ctx, ds := setupStoreDB(t)
+	now := int64(1781000000000)
+
+	validBlocks := map[string]bool{"blk_intro": true, "blk_math": true}
+	var events []content.CommentCommitEvent
+	var mu sync.Mutex
+
+	rec := targets.NewTargets()
+	if err := rec.AddTargetResolver(content.TargetResolver{
+		TargetType: "article",
+		Resolve: func(_ context.Context, ref, _, _ string) (content.ResolvedTarget, bool, error) {
+			return content.ResolvedTarget{
+				TargetType:     "article",
+				TargetID:       ref,
+				OwnerAccountID: "author-1",
+				OwnerUID:       1,
+				Accessible:     true,
+				BlockExists:    func(bid string) bool { return validBlocks[bid] },
+				OnCommentCommitted: func(_ context.Context, ev content.CommentCommitEvent) {
+					mu.Lock()
+					defer mu.Unlock()
+					events = append(events, ev)
+				},
+			}, true, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st := &CommentStore{Store: ds, Targets: rec.Seal()}
+
+	// Unknown blockId rejected.
+	if _, err := st.Create(ctx, api.CreateInput{
+		TargetType: "article", TargetRef: "art-blk", AuthorAccountID: "u-1", AuthorUID: 10,
+		Text: "missing block", BlockID: "blk_404", Now: now,
+	}); !errors.Is(err, api.ErrInvalidParagraphAnchor) {
+		t.Fatalf("expected ErrInvalidParagraphAnchor for unknown blockId, got %v", err)
+	}
+
+	// 1. Margin annotation with blockId + quoteExcerpt.
+	ann, err := st.Create(ctx, api.CreateInput{
+		TargetType: "article", TargetRef: "art-blk", AuthorAccountID: "u-1", AuthorUID: 10,
+		Text: "This formula derivation is clean", BlockID: "blk_math", QuoteExcerpt: "E = mc^2", Now: now + 10,
+	})
+	if err != nil || ann.BlockID != "blk_math" || ann.QuoteExcerpt != "E = mc^2" {
+		t.Fatalf("unexpected margin annotation: %+v err=%v", ann, err)
+	}
+	// Child reply inherits parent blockId.
+	annReply, err := st.Create(ctx, api.CreateInput{
+		TargetType: "article", TargetRef: "art-blk", AuthorAccountID: "u-2", AuthorUID: 20,
+		ParentCommentID: ann.CommentID, Text: "Second this!", Now: now + 20,
+	})
+	if err != nil || annReply.BlockID != "blk_math" {
+		t.Fatalf("expected reply to inherit blockId=blk_math, got %+v err=%v", annReply, err)
+	}
+
+	// 2. Main-floor Sage reply.
+	mainSage, err := st.Create(ctx, api.CreateInput{
+		TargetType: "article", TargetRef: "art-blk", AuthorAccountID: "u-3", AuthorUID: 30,
+		Text: "Polite note without bumping", Sage: true, Now: now + 30,
+	})
+	if err != nil || !mainSage.Sage {
+		t.Fatalf("expected sage=true comment, got %+v err=%v", mainSage, err)
+	}
+
+	// ExcludeAnnotations returns ONLY mainSage; BlockID=blk_math returns ONLY ann.
+	mainList, mainTotal, err := st.List(ctx, api.ListQuery{
+		TargetType: "article", TargetRef: "art-blk", ExcludeAnnotations: true,
+		Page: 1, PageSize: 20, SortBy: "createdAt", SortOrder: "desc",
+	})
+	if err != nil || mainTotal != 1 || len(mainList) != 1 || mainList[0].CommentID != mainSage.CommentID {
+		t.Fatalf("ExcludeAnnotations mismatch: total=%d rows=%+v err=%v", mainTotal, mainList, err)
+	}
+	blkList, blkTotal, err := st.List(ctx, api.ListQuery{
+		TargetType: "article", TargetRef: "art-blk", BlockID: "blk_math",
+		Page: 1, PageSize: 20, SortBy: "createdAt", SortOrder: "desc",
+	})
+	if err != nil || blkTotal != 1 || len(blkList) != 1 || blkList[0].CommentID != ann.CommentID {
+		t.Fatalf("BlockID list mismatch: total=%d rows=%+v err=%v", blkTotal, blkList, err)
+	}
+
+	// BlockCounts aggregates root + reply under blk_math == 2.
+	bc, err := st.BlockCounts(ctx, "article", "art-blk", "u-1", "")
+	if err != nil || bc.Counts["blk_math"] != 2 {
+		t.Fatalf("unexpected BlockCounts: %+v err=%v", bc, err)
+	}
+
+	// Delete mainSage -> emits delta=-1 event.
+	if err := st.Delete(ctx, mainSage.CommentID, "u-3", false, now+40); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) != 4 || events[2].Sage != true || events[2].Delta != 1 || events[3].Delta != -1 {
+		t.Fatalf("unexpected commit events: %+v", events)
+	}
+}

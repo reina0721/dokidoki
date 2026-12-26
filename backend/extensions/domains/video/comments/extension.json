@@ -275,7 +275,8 @@
             "GET /api/v1/comments/{targetType}/{targetRef}/pending",
             "POST /api/v1/comments/{commentId}/approve",
             "POST /api/v1/comments/{commentId}/reject",
-            "GET /api/v1/comments/{targetType}/{targetRef}/paragraph-counts"
+            "GET /api/v1/comments/{targetType}/{targetRef}/paragraph-counts",
+            "GET /api/v1/comments/{targetType}/{targetRef}/block-counts"
           ],
           "to": "in.Routes"
         }

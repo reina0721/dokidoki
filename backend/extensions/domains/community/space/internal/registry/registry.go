@@ -84,13 +84,28 @@ type Registry struct {
 	kinds   []string
 }
 
+func fallbackSpaceKinds(kind string) []string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "post":
+		return []string{"post", "article", "circle_post"}
+	case "circle_post":
+		return []string{"circle_post", "article", "post"}
+	default:
+		return []string{strings.TrimSpace(kind)}
+	}
+}
+
 // Get returns the provider for kind if registered.
 func (r *Registry) Get(kind string) (content.SpaceProvider, bool) {
 	if r == nil {
 		return content.SpaceProvider{}, false
 	}
-	p, ok := r.byKind[strings.TrimSpace(kind)]
-	return p, ok
+	for _, cand := range fallbackSpaceKinds(kind) {
+		if p, ok := r.byKind[cand]; ok {
+			return p, true
+		}
+	}
+	return content.SpaceProvider{}, false
 }
 
 // All returns all registered providers in deterministic kind order.
@@ -119,23 +134,26 @@ func (r *Registry) ResolveWork(ctx context.Context, viewerAccountID, kind, id st
 	if kind == "" || id == "" {
 		return content.WorkSummary{}, false, nil
 	}
-	prov, ok := r.byKind[kind]
-	if !ok || prov.ResolveWorks == nil {
-		return content.WorkSummary{}, false, nil
+	for _, cand := range fallbackSpaceKinds(kind) {
+		prov, ok := r.byKind[cand]
+		if !ok || prov.ResolveWorks == nil {
+			continue
+		}
+		foundMap, err := prov.ResolveWorks(ctx, viewerAccountID, []string{id})
+		if err != nil {
+			return content.WorkSummary{}, false, err
+		}
+		summary, found := foundMap[id]
+		if !found {
+			continue
+		}
+		if summary.Kind == "" {
+			summary.Kind = kind
+		}
+		if summary.ID == "" {
+			summary.ID = id
+		}
+		return summary, true, nil
 	}
-	foundMap, err := prov.ResolveWorks(ctx, viewerAccountID, []string{id})
-	if err != nil {
-		return content.WorkSummary{}, false, err
-	}
-	summary, found := foundMap[id]
-	if !found {
-		return content.WorkSummary{}, false, nil
-	}
-	if summary.Kind == "" {
-		summary.Kind = kind
-	}
-	if summary.ID == "" {
-		summary.ID = id
-	}
-	return summary, true, nil
+	return content.WorkSummary{}, false, nil
 }

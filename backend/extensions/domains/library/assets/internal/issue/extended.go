@@ -30,7 +30,7 @@ func validPurpose(purpose string) bool {
 	switch purpose {
 	case "avatar", "profile-banner", "video-cover", "group-cover", "favorite-cover",
 		"circle-icon", "circle-banner", "circle-image", "topic-cover", "banner-image", "watermark-image",
-		"moment-image", "moment-live-video", "article-cover", "article-image",
+		"moment-image", "moment-live-video", "article-cover", "article-image", "article-attachment",
 		"comment-image", "collection-cover", "subtitle-file", "video-stream",
 		"data-export", "studio-report", "appeal-evidence", "copyright-evidence",
 		"illustration-image", "manga-page", "photo-original", "qa-image", "wiki-image", "poll-image",
@@ -220,6 +220,8 @@ func (p PurposeUploads) ConfirmDirectUpload(ctx context.Context, owner, assetKey
 		allowTIFF = isRichImagePurpose(purpose)
 	} else if purpose == "video-stream" || purpose == "moment-live-video" {
 		expectedCategory = "video"
+	} else if purpose == "article-attachment" {
+		expectedCategory = "attachment"
 	}
 	if purpose != "" {
 		tier := p.Tier.ResolveOwnerTier(ctx, owner)
@@ -617,6 +619,8 @@ func (m MultipartService) CompleteMultipart(ctx context.Context, owner, uploadID
 		expectedCategory = "image"
 	} else if sess.Purpose == "video-stream" || sess.Purpose == "moment-live-video" {
 		expectedCategory = "video"
+	} else if sess.Purpose == "article-attachment" {
+		expectedCategory = "attachment"
 	}
 	if cat := mimeCategory(sess.ContentType); cat != "" && expectedCategory == "" {
 		expectedCategory = cat

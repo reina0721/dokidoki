@@ -19,6 +19,15 @@ const manifest: ExtensionManifest = {
         return `/community/structure?tab=circles&circleId=${encodeURIComponent(ref.circleId)}`
       },
     },
+    {
+      kind: 'article',
+      resolve: (ref) => {
+        if (ref.kind !== 'article' || !ref.articleRef || !ref.articleRef.trim()) {
+          return null
+        }
+        return `/community/content?tab=articles&articleId=${encodeURIComponent(ref.articleRef.trim())}`
+      },
+    },
   ],
   contributions: {
     nav: () => import('./contributions/nav.ts').then(m => m.communityNavContributions),

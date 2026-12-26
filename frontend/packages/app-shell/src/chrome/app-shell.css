@@ -789,3 +789,17 @@
   color: var(--dkf-text-2);
   align-self: flex-end;
 }
+
+
+/* Desktop Dual-Stage Switcher (Media <-> Community); hidden below 980px in TopBar to keep 320px-390px mobile TopBar overflow-free */
+.dkf-shell-stage-switch {
+  display: none;
+}
+
+@media (min-width: 980px) {
+  .dkf-shell-stage-switch {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+}

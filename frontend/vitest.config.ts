@@ -14,6 +14,8 @@ export default defineConfig({
       '@dokidoki/contracts-sdk': path.resolve(rootDir, 'packages/contracts-sdk/src/index.ts'),
       '@dokidoki/design-system': path.resolve(rootDir, 'packages/design-system/src/index.ts'),
       '@dokidoki/app-shell': path.resolve(rootDir, 'packages/app-shell/src/index.ts'),
+      '@dokidoki/domain-circles': path.resolve(rootDir, 'packages/domains/circles/src/index.ts'),
+      '@dokidoki/domain-articles': path.resolve(rootDir, 'packages/domains/articles/src/index.ts'),
     },
   },
   test: {

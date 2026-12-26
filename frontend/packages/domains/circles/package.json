@@ -1,0 +1,20 @@
+{
+  "name": "@dokidoki/domain-circles",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@dokidoki/app-shell": "workspace:*",
+    "@dokidoki/contracts-sdk": "workspace:*",
+    "@dokidoki/design-system": "workspace:*",
+    "@dokidoki/host-ports": "workspace:*",
+    "@dokidoki/i18n": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

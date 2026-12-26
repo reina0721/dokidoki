@@ -7,9 +7,10 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/shortcode"
 )
 
-// ListAdminArticles lists articles across all statuses (including archived) for console moderation and search.
+// ListAdminArticles lists articles across all statuses (including archived, circle/standalone, flagged, attachments, and cv/DA1 search).
 func (s *ArticleStore) ListAdminArticles(ctx context.Context, q api.ListArticlesQuery) ([]api.Article, int64, error) {
 	ds, err := s.store()
 	if err != nil {
@@ -17,20 +18,51 @@ func (s *ArticleStore) ListAdminArticles(ctx context.Context, q api.ListArticles
 	}
 	status := strings.ToLower(strings.TrimSpace(q.Status))
 	page, pageSize := clampOffsetPage(q.Page, q.PageSize)
+	kw := strings.TrimSpace(q.Query)
+
+	buildKeywordClause := func(raw string) (datastore.Filter, bool) {
+		if raw == "" {
+			return datastore.Filter{}, false
+		}
+		k, _, no := shortcode.ParseRef(raw)
+		if k == shortcode.RefArticleNo && no > 0 {
+			return datastore.Or(
+				datastore.Eq("articleNo", no),
+				datastore.Contains("title", raw, true),
+			), true
+		}
+		return datastore.Or(
+			datastore.Eq("articleId", raw),
+			datastore.Contains("title", raw, true),
+			datastore.Contains("summary", raw, true),
+			datastore.Contains("tags", raw, true),
+		), true
+	}
 
 	if status == api.StatusArchived {
 		var clauses []datastore.Filter
 		if q.AuthorUID > 0 {
 			clauses = append(clauses, datastore.Eq("authorUid", q.AuthorUID))
 		}
-		if kw := strings.TrimSpace(q.Query); kw != "" {
-			clauses = append(clauses, datastore.Or(
-				datastore.Contains("title", kw, true),
-				datastore.Contains("summary", kw, true),
-				datastore.Contains("tags", kw, true),
-			))
+		if q.CircleID != "" {
+			clauses = append(clauses, datastore.Eq("circleId", q.CircleID))
 		}
-		var filter datastore.Filter
+		switch q.VenueFilter {
+		case "circle":
+			clauses = append(clauses, datastore.Gt("circleId", ""))
+		case "standalone":
+			clauses = append(clauses, datastore.Eq("circleId", ""))
+		}
+		if q.FlaggedOnly {
+			clauses = append(clauses, datastore.Eq("flagged", true))
+		}
+		if q.HasAttachments {
+			clauses = append(clauses, datastore.Gt("attachmentCount", 0))
+		}
+		if kc, hasKC := buildKeywordClause(kw); hasKC {
+			clauses = append(clauses, kc)
+		}
+		filter := datastore.All()
 		if len(clauses) > 0 {
 			filter = datastore.And(clauses...)
 		}
@@ -67,17 +99,28 @@ func (s *ArticleStore) ListAdminArticles(ctx context.Context, q api.ListArticles
 	if q.AuthorUID > 0 {
 		clauses = append(clauses, datastore.Eq("authorUid", q.AuthorUID))
 	}
+	if q.CircleID != "" {
+		clauses = append(clauses, datastore.Eq("circleId", q.CircleID))
+	}
+	switch q.VenueFilter {
+	case "circle":
+		clauses = append(clauses, datastore.Gt("circleId", ""))
+	case "standalone":
+		clauses = append(clauses, datastore.Eq("circleId", ""))
+	}
+	if q.FlaggedOnly {
+		clauses = append(clauses, datastore.Eq("flagged", true))
+	}
+	if q.HasAttachments {
+		clauses = append(clauses, datastore.Gt("attachmentCount", 0))
+	}
 	if q.Tag != "" {
 		clauses = append(clauses, datastore.Eq("tags", q.Tag))
 	}
-	if kw := strings.TrimSpace(q.Query); kw != "" {
-		clauses = append(clauses, datastore.Or(
-			datastore.Contains("title", kw, true),
-			datastore.Contains("summary", kw, true),
-			datastore.Contains("tags", kw, true),
-		))
+	if kc, hasKC := buildKeywordClause(kw); hasKC {
+		clauses = append(clauses, kc)
 	}
-	var filter datastore.Filter
+	filter := datastore.All()
 	if len(clauses) > 0 {
 		filter = datastore.And(clauses...)
 	}
@@ -107,9 +150,9 @@ func (s *ArticleStore) ListAdminArticles(ctx context.Context, q api.ListArticles
 	return rows, total, nil
 }
 
-// GetAdminArticle fetches an article regardless of status, falling back to removed-articles if archived.
-func (s *ArticleStore) GetAdminArticle(ctx context.Context, articleID string) (api.Article, error) {
-	art, err := s.GetArticle(ctx, articleID)
+// GetAdminArticle fetches an article by articleId, articleNo, cv<no>, or DA1... regardless of status, falling back to removed-articles.
+func (s *ArticleStore) GetAdminArticle(ctx context.Context, articleRef string) (api.Article, error) {
+	art, err := s.GetArticle(ctx, articleRef)
 	if err == nil {
 		return art, nil
 	}
@@ -120,8 +163,12 @@ func (s *ArticleStore) GetAdminArticle(ctx context.Context, articleID string) (a
 	if dsErr != nil {
 		return api.Article{}, dsErr
 	}
+	filter, ok := articleRefFilter(articleRef)
+	if !ok {
+		return api.Article{}, api.ErrNotFound
+	}
 	var removed removedArticleDoc
-	if rErr := ds.Collection(removedArticlesCollection).FindOne(ctx, datastore.Eq("articleId", articleID), datastore.FindOneOptions{}, &removed); rErr != nil {
+	if rErr := ds.Collection(removedArticlesCollection).FindOne(ctx, filter, datastore.FindOneOptions{}, &removed); rErr != nil {
 		if errors.Is(rErr, datastore.ErrNotFound) {
 			return api.Article{}, api.ErrNotFound
 		}

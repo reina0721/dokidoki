@@ -13,6 +13,18 @@ import type { SupportedLocale, TranslationKey, TranslationParams } from '@dokido
 
 export type SettingsTabId = 'appearance' | 'preferences' | 'language' | 'shortcuts'
 export type BrowsingQualityMode = 'saver' | 'standard' | 'original'
+export type ShellStageMode = 'media' | 'community'
+
+export type DirectJumpTarget =
+  | { readonly kind: 'article'; readonly ref: string; readonly href: string }
+  | { readonly kind: 'circle'; readonly ref: string; readonly href: string }
+
+export interface QuickPostIntentPayload {
+  readonly circleId?: string
+  readonly circleSlug?: string
+  readonly circleName?: string
+  readonly flairId?: string
+}
 
 export interface BrowsingPreferencesSnapshot {
   readonly qualityMode: BrowsingQualityMode
@@ -62,6 +74,11 @@ export interface AppShellContextValue {
   readonly setReducedMotion: (enabled: boolean) => void
   readonly browsingPrefs: BrowsingPreferencesSnapshot
   readonly updateBrowsingPrefs: (patch: Partial<BrowsingPreferencesSnapshot>) => void
+  readonly stageMode: ShellStageMode
+  readonly setStageMode: (next: ShellStageMode) => void
+  readonly quickPostIntent: QuickPostIntentPayload | null
+  readonly openQuickPostIntent: (payload?: QuickPostIntentPayload) => void
+  readonly clearQuickPostIntent: () => void
   readonly appearanceOpen: boolean
   readonly setAppearanceOpen: (open: boolean) => void
   readonly settingsTab: SettingsTabId

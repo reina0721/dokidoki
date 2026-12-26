@@ -8,6 +8,8 @@ COPY packages/i18n/package.json ./packages/i18n/package.json
 COPY packages/contracts-sdk/package.json ./packages/contracts-sdk/package.json
 COPY packages/design-system/package.json ./packages/design-system/package.json
 COPY packages/app-shell/package.json ./packages/app-shell/package.json
+COPY packages/domains/circles/package.json ./packages/domains/circles/package.json
+COPY packages/domains/articles/package.json ./packages/domains/articles/package.json
 COPY apps/web/package.json ./apps/web/package.json
 
 RUN pnpm install --frozen-lockfile --ignore-scripts

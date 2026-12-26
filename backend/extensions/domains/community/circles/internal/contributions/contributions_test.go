@@ -218,7 +218,7 @@ func TestPassiveContributions(t *testing.T) {
 	}
 
 	// 3. comments.targets@1 (open, locked, private, muted, blocked)
-	ct := contributions.NewCommentTargetResolver(st, stubBlocking{blocked: false}, fixedClock{t: time.UnixMilli(3000)})
+	ct := contributions.NewCommentTargetResolver(st, nil, stubBlocking{blocked: false}, fixedClock{t: time.UnixMilli(3000)})
 	resOpen, found, err := ct.Resolve(ctx, "p-pub", "acc-viewer", "")
 	if err != nil || !found || !resOpen.Accessible || resOpen.Policy.Mode != "open" {
 		t.Fatalf("open comment target: %+v found=%v err=%v", resOpen, found, err)
@@ -235,7 +235,7 @@ func TestPassiveContributions(t *testing.T) {
 	if err != nil || !found || resPriv.Accessible || resPriv.DenyingReason != "private_circle" {
 		t.Fatalf("private circle comment target should deny outsider: %+v", resPriv)
 	}
-	ctBlocked := contributions.NewCommentTargetResolver(st, stubBlocking{blocked: true}, fixedClock{t: time.UnixMilli(3000)})
+	ctBlocked := contributions.NewCommentTargetResolver(st, nil, stubBlocking{blocked: true}, fixedClock{t: time.UnixMilli(3000)})
 	resBlocked, found, err := ctBlocked.Resolve(ctx, "p-pub", "acc-viewer", "")
 	if err != nil || !found || resBlocked.Accessible || resBlocked.DenyingReason != "blocked" {
 		t.Fatalf("blocked user comment target should deny: %+v", resBlocked)

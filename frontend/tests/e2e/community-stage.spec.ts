@@ -802,6 +802,95 @@ test.describe('DokiDoki Community Stage, Optical Purity & Tactile Physics', () =
       )
       .toBe('rgb(31, 35, 40)')
 
+    // 3b. Pressing creator sub-hotzone ripples strictly inside creator pill without pressing/rippling parent ThumbCard
+    await page.mouse.down()
+    await page.waitForTimeout(40)
+    const creatorPressAudit = await card.evaluate(el => {
+      const creatorBtn = el.querySelector<HTMLElement>('.dkf-thumb-card__creator-btn')
+      return {
+        cardPressed: el.dataset.dkfPressed === 'true',
+        cardDirectRipple: el.querySelector(':scope > .dkf-ripple-layer .dkf-ripple-wave') !== null,
+        creatorHasRipple: creatorBtn?.querySelector(':scope > .dkf-ripple-layer .dkf-ripple-wave') !== null,
+      }
+    })
+    // Move outside creator button before releasing so home search filter stays clean for subsequent assertions
+    await page.mouse.move(4, 4)
+    await page.mouse.up()
+    await page.keyboard.press('Escape')
+    expect(creatorPressAudit.cardPressed).toBe(false)
+    expect(creatorPressAudit.cardDirectRipple).toBe(false)
+    expect(creatorPressAudit.creatorHasRipple).toBe(true)
+
+    // 3c. Pressing ThumbCard's lower white body mounts a full-card overlay ripple across cover + body
+    //     with un-clamped click origin, crisp z-index: 4 title above z-index: 3 wave, and intact surface tray
+    const titleBox = await card.locator('.dkf-thumb-card__title').boundingBox()
+    expect(titleBox).not.toBeNull()
+    const clickBodyX = titleBox!.x + titleBox!.width * 0.55
+    const clickBodyY = titleBox!.y + titleBox!.height * 0.5
+    await page.mouse.move(clickBodyX, clickBodyY)
+    await expect
+      .poll(() => card.evaluate(el => getComputedStyle(el).backgroundColor))
+      .toBe('rgb(255, 255, 255)')
+    await page.mouse.down()
+    await page.waitForTimeout(45)
+    const fullCardRippleAudit = await card.evaluate(el => {
+      const cardRect = el.getBoundingClientRect()
+      const cover = el.querySelector<HTMLElement>('.dkf-thumb-card__cover')!
+      const coverRect = cover.getBoundingClientRect()
+      const layer = el.querySelector<HTMLElement>(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')
+      const layerRect = layer?.getBoundingClientRect()
+      const wave = layer?.querySelector<HTMLElement>('.dkf-ripple-wave')
+      const titleClamp = el.querySelector<HTMLElement>('.dkf-thumb-card__title-clamp')!
+      const waveCenterViewportY =
+        layerRect && wave
+          ? layerRect.top + Number.parseFloat(wave.style.top) + Number.parseFloat(wave.style.height) / 2
+          : -1
+      return {
+        coverHasTrappedLayer: cover.querySelector(':scope > .dkf-ripple-layer') !== null,
+        hasFullCardOverlay: layer !== null,
+        coversFullHeight: Boolean(layerRect && Math.abs(layerRect.height - cardRect.height) <= 1.5),
+        extendsBelowCover: Boolean(layerRect && layerRect.bottom > coverRect.bottom + 36),
+        waveAnchoredInBody: waveCenterViewportY > coverRect.bottom + 4,
+        layerZ: layer ? Number.parseInt(getComputedStyle(layer).zIndex || '0', 10) : 0,
+        titleClampZ: Number.parseInt(getComputedStyle(titleClamp).zIndex || '0', 10),
+        elevatedBg: getComputedStyle(el).backgroundColor,
+      }
+    })
+    await page.mouse.move(4, 4)
+    await page.mouse.up()
+    expect(fullCardRippleAudit.coverHasTrappedLayer).toBe(false)
+    expect(fullCardRippleAudit.hasFullCardOverlay).toBe(true)
+    expect(fullCardRippleAudit.coversFullHeight).toBe(true)
+    expect(fullCardRippleAudit.extendsBelowCover).toBe(true)
+    expect(fullCardRippleAudit.waveAnchoredInBody).toBe(true)
+    expect(fullCardRippleAudit.layerZ).toBe(3)
+    expect(fullCardRippleAudit.titleClampZ).toBeGreaterThanOrEqual(4)
+    expect(fullCardRippleAudit.elevatedBg).toBe('rgb(255, 255, 255)')
+
+    // 3d. Pressing active Segmented (recessed) cell renders un-buried on-accent ripple above thumb & below white overlay text
+    const activeViewSeg = page.getByTestId('stage-view-segmented-grid')
+    const segBox = await activeViewSeg.boundingBox()
+    expect(segBox).not.toBeNull()
+    await page.mouse.move(segBox!.x + segBox!.width / 2, segBox!.y + segBox!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(40)
+    const recessedSegRipple = await page.getByTestId('stage-view-segmented').evaluate(rail => {
+      const thumb = rail.querySelector<HTMLElement>('.dkf-segmented__thumb')!
+      const overlay = rail.querySelector<HTMLElement>('.dkf-segmented__overlay')!
+      const activeBtn = rail.querySelector<HTMLElement>('.dkf-segmented__item[aria-checked="true"]')!
+      const layer = activeBtn.querySelector<HTMLElement>(':scope > .dkf-ripple-layer[data-dkf-ripple-tone="on-accent"]')
+      return {
+        btnIsolation: getComputedStyle(activeBtn).isolation,
+        thumbZ: Number.parseInt(getComputedStyle(thumb).zIndex || '0', 10),
+        layerZ: layer ? Number.parseInt(getComputedStyle(layer).zIndex || '0', 10) : -1,
+        overlayZ: Number.parseInt(getComputedStyle(overlay).zIndex || '0', 10),
+      }
+    })
+    await page.mouse.up()
+    expect(recessedSegRipple.btnIsolation).toBe('auto')
+    expect(recessedSegRipple.layerZ).toBeGreaterThanOrEqual(recessedSegRipple.thumbZ)
+    expect(recessedSegRipple.overlayZ).toBeGreaterThan(recessedSegRipple.layerZ)
+
     // 4. Home spotlight RollingNumber cheer button flips up & down cleanly
     const cheerBtn = page.getByTestId('home-spotlight-cheer-btn')
     const cheerCount = page.getByTestId('home-spotlight-cheer-count')

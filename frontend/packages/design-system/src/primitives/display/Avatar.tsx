@@ -1,6 +1,7 @@
 import { Avatar as BaseAvatar } from '@base-ui/react/avatar'
 import { User } from 'lucide-react'
 import { Children, type ReactNode } from 'react'
+import { rippleProps } from '../../motion/ripple.ts'
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 export type AvatarIllustrationSeed = 'pink' | 'blue' | 'purple' | 'green' | 'amber'
@@ -61,6 +62,12 @@ export function Avatar({
 
   return (
     <span
+      {...rippleProps({
+        disabled: !isClickable,
+        centered: true,
+        tone: 'tinted',
+        layer: 'overlay',
+      })}
       role={isClickable ? 'button' : undefined}
       tabIndex={isClickable ? 0 : undefined}
       aria-label={isClickable && alt ? alt : undefined}
@@ -85,6 +92,8 @@ export function Avatar({
       }
     >
       <BaseAvatar.Root
+        data-dkf-ripple-surface={isClickable ? '' : undefined}
+        data-dkf-ripple-layer={isClickable ? 'overlay' : undefined}
         className="dkf-avatar"
         style={{
           width: `${px}px`,

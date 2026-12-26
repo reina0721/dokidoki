@@ -1,8 +1,83 @@
 import { BookOpen, Headphones, Layers, Play, User } from 'lucide-react'
-import type { ComponentPropsWithoutRef, MouseEvent, ReactNode } from 'react'
+import type {
+  ComponentPropsWithRef,
+  ComponentPropsWithoutRef,
+  MouseEvent,
+  MouseEventHandler,
+  ReactNode,
+  Ref,
+} from 'react'
 import { rippleProps } from '../../motion/ripple.ts'
-import { renderDesignSystemLink, useDesignSystemLinkRenderer } from '../control-contract.ts'
+import {
+  renderDesignSystemLink,
+  resolveTestId,
+  useDesignSystemLinkRenderer,
+} from '../control-contract.ts'
 import { Tag } from './Tag.tsx'
+
+export interface ThumbCardCreatorActionProps
+  extends Omit<ComponentPropsWithRef<'button'>, 'type'> {
+  readonly href?: string
+  readonly target?: string
+  readonly rel?: string
+  readonly testId?: string
+  readonly children: ReactNode
+}
+
+/**
+ * Isolated sub-hotzone pill for creator attribution inside `ThumbCard`:
+ * - Participates in pointer `:hover` and keyboard `:focus-visible` focus deference while keeping
+ *   its own O(1) capsule water ripple strictly isolated from the outer `<article>` card surface.
+ * - Composes directly as a Base UI `HoverCard` `trigger` element (`ref` + event prop forwarding).
+ */
+export function ThumbCardCreatorAction({
+  ref,
+  href,
+  target,
+  rel,
+  testId,
+  className,
+  onClick,
+  children,
+  ...rest
+}: ThumbCardCreatorActionProps) {
+  const linkRenderer = useDesignSystemLinkRenderer()
+  const resolvedTestId = resolveTestId(testId, rest as Record<string, unknown>)
+  const classes = ['dkf-thumb-card__creator-btn', className].filter(Boolean).join(' ')
+  const rippleAttrs = rippleProps({ disabled: Boolean(rest.disabled), tone: 'tinted' })
+
+  if (href && !rest.disabled) {
+    return renderDesignSystemLink(linkRenderer, {
+      ...rippleAttrs,
+      ref: ref as Ref<HTMLAnchorElement>,
+      id: rest.id,
+      title: rest.title,
+      href,
+      target,
+      rel,
+      'aria-label': rest['aria-label'],
+      'data-testid': resolvedTestId,
+      className: classes,
+      style: rest.style,
+      onClick: onClick as unknown as MouseEventHandler<HTMLAnchorElement>,
+      children,
+    })
+  }
+
+  return (
+    <button
+      {...rest}
+      {...rippleAttrs}
+      ref={ref}
+      type="button"
+      data-testid={resolvedTestId}
+      className={classes}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
+}
 
 export type ThumbCardLayout = 'grid' | 'list' | 'tile'
 export type ThumbCardGenre = 'video' | 'illustration' | 'article' | 'audio'
@@ -113,6 +188,7 @@ export function ThumbCard({
   const primaryTitleTrigger = href ? (
     renderDesignSystemLink(linkRenderer, {
       href,
+      'data-dkf-ripple-passthrough': 'true',
       className: 'dkf-thumb-card__primary',
       onClick: onClick
         ? e => {
@@ -151,11 +227,7 @@ export function ThumbCard({
       data-genre={genre}
       className={classes}
     >
-      <div
-        className="dkf-thumb-card__cover"
-        data-dkf-ripple-surface=""
-        data-dkf-ripple-layer="overlay"
-      >
+      <div className="dkf-thumb-card__cover">
         {cover}
         {badge ? <span className="dkf-thumb-card__badge">{badge}</span> : null}
         {cornerMeta ? (
@@ -217,7 +289,10 @@ export function ThumbCard({
 
           <div className="dkf-thumb-card__meta">
             {creatorNode ? (
-              <span className="dkf-thumb-card__meta-item dkf-thumb-card__meta-interactive">
+              <span
+                data-dkf-nested-action="true"
+                className="dkf-thumb-card__meta-item dkf-thumb-card__meta-interactive"
+              >
                 {creatorNode}
               </span>
             ) : (

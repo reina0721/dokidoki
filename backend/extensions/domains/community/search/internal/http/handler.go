@@ -64,6 +64,14 @@ type VideoResolver interface {
 	Resolve(ctx context.Context, ref string) (ResolvedVideo, bool, error)
 }
 
+// ResolvedArticle structurally matches articles.resolver@1.
+type ResolvedArticle = domain.ResolvedArticle
+
+// ArticleResolver structurally matches articles.resolver@1.
+type ArticleResolver interface {
+	Resolve(ctx context.Context, ref string) (ResolvedArticle, bool, error)
+}
+
 // UserPreferences structurally matches profiles.preferences@1.
 type UserPreferences = domain.UserPreferences
 
@@ -86,6 +94,7 @@ type Handlers struct {
 	IndexClient search.IndexClient
 	Embedder    search.Embedder
 	Videos      VideoResolver
+	Articles    ArticleResolver
 	RuntimeCfg  runtimecfg.Reader
 	HotCache    hotcache.Factory
 	Preferences PreferencesReader

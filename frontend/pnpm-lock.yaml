@@ -251,6 +251,12 @@ importers:
       '@dokidoki/design-system':
         specifier: workspace:*
         version: link:../../packages/design-system
+      '@dokidoki/domain-articles':
+        specifier: workspace:*
+        version: link:../../packages/domains/articles
+      '@dokidoki/domain-circles':
+        specifier: workspace:*
+        version: link:../../packages/domains/circles
       '@dokidoki/host-ports':
         specifier: workspace:*
         version: link:../../packages/host-ports
@@ -336,6 +342,54 @@ importers:
       lucide-react:
         specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+
+  packages/domains/articles:
+    dependencies:
+      '@dokidoki/app-shell':
+        specifier: workspace:*
+        version: link:../../app-shell
+      '@dokidoki/contracts-sdk':
+        specifier: workspace:*
+        version: link:../../contracts-sdk
+      '@dokidoki/design-system':
+        specifier: workspace:*
+        version: link:../../design-system
+      '@dokidoki/host-ports':
+        specifier: workspace:*
+        version: link:../../host-ports
+      '@dokidoki/i18n':
+        specifier: workspace:*
+        version: link:../../i18n
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+
+  packages/domains/circles:
+    dependencies:
+      '@dokidoki/app-shell':
+        specifier: workspace:*
+        version: link:../../app-shell
+      '@dokidoki/contracts-sdk':
+        specifier: workspace:*
+        version: link:../../contracts-sdk
+      '@dokidoki/design-system':
+        specifier: workspace:*
+        version: link:../../design-system
+      '@dokidoki/host-ports':
+        specifier: workspace:*
+        version: link:../../host-ports
+      '@dokidoki/i18n':
+        specifier: workspace:*
+        version: link:../../i18n
       react:
         specifier: ^19.0.0
         version: 19.3.1

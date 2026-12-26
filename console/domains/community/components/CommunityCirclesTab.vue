@@ -18,6 +18,7 @@ import {
   DkSelect,
   DkStack,
   DkText,
+  DkTonalRow,
   useToast,
   type DkKeyValueItem,
   type DkSelectOption,
@@ -105,6 +106,25 @@ const detailQ = useQuery({
   enabled: () => drawerOpen.value && Boolean(activeCircleId.value),
   queryFn: ({ signal }) => api.getCircleDetail(activeCircleId.value, signal),
 })
+
+const modLogsQ = useQuery({
+  queryKey: computed(() => ['community', 'circles', 'mod-logs', activeCircleId.value]),
+  enabled: () => drawerOpen.value && Boolean(activeCircleId.value),
+  queryFn: ({ signal }) => api.listCircleModLogs(activeCircleId.value, { page: 1, pageSize: 10 }, signal),
+})
+
+function openMountedCirclePosts() {
+  if (!activeCircleId.value) return
+  void router.push({
+    path: '/community/content',
+    query: {
+      tab: 'articles',
+      status: 'all',
+      venue: 'circle',
+      circleId: activeCircleId.value,
+    },
+  })
+}
 
 function syncFromRoute() {
   const raw = route.query.circleId
@@ -314,15 +334,26 @@ async function confirmOwnerTransfer() {
       width="lg"
     >
       <template #header-actions>
-        <DkButton
-          v-if="activeSummary"
-          variant="text"
-          size="sm"
-          icon="external-link"
-          @click="navigateToEntity({ kind: 'account', uid: activeSummary.ownerUid })"
-        >
-          UID #{{ activeSummary.ownerUid }}
-        </DkButton>
+        <DkStack direction="row" gap="xs" align="center" wrap>
+          <DkButton
+            v-if="activeCircleId"
+            variant="tonal"
+            size="sm"
+            icon="file-text"
+            @click="openMountedCirclePosts"
+          >
+            {{ t('community.circles.viewMountedPostsBtn') }}
+          </DkButton>
+          <DkButton
+            v-if="activeSummary"
+            variant="text"
+            size="sm"
+            icon="external-link"
+            @click="navigateToEntity({ kind: 'account', uid: activeSummary.ownerUid })"
+          >
+            UID #{{ activeSummary.ownerUid }}
+          </DkButton>
+        </DkStack>
       </template>
 
       <DkAsyncBoundary
@@ -354,6 +385,28 @@ async function confirmOwnerTransfer() {
 
           <DkSection v-if="detailQ.data.value?.rules" :title="t('community.circles.rulesHeading')">
             <DkText as="p" variant="body" class="dk-prose-pre">{{ detailQ.data.value.rules }}</DkText>
+          </DkSection>
+
+          <DkSection
+            :title="t('community.circles.modLogsHeading')"
+            :busy="modLogsQ.isFetching.value && modLogsQ.data.value !== undefined"
+          >
+            <DkStack v-if="(modLogsQ.data.value?.items.length ?? 0) > 0" gap="xs">
+              <DkTonalRow
+                v-for="entry in modLogsQ.data.value?.items ?? []"
+                :key="entry.logId"
+                icon="shield"
+                :label="`${entry.action} · ${entry.targetType}:${entry.targetId}`"
+                :description="`${entry.actor?.nickname ? `${entry.actor.nickname} (#${entry.actorUid})` : `UID #${entry.actorUid}`}${entry.reason ? ` — ${entry.reason}` : ''}`"
+              >
+                <template #actions>
+                  <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(entry.createdAt) }}</DkText>
+                </template>
+              </DkTonalRow>
+            </DkStack>
+            <DkText v-else variant="caption" tone="muted">
+              {{ t('community.circles.emptyModLogs') }}
+            </DkText>
           </DkSection>
 
           <!-- Creation Review (only for pending / rejected) -->

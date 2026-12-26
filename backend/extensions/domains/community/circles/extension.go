@@ -30,6 +30,7 @@ type PurposeUpload = httpapi.PurposeUploadSigner
 type PatternClassifier = httpapi.PatternClassifier
 type ContentPolicy = httpapi.ContentPolicy
 type TagResolver = httpapi.TagResolver
+type ArticleBoard = httpapi.ArticleBoard
 type Blocking = contributions.BlockingRelations
 type AssetReferences = store.AssetReferences
 
@@ -48,12 +49,21 @@ type StoreInputs struct {
 	References AssetReferences
 }
 
-func BindStore(in StoreInputs) (result api.DirectoryStore, err error) {
-	return &store.CircleStore{
+type StoreOutputs struct {
+	Store api.DirectoryStore
+	Venue api.VenueInspector
+}
+
+func BindStore(in StoreInputs) (out StoreOutputs, err error) {
+	st := &store.CircleStore{
 		Store:      in.Store,
 		Clock:      in.Clock,
 		Random:     in.Random,
 		References: in.References,
+	}
+	return StoreOutputs{
+		Store: st,
+		Venue: st,
 	}, nil
 }
 
@@ -68,6 +78,7 @@ func RegisterSchema(in SchemaInputs) error {
 type RouteInputs struct {
 	Routes        transport.Routes
 	Store         api.Store
+	ArticleBoard  ArticleBoard
 	Guard         Guard
 	Responder     transport.Responder
 	RuntimeCfg    runtimecfg.Reader
@@ -88,6 +99,7 @@ type RouteInputs struct {
 func RegisterHTTP(in RouteInputs) error {
 	return httpapi.Handlers{
 		Store:         in.Store,
+		ArticleBoard:  in.ArticleBoard,
 		Guard:         in.Guard,
 		Responder:     in.Responder,
 		RuntimeCfg:    in.RuntimeCfg,
@@ -136,14 +148,15 @@ func RegisterSpace(in SpaceInputs) error {
 }
 
 type CommentTargetInputs struct {
-	Store    api.Store
-	Blocking Blocking
-	Clock    clock.Source
-	Targets  content.TargetSink
+	Store        api.Store
+	ArticleBoard ArticleBoard
+	Blocking     Blocking
+	Clock        clock.Source
+	Targets      content.TargetSink
 }
 
 func RegisterCommentTarget(in CommentTargetInputs) error {
-	return in.Targets.AddTargetResolver(contributions.NewCommentTargetResolver(in.Store, in.Blocking, in.Clock))
+	return in.Targets.AddTargetResolver(contributions.NewCommentTargetResolver(in.Store, in.ArticleBoard, in.Blocking, in.Clock))
 }
 
 type EmbedMetadataInputs struct {
@@ -195,4 +208,22 @@ type FeedSourceInputs struct {
 
 func RegisterFeedSource(in FeedSourceInputs) error {
 	return in.Sources.AddFeedSource(contributions.NewFeedSource(in.Store))
+}
+
+type SearchSourceInputs struct {
+	Store   api.Store
+	Sources content.SearchSink
+}
+
+func RegisterSearchSource(in SearchSourceInputs) error {
+	return in.Sources.AddSearchSource(contributions.NewSearchSource(in.Store))
+}
+
+type ModerationTargetInputs struct {
+	Store   api.Store
+	Targets content.ModerationSink
+}
+
+func RegisterModerationTarget(in ModerationTargetInputs) error {
+	return in.Targets.AddModerationTarget(contributions.NewModerationTarget(in.Store))
 }

@@ -302,5 +302,14 @@
   "tasks.runningCount": "{count} 件進行中",
   "tasks.completed": "完了",
   "tasks.failed": "失敗",
-  "tasks.clearCompleted": "完了をクリア"
+  "tasks.clearCompleted": "完了をクリア",
+  "stage.modeMedia": "メディア",
+  "stage.modeCommunity": "コミュニティ",
+  "stage.switcherLabel": "メインステージ切替",
+  "stage.quickPost": "スレッド投稿",
+  "stage.openStudioWorkbench": "記事執筆スタジオ",
+  "stage.browseCircles": "サークル広場",
+  "search.directJumpGroup": "コード直行",
+  "search.directJumpArticle": "記事 {code} を開く",
+  "search.directJumpCircle": "サークル {code} を開く"
 }

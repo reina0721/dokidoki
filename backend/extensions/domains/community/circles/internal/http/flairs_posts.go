@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/contentfilter"
@@ -347,6 +348,43 @@ func (h Handlers) createPost(w http.ResponseWriter, r *http.Request, p access.Pr
 	cfg := h.settings(r.Context())
 	now := h.nowMillis()
 	hotScore := template.ComputeHotScore(0, 0, now, cfg.HotGravity)
+	ipReg := h.resolveIPRegion(r)
+
+	if h.ArticleBoard != nil {
+		var ipCC, ipName string
+		if ipReg != nil {
+			ipCC = ipReg.CountryCode
+			ipName = ipReg.RegionName
+		}
+		created, bErr := h.ArticleBoard.CreateCirclePost(r.Context(), domain.CircleBoardCreateInput{
+			CircleID:        circle.CircleID,
+			PrivateCircle:   circle.JoinMode == api.JoinModeInvitePrivate,
+			FlairID:         flairID,
+			CircleOnly:      in.CircleOnly,
+			AuthorAccountID: p.AccountID,
+			AuthorUID:       p.UID,
+			Title:           title,
+			Body:            body,
+			TemplateValues:  tmplVals,
+			MediaKeys:       mediaKeys,
+			TagIDs:          tagIDs,
+			Status:          postStatus,
+			Flagged:         flagged,
+			HotScore:        hotScore,
+			IPCountryCode:   ipCC,
+			IPRegionName:    ipName,
+			Now:             now,
+		})
+		if bErr != nil {
+			st, code := mapBoardError(bErr)
+			h.writeErr(w, r, st, code)
+			return
+		}
+		cards := h.fetchProfileMap(r.Context(), []string{p.AccountID})
+		card, hasCard := cards[p.AccountID]
+		h.Responder.Created(w, r, toResolvedPostDTO(fromBoardPost(created), toAuthorCard(card, hasCard)))
+		return
+	}
 
 	saved, err := h.Store.CreatePost(r.Context(), api.CreatePostInput{
 		CircleID:        circle.CircleID,
@@ -361,7 +399,7 @@ func (h Handlers) createPost(w http.ResponseWriter, r *http.Request, p access.Pr
 		Status:          postStatus,
 		Flagged:         flagged,
 		HotScore:        hotScore,
-		IPRegion:        h.resolveIPRegion(r),
+		IPRegion:        ipReg,
 		Now:             now,
 	})
 	switch {
@@ -425,31 +463,51 @@ func (h Handlers) listPosts(w http.ResponseWriter, r *http.Request, viewer *acce
 		h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
 		return
 	}
+	var boardRows []domain.CircleBoardPost
+	if h.ArticleBoard != nil {
+		var boardTotal int64
+		boardRows, boardTotal, err = h.ArticleBoard.ListCirclePosts(r.Context(), domain.CircleBoardListQuery{
+			CircleID:        circle.CircleID,
+			FlairID:         flairID,
+			EssenceOnly:     essenceOnly,
+			ExcludedAuthors: excludedAuthors,
+			ExcludedTagIDs:  excludedTagIDs,
+			Sort:            sortMode,
+			Page:            pg.Page,
+			PageSize:        pg.PageSize,
+		})
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
+			return
+		}
+		total += boardTotal
+	}
+	combined := mergeBoardAndLegacyPosts(boardRows, rows, sortMode, pg.PageSize)
 	if len(excludedAuthors) > 0 || len(excludedTagIDs) > 0 || textMatch != nil {
-		filtered := make([]api.CirclePost, 0, len(rows))
-		for _, row := range rows {
-			if len(excludedAuthors) > 0 && slices.Contains(excludedAuthors, row.AuthorAccountID) {
+		filtered := make([]resolvedBoardPost, 0, len(combined))
+		for _, row := range combined {
+			if len(excludedAuthors) > 0 && slices.Contains(excludedAuthors, row.post.AuthorAccountID) {
 				continue
 			}
-			if len(excludedTagIDs) > 0 && slices.ContainsFunc(row.TagIDs, func(id int64) bool { return slices.Contains(excludedTagIDs, id) }) {
+			if len(excludedTagIDs) > 0 && slices.ContainsFunc(row.post.TagIDs, func(id int64) bool { return slices.Contains(excludedTagIDs, id) }) {
 				continue
 			}
-			if textMatch != nil && (textMatch(row.Title) || textMatch(row.Body)) {
+			if textMatch != nil && (textMatch(row.post.Title) || textMatch(row.post.Body)) {
 				continue
 			}
 			filtered = append(filtered, row)
 		}
-		rows = filtered
+		combined = filtered
 	}
-	authorIDs := make([]string, 0, len(rows))
-	for _, row := range rows {
-		authorIDs = append(authorIDs, row.AuthorAccountID)
+	authorIDs := make([]string, 0, len(combined))
+	for _, row := range combined {
+		authorIDs = append(authorIDs, row.post.AuthorAccountID)
 	}
 	cards := h.fetchProfileMap(r.Context(), authorIDs)
-	items := make([]PostDTO, 0, len(rows))
-	for _, row := range rows {
-		card, hasCard := cards[row.AuthorAccountID]
-		items = append(items, toPostDTO(row, toAuthorCard(card, hasCard)))
+	items := make([]PostDTO, 0, len(combined))
+	for _, row := range combined {
+		card, hasCard := cards[row.post.AuthorAccountID]
+		items = append(items, toResolvedPostDTO(row, toAuthorCard(card, hasCard)))
 	}
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
@@ -482,11 +540,13 @@ func (h Handlers) listEssence(w http.ResponseWriter, r *http.Request, viewer *ac
 		return
 	}
 	excludedAuthors, excludedTagIDs, textMatch := h.resolveContentBlockPolicy(r.Context(), viewer)
+	flairID := strings.TrimSpace(q.Get("flairId"))
+	category := strings.TrimSpace(q.Get("category"))
 	listing, err := h.Store.ListEssence(r.Context(), api.ListPostsQuery{
 		CircleID:        circle.CircleID,
-		FlairID:         strings.TrimSpace(q.Get("flairId")),
+		FlairID:         flairID,
 		EssenceOnly:     true,
-		EssenceCategory: strings.TrimSpace(q.Get("category")),
+		EssenceCategory: category,
 		Query:           search,
 		ExcludedAuthors: excludedAuthors,
 		ExcludedTagIDs:  excludedTagIDs,
@@ -498,42 +558,71 @@ func (h Handlers) listEssence(w http.ResponseWriter, r *http.Request, viewer *ac
 		h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
 		return
 	}
+	var boardRows []domain.CircleBoardPost
+	total := listing.Total
+	cats := slices.Clone(listing.Categories)
+	if h.ArticleBoard != nil {
+		boardEssence, bErr := h.ArticleBoard.ListCircleEssence(r.Context(), domain.CircleBoardListQuery{
+			CircleID:        circle.CircleID,
+			FlairID:         flairID,
+			EssenceOnly:     true,
+			EssenceCategory: category,
+			Query:           search,
+			ExcludedAuthors: excludedAuthors,
+			ExcludedTagIDs:  excludedTagIDs,
+			Sort:            api.PostSortLatest,
+			Page:            pg.Page,
+			PageSize:        pg.PageSize,
+		})
+		if bErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
+			return
+		}
+		boardRows = boardEssence.Posts
+		total += boardEssence.Total
+		for _, c := range boardEssence.Categories {
+			if c != "" && !slices.Contains(cats, c) {
+				cats = append(cats, c)
+			}
+		}
+		slices.Sort(cats)
+	}
+	combined := mergeBoardAndLegacyPosts(boardRows, listing.Posts, api.PostSortLatest, pg.PageSize)
 	if len(excludedAuthors) > 0 || len(excludedTagIDs) > 0 || textMatch != nil {
-		filtered := make([]api.CirclePost, 0, len(listing.Posts))
-		for _, row := range listing.Posts {
-			if len(excludedAuthors) > 0 && slices.Contains(excludedAuthors, row.AuthorAccountID) {
+		filtered := make([]resolvedBoardPost, 0, len(combined))
+		for _, row := range combined {
+			if len(excludedAuthors) > 0 && slices.Contains(excludedAuthors, row.post.AuthorAccountID) {
 				continue
 			}
-			if len(excludedTagIDs) > 0 && slices.ContainsFunc(row.TagIDs, func(id int64) bool { return slices.Contains(excludedTagIDs, id) }) {
+			if len(excludedTagIDs) > 0 && slices.ContainsFunc(row.post.TagIDs, func(id int64) bool { return slices.Contains(excludedTagIDs, id) }) {
 				continue
 			}
-			if textMatch != nil && (textMatch(row.Title) || textMatch(row.Body)) {
+			if textMatch != nil && (textMatch(row.post.Title) || textMatch(row.post.Body)) {
 				continue
 			}
 			filtered = append(filtered, row)
 		}
-		listing.Posts = filtered
+		combined = filtered
 	}
 	flairs, err := h.Store.ListFlairs(r.Context(), circle.CircleID)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
 		return
 	}
-	authorIDs := make([]string, 0, len(listing.Posts))
-	for _, row := range listing.Posts {
-		authorIDs = append(authorIDs, row.AuthorAccountID)
+	authorIDs := make([]string, 0, len(combined))
+	for _, row := range combined {
+		authorIDs = append(authorIDs, row.post.AuthorAccountID)
 	}
 	cards := h.fetchProfileMap(r.Context(), authorIDs)
-	posts := make([]PostDTO, 0, len(listing.Posts))
-	for _, row := range listing.Posts {
-		card, hasCard := cards[row.AuthorAccountID]
-		posts = append(posts, toPostDTO(row, toAuthorCard(card, hasCard)))
+	posts := make([]PostDTO, 0, len(combined))
+	for _, row := range combined {
+		card, hasCard := cards[row.post.AuthorAccountID]
+		posts = append(posts, toResolvedPostDTO(row, toAuthorCard(card, hasCard)))
 	}
 	flairDTOs := make([]FlairDTO, 0, len(flairs))
 	for _, f := range flairs {
 		flairDTOs = append(flairDTOs, toFlairDTO(f))
 	}
-	cats := listing.Categories
 	if cats == nil {
 		cats = []string{}
 	}
@@ -545,36 +634,47 @@ func (h Handlers) listEssence(w http.ResponseWriter, r *http.Request, viewer *ac
 		Page: &transport.PageMeta{
 			Page:     pg.Page,
 			PageSize: pg.PageSize,
-			Total:    listing.Total,
-			HasMore:  int64(pg.Page*pg.PageSize) < listing.Total,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
 		},
 	})
 }
 
-func (h Handlers) requirePost(w http.ResponseWriter, r *http.Request) (api.CirclePost, bool) {
+func (h Handlers) requireResolvedPost(w http.ResponseWriter, r *http.Request) (resolvedBoardPost, bool) {
 	postID := strings.TrimSpace(r.PathValue("postId"))
 	if postID == "" {
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
-		return api.CirclePost{}, false
+		return resolvedBoardPost{}, false
+	}
+	if h.ArticleBoard != nil {
+		bp, found, bErr := h.ArticleBoard.GetCirclePost(r.Context(), postID)
+		if bErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
+			return resolvedBoardPost{}, false
+		}
+		if found {
+			return fromBoardPost(bp), true
+		}
 	}
 	post, err := h.Store.GetPost(r.Context(), postID)
 	if errors.Is(err, api.ErrPostNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
-		return api.CirclePost{}, false
+		return resolvedBoardPost{}, false
 	}
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
-		return api.CirclePost{}, false
+		return resolvedBoardPost{}, false
 	}
-	return post, true
+	return resolvedBoardPost{post: post}, true
 }
 
 func (h Handlers) getPost(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	post, ok := h.requirePost(w, r)
+	rp, ok := h.requireResolvedPost(w, r)
 	if !ok {
 		return
 	}
+	post := rp.post
 	circle, err := h.Store.GetCircle(r.Context(), post.CircleID)
 	if errors.Is(err, api.ErrCircleNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
@@ -597,15 +697,16 @@ func (h Handlers) getPost(w http.ResponseWriter, r *http.Request, viewer *access
 	}
 	cards := h.fetchProfileMap(r.Context(), []string{post.AuthorAccountID})
 	card, hasCard := cards[post.AuthorAccountID]
-	h.Responder.OK(w, r, toPostDTO(post, toAuthorCard(card, hasCard)))
+	h.Responder.OK(w, r, toResolvedPostDTO(rp, toAuthorCard(card, hasCard)))
 }
 
 func (h Handlers) updatePost(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	post, ok := h.requirePost(w, r)
+	rp, ok := h.requireResolvedPost(w, r)
 	if !ok {
 		return
 	}
+	post := rp.post
 	if post.AuthorAccountID != p.AccountID {
 		h.writeErr(w, r, http.StatusForbidden, "circles.forbidden")
 		return
@@ -749,6 +850,37 @@ func (h Handlers) updatePost(w http.ResponseWriter, r *http.Request, p access.Pr
 		upd.TagIDsSet = true
 	}
 
+	if rp.fromBoard && h.ArticleBoard != nil {
+		updated, found, bErr := h.ArticleBoard.UpdateCirclePost(r.Context(), domain.CircleBoardUpdateInput{
+			PostID:            upd.PostID,
+			ActorAccountID:    upd.ActorAccountID,
+			FlairID:           upd.FlairID,
+			Title:             upd.Title,
+			Body:              upd.Body,
+			TemplateValues:    upd.TemplateValues,
+			TemplateValuesSet: upd.TemplateValuesSet,
+			MediaKeys:         upd.MediaKeys,
+			MediaKeysSet:      upd.MediaKeysSet,
+			TagIDs:            upd.TagIDs,
+			TagIDsSet:         upd.TagIDsSet,
+			Flagged:           upd.Flagged,
+			Now:               upd.Now,
+		})
+		if bErr != nil {
+			st, code := mapBoardError(bErr)
+			h.writeErr(w, r, st, code)
+			return
+		}
+		if !found {
+			h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
+			return
+		}
+		cards := h.fetchProfileMap(r.Context(), []string{updated.AuthorAccountID})
+		card, hasCard := cards[updated.AuthorAccountID]
+		h.Responder.OK(w, r, toResolvedPostDTO(fromBoardPost(updated), toAuthorCard(card, hasCard)))
+		return
+	}
+
 	saved, err := h.Store.UpdatePost(r.Context(), upd)
 	switch {
 	case errors.Is(err, api.ErrPostNotFound):
@@ -773,7 +905,20 @@ func (h Handlers) deletePost(w http.ResponseWriter, r *http.Request, p access.Pr
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
 		return
 	}
-	err := h.Store.DeletePostByAuthor(r.Context(), postID, p.AccountID, h.nowMillis())
+	now := h.nowMillis()
+	if h.ArticleBoard != nil {
+		deleted, bErr := h.ArticleBoard.DeleteCirclePostByAuthor(r.Context(), postID, p.AccountID, now)
+		if bErr != nil {
+			st, code := mapBoardError(bErr)
+			h.writeErr(w, r, st, code)
+			return
+		}
+		if deleted {
+			h.Responder.NoContent(w, r)
+			return
+		}
+	}
+	err := h.Store.DeletePostByAuthor(r.Context(), postID, p.AccountID, now)
 	switch {
 	case errors.Is(err, api.ErrPostNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
@@ -788,10 +933,11 @@ func (h Handlers) deletePost(w http.ResponseWriter, r *http.Request, p access.Pr
 
 func (h Handlers) bumpPost(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	post, ok := h.requirePost(w, r)
+	rp, ok := h.requireResolvedPost(w, r)
 	if !ok {
 		return
 	}
+	post := rp.post
 	circle, err := h.Store.GetCircle(r.Context(), post.CircleID)
 	if errors.Is(err, api.ErrCircleNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "circles.not_found")
@@ -821,7 +967,24 @@ func (h Handlers) bumpPost(w http.ResponseWriter, r *http.Request, p access.Prin
 		delta = *in.ReplyDelta
 	}
 	cfg := h.settings(r.Context())
-	updated, err := h.Store.BumpLastReplied(r.Context(), post.PostID, delta, h.nowMillis(), cfg.HotGravity)
+	now := h.nowMillis()
+	if rp.fromBoard && h.ArticleBoard != nil {
+		bumped, found, bErr := h.ArticleBoard.BumpCirclePost(r.Context(), post.PostID, delta, now, cfg.HotGravity)
+		if bErr != nil {
+			st, code := mapBoardError(bErr)
+			h.writeErr(w, r, st, code)
+			return
+		}
+		if !found {
+			h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
+			return
+		}
+		cards := h.fetchProfileMap(r.Context(), []string{bumped.AuthorAccountID})
+		card, hasCard := cards[bumped.AuthorAccountID]
+		h.Responder.OK(w, r, toResolvedPostDTO(fromBoardPost(bumped), toAuthorCard(card, hasCard)))
+		return
+	}
+	updated, err := h.Store.BumpLastReplied(r.Context(), post.PostID, delta, now, cfg.HotGravity)
 	switch {
 	case errors.Is(err, api.ErrPostNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
@@ -846,10 +1009,11 @@ func (h Handlers) unpinPost(w http.ResponseWriter, r *http.Request, p access.Pri
 
 func (h Handlers) togglePostPin(w http.ResponseWriter, r *http.Request, p access.Principal, pinned bool) {
 	w.Header().Set("Cache-Control", "no-store")
-	post, ok := h.requirePost(w, r)
+	rp, ok := h.requireResolvedPost(w, r)
 	if !ok {
 		return
 	}
+	post := rp.post
 	if _, ok := h.requireCircleMinRole(w, r, post.CircleID, p.AccountID, api.RoleModerator); !ok {
 		return
 	}
@@ -862,7 +1026,24 @@ func (h Handlers) togglePostPin(w http.ResponseWriter, r *http.Request, p access
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "circles.invalid_input")
 		return
 	}
-	saved, err := h.Store.SetPostPinned(r.Context(), post.PostID, pinned, p.AccountID, p.UID, reason, h.nowMillis())
+	now := h.nowMillis()
+	if rp.fromBoard && h.ArticleBoard != nil {
+		updated, found, bErr := h.ArticleBoard.SetCirclePostPinned(r.Context(), post.PostID, pinned, p.AccountID, p.UID, reason, now)
+		if bErr != nil {
+			st, code := mapBoardError(bErr)
+			h.writeErr(w, r, st, code)
+			return
+		}
+		if !found {
+			h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
+			return
+		}
+		cards := h.fetchProfileMap(r.Context(), []string{updated.AuthorAccountID})
+		card, hasCard := cards[updated.AuthorAccountID]
+		h.Responder.OK(w, r, toResolvedPostDTO(fromBoardPost(updated), toAuthorCard(card, hasCard)))
+		return
+	}
+	saved, err := h.Store.SetPostPinned(r.Context(), post.PostID, pinned, p.AccountID, p.UID, reason, now)
 	switch {
 	case errors.Is(err, api.ErrPostNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
@@ -885,10 +1066,11 @@ func (h Handlers) unessencePost(w http.ResponseWriter, r *http.Request, p access
 
 func (h Handlers) togglePostEssence(w http.ResponseWriter, r *http.Request, p access.Principal, essence bool) {
 	w.Header().Set("Cache-Control", "no-store")
-	post, ok := h.requirePost(w, r)
+	rp, ok := h.requireResolvedPost(w, r)
 	if !ok {
 		return
 	}
+	post := rp.post
 	if _, ok := h.requireCircleMinRole(w, r, post.CircleID, p.AccountID, api.RoleModerator); !ok {
 		return
 	}
@@ -902,7 +1084,24 @@ func (h Handlers) togglePostEssence(w http.ResponseWriter, r *http.Request, p ac
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "circles.invalid_input")
 		return
 	}
-	saved, err := h.Store.SetPostEssence(r.Context(), post.PostID, essence, category, p.AccountID, p.UID, reason, h.nowMillis())
+	now := h.nowMillis()
+	if rp.fromBoard && h.ArticleBoard != nil {
+		updated, found, bErr := h.ArticleBoard.SetCirclePostEssence(r.Context(), post.PostID, essence, category, p.AccountID, p.UID, reason, now)
+		if bErr != nil {
+			st, code := mapBoardError(bErr)
+			h.writeErr(w, r, st, code)
+			return
+		}
+		if !found {
+			h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
+			return
+		}
+		cards := h.fetchProfileMap(r.Context(), []string{updated.AuthorAccountID})
+		card, hasCard := cards[updated.AuthorAccountID]
+		h.Responder.OK(w, r, toResolvedPostDTO(fromBoardPost(updated), toAuthorCard(card, hasCard)))
+		return
+	}
+	saved, err := h.Store.SetPostEssence(r.Context(), post.PostID, essence, category, p.AccountID, p.UID, reason, now)
 	switch {
 	case errors.Is(err, api.ErrPostNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
@@ -925,10 +1124,11 @@ func (h Handlers) unlockPost(w http.ResponseWriter, r *http.Request, p access.Pr
 
 func (h Handlers) togglePostLock(w http.ResponseWriter, r *http.Request, p access.Principal, locked bool) {
 	w.Header().Set("Cache-Control", "no-store")
-	post, ok := h.requirePost(w, r)
+	rp, ok := h.requireResolvedPost(w, r)
 	if !ok {
 		return
 	}
+	post := rp.post
 	if _, ok := h.requireCircleMinRole(w, r, post.CircleID, p.AccountID, api.RoleModerator); !ok {
 		return
 	}
@@ -941,7 +1141,24 @@ func (h Handlers) togglePostLock(w http.ResponseWriter, r *http.Request, p acces
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "circles.invalid_input")
 		return
 	}
-	saved, err := h.Store.SetPostLocked(r.Context(), post.PostID, locked, p.AccountID, p.UID, reason, h.nowMillis())
+	now := h.nowMillis()
+	if rp.fromBoard && h.ArticleBoard != nil {
+		updated, found, bErr := h.ArticleBoard.SetCirclePostLocked(r.Context(), post.PostID, locked, p.AccountID, p.UID, reason, now)
+		if bErr != nil {
+			st, code := mapBoardError(bErr)
+			h.writeErr(w, r, st, code)
+			return
+		}
+		if !found {
+			h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
+			return
+		}
+		cards := h.fetchProfileMap(r.Context(), []string{updated.AuthorAccountID})
+		card, hasCard := cards[updated.AuthorAccountID]
+		h.Responder.OK(w, r, toResolvedPostDTO(fromBoardPost(updated), toAuthorCard(card, hasCard)))
+		return
+	}
+	saved, err := h.Store.SetPostLocked(r.Context(), post.PostID, locked, p.AccountID, p.UID, reason, now)
 	switch {
 	case errors.Is(err, api.ErrPostNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
@@ -956,10 +1173,11 @@ func (h Handlers) togglePostLock(w http.ResponseWriter, r *http.Request, p acces
 
 func (h Handlers) removePost(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	post, ok := h.requirePost(w, r)
+	rp, ok := h.requireResolvedPost(w, r)
 	if !ok {
 		return
 	}
+	post := rp.post
 	if _, ok := h.requireCircleMinRole(w, r, post.CircleID, p.AccountID, api.RoleModerator); !ok {
 		return
 	}
@@ -972,7 +1190,22 @@ func (h Handlers) removePost(w http.ResponseWriter, r *http.Request, p access.Pr
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "circles.invalid_input")
 		return
 	}
-	err := h.Store.RemovePostByModerator(r.Context(), post.PostID, p.AccountID, p.UID, reason, h.nowMillis())
+	now := h.nowMillis()
+	if rp.fromBoard && h.ArticleBoard != nil {
+		ejected, bErr := h.ArticleBoard.EjectCirclePostByModerator(r.Context(), post.PostID, p.AccountID, p.UID, reason, now)
+		if bErr != nil {
+			st, code := mapBoardError(bErr)
+			h.writeErr(w, r, st, code)
+			return
+		}
+		if !ejected {
+			h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")
+			return
+		}
+		h.Responder.NoContent(w, r)
+		return
+	}
+	err := h.Store.RemovePostByModerator(r.Context(), post.PostID, p.AccountID, p.UID, reason, now)
 	switch {
 	case errors.Is(err, api.ErrPostNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "circles.post_not_found")

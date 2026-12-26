@@ -11,12 +11,18 @@
       "@dokidoki/design-system": ["./packages/design-system/src/index.ts"],
       "@dokidoki/design-system/*": ["./packages/design-system/src/*"],
       "@dokidoki/app-shell": ["./packages/app-shell/src/index.ts"],
-      "@dokidoki/app-shell/*": ["./packages/app-shell/src/*"]
+      "@dokidoki/app-shell/*": ["./packages/app-shell/src/*"],
+      "@dokidoki/domain-circles": ["./packages/domains/circles/src/index.ts"],
+      "@dokidoki/domain-circles/*": ["./packages/domains/circles/src/*"],
+      "@dokidoki/domain-articles": ["./packages/domains/articles/src/index.ts"],
+      "@dokidoki/domain-articles/*": ["./packages/domains/articles/src/*"]
     }
   },
   "include": [
     "packages/*/src/**/*.ts",
     "packages/*/src/**/*.tsx",
+    "packages/domains/*/src/**/*.ts",
+    "packages/domains/*/src/**/*.tsx",
     "apps/web/src/**/*.ts",
     "apps/web/src/**/*.tsx",
     "apps/web/vite.config.ts",

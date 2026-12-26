@@ -20,6 +20,7 @@ type AssetReferences = store.AssetReferences
 
 type DefaultVideoFavoriter interface {
 	AddVideoToDefault(ctx context.Context, ownerAccountID string, ownerUID int64, videoRef string, now int64) (favoriteID int64, added bool, err error)
+	AddItemToDefault(ctx context.Context, ownerAccountID string, ownerUID int64, targetType, targetRef string, now int64) (favoriteID int64, added bool, err error)
 }
 
 type StoreInputs struct {

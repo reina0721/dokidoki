@@ -12,8 +12,8 @@
 |---|---|---|---|
 | `GET /api/v1/videos/{videoRef}/comments` | `Optional`（识别当前观众以注入 `viewerVote`、本人待审评论及个人屏蔽过滤） | 只读 | 分页查询指定视频的根评论（默认按 `floor` 升序，置顶评论始终居首），并附带 `0–5` 条预览子回复 |
 | `POST /api/v1/videos/{videoRef}/comments` | `RequireActiveSession`（非禁言；作品评论策略与双向拉黑守卫；Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 在指定视频下发表根评论或二级嵌套回复 |
-| `GET /api/v1/comments/{targetType}/{targetRef}` | `Optional`（受限作品可传查询参数 `unlockToken`） | 只读 | 分页查询任意已注册 `{targetType}` 内容实体的根评论（默认按 `hot` 降序），支持按 `paragraphHash` 筛选段落批注 |
-| `POST /api/v1/comments/{targetType}/{targetRef}` | `RequireActiveSession`（非禁言；作品评论策略与双向拉黑守卫；Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 在任意已注册多态目标上发表富媒体根评论、嵌套回复或文章段落批注 |
+| `GET /api/v1/comments/{targetType}/{targetRef}` | `Optional`（受限作品可传查询参数 `unlockToken`） | 只读 | 分页查询任意已注册 `{targetType}` 内容实体的根评论（默认按 `hot` 降序），支持按稳定 `blockId` 或 `paragraphHash` 筛选页边段评，或传 `excludeAnnotations=true` 仅拉取主楼层讨论 |
+| `POST /api/v1/comments/{targetType}/{targetRef}` | `RequireActiveSession`（非禁言；作品评论策略与双向拉黑守卫；Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 在任意已注册多态目标上发表富媒体根评论、嵌套回复、带 `sage` 免顶帖回复或携带 `blockId` + `quoteExcerpt` 的文章页边段评 |
 | `POST /api/v1/comments/image-upload-sessions` | `RequireActiveSession`（`BeginSigningWithRetry` 校验上传签名 `Origin`） | 非幂等 · 上传签名频控 · `Cache-Control: no-store` | 签发评论配图直传授权（单图上限 `10 MiB`，用途 `comment-image`） |
 | `GET /api/v1/comments/{commentId}/replies` | `Optional`（支持 `unlockToken`） | 只读 · 游标分页 | 按时间升序游标翻页拉取指定**根评论**下的全部扁平化二级子回复 |
 | `GET /api/v1/comments/{commentId}/thread` | `Optional`（支持 `unlockToken`） | 只读 | 围绕指定评论回溯祖先对话链并展开最多 `50` 条时间序后代回复 |
@@ -31,6 +31,7 @@
 | `POST /api/v1/comments/{commentId}/approve` | `RequireActiveSession`（作品作者或具备 `admin.comments.moderate` 角色） | 非幂等（非待审态返回 `409`）· `admission.Guarded` 限流 · `Cache-Control: no-store` | 审核通过待审评论并激活根楼层回复计数，记录 `comments.moderate.approve` 审计 |
 | `POST /api/v1/comments/{commentId}/reject` | `RequireActiveSession`（作品作者或具备 `admin.comments.moderate` 角色） | 非幂等（非待审态返回 `409`）· `admission.Guarded` 限流 · `Cache-Control: no-store` | 驳回待审评论、归档快照并释放配图引用，记录 `comments.moderate.reject` 审计 |
 | `GET /api/v1/comments/{targetType}/{targetRef}/paragraph-counts` | `Optional`（支持 `unlockToken`） | 只读 | 按 `paragraphHash` 聚合目标作品各段落的已过审非墓碑评论数 |
+| `GET /api/v1/comments/{targetType}/{targetRef}/block-counts` | `Optional`（支持 `unlockToken`） | 只读 | 按稳定块锚点 `blockId`（兼容无 `blockId` 的历史 `paragraphHash`）聚合目标文章各块页边段评数 |
 
 ## 能力详解与调用示例
 
@@ -52,7 +53,7 @@
   2. 客户端按返回的 `method` 与 `headers` 直接向存储边缘 `uploadUrl` 上传图片字节；
   3. 发表评论时将最多 `4` 个去重后的 `assetKey` 填入 `images` 数组提交，服务端在事务内通过 `assets.references@1` 绑定 `comment/<commentId>` 引用。
 - **空正文豁免、视频时间戳与 `@` 提及隐私**：`text` 上限为 `2000` 个 Unicode 字符；仅当附带了 `stickerId`（经 `stickers.validate@1` 校验账号可用权）或至少 `1` 张 `images` 时允许 `text` 为空字符串。当目标作品具备正数 `DurationSeconds`（如视频）时，服务端自动从正文中提取最多 `20` 处位于作品时长范围内的 `MM:SS` 或 `HH:MM:SS` 时间点填入响应 `timestamps`；正文中的 `@handle` 与显式 `mentionUids` 合并去重（上限 `10` 人），并自动剔除存在拉黑关系或对方 `InteractionPrivacy.AllowMention`（`none` / `followers` / `mutual`）不允许提及的账号。
-- **文章段落级批注（`paragraphHash`）**：专栏阅读器渲染文章时先调用 `GET /api/v1/comments/article/{targetRef}/paragraph-counts` 获取各段落锚点的气泡计数映射 `counts`；点击具体段落抽屉时携带 `?paragraphHash=<hash>` 拉取该段落下挂载的批注，发表批注时在请求体传入目标段落存在的 `paragraphHash`（回复段落批注会自动继承父评论的 `paragraphHash`）。
+- **文章稳定块段评（`blockId` / `paragraphHash`）与免顶帖回复（`sage`）**：专栏与圈子帖子阅读器渲染正文时调用 `GET /api/v1/comments/article/{targetRef}/block-counts` 获取各块气泡计数映射 `counts`；点击具体块旁批抽屉时携带 `?blockId=<blockId>` 拉取该块下挂载的段评，发表段评时在请求体传入目标块稳定 `blockId` 与可选划线摘录 `quoteExcerpt`（上限 `300` 字符，子回复自动继承父评论的 `blockId` 与 `paragraphHash`）。段评独立计入目标文章的 `annotationCount` 且不触发圈子讨论流顶帖；主楼层讨论默认推进文章 `lastRepliedAt` 与 `replyCount`，传入 `"sage": true` 可免顶帖回复。主楼层列表传入 `?excludeAnnotations=true` 可物理排除带块锚点的页边段评。
 
 请求示例（在专栏段落锚点下发表带直传配图的评论）：
 

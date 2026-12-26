@@ -358,13 +358,19 @@ export function findOverflowClippingBleedViolations(cssFiles: readonly FileSnaps
 }
 
 /**
- * Enforces composite card ripple surface delegation, media overlay layering, and uniform grid row heights:
- * 1. Any design-system primitive combining `rippleProps(...)` with a `*-card__stage` inner visual stage
- *    MUST declare `data-dkf-ripple-surface` so ripples mount inside the stage and never leak into
- *    external captions or stretched grid dead-zones.
- * 2. Opaque media ripple hosts (`ThemeSchemeCard`, `CheckCard`, `ThumbCard`, `Lightbox`) MUST explicitly
- *    declare `layer: 'overlay'` so `z-index: 2` artwork never swallows `z-index: 1` ripples.
- * 3. `.dkf-palette-card` MUST declare `height: 100%`, and `.dkf-radio-group--cards > *` / `.dkf-radio-card`
+ * Enforces composite card ripple surface delegation, unified-envelope card integrity,
+ * media overlay layering, recessed Segmented ripple visibility, and uniform grid row heights:
+ * 1. Stage-plus-external-caption controls (`PaletteCard`, `ThemeSchemeCard`, `CheckCard`) and
+ *    circular disc controls with outer badges (`Avatar`) MUST declare `data-dkf-ripple-surface`
+ *    so ripples mount inside the visual stage/disc and never leak into bare captions or clip badges.
+ * 2. Unified-envelope `ThumbCard` lifts, casts shadow, and presses as one `<article>` surface across
+ *    cover + body: it MUST NOT trap `data-dkf-ripple-surface` on `.dkf-thumb-card__cover`, and MUST
+ *    pass `data-dkf-ripple-passthrough` on both `href` link and `onClick` button primary triggers.
+ * 3. Opaque media ripple hosts (`ThemeSchemeCard`, `CheckCard`, `ThumbCard`, `Lightbox`, `Avatar`) MUST
+ *    explicitly declare `layer: 'overlay'` so artwork never swallows ripples.
+ * 4. `.dkf-segmented--recessed` MUST dissolve `.dkf-segmented__item` (`isolation: auto`) and elevate
+ *    `on-accent` `.dkf-ripple-layer` to `z-index: 2` so `.dkf-segmented__thumb` (`z-index: 2`) never buries it.
+ * 5. `.dkf-palette-card` MUST declare `height: 100%`, and `.dkf-radio-group--cards > *` / `.dkf-radio-card`
  *    MUST propagate full row height so multi-line sibling cards never leave ragged bottoms or dead tails.
  */
 export function findCompositeRippleSurfaceViolations(
@@ -376,14 +382,33 @@ export function findCompositeRippleSurfaceViolations(
   for (const file of primitiveTsxFiles) {
     const cleaned = file.content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     const hasRipple = /\brippleProps\s*\(/.test(cleaned)
-    const hasCardStage = /className\s*=\s*["'][^"']*(?:dkf-(?:palette|scheme|check)-card__stage|dkf-thumb-card__cover)/.test(cleaned)
-    if (hasRipple && hasCardStage && !/data-dkf-ripple-surface/.test(cleaned)) {
+    const hasDelegatedStage =
+      /className\s*=\s*["'][^"']*(?:dkf-(?:palette|scheme|check)-card__stage|dkf-avatar(?:\s|["']))/.test(
+        cleaned,
+      )
+    if (hasRipple && hasDelegatedStage && !/data-dkf-ripple-surface/.test(cleaned)) {
       violations.push(
-        `${file.relPath}: composite stage card with rippleProps must declare data-dkf-ripple-surface on its visual __stage/__cover`,
+        `${file.relPath}: stage/disc primitive with rippleProps must declare data-dkf-ripple-surface on its visual __stage/.dkf-avatar`,
       )
     }
 
-    const isOpaqueMediaPrimitive = /(?:ThemeSchemeCard|ThumbCard|Lightbox|Checkbox)\.tsx$/.test(file.relPath)
+    if (file.relPath.endsWith('ThumbCard.tsx')) {
+      if (/data-dkf-ripple-surface/.test(cleaned)) {
+        violations.push(
+          `${file.relPath}: unified-envelope ThumbCard must mount ripples on the full <article>, never trapping data-dkf-ripple-surface on __cover`,
+        )
+      }
+      const passthroughHits = cleaned.match(/data-dkf-ripple-passthrough/g) ?? []
+      if (passthroughHits.length < 2) {
+        violations.push(
+          `${file.relPath}: ThumbCard must pass data-dkf-ripple-passthrough on both href link and onClick button .dkf-thumb-card__primary triggers`,
+        )
+      }
+    }
+
+    const isOpaqueMediaPrimitive = /(?:ThemeSchemeCard|ThumbCard|Lightbox|Checkbox|Avatar)\.tsx$/.test(
+      file.relPath,
+    )
     if (isOpaqueMediaPrimitive && hasRipple && !/layer\s*:\s*['"]overlay['"]/.test(cleaned)) {
       violations.push(
         `${file.relPath}: opaque media ripple host must use layer: 'overlay' so artwork never swallows ripples`,
@@ -401,6 +426,18 @@ export function findCompositeRippleSurfaceViolations(
   const paletteCardBlock = coreCleaned.match(/(?:^|\})\s*\.dkf-palette-card\s*\{([^{}]+)\}/)?.[1] ?? ''
   if (!/height\s*:\s*100%/i.test(paletteCardBlock)) {
     violations.push(`${coreCss.relPath}: .dkf-palette-card must declare height: 100% to eliminate grid stretch dead-zones`)
+  }
+  const recessedSegItem =
+    coreCleaned.match(/(?:^|\})\s*\.dkf-segmented--recessed\s+\.dkf-segmented__item\s*\{([^{}]+)\}/)?.[1] ?? ''
+  const hasUnburiedRecessedRipple =
+    /isolation\s*:\s*auto\b/i.test(recessedSegItem) &&
+    /\.dkf-segmented--recessed\s+\.dkf-segmented__item\s*>\s*\.dkf-ripple-layer\[data-dkf-ripple-tone='on-accent'\]\s*\{[^}]*z-index\s*:\s*2\b/.test(
+      coreCleaned,
+    )
+  if (!hasUnburiedRecessedRipple) {
+    violations.push(
+      `${coreCss.relPath}: .dkf-segmented--recessed must keep isolation: auto on .dkf-segmented__item and z-index: 2 on on-accent .dkf-ripple-layer so .dkf-segmented__thumb never buries active ripples`,
+    )
   }
 
   const inputsCleaned = stripCssComments(inputsCss.content)
@@ -1297,12 +1334,12 @@ describe('architecture guard: optical purity, borderless blocks & GPU compositor
         relPath: 'packages/design-system/src/primitives/display/ThumbCard.tsx',
         content: `
           export function ThumbCard() {
-            return <article {...rippleProps({ tone: 'tinted' })}><div className="dkf-thumb-card__cover" /></article>
+            return <article {...rippleProps({ tone: 'tinted' })}><div className="dkf-thumb-card__cover" data-dkf-ripple-surface="" /></article>
           }
         `,
       },
     ]
-    expect(findCompositeRippleSurfaceViolations(badCompositePrimitives, badCss)).toHaveLength(7)
+    expect(findCompositeRippleSurfaceViolations(badCompositePrimitives, badCss)).toHaveLength(9)
 
     const badConsumer: FileSnapshot[] = [
       { relPath: 'packages/app-shell/src/bad.tsx', content: 'const style = { color: "#f06e8e" }' },

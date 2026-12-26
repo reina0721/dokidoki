@@ -27,10 +27,30 @@ export type MomentsRejectRequest = ApiSchemas['MomentsRejectRequest']
 
 // --- 1.2 Articles ---
 
+export type ArticlesASTBlock = ApiSchemas['ArticlesASTBlock']
+export type ArticlesAttachment = ApiSchemas['ArticlesAttachment']
+export type ArticlesCollaborator = ApiSchemas['ArticlesCollaborator']
+export type ArticlesCircleBadge = ApiSchemas['ArticlesCircleBadge']
+export type ArticlesAccessGate = ApiSchemas['ArticlesAccessGate']
+export type ArticlesRevisionSummary = ApiSchemas['ArticlesRevisionSummary']
+export type ArticlesRevisionDiff = ApiSchemas['ArticlesRevisionDiff']
 export type ArticlesSummary = ApiSchemas['ArticlesSummary']
 export type ArticlesDetail = ApiSchemas['ArticlesDetail']
 export type ArticlesAdminApproveRequest = ApiSchemas['ArticlesAdminApproveRequest']
 export type ArticlesAdminRejectRequest = ApiSchemas['ArticlesAdminRejectRequest']
+
+export type ArticlesAdminListQuery = {
+  status?: 'all' | 'pending' | 'published' | 'rejected' | 'draft' | 'archived' | ''
+  venue?: 'all' | 'circle' | 'standalone' | ''
+  circleId?: string
+  flagged?: boolean
+  hasAttachments?: boolean
+  tag?: string
+  q?: string
+  authorUid?: number
+  page?: number
+  pageSize?: number
+}
 
 // --- 1.3 Visual Works (3) ---
 
@@ -112,6 +132,7 @@ export type CirclesSummary = ApiSchemas['CirclesSummary']
 export type CirclesJoinMode = CirclesSummary['joinMode']
 export type CirclesStatus = CirclesSummary['status']
 export type CirclesDetail = ApiSchemas['CirclesDetail']
+export type CirclesModLog = ApiSchemas['CirclesModLog']
 export type CirclesAdminRejectRequest = ApiSchemas['CirclesAdminRejectRequest']
 export type CirclesAdminUpdateRequest = ApiSchemas['CirclesAdminUpdateRequest']
 
@@ -481,14 +502,19 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Articles (7) ---
+    // --- Articles (7 + revision/diff inspection helpers) ---
     listAdminArticles(
-      query: { status?: 'all' | 'pending' | 'published' | 'rejected' | 'draft' | 'archived' | ''; q?: string; authorUid?: number; page?: number; pageSize?: number } = {},
+      query: ArticlesAdminListQuery = {},
       signal?: AbortSignal,
     ): Promise<NormalizedPage<ArticlesSummary>> {
       return client.requestList<ArticlesSummary>('/api/v1/admin/articles', {
         query: {
           status: query.status || undefined,
+          venue: query.venue && query.venue !== 'all' ? query.venue : undefined,
+          circleId: query.circleId?.trim() || undefined,
+          flagged: query.flagged ? 'true' : undefined,
+          hasAttachments: query.hasAttachments ? 'true' : undefined,
+          tag: query.tag?.trim() || undefined,
           q: query.q?.trim() || undefined,
           authorUid: query.authorUid && query.authorUid > 0 ? query.authorUid : undefined,
           page: query.page,
@@ -496,6 +522,29 @@ export function createCommunityApi(client: DokiDokiClient) {
         },
         signal,
       })
+    },
+
+    listArticleRevisions(
+      articleId: string,
+      query: CommunityPageQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<ArticlesRevisionSummary>> {
+      return client.requestList<ArticlesRevisionSummary>(`/api/v1/articles/${enc(articleId)}/revisions`, {
+        query: { page: query.page, pageSize: query.pageSize },
+        signal,
+      })
+    },
+
+    diffArticleRevisions(
+      articleId: string,
+      fromRev: number,
+      toRev: number,
+      signal?: AbortSignal,
+    ): Promise<ArticlesRevisionDiff> {
+      return client.requestData<ArticlesRevisionDiff>(
+        `/api/v1/articles/${enc(articleId)}/revisions/${fromRev}/diff/${toRev}`,
+        { signal },
+      )
     },
 
     getAdminArticle(articleId: string, signal?: AbortSignal): Promise<ArticlesDetail> {
@@ -972,6 +1021,17 @@ export function createCommunityApi(client: DokiDokiClient) {
 
     getCircleDetail(circleId: string, signal?: AbortSignal): Promise<CirclesDetail> {
       return client.requestData<CirclesDetail>(`/api/v1/circles/${enc(circleId)}`, { signal })
+    },
+
+    listCircleModLogs(
+      circleId: string,
+      query: CommunityPageQuery = {},
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<CirclesModLog>> {
+      return client.requestList<CirclesModLog>(`/api/v1/circles/${enc(circleId)}/mod-logs`, {
+        query: { page: query.page, pageSize: query.pageSize },
+        signal,
+      })
     },
 
     updateAdminCircle(circleId: string, body: CirclesAdminUpdateRequest): Promise<CirclesSummary> {

@@ -146,6 +146,15 @@ func (v testVideos) Resolve(_ context.Context, ref string) (httpapi.ResolvedVide
 	return rv, ok, nil
 }
 
+type testArticles struct {
+	byRef map[string]httpapi.ResolvedArticle
+}
+
+func (a testArticles) Resolve(_ context.Context, ref string) (httpapi.ResolvedArticle, bool, error) {
+	ra, ok := a.byRef[ref]
+	return ra, ok, nil
+}
+
 type testIndexClient struct {
 	enabled      bool
 	searchErr    error
@@ -669,6 +678,26 @@ func newTestServer(t *testing.T) (*testRoutes, *memStore, *testGuard, *testIndex
 				},
 			},
 		},
+		Articles: testArticles{
+			byRef: map[string]httpapi.ResolvedArticle{
+				"cv10042": {
+					ArticleID: "art-uuid-10042",
+					ArticleNo: 10042,
+					ShortCode: "DA1XyZaBc789",
+					Title:     "Deep Dive on Anime Compositing",
+					AuthorUID: 77,
+					Published: true,
+				},
+				"DA1XyZaBc789": {
+					ArticleID: "art-uuid-10042",
+					ArticleNo: 10042,
+					ShortCode: "DA1XyZaBc789",
+					Title:     "Deep Dive on Anime Compositing",
+					AuthorUID: 77,
+					Published: true,
+				},
+			},
+		},
 		RuntimeCfg:  cfg,
 		HotCache:    testHotCache{},
 		Preferences: prefs,
@@ -769,12 +798,24 @@ func TestFederatedSearchFiltersSortsDirectJumpAndDegrade503(t *testing.T) {
 		t.Fatalf("expected normal hit alongside directMatch, got %+v", env.Data.Hits)
 	}
 
-	// 5. Direct jump: pure numeric ID 10086.
+	// 5. Direct jump: pure numeric ID 10086, cv10042 articleNo, and DA1XyZaBc789 article shortCode.
 	rec = doJSON(t, tr.mux, http.MethodGet, `/api/v1/search?q=10086`, "")
 	env.Data = httpapi.SearchResponseDTO{}
 	_ = json.Unmarshal(rec.Body.Bytes(), &env)
 	if env.Data.DirectMatch == nil || env.Data.DirectMatch.MatchType != "video_id" || env.Data.DirectMatch.VideoID != 10086 {
 		t.Fatalf("expected numeric directMatch, got %+v", env.Data.DirectMatch)
+	}
+	rec = doJSON(t, tr.mux, http.MethodGet, `/api/v1/search?q=CV10042`, "")
+	env.Data = httpapi.SearchResponseDTO{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &env)
+	if env.Data.DirectMatch == nil || env.Data.DirectMatch.Kind != api.KindArticle || env.Data.DirectMatch.MatchType != "article_no" || env.Data.DirectMatch.ArticleNo != 10042 || env.Data.DirectMatch.ShortCode != "DA1XyZaBc789" {
+		t.Fatalf("expected cv10042 article directMatch, got %+v", env.Data.DirectMatch)
+	}
+	rec = doJSON(t, tr.mux, http.MethodGet, `/api/v1/search?q=DA1XyZaBc789`, "")
+	env.Data = httpapi.SearchResponseDTO{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &env)
+	if env.Data.DirectMatch == nil || env.Data.DirectMatch.Kind != api.KindArticle || env.Data.DirectMatch.MatchType != "short_code" || env.Data.DirectMatch.ID != "art-uuid-10042" {
+		t.Fatalf("expected DA1 article directMatch, got %+v", env.Data.DirectMatch)
 	}
 
 	// 6. runtimecfg degradeToLocal=false returns 503 when external search.index@1 is unavailable or fails.

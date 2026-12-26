@@ -83,18 +83,34 @@ type CommentPolicy struct {
 	MinFollowDays int
 }
 
+// CommentCommitEvent notifies a resolved comment target outside the comment store's
+// local transaction whenever an approved comment or margin annotation is added or removed.
+type CommentCommitEvent struct {
+	CommentID     string
+	TargetType    string
+	TargetID      string
+	RootCommentID string
+	BlockID       string
+	ParagraphHash string
+	Sage          bool
+	Delta         int64
+	CommittedAt   int64
+}
+
 // ResolvedTarget describes a commentable content entity across genres.
 type ResolvedTarget struct {
-	TargetType      string
-	TargetID        string
-	LegacyVideoID   int64
-	OwnerAccountID  string
-	OwnerUID        int64
-	Accessible      bool
-	DenyingReason   string
-	Policy          CommentPolicy
-	DurationSeconds float64
-	ParagraphExists func(hash string) bool
+	TargetType         string
+	TargetID           string
+	LegacyVideoID      int64
+	OwnerAccountID     string
+	OwnerUID           int64
+	Accessible         bool
+	DenyingReason      string
+	Policy             CommentPolicy
+	DurationSeconds    float64
+	ParagraphExists    func(hash string) bool
+	BlockExists        func(blockID string) bool
+	OnCommentCommitted func(ctx context.Context, ev CommentCommitEvent)
 }
 
 // TargetResolver is contributed by content leaves to slot "comments.targets@1".

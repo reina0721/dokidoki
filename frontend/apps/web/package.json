@@ -12,6 +12,8 @@
     "@dokidoki/app-shell": "workspace:*",
     "@dokidoki/contracts-sdk": "workspace:*",
     "@dokidoki/design-system": "workspace:*",
+    "@dokidoki/domain-articles": "workspace:*",
+    "@dokidoki/domain-circles": "workspace:*",
     "@dokidoki/host-ports": "workspace:*",
     "@dokidoki/i18n": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",

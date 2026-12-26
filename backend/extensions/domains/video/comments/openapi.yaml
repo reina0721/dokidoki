@@ -196,6 +196,20 @@ paths:
           schema:
             type: string
             maxLength: 128
+        - name: blockId
+          in: query
+          required: false
+          description: Optional stable AST blockId filter for inline margin annotations.
+          schema:
+            type: string
+            maxLength: 128
+        - name: excludeAnnotations
+          in: query
+          required: false
+          description: When true, omits block/paragraph margin annotations from the main floor list.
+          schema:
+            type: boolean
+            default: false
         - name: unlockToken
           in: query
           required: false
@@ -842,6 +856,49 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/comments/{targetType}/{targetRef}/block-counts:
+    get:
+      operationId: commentsGetBlockCounts
+      tags: [video, comments]
+      summary: Aggregate approved active annotation counts grouped by stable AST blockId (with legacy paragraphHash fallback)
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9_-]{0,31}$'
+        - name: targetRef
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: unlockToken
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Active annotation count per blockId
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentsParagraphCounts'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/comments:
     get:
       operationId: commentsAdminList
@@ -986,6 +1043,18 @@ components:
           type: string
           maxLength: 128
           description: Optional article paragraph anchor hash; replies inherit parent paragraphHash automatically.
+        blockId:
+          type: string
+          maxLength: 128
+          description: Optional stable AST blockId anchor for margin annotations; replies inherit parent blockId automatically.
+        quoteExcerpt:
+          type: string
+          maxLength: 300
+          description: Optional highlighted quote excerpt snapshot (<= 300 Unicode runes) for margin annotations.
+        sage:
+          type: boolean
+          default: false
+          description: When true, suppresses thread lastRepliedAt bumping on circle/forum discussions.
         unlockToken:
           type: string
     CommentsVoteRequest:
@@ -1161,8 +1230,14 @@ components:
         moderationStatus:
           type: string
           enum: [approved, pending, rejected]
+        blockId:
+          type: string
         paragraphHash:
           type: string
+        quoteExcerpt:
+          type: string
+        sage:
+          type: boolean
         ipRegion:
           $ref: '#/components/schemas/CommentsIPRegion'
         upvotes:

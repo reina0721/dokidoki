@@ -46,6 +46,21 @@ func (e *EmbedResolvers) Seal() *SealedEmbeds {
 	return &SealedEmbeds{items: copied}
 }
 
+func fallbackEmbedKinds(kind string) []string {
+	switch kind {
+	case "post":
+		return []string{"post", "article", "circle_post"}
+	case "circle_post":
+		return []string{"circle_post", "article", "post"}
+	case "wiki":
+		return []string{"wiki", "entry"}
+	case "qa":
+		return []string{"qa", "question"}
+	default:
+		return []string{kind}
+	}
+}
+
 func (s *SealedEmbeds) BatchResolveEmbeds(ctx context.Context, viewerAccountID string, refs []content.EmbedRef) (map[string]content.EmbedCard, error) {
 	out := make(map[string]content.EmbedCard, len(refs))
 	if len(refs) == 0 {
@@ -63,22 +78,42 @@ func (s *SealedEmbeds) BatchResolveEmbeds(ctx context.Context, viewerAccountID s
 		}
 	}
 	for kind, ids := range byKind {
-		resolver, ok := s.items[kind]
-		if !ok {
+		cands := fallbackEmbedKinds(kind)
+		var anySupported bool
+		unresolved := slices.Clone(ids)
+		for _, cand := range cands {
+			if len(unresolved) == 0 {
+				break
+			}
+			resolver, ok := s.items[cand]
+			if !ok {
+				continue
+			}
+			anySupported = true
+			cards, err := resolver.BatchResolve(ctx, viewerAccountID, unresolved)
+			if err != nil {
+				return nil, err
+			}
+			var stillMissing []string
+			for _, id := range unresolved {
+				if card, found := cards[id]; found && (card.Available || card.Reason != "not_found") {
+					card.Kind = kind
+					out[kind+":"+id] = card
+				} else {
+					stillMissing = append(stillMissing, id)
+				}
+			}
+			unresolved = stillMissing
+		}
+		if !anySupported {
 			for _, id := range ids {
 				out[kind+":"+id] = content.EmbedCard{Kind: kind, ID: id, Available: false, Reason: "unsupported_kind"}
 			}
 			continue
 		}
-		cards, err := resolver.BatchResolve(ctx, viewerAccountID, ids)
-		if err != nil {
-			return nil, err
-		}
-		for _, id := range ids {
-			if card, found := cards[id]; found {
-				out[kind+":"+id] = card
-			} else {
-				out[kind+":"+id] = content.EmbedCard{Kind: kind, ID: id, Available: false, Reason: "unavailable"}
+		for _, id := range unresolved {
+			if _, ok := out[kind+":"+id]; !ok {
+				out[kind+":"+id] = content.EmbedCard{Kind: kind, ID: id, Available: false, Reason: "not_found"}
 			}
 		}
 	}

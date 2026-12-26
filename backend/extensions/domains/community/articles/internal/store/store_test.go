@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -418,5 +419,224 @@ func TestArticleStoreTagQueriesAndExcludedFilters(t *testing.T) {
 	})
 	if err != nil || total != 1 || len(filtered) != 1 || filtered[0].ArticleID != a1.ArticleID {
 		t.Fatalf("ListPublicArticles excluded filters: total=%d rows=%+v err=%v", total, filtered, err)
+	}
+}
+
+func TestWorkingDraftIsolationCollaboratorsCircleSovereigntyAttachmentsAndIndexes(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.articles", Schema())
+
+	// 1. Verify maintenance.inspect@1 confirms zero missing indexes across all 9 collections.
+	findings, err := Inspection(ds).Inspect(ctx)
+	if err != nil {
+		t.Fatalf("Inspection: %v", err)
+	}
+	for _, f := range findings {
+		if f.Class == "index.missing" {
+			t.Fatalf("missing declared index in schema: %+v", f)
+		}
+	}
+
+	st := &ArticleStore{Store: ds}
+	proc := richtext.New()
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC).UnixMilli()
+
+	// 2. Empty working draft creation -> CAS auto-save -> publish mints articleNo + DA1... + Revision #1.
+	shell, draft1, err := st.CreateWorkingDraft(ctx, api.CreateWorkingDraftInput{
+		AuthorAccountID: "author-u1",
+		AuthorUID:       1001,
+		Now:             now,
+	})
+	if err != nil || shell.ArticleNo != 0 || shell.CurrentRevision != 0 || draft1.DraftVersion != 1 {
+		t.Fatalf("CreateWorkingDraft: shell=%+v draft=%+v err=%v", shell, draft1, err)
+	}
+
+	titleV1 := "Unified Community Kernel"
+	mdV1 := "# Intro\n\nLive published v1 body."
+	draft2, _, err := st.SaveWorkingDraft(ctx, api.SaveWorkingDraftInput{
+		ArticleID:            shell.ArticleID,
+		ActorAccountID:       "author-u1",
+		ExpectedDraftVersion: 1,
+		Title:                &titleV1,
+		Markdown:             &mdV1,
+		Now:                  now + 100,
+	})
+	if err != nil || draft2.DraftVersion != 2 {
+		t.Fatalf("SaveWorkingDraft #1: %+v err=%v", draft2, err)
+	}
+	// Stale CAS version must fail with 409 sentinel + latest server draft.
+	if _, conflict, err := st.SaveWorkingDraft(ctx, api.SaveWorkingDraftInput{
+		ArticleID:            shell.ArticleID,
+		ActorAccountID:       "author-u1",
+		ExpectedDraftVersion: 1,
+		Title:                &titleV1,
+		Now:                  now + 150,
+	}); !errors.Is(err, api.ErrDraftVersionConflict) || conflict.DraftVersion != 2 {
+		t.Fatalf("expected ErrDraftVersionConflict at version 2, got conflict=%+v err=%v", conflict, err)
+	}
+
+	compiledV1, err := proc.Process(richtext.Input{Format: api.FormatMarkdown, Markdown: mdV1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubStatus := api.StatusPublished
+	published, err := st.UpdateArticle(ctx, api.UpdateArticleInput{
+		ArticleID:          shell.ArticleID,
+		ActorAccountID:     "author-u1",
+		Title:              &titleV1,
+		Format:             &compiledV1.Format,
+		Markdown:           &compiledV1.Markdown,
+		ASTBlocks:          compiledV1.ASTBlocks,
+		ASTBlocksSet:       true,
+		SanitizedHTML:      &compiledV1.SanitizedHTML,
+		WordCount:          &compiledV1.WordCount,
+		ReadingTimeSeconds: &compiledV1.ReadingTimeSeconds,
+		TOC:                compiledV1.TOC,
+		Paragraphs:         compiledV1.Paragraphs,
+		ContentUpdated:     true,
+		Status:             &pubStatus,
+		ClearWorkingDraft:  true,
+		Now:                now + 200,
+	})
+	if err != nil || published.ArticleNo <= 0 || len(published.ShortCode) != 12 || published.CurrentRevision != 1 || published.HasUnpublishedDraft {
+		t.Fatalf("publish working draft: %+v err=%v", published, err)
+	}
+
+	// Verify dual-track lookup by cv<articleNo> and DA1... shortcode.
+	res, ok, err := st.Resolve(ctx, published.ShortCode)
+	if err != nil || !ok || res.ArticleID != published.ArticleID {
+		t.Fatalf("Resolve(%s) failed: %+v ok=%v err=%v", published.ShortCode, res, ok, err)
+	}
+	byCV, err := st.GetArticle(ctx, "cv"+strconv.FormatInt(published.ArticleNo, 10))
+	if err != nil || byCV.ArticleID != published.ArticleID {
+		t.Fatalf("GetArticle by cv<articleNo> failed: %+v err=%v", byCV, err)
+	}
+	byDA, err := st.GetArticle(ctx, published.ShortCode)
+	if err != nil || byDA.ArticleID != published.ArticleID {
+		t.Fatalf("GetArticle by DA1 shortcode failed: %+v err=%v", byDA, err)
+	}
+
+	// 3. Auto-saving an in-progress v2 working draft on a PUBLISHED v1 article MUST NOT overwrite live v1 or bump CurrentRevision!
+	titleV2 := "Work in progress v2"
+	mdV2 := "# Intro\n\nUnpublished v2 rewrite."
+	savedV2Draft, _, err := st.SaveWorkingDraft(ctx, api.SaveWorkingDraftInput{
+		ArticleID:            published.ArticleID,
+		ActorAccountID:       "author-u1",
+		ExpectedDraftVersion: 1,
+		Title:                &titleV2,
+		Markdown:             &mdV2,
+		Now:                  now + 300,
+	})
+	if err != nil || savedV2Draft.BaseRevision != 1 {
+		t.Fatalf("SaveWorkingDraft on live article: %+v err=%v", savedV2Draft, err)
+	}
+	liveCheck, err := st.GetArticle(ctx, published.ShortCode)
+	if err != nil || liveCheck.Title != titleV1 || liveCheck.Markdown != mdV1 || liveCheck.CurrentRevision != 1 || !liveCheck.HasUnpublishedDraft {
+		t.Fatalf("live v1 article was mutated by working draft save! got %+v", liveCheck)
+	}
+
+	// 4. Collaborator handshake mounts accepted co-authored article onto co-author's Space & Feed.
+	if _, err := st.InviteCollaborator(ctx, api.InviteCollaboratorInput{
+		ArticleID:      published.ArticleID,
+		ActorAccountID: "author-u1",
+		TargetAccount:  "coauthor-u2",
+		TargetUID:      2002,
+		RoleLabel:      " Reviewer ",
+		SortOrder:      1,
+		Now:            now + 400,
+	}); err != nil {
+		t.Fatalf("InviteCollaborator: %v", err)
+	}
+	_, withCollab, err := st.RespondCollaboration(ctx, published.ArticleID, "coauthor-u2", true, now+500)
+	if err != nil || len(withCollab.CollaboratorUIDs) != 1 || withCollab.CollaboratorUIDs[0] != 2002 {
+		t.Fatalf("RespondCollaboration: %+v err=%v", withCollab, err)
+	}
+	coSpace, _, err := st.ListSpaceArticles(ctx, api.SpaceListQuery{AuthorAccountID: "coauthor-u2", Limit: 10})
+	if err != nil || len(coSpace) != 1 || coSpace[0].ArticleID != published.ArticleID {
+		t.Fatalf("expected co-authored article in coauthor space, got %+v err=%v", coSpace, err)
+	}
+
+	// 5. Private circle mounting clamps visibility to circle_members_only, and moderator ejection
+	// non-destructively detaches circleId and reverts visibility to private WITHOUT deleting the article!
+	mounted, err := st.MountToCircle(ctx, api.CircleMountInput{
+		ArticleID:      published.ArticleID,
+		ActorAccountID: "author-u1",
+		CircleID:       "priv-circle-1",
+		PrivateCircle:  true,
+		Now:            now + 600,
+	})
+	if err != nil || mounted.Visibility != api.VisibilityCircleMembersOnly {
+		t.Fatalf("expected circle_members_only on private circle mount, got %+v err=%v", mounted, err)
+	}
+	ejected, detachedID, err := st.UnmountFromCircle(ctx, api.CircleUnmountInput{
+		ArticleID:       published.ArticleID,
+		ActorAccountID:  "circle-mod-u9",
+		ActorUID:        9009,
+		IsModerator:     true,
+		WasPrivateVenue: true,
+		Reason:          "Off-topic for private lab",
+		Now:             now + 700,
+	})
+	if err != nil || detachedID != "priv-circle-1" || ejected.CircleID != "" || ejected.Visibility != api.VisibilityPrivate {
+		t.Fatalf("expected private clamp & preserved article on private-circle eject, got %+v err=%v", ejected, err)
+	}
+
+	// 6. Comment commit hook separates main-floor bump, Sage non-bump, and margin annotation counts.
+	beforeReply := ejected.LastRepliedAt
+	if err := st.ApplyCommentCommit(ctx, content.CommentCommitEvent{
+		TargetID:    published.ArticleID,
+		Sage:        true,
+		Delta:       1,
+		CommittedAt: beforeReply + 5000,
+	}, 1.5); err != nil {
+		t.Fatal(err)
+	}
+	afterSage, _ := st.GetArticle(ctx, published.ArticleID)
+	if afterSage.ReplyCount != 1 || afterSage.LastRepliedAt != beforeReply {
+		t.Fatalf("Sage comment should increment replyCount without bumping lastRepliedAt: %+v (want lastRepliedAt=%d)", afterSage, beforeReply)
+	}
+	if err := st.ApplyCommentCommit(ctx, content.CommentCommitEvent{
+		TargetID:    published.ArticleID,
+		BlockID:     published.ASTBlocks[1].ID,
+		Delta:       1,
+		CommittedAt: beforeReply + 9000,
+	}, 1.5); err != nil {
+		t.Fatal(err)
+	}
+	afterAnnot, _ := st.GetArticle(ctx, published.ArticleID)
+	if afterAnnot.AnnotationCount != 1 || afterAnnot.ReplyCount != 1 || afterAnnot.LastRepliedAt != beforeReply {
+		t.Fatalf("Margin annotation should increment annotationCount only: %+v", afterAnnot)
+	}
+	if err := st.ApplyCommentCommit(ctx, content.CommentCommitEvent{
+		TargetID:    published.ArticleID,
+		Sage:        false,
+		Delta:       1,
+		CommittedAt: beforeReply + 12000,
+	}, 1.5); err != nil {
+		t.Fatal(err)
+	}
+	afterBump, _ := st.GetArticle(ctx, published.ArticleID)
+	if afterBump.ReplyCount != 2 || afterBump.LastRepliedAt != beforeReply+12000 {
+		t.Fatalf("Normal main-floor comment should bump lastRepliedAt: %+v", afterBump)
+	}
+
+	// 7. Controlled attachment binding & download counter.
+	att, err := st.BindAttachment(ctx, api.BindAttachmentInput{
+		ArticleID:         published.ArticleID,
+		UploaderAccountID: "author-u1",
+		AssetKey:          "article-attachment-u1-dataset.pdf",
+		Filename:          "dataset.pdf",
+		MIMEType:          "application/pdf",
+		SizeBytes:         24576,
+		SHA256:            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+		MaxPerArticle:     16,
+		Now:               now + 800,
+	})
+	if err != nil || att.AttachmentID == "" {
+		t.Fatalf("BindAttachment: %+v err=%v", att, err)
+	}
+	dlAtt, err := st.IncrementAttachmentDownload(ctx, published.ArticleID, att.AttachmentID)
+	if err != nil || dlAtt.DownloadCount != 1 {
+		t.Fatalf("IncrementAttachmentDownload: %+v err=%v", dlAtt, err)
 	}
 }

@@ -132,7 +132,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List all achievement definitions including disabled ones (admin.playgrounds.manage) */
+        get: operations["playgroundsAdminListAchievements"];
         put?: never;
         /** Create a new achievement definition (admin.playgrounds.manage) */
         post: operations["playgroundsAdminCreateAchievement"];
@@ -265,6 +266,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate articles across all statuses, circle/standalone venues, post-then-review flags, attachments, and cv/DA1 identifiers */
+        get: operations["articlesAdminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/articles/pending": {
         parameters: {
             query?: never;
@@ -309,7 +327,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Read full article detail regardless of moderation or archive status */
+        get: operations["articlesAdminGet"];
         put?: never;
         post?: never;
         /** Archive and delete an article */
@@ -406,7 +425,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Fetch the full entrance quiz question bank including correct answers and inactive questions */
+        get: operations["accountsGetAdminEntranceQuizBank"];
         /** Replace the configurable entrance quiz question bank */
         put: operations["accountsUpdateEntranceQuizBank"];
         post?: never;
@@ -622,6 +642,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/brand-deals/briefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all brand sponsorship recruitment briefs across all statuses (admin.commerce.promotions.write) */
+        get: operations["promotionsAdminListBriefs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brand-deals/briefs/{briefId}/takedown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Force-close a violating brand sponsorship brief (admin.commerce.promotions.write) */
+        post: operations["promotionsAdminTakedownBrief"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/brand-deals/{dealId}": {
         parameters: {
             query?: never;
@@ -656,6 +710,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/circles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List circles across all statuses for site administrator governance */
+        get: operations["circlesAdminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/circles/pending": {
         parameters: {
             query?: never;
@@ -671,6 +742,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/circles/{circleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a circle governance status (such as freeze or unfreeze) or transfer ownership */
+        patch: operations["circlesAdminUpdate"];
         trace?: never;
     };
     "/api/v1/admin/circles/{circleId}/approve": {
@@ -707,6 +795,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cocreate/debates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate red/blue debates for moderation */
+        get: operations["cocreateAdminListDebates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cocreate/debates/{debateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-delete a violating debate and its stances, comments, and danmaku */
+        delete: operations["cocreateAdminDeleteDebate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cocreate/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate questionnaires and registration forms for moderation */
+        get: operations["cocreateAdminListForms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cocreate/forms/{formId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-delete a violating form and its submissions and export jobs */
+        delete: operations["cocreateAdminDeleteForm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cocreate/polls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate community polls for moderation */
+        get: operations["cocreateAdminListPolls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cocreate/polls/{pollId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-delete a violating poll and its votes as a moderator */
+        delete: operations["cocreateAdminDeletePoll"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and patrol global comments across all polymorphic targets */
+        get: operations["commentsAdminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/comments/batch-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch delete or tombstone up to 100 comments as moderator */
+        post: operations["commentsAdminBatchDelete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/comments/{commentId}": {
         parameters: {
             query?: never;
@@ -719,6 +943,40 @@ export interface paths {
         post?: never;
         /** Delete or tombstone any comment (requires admin.comments.moderate) */
         delete: operations["commentsAdminDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/commerce/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search global double-entry commerce ledger rows by user, category, currency, orderId, or txId (admin.commerce.wallet.write) */
+        get: operations["monetizationAdminListLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/commerce/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search global commerce payment and wallet adjustment orders with hydrated counterparties (admin.commerce.wallet.write) */
+        get: operations["monetizationAdminListOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -758,6 +1016,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/commerce/wallets/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a target user's wallet balances, dispute freeze status, and recent double-entry ledger (admin.commerce.wallet.write) */
+        get: operations["monetizationAdminGetWallet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/commerce/wallets/{uid}/credit": {
         parameters: {
             query?: never;
@@ -773,6 +1048,57 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/commerce/wallets/{uid}/debit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Administratively debit / reverse prepaid wallet funds with zero-overdraft protection, reference order, and strict idempotency (RequireBearerOnly + admin.commerce.wallet.write) */
+        post: operations["monetizationAdminDebitWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/community-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Community Notes globally across targets for admin oversight */
+        get: operations["moderationAdminListCommunityNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/community-notes/{noteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Override a Community Note publication status administratively */
+        patch: operations["moderationAdminOverrideCommunityNote"];
         trace?: never;
     };
     "/api/v1/admin/contests": {
@@ -877,6 +1203,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/copyright/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List perceptual fingerprint collision alerts globally for copyright moderation */
+        get: operations["studioAdminListCollisionAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/copyright/alerts/{alertId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update status of a fingerprint collision alert with audit trail */
+        patch: operations["studioAdminUpdateCollisionAlert"];
+        trace?: never;
+    };
     "/api/v1/admin/copyright/claims": {
         parameters: {
             query?: never;
@@ -905,6 +1265,40 @@ export interface paths {
         put?: never;
         /** Resolve an open DMCA copyright claim with immutable audit trail */
         post: operations["studioAdminResolveDMCAClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/danmaku": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and patrol global danmaku across all videos including sender authorUid */
+        get: operations["danmakuAdminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/danmaku/batch-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch delete up to 100 danmaku across any videos as moderator */
+        post: operations["danmakuAdminBatchDelete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -952,7 +1346,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List all digital decorations and stickers in the catalog including inactive items */
+        get: operations["decorationsAdminListCatalog"];
         put?: never;
         /** Create or update a decoration or sticker catalog item */
         post: operations["decorationsAdminUpsertCatalogItem"];
@@ -979,6 +1374,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discovery/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and filter discovery candidate catalog items across all statuses (admin.discovery.curate) */
+        get: operations["discoveryAdminListItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discovery/items/upsert": {
         parameters: {
             query?: never;
@@ -991,6 +1403,23 @@ export interface paths {
         /** Index or update a work in the discovery candidate catalog (admin.discovery.curate) */
         post: operations["discoveryAdminUpsertItem"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discovery/items/{kind}/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a work from the discovery candidate catalog (admin.discovery.curate) */
+        delete: operations["discoveryAdminDeleteItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1029,6 +1458,40 @@ export interface paths {
         head?: never;
         /** Update an editorial Weekly Picks issue (admin.discovery.curate) */
         patch: operations["discoveryAdminUpdateWeeklyPickIssue"];
+        trace?: never;
+    };
+    "/api/v1/admin/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate all favorite folders across the platform for moderation */
+        get: operations["favoritesAdminListFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/favorites/{favoriteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Force a public favorite folder private or clear violating title or cover */
+        patch: operations["favoritesAdminUpdateFolder"];
         trace?: never;
     };
     "/api/v1/admin/feature-flags": {
@@ -1078,6 +1541,40 @@ export interface paths {
         put?: never;
         /** Activate or deactivate the emergency kill-switch for a feature flag */
         post: operations["runtimeConfigSetFeatureFlagKillSwitch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/federation/actors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List opted-in local federated actors with follower and outbox counts (never exposes private keys) */
+        get: operations["federationAdminListActors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/federation/actors/{handle}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Force-disable a local federated actor by handle */
+        post: operations["federationAdminDisableActor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1170,7 +1667,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/feeds/items": {
+    "/api/v1/admin/feed-groups/{groupId}/reject": {
         parameters: {
             query?: never;
             header?: never;
@@ -1179,8 +1676,77 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Non-destructively reject a feed group custom cover and/or offensive name while preserving members */
+        post: operations["feedGroupsAdminReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/feeds/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List manually seeded syndication feed items */
+        get: operations["openPlatformAdminListFeedItems"];
+        put?: never;
         /** Seed or update a syndication item in a user, anthology, circle, or tag feed */
         post: operations["openPlatformAdminUpsertFeedItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/feeds/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a manually seeded syndication feed item */
+        delete: operations["openPlatformAdminDeleteFeedItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List invitation codes across the platform with status, creator, assignee, and code search filters */
+        get: operations["invitationsAdminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invitations/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch-mint 1 to 100 invitation codes for campaigns or onboarding without personal cooldown limits */
+        post: operations["invitationsAdminBatchCreate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1212,10 +1778,62 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List persisted Discipline Jury cases with vote breakdowns for admin oversight */
+        get: operations["moderationAdminListJuryCases"];
         put?: never;
         /** Escalate a disputed comment or danmaku case to the Discipline Jury with author identity scrubbing */
         post: operations["moderationAdminCreateJuryCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/jury/cases/{juryCaseId}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Administratively settle or override a Discipline Jury case verdict */
+        post: operations["moderationAdminOverrideJuryCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mail-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List unresolved verification mail delivery receipts awaiting operational review */
+        get: operations["verificationAdminListMailDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mail-deliveries/{deliveryId}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge one reviewed mail delivery receipt revision */
+        post: operations["verificationAdminAckMailDelivery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1256,6 +1874,23 @@ export interface paths {
         head?: never;
         /** Update a digital decoration mall SKU */
         patch: operations["storefrontAdminUpdateMallSKU"];
+        trace?: never;
+    };
+    "/api/v1/admin/media/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream an object storage asset or image variant for authenticated admin console review */
+        get: operations["mediaEdgeAdminPreviewAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/moderation/cases": {
@@ -1337,6 +1972,23 @@ export interface paths {
         put?: never;
         /** Release an active reviewer lease lock back to the open queue */
         post: operations["moderationAdminReleaseCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/moderation/cases/{caseId}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen a resolved or dismissed moderation case back to open status for re-adjudication */
+        post: operations["moderationAdminReopenCase"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1481,6 +2133,23 @@ export interface paths {
         patch: operations["moderationAdminUpdateSensitiveWord"];
         trace?: never;
     };
+    "/api/v1/admin/moments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate moments across all statuses (pending, published, rejected, archived) for moderation */
+        get: operations["momentsAdminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/moments/pending": {
         parameters: {
             query?: never;
@@ -1567,6 +2236,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/monetization/incentives/runs/{runId}/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List creator payout statements and work-level breakdown for one incentive settlement run or periodKey (admin.commerce.incentives.read) */
+        get: operations["monetizationAdminListRunStatements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/monetization/incentives/telemetry": {
         parameters: {
             query?: never;
@@ -1591,10 +2277,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List paginated history of dispatched system notices and site-wide broadcasts (admin.notifications.send) */
+        get: operations["notificationsAdminListSystemNotices"];
         put?: never;
         /** Dispatch a durable critical system notice to targeted recipients or broadcast across known accounts */
         post: operations["notificationsAdminSendSystemNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications/system/{broadcastId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Recall a dispatched system notice or broadcast and remove delivered records from recipient inboxes (admin.notifications.send) */
+        delete: operations["notificationsAdminRecallSystemNotice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/official-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List currently active (unexpired) official verification badge holders */
+        get: operations["badgesAdminListVerifications"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1608,7 +2329,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List official verification applications for moderation with optional status filter */
+        /** List official verification applications for moderation with optional status, tier, UID, and keyword filters */
         get: operations["badgesAdminListApplications"];
         put?: never;
         post?: never;
@@ -1646,6 +2367,40 @@ export interface paths {
         put?: never;
         /** Reject a pending official verification application */
         post: operations["badgesAdminRejectApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/paid-offerings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all creators' paid columns, courses, and PPVs across all statuses for moderation (admin.commerce.mall.write) */
+        get: operations["storefrontAdminListPaidOfferings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/paid-offerings/{offeringId}/takedown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Force-archive a violating paid offering while preserving existing buyer access (admin.commerce.mall.write) */
+        post: operations["storefrontAdminTakedownPaidOffering"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1721,6 +2476,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/promotions/campaigns/{campaignId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Emergency circuit-breaker pause for an active native promotion campaign (admin.commerce.promotions.write) */
+        post: operations["promotionsAdminPauseCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/promotions/campaigns/{campaignId}/reject": {
         parameters: {
             query?: never;
@@ -1733,6 +2505,57 @@ export interface paths {
         /** Reject a pending_review promotion campaign and refund frozen escrow budget */
         post: operations["promotionsAdminRejectCampaign"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/qa/answers/{answerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-remove a violating answer as a moderator */
+        delete: operations["qaAdminDeleteAnswer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/qa/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate Q&A questions across all statuses (including deleted) for moderation */
+        get: operations["qaAdminListQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/qa/questions/{questionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-remove a question as a moderator and automatically refund any held bounty escrow */
+        delete: operations["qaAdminDeleteQuestion"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1772,6 +2595,23 @@ export interface paths {
         head?: never;
         /** Update an existing quiz bank question (admin.growth.manage) */
         patch: operations["growthAdminUpdateQuizQuestion"];
+        trace?: never;
+    };
+    "/api/v1/admin/raffles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List comment floor raffles with optional status filter and outcome summary (admin.playgrounds.manage) */
+        get: operations["playgroundsAdminListRaffles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/rbac/permissions": {
@@ -1841,7 +2681,8 @@ export interface paths {
         delete: operations["rbacDeleteRole"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update category, color, or description metadata of an RBAC role (RequireBearerOnly step-up) */
+        patch: operations["rbacUpdateRole"];
         trace?: never;
     };
     "/api/v1/admin/rbac/roles/{roleId}/permissions": {
@@ -1854,6 +2695,23 @@ export interface paths {
         get?: never;
         /** Atomically replace logical permission codes assigned to an RBAC role (RequireBearerOnly step-up) */
         put: operations["rbacSetRolePermissions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/rbac/roles/{roleId}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List user accounts currently holding a specific RBAC role */
+        get: operations["rbacListRoleUsers"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1922,7 +2780,8 @@ export interface paths {
         /** List quarantined bot accounts, peers, or subnet prefixes with pagination */
         get: operations["riskControlAdminListQuarantinedActors"];
         put?: never;
-        post?: never;
+        /** Proactively quarantine an account, IP peer, or CIDR subnet prefix with optional TTL */
+        post: operations["riskControlAdminCreateQuarantinedActor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1941,6 +2800,23 @@ export interface paths {
         post?: never;
         /** Release a quarantined actor by actorKey */
         delete: operations["riskControlAdminReleaseQuarantinedActor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/risk/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aggregate server-wide anti-fraud incident counts, estimated fake deltas, rolled-back deltas, and active quarantines */
+        get: operations["riskControlAdminGetSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2356,6 +3232,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/search/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paginated search projection catalog for inspecting and managing indexed documents (admin.search.manage) */
+        get: operations["searchAdminListDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/search/documents/upsert": {
         parameters: {
             query?: never;
@@ -2390,7 +3283,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/search/hot-terms": {
+    "/api/v1/admin/search/documents/{kind}/{id}/reindex": {
         parameters: {
             query?: never;
             header?: never;
@@ -2398,6 +3291,24 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        /** Re-pull and re-index a single document from registered search.sources@1 or local projection (admin.search.manage) */
+        post: operations["searchAdminReindexDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/search/hot-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List complete hot search board including pinned, boosted, and blocked terms for curation (admin.search.manage) */
+        get: operations["searchAdminListHotTerms"];
         /** Pin, block, boost, or remove curated hot search board terms (admin.search.manage) */
         put: operations["searchAdminUpdateHotTerms"];
         post?: never;
@@ -2424,6 +3335,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/search/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch search engine mode, per-kind index coverage telemetry, and registered fallback sources (admin.search.manage) */
+        get: operations["searchAdminGetStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/search/synonyms": {
         parameters: {
             query?: never;
@@ -2442,6 +3370,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List registered logical secret resource bindings and provider status without exposing plaintext values */
+        get: operations["listAdminSecretResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/secrets/{resource}": {
         parameters: {
             query?: never;
@@ -2453,6 +3398,40 @@ export interface paths {
         get: operations["readAdminSecretResource"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/showcase/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all creators' merch and digital goods showcase listings across all statuses (admin.commerce.mall.write) */
+        get: operations["storefrontAdminListShowcaseProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/showcase/products/{productId}/takedown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Force-deactivate a violating creator showcase product listing (admin.commerce.mall.write) */
+        post: operations["storefrontAdminTakedownShowcaseProduct"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2680,6 +3659,23 @@ export interface paths {
         put?: never;
         /** Reject a video source replacement request */
         post: operations["studioAdminRejectSourceReplacement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/subtitles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate all published subtitle tracks across videos for moderation patrol */
+        get: operations["subtitlesAdminList"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2961,6 +3957,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/system/hotcache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect L1 HotCache namespaces, entry occupancy, and hit/miss/eviction telemetry */
+        get: operations["operationsAdminGetSystemHotCache"];
+        put?: never;
+        /** Purge one L1 HotCache namespace or flush all namespaces cluster-wide (Bearer-only, audited) */
+        post: operations["operationsAdminFlushSystemHotCache"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/job-schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List persisted recurring job schedule watermarks */
+        get: operations["operationsAdminListSystemJobSchedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/job-schedules/{scheduleId}/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger an immediate run for a recurring job schedule (Bearer-only, audited) */
+        post: operations["operationsAdminTriggerSystemJobSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List durable background jobs and per-queue state summaries */
+        get: operations["operationsAdminListSystemJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/jobs/{jobId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a pending or running background job and fence active leases (Bearer-only, audited) */
+        post: operations["operationsAdminCancelSystemJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/jobs/{jobId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Requeue a failed, manual dead-letter, or canceled background job (Bearer-only, audited) */
+        post: operations["operationsAdminRetrySystemJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List registered online index inspections, retention reports, and consistency repairs */
+        get: operations["operationsAdminGetSystemMaintenance"];
+        put?: never;
+        /** Execute an online index inspection, retention report, or consistency repair mode (Bearer-only, audited) */
+        post: operations["operationsAdminRunSystemMaintenance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect transactional outbox delivery stats and paginated event rows */
+        get: operations["operationsAdminListSystemOutbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/outbox/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay dead-letter or unrouted transactional outbox events back to pending (Bearer-only, audited) */
+        post: operations["operationsAdminReplaySystemOutbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tags/{tagId}": {
         parameters: {
             query?: never;
@@ -3102,6 +4253,40 @@ export interface paths {
         patch: operations["growthAdminUpdateTask"];
         trace?: never;
     };
+    "/api/v1/admin/time-capsules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List time capsules for moderation with sealed payloads still redacted until unlockAt (admin.playgrounds.manage) */
+        get: operations["playgroundsAdminListTimeCapsules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/time-capsules/{capsuleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a violating time capsule (admin.playgrounds.manage) */
+        delete: operations["playgroundsAdminDeleteTimeCapsule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/topics/{topicRef}/hosts/{uid}": {
         parameters: {
             query?: never;
@@ -3115,6 +4300,23 @@ export interface paths {
         post?: never;
         /** Revoke a user's topic host assignment with audit trail */
         delete: operations["topicsAdminRevokeHost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/transcode/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List global transcode jobs across all videos filtered by status or videoUuid */
+        get: operations["transcodeAdminListJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3164,7 +4366,8 @@ export interface paths {
         /** List user profiles for moderation with match-before-pagination filtering */
         get: operations["profilesAdminListUsers"];
         put?: never;
-        post?: never;
+        /** Provision a new user account directly on behalf of an elevated administrator (High-Sec Bearer required) */
+        post: operations["accountsAdminCreateUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3183,6 +4386,24 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read two-factor authentication status for a target user */
+        get: operations["verificationAdminGetUser2FA"];
+        put?: never;
+        post?: never;
+        /** Emergency-unbind TOTP or email 2FA for a user account (High-Sec Bearer required) */
+        delete: operations["verificationAdminUnbindUser2FA"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3257,6 +4478,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{uid}/coins/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a target user's virtual coin wallet balance, daily grant state, and creator accruals (admin.users.read) */
+        get: operations["reactionsAdminGetCoinWallet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/compliance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read masked real-name KYC status and Youth Mode configuration for a target user */
+        get: operations["complianceAdminGetUserCompliance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/compliance/realname": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Emergency-unbind real-name verification from a user account (High-Sec Bearer required) */
+        delete: operations["complianceAdminUnbindRealname"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/compliance/youth-mode/reset-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Youth Mode and clear a forgotten guardian PIN for a target user */
+        post: operations["complianceAdminResetYouthModePin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{uid}/credit-score/adjust": {
         parameters: {
             query?: never;
@@ -3274,7 +4563,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/users/{uid}/decorations": {
+    "/api/v1/admin/users/{uid}/data-exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List personal data archive exports and active cooldown status for a target user */
+        get: operations["dataexportAdminListUserExports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/data-exports/reset-cooldown": {
         parameters: {
             query?: never;
             header?: never;
@@ -3282,6 +4588,41 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        /** Clear the 24-hour data export cooldown for a target user */
+        post: operations["dataexportAdminResetUserCooldown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/deactivation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel an in-progress cooling-off deactivation on behalf of an administrator */
+        delete: operations["accountsAdminCancelUserDeactivation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/decorations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a user's decoration backpack and currently equipped slots by UID */
+        get: operations["decorationsAdminGetUserDecorations"];
         put?: never;
         /** Grant or refresh a decoration or sticker item for a user by UID */
         post: operations["decorationsAdminGrantUserItem"];
@@ -3325,6 +4666,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{uid}/governance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect aggregated credit score status, recent ledger, formal penalties, and capability restrictions for a user */
+        get: operations["moderationAdminGetUserGovernance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{uid}/memorialize": {
         parameters: {
             query?: never;
@@ -3356,6 +4714,57 @@ export interface paths {
         post?: never;
         /** Revoke a user's active official verification badge by UID */
         delete: operations["badgesAdminRevokeVerification"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all registered WebAuthn passkeys for a target user */
+        get: operations["passkeysAdminListUserPasskeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/passkeys/{credentialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Emergency-unbind a specific WebAuthn passkey from a user account (High-Sec Bearer required) */
+        delete: operations["passkeysAdminDeleteUserPasskey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Force-reset a user's password and revoke all active sessions and PATs (High-Sec Bearer required) */
+        post: operations["accountsAdminResetUserPassword"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3412,7 +4821,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/users/{uid}/restriction": {
+    "/api/v1/admin/users/{uid}/profile/reject": {
         parameters: {
             query?: never;
             header?: never;
@@ -3420,6 +4829,24 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        /** Dismiss a user's pending profile review flag without erasing live profile fields */
+        post: operations["profilesAdminRejectUserProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/restriction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read authoritative restriction and lifecycle status for a user account */
+        get: operations["accountsAdminGetUserRestriction"];
         /** Apply a timed or permanent mute or ban restriction to a user account */
         put: operations["accountsSetUserRestriction"];
         post?: never;
@@ -3443,6 +4870,92 @@ export interface paths {
         put: operations["rbacSetUserRoles"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all active interactive device sessions for a target user */
+        get: operations["accountsAdminListUserSessions"];
+        put?: never;
+        post?: never;
+        /** Force-revoke all active sessions and refresh token families for a target user */
+        delete: operations["accountsAdminRevokeAllUserSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-revoke one specific active device session for a target user */
+        delete: operations["accountsAdminRevokeUserSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all Personal Access Tokens belonging to a target user */
+        get: operations["patsAdminListUserTokens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{uid}/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-revoke one Personal Access Token belonging to a target user */
+        delete: operations["patsAdminRevokeUserToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/vanity/handles/{handle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-release an infringing or squatted personal @handle and invalidate L1 short-link cache (admin.vanity.manage) */
+        delete: operations["vanityAdminReleaseHandle"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3508,10 +5021,96 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List issued vanity UID claim vouchers with status and query filters (admin.vanity.manage) */
+        get: operations["vanityAdminListVouchers"];
         put?: never;
         /** Issue a targeted or open vanity UID claim voucher (admin.vanity.manage) */
         post: operations["vanityAdminIssueVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/vanity/vouchers/{code}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke an unredeemed vanity UID claim voucher by voucherCode or voucherId (admin.vanity.manage) */
+        post: operations["vanityAdminRevokeVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/video-collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search and paginate all video collections and series across the platform for moderation */
+        get: operations["videoCollectionsAdminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/video-collections/{collectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-delete a violating video collection and its subscriptions */
+        delete: operations["videoCollectionsAdminDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all videos across moderation statuses and visibility tiers for console governance */
+        get: operations["videosAdminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/videos/batch-moderate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch approve or reject up to 50 pending video submissions */
+        post: operations["videosAdminBatchModerate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3535,6 +5134,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/videos/{videoRef}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect any video regardless of publication status, visibility, or access locks */
+        get: operations["videosAdminGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/videos/{videoRef}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve moderator-accessible HLS/DASH playback manifest or raw media preview stream for any video status */
+        get: operations["transcodeAdminGetPlayback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/videos/{videoUuid}": {
         parameters: {
             query?: never;
@@ -3549,7 +5182,8 @@ export interface paths {
         delete: operations["videosAdminDelete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Apply moderator governance edits (soft takedown, restore, partition, visibility, rating, comment policy) */
+        patch: operations["videosAdminUpdate"];
         trace?: never;
     };
     "/api/v1/admin/videos/{videoUuid}/approve": {
@@ -3563,6 +5197,23 @@ export interface paths {
         put?: never;
         /** Approve a pending video submission and allocate its sequential videoId and DK1 shortcode */
         post: operations["videosAdminApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/videos/{videoUuid}/parts/{partId}/transcode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger or retry asynchronous transcode for any video part as moderator */
+        post: operations["transcodeAdminTriggerJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3622,6 +5273,40 @@ export interface paths {
         patch: operations["storefrontAdminUpdateVIPPlan"];
         trace?: never;
     };
+    "/api/v1/admin/vip/subscriptions/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a target user's VIP subscription, playback policy, and recent coupons (admin.commerce.vip.write) */
+        get: operations["storefrontAdminGetUserVIP"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/vip/subscriptions/{uid}/grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant, extend, or revoke a target user's VIP subscription (RequireBearerOnly + admin.commerce.vip.write) */
+        post: operations["storefrontAdminGrantUserVIP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/visual-works": {
         parameters: {
             query?: never;
@@ -3634,6 +5319,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/visual-works/{workId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-archive and remove a visual work as an administrator */
+        delete: operations["visualworksAdminDeleteWork"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3673,6 +5375,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List outbound creator and circle webhooks with recent delivery health stats */
+        get: operations["openPlatformAdminListWebhooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/webhooks/{webhookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Enable or disable a failing or violating outbound webhook subscription */
+        patch: operations["openPlatformAdminPatchWebhook"];
+        trace?: never;
+    };
     "/api/v1/admin/wiki/entries/{entryRef}/lock": {
         parameters: {
             query?: never;
@@ -3702,6 +5438,23 @@ export interface paths {
         put?: never;
         /** Restore a wiki entry to a historical revision by appending a new revision N+1 */
         post: operations["wikiAdminRollbackEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/wiki/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Globally paginate wiki edit proposals across all entries (defaulting to pending) */
+        get: operations["wikiAdminListProposals"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3892,11 +5645,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List public published articles with search, tag, author, and youth-mode filters */
+        /** List public published articles and circle discussions with partition, venue, technical-feature, tag, author, and youth-mode filters */
         get: operations["articlesListPublic"];
         put?: never;
-        /** Create a Markdown or structured AST article with server XSS sanitization, TOC, paragraph hashes, and embed verification */
+        /** Create a Markdown or structured AST article with LaTeX protection, TOC, block anchors, circle venue validation, and embed verification */
         post: operations["articlesCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/attachment-upload-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a direct upload session for a controlled non-image article attachment */
+        post: operations["articlesCreateAttachmentUploadSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allocate an isolated working draft supporting untitled or empty progressive editing */
+        post: operations["articlesCreateWorkingDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3927,7 +5714,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get an article with sanitized HTML, TOC, paragraph anchors, hydrated embeds, and X-Robots-Tag headers */
+        /** Get an article by UUIDv7, cv<articleNo>, or DA1 shortcode with server-side physical trial-preview truncation for gated content */
         get: operations["articlesGet"];
         put?: never;
         post?: never;
@@ -3937,6 +5724,110 @@ export interface paths {
         head?: never;
         /** Update an owned article and record an immutable revision snapshot on content changes */
         patch: operations["articlesUpdate"];
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify file magic bytes and SHA-256 of an uploaded object and bind it as a controlled article attachment */
+        post: operations["articlesBindAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Detach and delete an owned article attachment */
+        delete: operations["articlesDeleteAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/attachments/{attachmentId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enforce full article read entitlement and issue a short-lived Content-Disposition attachment download grant */
+        post: operations["articlesDownloadAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/circle-mount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mount or move an owned article into a circle venue with optional Flair template values */
+        post: operations["articlesMountCircle"];
+        /** Detach an article from its mounted circle (author self-unmount or non-destructive circle moderator ejection) */
+        delete: operations["articlesUnmountCircle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List co-author collaborators for an article (pending invitations visible only to author) */
+        get: operations["articlesListCollaborators"];
+        put?: never;
+        /** Invite a user as co-author collaborator with a custom role label */
+        post: operations["articlesInviteCollaborator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/collaborators/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke or leave an article co-author collaboration */
+        delete: operations["articlesRemoveCollaborator"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/articles/{articleId}/errata": {
@@ -3949,7 +5840,7 @@ export interface paths {
         /** List errata proposals (all statuses for author; accepted and self-submitted for readers) */
         get: operations["articlesListErrata"];
         put?: never;
-        /** Submit a reader errata correction proposal targeting an article revision or paragraph anchor */
+        /** Submit a reader errata correction proposal targeting an article revision, blockId, or paragraphHash */
         post: operations["articlesCreateErrata"];
         delete?: never;
         options?: never;
@@ -3991,6 +5882,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/articles/{articleId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compile and publish a working draft, minting an immutable revision and allocating cv/DA1 public identifiers on first release */
+        post: operations["articlesPublishWorkingDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/articles/{articleId}/revisions": {
         parameters: {
             query?: never;
@@ -3998,7 +5906,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List immutable revision snapshots for an article */
+        /** List immutable revision snapshots for an article (requires full unlocked read access) */
         get: operations["articlesListRevisions"];
         put?: never;
         post?: never;
@@ -4037,6 +5945,59 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify password for a password-protected article and issue a stateless HMAC unlockToken */
+        post: operations["articlesUnlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a 6-hour deduplicated article view via the 16-shard async counter buffer */
+        post: operations["articlesRecordView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/working-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get or initialize the author's isolated working draft without altering live revisions */
+        get: operations["articlesGetWorkingDraft"];
+        /** Auto-save a working draft with optimistic draftVersion CAS concurrency control */
+        put: operations["articlesSaveWorkingDraft"];
+        post?: never;
+        /** Discard unpublished working draft edits and revert to the live article revision */
+        delete: operations["articlesDiscardWorkingDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5246,6 +7207,23 @@ export interface paths {
         put?: never;
         /** Post a rich-media root comment, nested reply, or paragraph annotation on a polymorphic target */
         post: operations["commentsCreatePolymorphic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comments/{targetType}/{targetRef}/block-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aggregate approved active annotation counts grouped by stable AST blockId (with legacy paragraphHash fallback) */
+        get: operations["commentsGetBlockCounts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6925,6 +8903,57 @@ export interface paths {
         put?: never;
         /** Submit an evidence-backed appeal against an active penalty notice before its appeal deadline */
         post: operations["moderationSubmitAppeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/article-collaborations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List co-author collaboration invitations addressed to the current user */
+        get: operations["articlesListMyCollaborations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/article-collaborations/{articleId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept a pending co-author collaboration invitation */
+        post: operations["articlesAcceptCollaboration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/article-collaborations/{articleId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a pending co-author collaboration invitation */
+        post: operations["articlesDeclineCollaboration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10717,7 +12746,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cross-genre federated search across 18 content types with structured query operators, direct ID/DK1 jump, filters, sorting, and automatic local fallback */
+        /** Cross-genre federated search across 18 content types with structured query operators, direct ID/cv/DK1/DA1 jump, filters, sorting, and automatic local fallback */
         get: operations["searchFederated"];
         put?: never;
         post?: never;
@@ -11660,6 +13689,23 @@ export interface paths {
         head?: never;
         /** Update multilingual tag wiki summary, description, or coverKey and append an immutable wiki revision */
         patch: operations["tagsUpdateWiki"];
+        trace?: never;
+    };
+    "/api/v1/tags/{tagId}/wiki/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List immutable wiki revision history for a tag in reverse revision order */
+        get: operations["tagsListWikiRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/tags/{tagId}/works": {
@@ -13239,6 +15285,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountsAccessStatusData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            /** Format: email */
+            email?: string;
+            roles: string[];
+            /** @enum {string} */
+            restrictionState: "active" | "muted" | "banned";
+            /** Format: date-time */
+            mutedUntil?: string;
+            /** Format: date-time */
+            bannedUntil?: string;
+            restrictionReason?: string;
+            /** Format: date-time */
+            restrictedAt?: string;
+            /** @enum {string} */
+            lifecycleState: "active" | "deactivating" | "memorialized" | "anonymized";
+            /** Format: date-time */
+            deactivationRequestedAt?: string;
+            /** Format: date-time */
+            scheduledDeletionAt?: string;
+            /** Format: date-time */
+            memorializedAt?: string;
+            memorialReason?: string;
+            /** @enum {string} */
+            memorialCommentPolicy?: "open" | "followers_only" | "closed";
+        };
+        AccountsAccessStatusEnvelope: {
+            data: components["schemas"]["AccountsAccessStatusData"];
+            meta?: components["schemas"]["AccountsResponseMeta"];
+        };
         AccountsActiveSessionData: {
             sessionId: string;
             userAgent?: string;
@@ -13257,8 +15336,62 @@ export interface components {
             expiresAt: string;
             current: boolean;
         };
+        AccountsAdminCancelDeactivationData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            /** @enum {string} */
+            lifecycleState: "active";
+            cancelled: boolean;
+        };
+        AccountsAdminCancelDeactivationEnvelope: {
+            data: components["schemas"]["AccountsAdminCancelDeactivationData"];
+            meta?: components["schemas"]["AccountsResponseMeta"];
+        };
+        AccountsAdminCreateUserRequest: {
+            /** Format: email */
+            email: string;
+            username: string;
+            nickname?: string;
+            password: string;
+            roles?: string[];
+        };
+        AccountsAdminCreatedUserData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            /** Format: email */
+            email: string;
+            username: string;
+            nickname?: string;
+            roles: string[];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AccountsAdminCreatedUserEnvelope: {
+            data: components["schemas"]["AccountsAdminCreatedUserData"];
+            meta?: components["schemas"]["AccountsResponseMeta"];
+        };
         AccountsAdminEntranceQuizData: {
             questions: components["schemas"]["AccountsEntranceQuizQuestionInput"][];
+        };
+        AccountsAdminPasswordResetData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            reset: boolean;
+            sessionsRevoked: boolean;
+        };
+        AccountsAdminPasswordResetEnvelope: {
+            data: components["schemas"]["AccountsAdminPasswordResetData"];
+            meta?: components["schemas"]["AccountsResponseMeta"];
+        };
+        AccountsAdminResetPasswordRequest: {
+            newPassword: string;
+            reason?: string;
         };
         AccountsAuthSessionData: {
             /** Format: uuid */
@@ -13600,15 +15733,37 @@ export interface components {
         ArticlesASTBlock: {
             id?: string;
             /** @enum {string} */
-            type: "heading" | "paragraph" | "code" | "quote" | "list" | "image" | "embed" | "divider";
+            type: "heading" | "paragraph" | "code" | "math_block" | "quote" | "list" | "callout" | "details" | "table" | "mermaid" | "image" | "embed" | "attachment" | "footnote_def" | "paywall_divider" | "divider";
             level?: number;
             text?: string;
+            title?: string;
+            attribution?: string;
             language?: string;
-            items?: string[];
-            imageKey?: string;
+            filename?: string;
+            highlightLines?: string;
             /** @enum {string} */
-            embedKind?: "video" | "moment" | "article" | "collection";
+            listKind?: "bullet" | "ordered" | "task";
+            items?: string[];
+            checked?: boolean[];
+            /** @enum {string} */
+            calloutKind?: "note" | "tip" | "important" | "warning" | "caution";
+            spoiler?: boolean;
+            headers?: string[];
+            alignments?: ("left" | "center" | "right" | "")[];
+            rows?: string[][];
+            imageKey?: string;
+            caption?: string;
+            width?: number;
+            height?: number;
+            blurHash?: string;
+            images?: components["schemas"]["ArticlesGalleryImage"][];
+            /** @enum {string} */
+            embedKind?: "video" | "moment" | "article" | "anthology" | "collection" | "poll" | "debate" | "form" | "question" | "answer" | "visual_work" | "entry" | "circle";
             embedId?: string;
+            startSeconds?: number;
+            attachmentId?: string;
+            footnoteId?: string;
+            children?: components["schemas"]["ArticlesASTBlock"][];
         };
         ArticlesAcceptErrataRequest: {
             apply?: boolean;
@@ -13620,6 +15775,16 @@ export interface components {
             article: components["schemas"]["ArticlesDetail"];
             revision?: components["schemas"]["ArticlesRevisionDetail"];
         };
+        ArticlesAccessGate: {
+            locked: boolean;
+            /** @enum {string} */
+            gateKind: "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password";
+            requiredTierId?: string;
+            previewBlockCount: number;
+            hiddenBlockCount: number;
+            hiddenWordCount: number;
+            hiddenAttachmentCount: number;
+        };
         ArticlesAdminApproveRequest: {
             youthPoolApproved?: boolean;
         };
@@ -13627,7 +15792,6 @@ export interface components {
             reason?: string;
         };
         ArticlesAnthology: {
-            /** Format: uuid */
             anthologyId: string;
             /** Format: int64 */
             ownerUid: number;
@@ -13650,14 +15814,12 @@ export interface components {
             data: components["schemas"]["ArticlesAnthology"];
         };
         ArticlesAnthologyItem: {
-            /** Format: uuid */
             articleId: string;
             order: number;
             chapterTitle?: string;
             article?: components["schemas"]["ArticlesSummary"];
         };
         ArticlesAnthologyItemInput: {
-            /** Format: uuid */
             articleId: string;
             order?: number;
             chapterTitle?: string;
@@ -13666,12 +15828,115 @@ export interface components {
             data: components["schemas"]["ArticlesAnthology"][];
             meta?: components["schemas"]["ArticlesPageEnvelopeMeta"];
         };
+        ArticlesAttachment: {
+            attachmentId: string;
+            articleId: string;
+            assetKey: string;
+            filename: string;
+            mimeType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256: string;
+            description?: string;
+            sortOrder: number;
+            /** Format: int64 */
+            downloadCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ArticlesAttachmentDownloadGrant: {
+            attachmentId: string;
+            downloadUrl: string;
+            method: string;
+            headers?: {
+                [key: string]: string;
+            };
+            filename: string;
+            mimeType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256: string;
+            contentDisposition: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: int64 */
+            downloadCount: number;
+        };
+        ArticlesAttachmentUploadGrant: {
+            assetKey: string;
+            /** Format: uri */
+            uploadUrl: string;
+            method: string;
+            headers?: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            purpose: "article-attachment";
+        };
+        ArticlesAttachmentUploadSessionRequest: {
+            filename: string;
+            contentType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
         ArticlesAuthorCard: {
             /** Format: int64 */
             uid: number;
             username?: string;
             nickname?: string;
             avatar?: string;
+        };
+        ArticlesBindAttachmentRequest: {
+            assetKey: string;
+            filename: string;
+            mimeType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256?: string;
+            description?: string;
+            sortOrder?: number;
+        };
+        ArticlesCircleBadge: {
+            circleId: string;
+            slug?: string;
+            name?: string;
+            icon?: string;
+            /** @enum {string} */
+            joinMode?: "open" | "quiz" | "application" | "invite_private";
+            flairId?: string;
+            flairName?: string;
+            flairColor?: string;
+        };
+        ArticlesCircleMountRequest: {
+            circleId: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+        };
+        ArticlesCircleUnmountRequest: {
+            reason?: string;
+        };
+        ArticlesCollaborationInviteItem: {
+            collaboration: components["schemas"]["ArticlesCollaborator"];
+            article?: components["schemas"]["ArticlesSummary"];
+        };
+        ArticlesCollaborator: {
+            articleId: string;
+            /** Format: int64 */
+            uid: number;
+            user?: components["schemas"]["ArticlesAuthorCard"];
+            roleLabel: string;
+            sortOrder: number;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "declined" | "revoked";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            respondedAt?: string;
         };
         ArticlesCommentPolicy: {
             /** @enum {string} */
@@ -13691,14 +15956,9 @@ export interface components {
             cover?: string;
             completed?: boolean;
         };
-        ArticlesCreateErrataRequest: {
-            paragraphHash?: string;
-            originalExcerpt: string;
-            suggestedExcerpt: string;
-            reason?: string;
-        };
-        ArticlesCreateRequest: {
-            title: string;
+        ArticlesCreateDraftRequest: {
+            title?: string;
+            subtitle?: string;
             summary?: string;
             cover?: string;
             /** @enum {string} */
@@ -13706,10 +15966,55 @@ export interface components {
             markdown?: string;
             astBlocks?: components["schemas"]["ArticlesASTBlock"][];
             embeddedRefs?: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
             tags?: string[];
             tagIds?: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
             /** @enum {string} */
-            visibility?: "public" | "followers_only" | "sponsors_only" | "vip_only" | "paid" | "unlisted" | "private";
+            visibility?: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            password?: string;
+            requiredTierId?: string;
+            isTrialPreview?: boolean;
+            /** @enum {string} */
+            ageRating?: "all" | "teen" | "mature" | "adult";
+            commentPolicy?: components["schemas"]["ArticlesCommentPolicy"];
+        };
+        ArticlesCreateErrataRequest: {
+            blockId?: string;
+            paragraphHash?: string;
+            originalExcerpt: string;
+            suggestedExcerpt: string;
+            reason?: string;
+        };
+        ArticlesCreateRequest: {
+            title: string;
+            subtitle?: string;
+            summary?: string;
+            cover?: string;
+            /** @enum {string} */
+            format?: "markdown" | "ast";
+            markdown?: string;
+            astBlocks?: components["schemas"]["ArticlesASTBlock"][];
+            embeddedRefs?: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
+            tags?: string[];
+            tagIds?: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+            /** @enum {string} */
+            visibility?: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            password?: string;
             requiredTierId?: string;
             isTrialPreview?: boolean;
             containsCommercialPromotion?: boolean;
@@ -13722,22 +16027,43 @@ export interface components {
             changeSummary?: string;
         };
         ArticlesDetail: {
-            /** Format: uuid */
             articleId: string;
+            /** Format: int64 */
+            articleNo?: number;
+            shortCode?: string;
             /** Format: int64 */
             authorUid: number;
             author?: components["schemas"]["ArticlesAuthorCard"];
+            collaboratorUids?: number[];
             title: string;
+            subtitle?: string;
             summary: string;
             cover?: string;
             /** @enum {string} */
             format: "markdown" | "ast";
             wordCount: number;
             readingTimeSeconds: number;
+            attachmentCount: number;
+            hasMath: boolean;
+            hasCode: boolean;
+            hasPassword?: boolean;
+            partition?: string;
+            subPartition?: string;
             tags: string[];
             tagIds: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+            circlePinned?: boolean;
+            circleEssence?: boolean;
+            circleEssenceCategory?: string;
+            circleLocked?: boolean;
+            circle?: components["schemas"]["ArticlesCircleBadge"];
             /** @enum {string} */
-            visibility: "public" | "followers_only" | "sponsors_only" | "vip_only" | "paid" | "unlisted" | "private";
+            visibility: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
             requiredTierId?: string;
             isTrialPreview: boolean;
             containsCommercialPromotion: boolean;
@@ -13745,6 +16071,7 @@ export interface components {
             commercialDisclosure?: components["schemas"]["ArticlesCommercialDisclosure"];
             /** @enum {string} */
             status: "draft" | "pending" | "published" | "rejected" | "archived";
+            flagged?: boolean;
             rejectReason?: string;
             /** @enum {string} */
             ageRating: "all" | "teen" | "mature" | "adult";
@@ -13752,8 +16079,24 @@ export interface components {
             commentPolicy: components["schemas"]["ArticlesCommentPolicy"];
             ipRegion?: components["schemas"]["ArticlesIPRegion"];
             currentRevision: number;
+            hasUnpublishedDraft?: boolean;
             /** Format: int64 */
             viewCount: number;
+            /** Format: int64 */
+            replyCount: number;
+            /** Format: int64 */
+            annotationCount: number;
+            /** Format: int64 */
+            likeCount: number;
+            /** Format: int64 */
+            coinCount: number;
+            /** Format: int64 */
+            favoriteCount: number;
+            hotScore: number;
+            /** Format: date-time */
+            lastRepliedAt?: string;
+            /** Format: date-time */
+            publishedAt?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -13763,8 +16106,14 @@ export interface components {
             sanitizedHtml: string;
             toc: components["schemas"]["ArticlesTOCEntry"][];
             paragraphs: components["schemas"]["ArticlesParagraphAnchor"][];
+            paywallAfterBlockId?: string;
             embeddedRefs: components["schemas"]["ArticlesEmbedRef"][];
             embeddedCards: components["schemas"]["ArticlesEmbeddedCard"][];
+            attachments: components["schemas"]["ArticlesAttachment"][];
+            collaborators: components["schemas"]["ArticlesCollaborator"][];
+            accessGate?: components["schemas"]["ArticlesAccessGate"];
+            /** @enum {string} */
+            publishReviewMode?: "risk_tiered" | "strict_pre_review";
         };
         ArticlesDetailEnvelope: {
             data: components["schemas"]["ArticlesDetail"];
@@ -13784,12 +16133,13 @@ export interface components {
         };
         ArticlesEmbedRef: {
             /** @enum {string} */
-            kind: "video" | "moment" | "article" | "collection";
+            kind: "video" | "moment" | "article" | "anthology" | "collection" | "poll" | "debate" | "form" | "question" | "answer" | "visual_work" | "entry" | "circle";
             id: string;
+            startSeconds?: number;
         };
         ArticlesEmbeddedCard: {
             /** @enum {string} */
-            kind: "video" | "moment" | "article" | "collection";
+            kind: "video" | "moment" | "article" | "anthology" | "collection" | "poll" | "debate" | "form" | "question" | "answer" | "visual_work" | "entry" | "circle";
             id: string;
             title?: string;
             summary?: string;
@@ -13801,14 +16151,13 @@ export interface components {
             reason?: string;
         };
         ArticlesErrata: {
-            /** Format: uuid */
             errataId: string;
-            /** Format: uuid */
             articleId: string;
             revisionNumber: number;
             /** Format: int64 */
             proposerUid: number;
             proposer?: components["schemas"]["ArticlesAuthorCard"];
+            blockId?: string;
             paragraphHash?: string;
             originalExcerpt: string;
             suggestedExcerpt: string;
@@ -13823,6 +16172,14 @@ export interface components {
         };
         ArticlesErrataEnvelope: {
             data: components["schemas"]["ArticlesErrata"];
+        };
+        ArticlesGalleryImage: {
+            imageKey: string;
+            alt?: string;
+            caption?: string;
+            width?: number;
+            height?: number;
+            blurHash?: string;
         };
         ArticlesIPRegion: {
             countryCode?: string;
@@ -13848,6 +16205,12 @@ export interface components {
             /** Format: int64 */
             maxBytes?: number;
         };
+        ArticlesInviteCollaboratorRequest: {
+            /** Format: int64 */
+            uid: number;
+            roleLabel: string;
+            sortOrder?: number;
+        };
         ArticlesPageEnvelopeMeta: {
             requestId?: string;
             page?: components["schemas"]["PageMeta"];
@@ -13855,22 +16218,32 @@ export interface components {
         };
         ArticlesParagraphAnchor: {
             index: number;
+            blockId?: string;
             hash: string;
             preview: string;
+        };
+        ArticlesPublishWorkingDraftRequest: {
+            /** Format: int64 */
+            expectedDraftVersion?: number;
+            changeSummary?: string;
+        };
+        ArticlesRecordViewResponse: {
+            articleId: string;
+            counted: boolean;
         };
         ArticlesRejectErrataRequest: {
             reviewNote?: string;
         };
         ArticlesRevisionDetail: {
-            /** Format: uuid */
             articleId: string;
             revisionNumber: number;
             title: string;
+            subtitle?: string;
             summary: string;
             /** @enum {string} */
             format: "markdown" | "ast";
+            wordCount?: number;
             changeSummary?: string;
-            /** Format: uuid */
             errataId?: string;
             /** Format: date-time */
             createdAt: string;
@@ -13878,7 +16251,6 @@ export interface components {
             astBlocks?: components["schemas"]["ArticlesASTBlock"][];
         };
         ArticlesRevisionDiff: {
-            /** Format: uuid */
             articleId: string;
             fromRevision: number;
             toRevision: number;
@@ -13888,24 +16260,58 @@ export interface components {
             summary: components["schemas"]["ArticlesDiffSummary"];
         };
         ArticlesRevisionSummary: {
-            /** Format: uuid */
             articleId: string;
             revisionNumber: number;
             title: string;
+            subtitle?: string;
             summary: string;
             /** @enum {string} */
             format: "markdown" | "ast";
+            wordCount?: number;
             changeSummary?: string;
-            /** Format: uuid */
             errataId?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        ArticlesSaveWorkingDraftRequest: {
+            /** Format: int64 */
+            expectedDraftVersion?: number;
+            title?: string;
+            subtitle?: string;
+            summary?: string;
+            cover?: string;
+            /** @enum {string} */
+            format?: "markdown" | "ast";
+            markdown?: string;
+            astBlocks?: components["schemas"]["ArticlesASTBlock"][];
+            embeddedRefs?: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
+            tags?: string[];
+            tagIds?: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+            /** @enum {string} */
+            visibility?: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            password?: string;
+            clearPassword?: boolean;
+            requiredTierId?: string;
+            isTrialPreview?: boolean;
+            containsCommercialPromotion?: boolean;
+            disclosureLabel?: string;
+            /** @enum {string} */
+            ageRating?: "all" | "teen" | "mature" | "adult";
+            commentPolicy?: components["schemas"]["ArticlesCommentPolicy"];
+            changeSummary?: string;
         };
         ArticlesSetAnthologyArticlesRequest: {
             items: components["schemas"]["ArticlesAnthologyItemInput"][];
         };
         ArticlesSubscriptionStatus: {
-            /** Format: uuid */
             anthologyId: string;
             subscribed: boolean;
             /** Format: int64 */
@@ -13915,22 +16321,43 @@ export interface components {
             data: components["schemas"]["ArticlesSubscriptionStatus"];
         };
         ArticlesSummary: {
-            /** Format: uuid */
             articleId: string;
+            /** Format: int64 */
+            articleNo?: number;
+            shortCode?: string;
             /** Format: int64 */
             authorUid: number;
             author?: components["schemas"]["ArticlesAuthorCard"];
+            collaboratorUids?: number[];
             title: string;
+            subtitle?: string;
             summary: string;
             cover?: string;
             /** @enum {string} */
             format: "markdown" | "ast";
             wordCount: number;
             readingTimeSeconds: number;
+            attachmentCount: number;
+            hasMath: boolean;
+            hasCode: boolean;
+            hasPassword?: boolean;
+            partition?: string;
+            subPartition?: string;
             tags: string[];
             tagIds: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+            circlePinned?: boolean;
+            circleEssence?: boolean;
+            circleEssenceCategory?: string;
+            circleLocked?: boolean;
+            circle?: components["schemas"]["ArticlesCircleBadge"];
             /** @enum {string} */
-            visibility: "public" | "followers_only" | "sponsors_only" | "vip_only" | "paid" | "unlisted" | "private";
+            visibility: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
             requiredTierId?: string;
             isTrialPreview: boolean;
             containsCommercialPromotion: boolean;
@@ -13938,6 +16365,7 @@ export interface components {
             commercialDisclosure?: components["schemas"]["ArticlesCommercialDisclosure"];
             /** @enum {string} */
             status: "draft" | "pending" | "published" | "rejected" | "archived";
+            flagged?: boolean;
             rejectReason?: string;
             /** @enum {string} */
             ageRating: "all" | "teen" | "mature" | "adult";
@@ -13945,8 +16373,24 @@ export interface components {
             commentPolicy: components["schemas"]["ArticlesCommentPolicy"];
             ipRegion?: components["schemas"]["ArticlesIPRegion"];
             currentRevision: number;
+            hasUnpublishedDraft?: boolean;
             /** Format: int64 */
             viewCount: number;
+            /** Format: int64 */
+            replyCount: number;
+            /** Format: int64 */
+            annotationCount: number;
+            /** Format: int64 */
+            likeCount: number;
+            /** Format: int64 */
+            coinCount: number;
+            /** Format: int64 */
+            favoriteCount: number;
+            hotScore: number;
+            /** Format: date-time */
+            lastRepliedAt?: string;
+            /** Format: date-time */
+            publishedAt?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -13958,8 +16402,18 @@ export interface components {
         };
         ArticlesTOCEntry: {
             id: string;
+            blockId?: string;
             level: number;
             text: string;
+        };
+        ArticlesUnlockRequest: {
+            password: string;
+        };
+        ArticlesUnlockResponse: {
+            articleId: string;
+            unlockToken: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         ArticlesUpdateAnthologyRequest: {
             title?: string;
@@ -13969,6 +16423,7 @@ export interface components {
         };
         ArticlesUpdateRequest: {
             title?: string;
+            subtitle?: string;
             summary?: string;
             cover?: string;
             /** @enum {string} */
@@ -13976,10 +16431,20 @@ export interface components {
             markdown?: string;
             astBlocks?: components["schemas"]["ArticlesASTBlock"][];
             embeddedRefs?: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
             tags?: string[];
             tagIds?: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
             /** @enum {string} */
-            visibility?: "public" | "followers_only" | "sponsors_only" | "vip_only" | "paid" | "unlisted" | "private";
+            visibility?: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            password?: string;
+            clearPassword?: boolean;
             requiredTierId?: string;
             isTrialPreview?: boolean;
             containsCommercialPromotion?: boolean;
@@ -13991,12 +16456,62 @@ export interface components {
             commentPolicy?: components["schemas"]["ArticlesCommentPolicy"];
             changeSummary?: string;
         };
+        ArticlesWorkingDraft: {
+            articleId: string;
+            /** @enum {string} */
+            articleStatus: "draft" | "pending" | "published" | "rejected" | "archived";
+            /** Format: int64 */
+            articleNo?: number;
+            shortCode?: string;
+            /** Format: int64 */
+            draftVersion: number;
+            baseRevision: number;
+            title: string;
+            subtitle?: string;
+            summary: string;
+            cover?: string;
+            /** @enum {string} */
+            format: "markdown" | "ast";
+            markdown: string;
+            astBlocks?: components["schemas"]["ArticlesASTBlock"][];
+            embeddedRefs: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
+            tags: string[];
+            tagIds: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues: {
+                [key: string]: string;
+            };
+            circleOnly: boolean;
+            /** @enum {string} */
+            visibility: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            hasPassword: boolean;
+            requiredTierId?: string;
+            isTrialPreview: boolean;
+            containsCommercialPromotion: boolean;
+            disclosureLabel?: string;
+            /** @enum {string} */
+            ageRating: "all" | "teen" | "mature" | "adult";
+            commentPolicy: components["schemas"]["ArticlesCommentPolicy"];
+            changeSummary?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ArticlesWorkingDraftEnvelope: {
+            data: components["schemas"]["ArticlesWorkingDraft"];
+        };
         AuditQueryExportRequest: {
             /**
              * @default ndjson
              * @enum {string}
              */
             format: "ndjson" | "csv";
+            id?: string;
+            correlationId?: string;
             action?: string;
             actor?: string;
             object?: string;
@@ -14011,10 +16526,14 @@ export interface components {
             id: string;
             correlationId: string;
             action: string;
+            domain: string;
             actor: string;
+            actorKind?: string;
             object: string;
+            objectKind?: string;
             /** @enum {string} */
             outcome: "allowed" | "succeeded" | "denied" | "failed" | "unchanged" | "unconfirmed";
+            summary: string;
             /** Format: date-time */
             occurredAt: string;
         };
@@ -14188,6 +16707,14 @@ export interface components {
         CirclesAdminRejectRequest: {
             reason?: string;
         };
+        CirclesAdminUpdateRequest: {
+            /** @enum {string} */
+            status?: "pending" | "active" | "frozen" | "rejected" | "archived";
+            rejectReason?: string;
+            /** Format: int64 */
+            ownerUid?: number;
+            reason?: string;
+        };
         CirclesAuthorCard: {
             /** Format: int64 */
             uid: number;
@@ -14258,6 +16785,7 @@ export interface components {
         CirclesCreatePostRequest: {
             /** Format: uuid */
             flairId?: string;
+            circleOnly?: boolean;
             title: string;
             body: string;
             templateValues?: {
@@ -14292,7 +16820,8 @@ export interface components {
             /** @enum {string} */
             joinMode: "open" | "quiz" | "application" | "invite_private";
             /** @enum {string} */
-            status: "pending" | "active" | "rejected" | "archived";
+            status: "pending" | "active" | "frozen" | "rejected" | "archived";
+            rejectReason?: string;
             /** Format: int64 */
             ownerUid: number;
             /** Format: int64 */
@@ -14307,7 +16836,6 @@ export interface components {
             quizQuestions?: components["schemas"]["CirclesQuizQuestion"][];
             quizPassScore?: number;
             applicationPrompt?: string;
-            rejectReason?: string;
             rankLadder: components["schemas"]["CirclesRankTier"][];
             viewerMembership?: components["schemas"]["CirclesMember"];
         };
@@ -14457,10 +16985,14 @@ export interface components {
         CirclesPost: {
             /** Format: uuid */
             postId: string;
+            /** Format: int64 */
+            articleNo?: number;
+            shortCode?: string;
             /** Format: uuid */
             circleId: string;
             /** Format: uuid */
             flairId?: string;
+            circleOnly?: boolean;
             /** Format: int64 */
             authorUid: number;
             author?: components["schemas"]["CirclesAuthorCard"];
@@ -14542,7 +17074,8 @@ export interface components {
             /** @enum {string} */
             joinMode: "open" | "quiz" | "application" | "invite_private";
             /** @enum {string} */
-            status: "pending" | "active" | "rejected" | "archived";
+            status: "pending" | "active" | "frozen" | "rejected" | "archived";
+            rejectReason?: string;
             /** Format: int64 */
             ownerUid: number;
             /** Format: int64 */
@@ -14960,6 +17493,17 @@ export interface components {
             available: boolean;
             reason?: string;
         };
+        CommentsAdminBatchDeleteEnvelope: {
+            data: components["schemas"]["CommentsAdminBatchDeleteResult"];
+        };
+        CommentsAdminBatchDeleteRequest: {
+            commentIds: string[];
+        };
+        CommentsAdminBatchDeleteResult: {
+            requestedCount: number;
+            deletedCount: number;
+            notFoundIds: string[];
+        };
         CommentsAuthor: {
             /** Format: int64 */
             uid: number;
@@ -14988,6 +17532,15 @@ export interface components {
             mentionUids?: number[];
             /** @description Optional article paragraph anchor hash; replies inherit parent paragraphHash automatically. */
             paragraphHash?: string;
+            /** @description Optional stable AST blockId anchor for margin annotations; replies inherit parent blockId automatically. */
+            blockId?: string;
+            /** @description Optional highlighted quote excerpt snapshot (<= 300 Unicode runes) for margin annotations. */
+            quoteExcerpt?: string;
+            /**
+             * @description When true, suppresses thread lastRepliedAt bumping on circle/forum discussions.
+             * @default false
+             */
+            sage: boolean;
             unlockToken?: string;
         };
         CommentsCursorPageMeta: {
@@ -15064,7 +17617,10 @@ export interface components {
             mentionUids?: number[];
             /** @enum {string} */
             moderationStatus?: "approved" | "pending" | "rejected";
+            blockId?: string;
             paragraphHash?: string;
+            quoteExcerpt?: string;
+            sage?: boolean;
             ipRegion?: components["schemas"]["CommentsIPRegion"];
             /** Format: int64 */
             upvotes: number;
@@ -15128,6 +17684,14 @@ export interface components {
             /** @enum {string} */
             viewerVote?: "up" | "down";
             authorLiked?: boolean;
+        };
+        ComplianceAdminUserData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            realname: components["schemas"]["ComplianceRealnameVerificationData"];
+            youthMode: components["schemas"]["ComplianceYouthModeData"];
         };
         ComplianceExtendYouthModeRequest: {
             pin: string;
@@ -15197,6 +17761,38 @@ export interface components {
             tagId?: number;
             /** @description Required when kind is keyword (<= 30 Unicode runes) or regex (<= 64 Unicode runes). */
             value?: string;
+        };
+        DanmakuAdminBatchDeleteRequest: {
+            danmakuIds: string[];
+        };
+        DanmakuAdminItem: {
+            /** Format: uuid */
+            danmakuId: string;
+            /** Format: uuid */
+            videoUuid?: string;
+            /** Format: int64 */
+            videoId?: number;
+            partId: number;
+            /** Format: int64 */
+            authorUid: number;
+            /** Format: double */
+            timeSeconds: number;
+            text: string;
+            color: string;
+            /** @enum {string} */
+            mode: "scroll" | "top" | "bottom";
+            /** @enum {string} */
+            fontSize: "small" | "medium" | "large";
+            enableRainbow?: boolean;
+            /** @enum {string} */
+            pool: "standard" | "advanced_script" | "subtitle_protected";
+            script?: components["schemas"]["DanmakuScript"];
+            /** Format: int64 */
+            upvoteCount: number;
+            highWeight?: boolean;
+            dayKey?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         DanmakuEmitRequest: {
             /** @default 1 */
@@ -15386,6 +17982,24 @@ export interface components {
             upvoteCount: number;
             viewerUpvoted: boolean;
             highWeight: boolean;
+        };
+        DataExportAdminListData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            cooldownActive: boolean;
+            /** Format: date-time */
+            cooldownEndsAt?: string;
+            items: components["schemas"]["DataExportListItemData"][];
+        };
+        DataExportAdminResetCooldownData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            /** Format: int64 */
+            clearedCount: number;
         };
         DataExportCreatedData: {
             /** Format: uuid */
@@ -15585,6 +18199,8 @@ export interface components {
             /** @enum {string} */
             ageRating: "all" | "teen" | "mature" | "adult";
             youthApproved: boolean;
+            /** @enum {string} */
+            status?: "active" | "hidden" | "archived";
             /** Format: int64 */
             views: number;
             /** Format: int64 */
@@ -15858,6 +18474,12 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        FavoritesAdminUpdateFolderRequest: {
+            /** @enum {string} */
+            visibility?: "public" | "private";
+            title?: string;
+            clearCover?: boolean;
+        };
         FavoritesBatchTransferData: {
             /** @enum {string} */
             mode: "move" | "copy";
@@ -16073,6 +18695,26 @@ export interface components {
             owner: string;
             publicKeyPem: string;
         };
+        FederationAdminActor: {
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            handle: string;
+            displayName?: string;
+            summary?: string;
+            enabled: boolean;
+            /** Format: uri */
+            actorUri: string;
+            did?: string;
+            /** Format: int64 */
+            followerCount: number;
+            /** Format: int64 */
+            outboxCount: number;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            updatedAt: number;
+        };
         FederationAtprotoResolveHandleResponse: {
             did: string;
         };
@@ -16197,6 +18839,11 @@ export interface components {
         FeedGroupsAddMembersRequest: {
             uids: number[];
         };
+        FeedGroupsAdminRejectRequest: {
+            clearCover?: boolean;
+            resetName?: boolean;
+            reason?: string;
+        };
         FeedGroupsApproval: {
             /** Format: uuid */
             groupId: string;
@@ -16212,6 +18859,8 @@ export interface components {
         FeedGroupsGroup: {
             /** Format: uuid */
             groupId: string;
+            /** Format: uuid */
+            ownerAccountId?: string;
             name: string;
             cover?: string;
             /** @description Deduplicated member account UUIDs stored in the group. */
@@ -17044,6 +19693,27 @@ export interface components {
             /** Format: date-time */
             usedAt?: string;
         };
+        InvitationsAdminBatchCreateRequest: {
+            count: number;
+        };
+        InvitationsAdminListItemData: {
+            /** Format: uuid */
+            invitationId: string;
+            /** Format: int64 */
+            creatorUid: number;
+            code: string;
+            /** @enum {string} */
+            status: "available" | "used" | "disabled";
+            /** Format: date-time */
+            createdAt: string;
+            disabled: boolean;
+            /** Format: int64 */
+            assigneeUid?: number;
+            /** Format: uuid */
+            assigneeAccountId?: string;
+            /** Format: date-time */
+            usedAt?: string;
+        };
         InvitationsAvailabilityData: {
             code: string;
             available: boolean;
@@ -17248,6 +19918,7 @@ export interface components {
         ModerationAppeal: {
             appealId: string;
             penaltyId: string;
+            caseId?: string;
             accountId?: string;
             /** Format: int64 */
             uid?: number;
@@ -17257,6 +19928,8 @@ export interface components {
             status: "pending" | "approved" | "rejected";
             reviewerId?: string;
             resolutionNote?: string;
+            penalty?: components["schemas"]["ModerationPenaltyNotice"];
+            caseSnapshot?: components["schemas"]["ModerationSnapshot"];
             /** Format: int64 */
             createdAt: number;
             /** Format: int64 */
@@ -17450,6 +20123,30 @@ export interface components {
             created: number;
             updated: number;
         };
+        ModerationJuryCaseAdmin: {
+            juryCaseId: string;
+            sourceCaseId?: string;
+            targetType: string;
+            targetId: string;
+            subjectAccountId?: string;
+            reasonCategory: string;
+            scrubbedTitle?: string;
+            scrubbedBody: string;
+            scrubbedContext?: string;
+            /** @enum {string} */
+            status: "open" | "settled";
+            /** @enum {string} */
+            finalVerdict?: "violation" | "no_violation" | "inconclusive";
+            violationVotes: number;
+            noViolationVotes: number;
+            abstainVotes: number;
+            totalVotes: number;
+            createdBy?: string;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            settledAt?: number;
+        };
         ModerationJuryCasePublic: {
             juryCaseId: string;
             targetType: string;
@@ -17498,6 +20195,16 @@ export interface components {
             resolutionNote?: string;
             /** Format: int64 */
             resolvedAt?: number;
+        };
+        ModerationOverrideCommunityNoteRequest: {
+            /** @enum {string} */
+            status: "needs_more_ratings" | "helpful" | "not_helpful";
+            reason?: string;
+        };
+        ModerationOverrideJuryCaseRequest: {
+            /** @enum {string} */
+            verdict: "violation" | "no_violation" | "inconclusive";
+            note?: string;
         };
         ModerationPageEnvelopeMeta: {
             requestId?: string;
@@ -17553,6 +20260,9 @@ export interface components {
             /** @enum {string} */
             helpfulness: "helpful" | "somewhat_helpful" | "not_helpful";
             note: components["schemas"]["ModerationCommunityNote"];
+        };
+        ModerationReopenCaseRequest: {
+            reason?: string;
         };
         ModerationResolveAppealRequest: {
             /** @enum {string} */
@@ -17715,6 +20425,15 @@ export interface components {
             category?: string;
             replacement?: string;
             enabled?: boolean;
+        };
+        ModerationUserGovernanceSummary: {
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            creditScore: components["schemas"]["ModerationCreditScoreStatus"];
+            creditLedger: components["schemas"]["ModerationCreditLedgerEntry"][];
+            penalties: components["schemas"]["ModerationPenaltyNotice"][];
+            restrictions: components["schemas"]["ModerationCapabilityRestriction"][];
         };
         ModerationUserReport: {
             reportId: string;
@@ -18106,6 +20825,65 @@ export interface components {
             reason?: string;
             idempotencyKey: string;
         };
+        MonetizationAdminDebitWalletData: {
+            txId: string;
+            orderId: string;
+            referenceOrderId: string;
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            currency: string;
+            /** Format: int64 */
+            amountCents: number;
+            /** Format: int64 */
+            balanceAfter: number;
+            idempotent: boolean;
+            /** Format: int64 */
+            createdAt: number;
+        };
+        MonetizationAdminDebitWalletRequest: {
+            /** Format: int64 */
+            amountCents: number;
+            currency?: string;
+            referenceOrderId: string;
+            reason: string;
+            idempotencyKey: string;
+        };
+        MonetizationAdminPaymentOrderData: {
+            orderId: string;
+            txId?: string;
+            buyerAccountId: string;
+            buyer?: components["schemas"]["MonetizationUserBadgeData"];
+            recipientAccountId: string;
+            recipient?: components["schemas"]["MonetizationUserBadgeData"];
+            workKind?: string;
+            workId?: string;
+            category: string;
+            payMode: string;
+            status: string;
+            /** Format: int64 */
+            grossCents: number;
+            /** Format: int64 */
+            platformFeeCents: number;
+            /** Format: int64 */
+            netCents: number;
+            currency: string;
+            splitApplied: boolean;
+            provider?: string;
+            providerTxId?: string;
+            disputeReason?: string;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            settledAt?: number;
+            /** Format: int64 */
+            updatedAt: number;
+        };
+        MonetizationAdminWalletPageData: {
+            user?: components["schemas"]["MonetizationUserBadgeData"];
+            wallet: components["schemas"]["MonetizationWalletData"];
+            entries: components["schemas"]["MonetizationLedgerEntryData"][];
+        };
         MonetizationChargeData: {
             orderId: string;
             buyerAccountId?: string;
@@ -18182,6 +20960,8 @@ export interface components {
             status: string;
             triggeredBy: string;
             idempotent: boolean;
+            dryRun?: boolean;
+            previewStatements?: components["schemas"]["MonetizationIncentiveStatementData"][];
             /** Format: int64 */
             startedAt: number;
             /** Format: int64 */
@@ -18191,6 +20971,8 @@ export interface components {
             statementId: string;
             runId: string;
             periodKey: string;
+            creatorAccountId?: string;
+            creator?: components["schemas"]["MonetizationUserBadgeData"];
             currency: string;
             /** Format: int64 */
             totalPayoutCents: number;
@@ -18297,7 +21079,9 @@ export interface components {
             orderId: string;
             txId?: string;
             buyerAccountId: string;
+            buyer?: components["schemas"]["MonetizationUserBadgeData"];
             recipientAccountId: string;
+            recipient?: components["schemas"]["MonetizationUserBadgeData"];
             category: string;
             workKind?: string;
             workId?: string;
@@ -18496,6 +21280,7 @@ export interface components {
         };
         MonetizationTriggerIncentiveRunRequest: {
             periodKey?: string;
+            dryRun?: boolean;
         };
         MonetizationUpdateSponsorshipTierRequest: {
             name?: string;
@@ -18506,6 +21291,14 @@ export interface components {
             allowOriginalDownload?: boolean;
             perks?: string[];
             active?: boolean;
+        };
+        MonetizationUserBadgeData: {
+            accountId: string;
+            /** Format: int64 */
+            uid?: number;
+            username?: string;
+            nickname?: string;
+            avatar?: string;
         };
         MonetizationWalletData: {
             accountId: string;
@@ -18558,6 +21351,7 @@ export interface components {
             avatar?: string;
         };
         NotificationsAdminSendSystemNoticeData: {
+            broadcastId?: string;
             delivered: number;
             broadcast: boolean;
         };
@@ -18689,6 +21483,29 @@ export interface components {
             /** Format: int64 */
             updatedAt?: number;
         };
+        NotificationsSystemBroadcast: {
+            broadcastId: string;
+            eventType: string;
+            title: string;
+            summary?: string;
+            linkPath?: string;
+            targetKind?: string;
+            targetId?: string;
+            broadcast: boolean;
+            recipientCount: number;
+            delivered: number;
+            actorAccountId?: string;
+            /** Format: int64 */
+            actorUid?: number;
+            /** Format: int64 */
+            createdAt: number;
+            recalled: boolean;
+            /** Format: int64 */
+            recalledAt?: number;
+            recalledBy?: string;
+            /** Format: int64 */
+            recalledCount?: number;
+        };
         NotificationsUnreadCounts: {
             /** Format: int64 */
             total: number;
@@ -18785,6 +21602,19 @@ export interface components {
         OEmbedMetadataEnvelope: {
             data: components["schemas"]["OEmbedMetadata"];
         };
+        OpenPlatformAdminPatchWebhookRequest: {
+            enabled: boolean;
+        };
+        OpenPlatformAdminWebhook: components["schemas"]["OpenPlatformWebhook"] & {
+            failedCount: number;
+            retryingCount: number;
+            succeededCount: number;
+            /** @enum {string} */
+            lastDeliveryStatus?: "pending" | "retrying" | "succeeded" | "failed";
+            lastStatusCode?: number;
+            /** Format: int64 */
+            lastDeliveredAt?: number;
+        };
         OpenPlatformBot: {
             id: string;
             handle: string;
@@ -18792,6 +21622,8 @@ export interface components {
             description: string;
             /** Format: uri */
             callbackUrl?: string;
+            /** @description Returned once only when rotateSecret=true in PATCH /api/v1/admin/bots/{botId}. */
+            signingSecret?: string;
             allowedCommands: string[];
             active: boolean;
             /** Format: int64 */
@@ -18841,6 +21673,21 @@ export interface components {
             webhook: components["schemas"]["OpenPlatformWebhook"];
             signingSecret: string;
         };
+        OpenPlatformFeedItem: {
+            itemId: string;
+            /** @enum {string} */
+            scope: "user" | "anthology" | "circle" | "tag";
+            scopeRef: string;
+            title: string;
+            summary?: string;
+            linkPath?: string;
+            authorName?: string;
+            videoRef?: string;
+            /** Format: int64 */
+            publishedAt: number;
+            /** Format: int64 */
+            updatedAt: number;
+        };
         OpenPlatformInvokeBotCommandRequest: {
             command: string;
             args?: string;
@@ -18853,6 +21700,7 @@ export interface components {
             callbackUrl?: string;
             allowedCommands?: string[];
             active?: boolean;
+            rotateSecret?: boolean;
         };
         OpenPlatformPatchWebhookRequest: {
             name?: string;
@@ -19496,6 +22344,14 @@ export interface components {
             uid: number;
             cleared: boolean;
         };
+        ProfilesAdminProfileModerationRequest: {
+            reason?: string;
+        };
+        ProfilesAdminRejectData: {
+            /** Format: int64 */
+            uid: number;
+            rejected: boolean;
+        };
         ProfilesAdminUserListEnvelope: {
             data: components["schemas"]["ProfilesProfileData"][];
             meta?: components["schemas"]["ProfilesPaginatedMeta"];
@@ -19604,7 +22460,12 @@ export interface components {
         ProfilesLifecycleData: {
             state: string;
             /** Format: date-time */
+            deactivationRequestedAt?: string;
+            /** Format: date-time */
+            scheduledDeletionAt?: string;
+            /** Format: date-time */
             memorializedAt?: string;
+            memorialReason?: string;
             memorialCommentPolicy?: string;
         };
         ProfilesMeData: {
@@ -19739,6 +22600,7 @@ export interface components {
             badge?: components["schemas"]["ProfilesBadgeData"];
             decorations?: components["schemas"]["ProfilesDecorationsData"];
             lifecycle?: components["schemas"]["ProfilesLifecycleData"];
+            restriction?: components["schemas"]["ProfilesRestrictionData"];
             /** @enum {string} */
             timelineRange?: "all" | "6m" | "3d";
             /** Format: date-time */
@@ -19765,6 +22627,17 @@ export interface components {
             tagId: number;
             defaultLocale?: string;
             displayName: string;
+        };
+        ProfilesRestrictionData: {
+            /** @enum {string} */
+            state: "active" | "muted" | "banned";
+            /** Format: date-time */
+            mutedUntil?: string;
+            /** Format: date-time */
+            bannedUntil?: string;
+            reason?: string;
+            /** Format: date-time */
+            restrictedAt?: string;
         };
         ProfilesSettingsData: {
             locale: string;
@@ -20487,10 +23360,22 @@ export interface components {
             color?: string;
             description?: string;
             permissions: string[];
+            /** Format: int64 */
+            holderCount: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        RbacRoleHolderData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            email?: string;
+            roles: string[];
+            /** Format: date-time */
+            createdAt?: string;
         };
         RbacSetRolePermissionsRequest: {
             /** @description Complete target list of registered permission codes (empty array clears all permissions). */
@@ -20499,6 +23384,11 @@ export interface components {
         RbacSetUserRolesRequest: {
             /** @description Complete target list of existing role names (empty array revokes all roles). */
             roles: string[];
+        };
+        RbacUpdateRoleRequest: {
+            category?: string;
+            color?: string;
+            description?: string;
         };
         RbacUserRolesData: {
             /** Format: uuid */
@@ -20789,6 +23679,18 @@ export interface components {
             expiresAt: string;
             ttlSeconds: number;
         };
+        RiskControlCreateQuarantinedActorRequest: {
+            /** @enum {string} */
+            actorKind: "account" | "peer" | "prefix";
+            accountId?: string;
+            remotePeer?: string;
+            actorKey?: string;
+            reason: string;
+            /** Format: int64 */
+            durationSeconds?: number;
+            /** Format: double */
+            riskScore?: number;
+        };
         RiskControlIncident: {
             incidentId: string;
             /** @enum {string} */
@@ -20823,6 +23725,24 @@ export interface components {
         };
         RiskControlIncidentActionRequest: {
             reason?: string;
+        };
+        RiskControlIncidentSummary: {
+            /** Format: int64 */
+            totalIncidents: number;
+            /** Format: int64 */
+            detectedCount: number;
+            /** Format: int64 */
+            rolledBackCount: number;
+            /** Format: int64 */
+            dismissedCount: number;
+            /** Format: int64 */
+            totalEstimatedFakeDelta: number;
+            /** Format: int64 */
+            detectedEstimatedFakeDelta: number;
+            /** Format: int64 */
+            totalRolledBackDelta: number;
+            /** Format: int64 */
+            activeQuarantinedCount: number;
         };
         RiskControlIngestEventsRequest: {
             /** @enum {string} */
@@ -21016,16 +23936,56 @@ export interface components {
             topology?: components["schemas"]["StorageTopologyView"];
             cluster: components["schemas"]["RuntimeConfigClusterStatus"];
         };
+        SearchAdminDocument: {
+            docKey: string;
+            id: string;
+            kind: string;
+            shortCode?: string;
+            title: string;
+            /** Format: int64 */
+            authorUid?: number;
+            partition?: string;
+            tags?: string[];
+            /** Format: int64 */
+            views?: number;
+            hasEmbedding: boolean;
+            hasImageHash: boolean;
+            publishedAt?: string;
+            updatedAt?: string;
+        };
+        SearchAdminStatsResponse: {
+            /** @enum {string} */
+            engineMode: "external" | "local_fallback";
+            embedderEnabled: boolean;
+            degradeToLocal: boolean;
+            autoEmbedOnIndex: boolean;
+            /** Format: int64 */
+            totalDocuments: number;
+            /** Format: int64 */
+            vectorCoveredDocuments: number;
+            /** Format: int64 */
+            imageCoveredDocuments: number;
+            synonymGroupsCount: number;
+            hotTermsCount: number;
+            blockedHotTermsCount: number;
+            registeredSources: string[];
+            byKind: components["schemas"]["SearchKindStat"][];
+        };
         SearchDirectMatch: {
             kind: string;
             id: string;
             /** Format: int64 */
             videoId?: number;
+            /** Format: int64 */
+            articleNo?: number;
             shortCode?: string;
+            title?: string;
+            coverUrl?: string;
             /** Format: int64 */
             authorUid?: number;
+            circleId?: string;
             /** @enum {string} */
-            matchType: "video_id" | "short_code";
+            matchType: "video_id" | "article_no" | "short_code";
         };
         SearchHistoryItem: {
             termId: string;
@@ -21147,6 +24107,16 @@ export interface components {
             tookMs: number;
             hits: components["schemas"]["SearchImageHit"][];
         };
+        SearchKindStat: {
+            kind: string;
+            /** Format: int64 */
+            documents: number;
+            /** Format: int64 */
+            withEmbedding: number;
+            /** Format: int64 */
+            withImageHash: number;
+            sourceRegistered: boolean;
+        };
         SearchPageMeta: {
             page?: number;
             pageSize?: number;
@@ -21189,6 +24159,8 @@ export interface components {
         };
         SearchSchemaSyncResponse: {
             synced: boolean;
+            /** @enum {string} */
+            mode?: "external" | "local_fallback";
             synonymRulesCount: number;
             reindexedDocuments?: number;
             queuedRetries?: number;
@@ -21304,6 +24276,7 @@ export interface components {
         };
         SearchUpsertDocumentResponse: {
             indexed: boolean;
+            sourceRefreshed?: boolean;
             queued?: boolean;
             jobId?: string;
             docKey: string;
@@ -21928,12 +24901,13 @@ export interface components {
             popularityScore?: number;
         };
         SiteOperationsSyncContestEntriesInput: {
-            candidates: components["schemas"]["SiteOperationsSyncContestCandidateInput"][];
+            candidates?: components["schemas"]["SiteOperationsSyncContestCandidateInput"][];
             requireTagMatch?: boolean;
             updatePopularity?: boolean;
         };
         SiteOperationsSyncContestEntriesResult: {
             contestId: string;
+            autoDiscovered?: boolean;
             enrolled: number;
             updated: number;
             skipped: number;
@@ -21998,6 +24972,193 @@ export interface components {
         };
         SiteOperationsUserTicketReplyInput: {
             body: string;
+        };
+        SiteSystemHotCacheFlushData: {
+            flushedAll: boolean;
+            namespace?: string;
+            found: boolean;
+        };
+        SiteSystemHotCacheFlushInput: {
+            namespace?: string;
+            flushAll?: boolean;
+        };
+        SiteSystemHotCacheNamespaceStats: {
+            name: string;
+            enabled: boolean;
+            weighted: boolean;
+            entries: number;
+            maxEntries: number;
+            /** Format: int64 */
+            defaultTtlMs: number;
+            /** Format: int64 */
+            hits: number;
+            /** Format: int64 */
+            misses: number;
+            /** Format: int64 */
+            loads: number;
+            /** Format: int64 */
+            errors: number;
+            /** Format: int64 */
+            evictions: number;
+        };
+        SiteSystemHotCacheStats: {
+            enabled: boolean;
+            nodeId: string;
+            namespaces: components["schemas"]["SiteSystemHotCacheNamespaceStats"][];
+        };
+        SiteSystemJob: {
+            id: string;
+            queue: string;
+            kind: string;
+            dedupeKey?: string;
+            /** @enum {string} */
+            state: "pending" | "running" | "succeeded" | "failed" | "manual" | "canceled";
+            attempts: number;
+            maxAttempts: number;
+            progressPct: number;
+            stage?: string;
+            lastError?: string;
+            /** Format: date-time */
+            runAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        SiteSystemJobSchedule: {
+            id: string;
+            queue: string;
+            kind: string;
+            /** Format: int64 */
+            intervalMs: number;
+            cronExpr?: string;
+            /** Format: date-time */
+            lastRunAt?: string;
+            /** Format: date-time */
+            nextRunAt: string;
+            lastJobId?: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SiteSystemJobsListData: {
+            items: components["schemas"]["SiteSystemJob"][];
+            queues: components["schemas"]["SiteSystemQueueStats"][];
+        };
+        SiteSystemMaintenanceCatalog: {
+            available: boolean;
+            catalog: {
+                inspections: string[];
+                repairs: string[];
+                reports: string[];
+            };
+        };
+        SiteSystemMaintenanceReport: {
+            mode: string;
+            failure?: string;
+            /** Format: date-time */
+            asOf?: string;
+            inspections?: {
+                id: string;
+                class: string;
+                field?: string;
+                type?: string;
+                /** Format: int64 */
+                count: number;
+            }[];
+            retention?: {
+                owner: string;
+                view: string;
+                class: string;
+                /** Format: int64 */
+                count: number;
+            }[];
+            repairs?: {
+                id: string;
+                version: number;
+                state: string;
+                /** Format: int64 */
+                checked: number;
+                /** Format: int64 */
+                pending: number;
+                /** Format: int64 */
+                changed: number;
+                /** Format: int64 */
+                invalid: number;
+                diagnostics?: {
+                    recordId?: string;
+                    field?: string;
+                    reason: string;
+                    valueType?: string;
+                }[];
+            }[];
+        };
+        SiteSystemMaintenanceRunInput: {
+            /** @enum {string} */
+            mode: "inspect" | "retention" | "plan" | "apply" | "verify";
+            targetId?: string;
+        };
+        SiteSystemOutboxListData: {
+            stats: components["schemas"]["SiteSystemOutboxStats"];
+            items: components["schemas"]["SiteSystemOutboxRecord"][];
+        };
+        SiteSystemOutboxRecord: {
+            id: string;
+            topic: string;
+            aggregateKey?: string;
+            producer: string;
+            /** @enum {string} */
+            status: "pending" | "processing" | "unrouted" | "delivered" | "dead_letter";
+            attempts: number;
+            /** Format: int64 */
+            nextAttemptAt: number;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            deliveredAt?: number;
+            deliveredSubs?: string[];
+            lastError?: string;
+        };
+        SiteSystemOutboxReplayData: {
+            /** Format: int64 */
+            replayed: number;
+        };
+        SiteSystemOutboxReplayInput: {
+            ids?: string[];
+            topic?: string;
+            limit?: number;
+        };
+        SiteSystemOutboxStats: {
+            /** Format: int64 */
+            pendingCount: number;
+            /** Format: int64 */
+            unroutedCount: number;
+            /** Format: int64 */
+            deliveredCount: number;
+            /** Format: int64 */
+            deadLetterCount: number;
+        };
+        SiteSystemQueueStats: {
+            queue: string;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            running: number;
+            /** Format: int64 */
+            succeeded: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            manual: number;
+            /** Format: int64 */
+            canceled: number;
+            /** Format: int64 */
+            total: number;
+        };
+        SiteSystemTriggerScheduleData: {
+            scheduleId: string;
+            jobId: string;
         };
         SpaceWorkSummary: {
             /** @enum {string} */
@@ -22394,6 +25555,25 @@ export interface components {
             /** Format: int64 */
             expectedVersion?: number;
             changeNote?: string;
+        };
+        StorefrontAdminGrantVIPRequest: {
+            /** @enum {string} */
+            action?: "grant" | "extend" | "revoke";
+            planId?: string;
+            days?: number;
+            reason?: string;
+        };
+        StorefrontAdminTakedownRequest: {
+            reason?: string;
+        };
+        StorefrontAdminUserVIPData: {
+            user: components["schemas"]["StorefrontCreatorSummaryData"];
+            accountId: string;
+            hasSubscription: boolean;
+            isEffectiveVip: boolean;
+            subscription?: components["schemas"]["StorefrontVIPSubscriptionData"];
+            playbackPolicy: components["schemas"]["StorefrontPlaybackPolicyData"];
+            coupons: components["schemas"]["StorefrontDiscountCouponData"][];
         };
         StorefrontCancelVIPRequest: {
             immediate?: boolean;
@@ -23128,7 +26308,7 @@ export interface components {
             evidenceSnapshot: string;
             attachmentKeys: string[];
             /** @enum {string} */
-            status: "open" | "upheld" | "rejected" | "counter_noticed";
+            status: "open" | "upheld" | "rejected" | "counter_noticed" | "restored" | "upheld_final";
             resolutionNote?: string;
             /** Format: date-time */
             createdAt: string;
@@ -23386,7 +26566,7 @@ export interface components {
         };
         StudioResolveDMCAClaimRequest: {
             /** @enum {string} */
-            status: "upheld" | "rejected" | "counter_noticed";
+            status: "upheld" | "rejected" | "counter_noticed" | "restored" | "upheld_final";
             note?: string;
         };
         StudioRetentionBucket: {
@@ -23484,6 +26664,10 @@ export interface components {
             external: number;
             /** Format: int64 */
             direct: number;
+        };
+        StudioUpdateCollisionAlertRequest: {
+            /** @enum {string} */
+            status: "open" | "acknowledged" | "dismissed";
         };
         StudioUpdateScheduleRequest: {
             scheduledAt?: string;
@@ -24219,6 +27403,23 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
         };
+        TagsWikiRevision: {
+            /** Format: int64 */
+            tagId: number;
+            /** Format: int64 */
+            revisionNumber: number;
+            editorAccountId: string;
+            wikiSummary?: {
+                [key: string]: string;
+            };
+            wikiDescription?: {
+                [key: string]: string;
+            };
+            coverKey?: string;
+            editComment?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
         TagsWorkItem: {
             kind: string;
             id: string;
@@ -24461,6 +27662,36 @@ export interface components {
             popularity: number;
             /** Format: date-time */
             createdAt?: string;
+        };
+        TranscodeAdminPlaybackData: {
+            /** Format: uuid */
+            videoUuid: string;
+            partId: string;
+            hasRenditions: boolean;
+            hlsMasterUrl?: string;
+            dashManifestUrl?: string;
+            audioOnlyUrl?: string;
+            fallbackPreviewUrl?: string;
+            sourceLink?: string;
+            /** Format: double */
+            durationSeconds: number;
+            audioTracks: components["schemas"]["TranscodeAudioTrackData"][];
+            renditions: components["schemas"]["TranscodeRenditionData"][];
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        TranscodeAdminPlaybackEnvelope: {
+            data: components["schemas"]["TranscodeAdminPlaybackData"];
+        };
+        TranscodeAdminTriggerRequest: {
+            sourceObjectKey?: string;
+            codecs?: ("h264" | "hevc" | "av1")[];
+            maxHeight?: number;
+            preserveHdr?: boolean;
+            normalizeLoudness?: boolean;
+            emitAudioOnly?: boolean;
         };
         TranscodeAudioTrackData: {
             index: number;
@@ -24789,6 +28020,27 @@ export interface components {
             /** Format: int64 */
             redeemedAt?: number;
         };
+        VerificationAckDeliveryData: {
+            id: string;
+            acknowledged: boolean;
+        };
+        VerificationAckDeliveryRequest: {
+            /** Format: date-time */
+            before?: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        VerificationAdminTwoFactorStatusData: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int64 */
+            uid: number;
+            enabled: boolean;
+            /** @enum {string} */
+            method: "none" | "totp" | "email";
+            /** Format: date-time */
+            createdAt?: string;
+        };
         VerificationCodeSentData: {
             sent: boolean;
             expiresInSeconds?: number;
@@ -24802,6 +28054,22 @@ export interface components {
             otpAuth: string;
             /** @description Six-digit RFC 6238 dynamic code generated by the authenticator app. */
             totpCode: string;
+        };
+        VerificationDeliveryReceiptData: {
+            id: string;
+            kind: string;
+            outcome: string;
+            restoration: string;
+            /** Format: date-time */
+            reservedAt: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        VerificationDeliveryReceiptsListData: {
+            /** Format: date-time */
+            before: string;
+            items: components["schemas"]["VerificationDeliveryReceiptData"][];
+            nextAfter?: string;
         };
         VerificationDisableEmail2FARequest: {
             password: string;
@@ -24991,6 +28259,41 @@ export interface components {
             cover?: string | null;
             /** @enum {string} */
             visibility?: "public" | "private";
+        };
+        VideosAdminBatchModerateEnvelope: {
+            data: components["schemas"]["VideosAdminBatchModerateResult"];
+        };
+        VideosAdminBatchModerateFailure: {
+            videoUuid: string;
+            code: string;
+        };
+        VideosAdminBatchModerateRequest: {
+            /** @enum {string} */
+            action: "approve" | "reject";
+            videoUuids: string[];
+            reason?: string;
+        };
+        VideosAdminBatchModerateResult: {
+            /** @enum {string} */
+            action: "approve" | "reject";
+            requestedCount: number;
+            succeededCount: number;
+            failedCount: number;
+            failures: components["schemas"]["VideosAdminBatchModerateFailure"][];
+        };
+        VideosAdminUpdateRequest: {
+            /** @enum {string} */
+            status?: "draft" | "pending" | "rejected" | "published";
+            rejectReason?: string;
+            partition?: string;
+            subPartition?: string;
+            category?: string;
+            /** @enum {string} */
+            visibility?: "public" | "unlisted" | "followers_only" | "password" | "private" | "sponsors_only" | "vip_only" | "paid";
+            /** @enum {string} */
+            ageRating?: "all" | "teen" | "mature" | "adult";
+            youthPoolApproved?: boolean;
+            commentPolicy?: components["schemas"]["VideosCommentPolicy"];
         };
         VideosApproveRequest: {
             /** Format: int64 */
@@ -25829,6 +29132,10 @@ export interface components {
         WikiProposalSummary: {
             proposalId: string;
             entryId: string;
+            entrySlug?: string;
+            entryTitle?: string;
+            currentRevision?: number;
+            isStale?: boolean;
             baseRevision: number;
             /** Format: int64 */
             proposerUid: number;
@@ -26118,6 +29425,31 @@ export interface operations {
                     };
                 };
             };
+            503: components["responses"]["Error"];
+        };
+    };
+    playgroundsAdminListAchievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full achievement definitions list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlaygroundsAchievementCatalog"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -26490,6 +29822,41 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    articlesAdminList: {
+        parameters: {
+            query?: {
+                status?: "all" | "draft" | "pending" | "published" | "rejected" | "archived";
+                venue?: "all" | "circle" | "standalone";
+                circleId?: string;
+                flagged?: boolean;
+                hasAttachments?: boolean;
+                authorUid?: number;
+                tag?: string;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated articles across statuses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesSummaryListEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     articlesAdminListPending: {
         parameters: {
             query?: {
@@ -26529,6 +29896,32 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Full pending article for review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesAdminGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full article detail for administrators */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26639,6 +30032,10 @@ export interface operations {
     auditQueryListLogs: {
         parameters: {
             query?: {
+                /** @description Exact 32-character lowercase hex audit fact ID. */
+                id?: string;
+                /** @description Exact 32-character lowercase hex request correlation ID to trace chained actions. */
+                correlationId?: string;
                 /** @description Exact audit action identifier (for example `account.login` or `auditquery.logs.export`). */
                 action?: string;
                 /** @description Stored hashed actor reference or raw `uid:<id>` / `uuid:<id>` helper expression. */
@@ -26717,6 +30114,32 @@ export interface operations {
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsGetAdminEntranceQuizBank: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full entrance quiz question bank */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountsAdminEntranceQuizData"];
+                        meta?: components["schemas"]["AccountsResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -27175,6 +30598,70 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    promotionsAdminListBriefs: {
+        parameters: {
+            query?: {
+                status?: "open" | "closed" | "archived";
+                q?: string;
+                partition?: string;
+                kind?: "video" | "moment" | "article" | "visual_work";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated brand briefs across all statuses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PromotionsBrandBriefData"][];
+                        meta?: components["schemas"]["PromotionsResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    promotionsAdminTakedownBrief: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                briefId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PromotionsRejectCampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description Closed brand brief */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PromotionsBrandBriefData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     promotionsAdminGetDeal: {
         parameters: {
             query?: never;
@@ -27238,6 +30725,36 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    circlesAdminList: {
+        parameters: {
+            query?: {
+                status?: "all" | "pending" | "active" | "frozen" | "rejected" | "archived";
+                category?: string;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin circles list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CirclesSummaryListEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     circlesAdminListPending: {
         parameters: {
             query?: {
@@ -27261,6 +30778,40 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    circlesAdminUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CirclesAdminUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Circle updated by site administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CirclesSummary"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -27329,6 +30880,246 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    cocreateAdminListDebates: {
+        parameters: {
+            query?: {
+                status?: "all" | "open" | "settled";
+                creatorUid?: number;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin debates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocreateDebate"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    cocreateAdminDeleteDebate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Debate deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    cocreateAdminListForms: {
+        parameters: {
+            query?: {
+                kind?: "all" | "questionnaire" | "event_registration";
+                status?: "all" | "open" | "closed";
+                ownerUid?: number;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin forms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocreateForm"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    cocreateAdminDeleteForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Form deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    cocreateAdminListPolls: {
+        parameters: {
+            query?: {
+                status?: "all" | "open" | "closed";
+                creatorUid?: number;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin polls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocreatePoll"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    cocreateAdminDeletePoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Poll deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    commentsAdminList: {
+        parameters: {
+            query?: {
+                q?: string;
+                targetType?: string;
+                targetId?: string;
+                authorUid?: number;
+                status?: "all" | "approved" | "pending" | "rejected";
+                includeTombstoned?: boolean;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated global comments patrol stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentsOffsetPageResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    commentsAdminBatchDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentsAdminBatchDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Batch comment deletion summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentsAdminBatchDeleteEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     commentsAdminDelete: {
         parameters: {
             query?: never;
@@ -27350,6 +31141,78 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    monetizationAdminListLedger: {
+        parameters: {
+            query?: {
+                uid?: number;
+                accountId?: string;
+                currency?: string;
+                category?: string;
+                orderId?: string;
+                txId?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated global double-entry ledger entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MonetizationLedgerEntryData"][];
+                        meta?: components["schemas"]["MonetizationResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    monetizationAdminListOrders: {
+        parameters: {
+            query?: {
+                uid?: number;
+                accountId?: string;
+                status?: string;
+                category?: string;
+                payMode?: string;
+                orderId?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated commerce payment orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MonetizationAdminPaymentOrderData"][];
+                        meta?: components["schemas"]["MonetizationResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -27419,6 +31282,41 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    monetizationAdminGetWallet: {
+        parameters: {
+            query?: {
+                currency?: string;
+                category?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Target user wallet summary and recent ledger entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MonetizationAdminWalletPageData"];
+                        meta?: components["schemas"]["MonetizationResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     monetizationAdminCreditWallet: {
         parameters: {
             query?: never;
@@ -27449,6 +31347,109 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    monetizationAdminDebitWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonetizationAdminDebitWalletRequest"];
+            };
+        };
+        responses: {
+            /** @description Wallet debit reversal settled or replayed idempotently */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MonetizationAdminDebitWalletData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    moderationAdminListCommunityNotes: {
+        parameters: {
+            query?: {
+                status?: "all" | "needs_more_ratings" | "helpful" | "not_helpful";
+                targetType?: string;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated Community Notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModerationCommunityNote"][];
+                        meta?: components["schemas"]["ModerationPageEnvelopeMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    moderationAdminOverrideCommunityNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModerationOverrideCommunityNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated Community Note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModerationCommunityNote"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
@@ -27654,10 +31655,75 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    studioAdminListCollisionAlerts: {
+        parameters: {
+            query?: {
+                status?: "all" | "open" | "acknowledged" | "dismissed";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated global collision alerts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StudioCollisionAlert"][];
+                        meta?: components["schemas"]["StudioPageEnvelopeMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    studioAdminUpdateCollisionAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alertId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioUpdateCollisionAlertRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated collision alert */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StudioCollisionAlert"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     studioAdminListDMCAClaims: {
         parameters: {
             query?: {
-                status?: "all" | "open" | "upheld" | "rejected" | "counter_noticed";
+                status?: "all" | "open" | "upheld" | "rejected" | "counter_noticed" | "restored" | "upheld_final";
                 page?: number;
                 pageSize?: number;
             };
@@ -27715,6 +31781,74 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    danmakuAdminList: {
+        parameters: {
+            query?: {
+                videoRef?: string;
+                partId?: number;
+                authorUid?: number;
+                q?: string;
+                pool?: "standard" | "advanced_script" | "subtitle_protected";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated global danmaku patrol stream with authorUid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DanmakuAdminItem"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    danmakuAdminBatchDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DanmakuAdminBatchDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Batch danmaku deletion summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DanmakuStudioBatchActionResult"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     danmakuAdminMigrateParts: {
         parameters: {
             query?: never;
@@ -27766,6 +31900,35 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    decorationsAdminListCatalog: {
+        parameters: {
+            query?: {
+                slot?: "avatar_frame" | "space_bg" | "comment_bubble" | "nickname_color" | "fan_badge" | "sticker";
+                active?: "all" | true | false;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Decoration and sticker catalog items (active and inactive) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecorationsCatalogItemData"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -27826,6 +31989,40 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    discoveryAdminListItems: {
+        parameters: {
+            query?: {
+                kind?: "video" | "article" | "moment" | "circle_post" | "activity";
+                partition?: string;
+                status?: "all" | "active" | "hidden" | "archived";
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated discovery candidate items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DiscoveryItem"][];
+                        meta?: components["schemas"]["DiscoveryResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     discoveryAdminUpsertItem: {
         parameters: {
             query?: never;
@@ -27853,6 +32050,32 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    discoveryAdminDeleteItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "video" | "article" | "moment" | "circle_post" | "activity";
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discovery catalog item removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -27947,9 +32170,80 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    favoritesAdminListFolders: {
+        parameters: {
+            query?: {
+                visibility?: "all" | "public" | "private";
+                ownerUid?: number;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin favorite folders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FavoritesFolderData"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    favoritesAdminUpdateFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                favoriteId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoritesAdminUpdateFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated favorite folder */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FavoritesFolderData"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     runtimeConfigListFeatureFlags: {
         parameters: {
             query?: {
+                /** @description Optional case-insensitive keyword filter across flag key, description, and variant. */
+                q?: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -28103,6 +32397,69 @@ export interface operations {
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    federationAdminListActors: {
+        parameters: {
+            query?: {
+                enabled?: boolean;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated local federated actors */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FederationAdminActor"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    federationAdminDisableActor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Local actor disabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FederationAdminActor"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -28275,6 +32632,75 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    feedGroupsAdminReject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FeedGroupsAdminRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description Sanitized feed group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FeedGroupsGroup"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    openPlatformAdminListFeedItems: {
+        parameters: {
+            query?: {
+                scope?: "all" | "user" | "anthology" | "circle" | "tag";
+                scopeRef?: string;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated syndication feed items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpenPlatformFeedItem"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     openPlatformAdminUpsertFeedItem: {
         parameters: {
             query?: never;
@@ -28296,6 +32722,99 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["OpenPlatformSeedFeedItemResponse"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    openPlatformAdminDeleteFeedItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feed item deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    invitationsAdminList: {
+        parameters: {
+            query?: {
+                status?: "all" | "available" | "used" | "disabled";
+                creatorUid?: number;
+                assigneeUid?: number;
+                /** @description Case-insensitive substring filter matched against invitation code. */
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated platform invitation code directory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InvitationsAdminListItemData"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    invitationsAdminBatchCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationsAdminBatchCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Batch of newly minted invitation codes */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InvitationsIssuedData"][];
                     };
                 };
             };
@@ -28361,6 +32880,37 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    moderationAdminListJuryCases: {
+        parameters: {
+            query?: {
+                status?: "all" | "open" | "settled";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated Discipline Jury cases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModerationJuryCaseAdmin"][];
+                        meta?: components["schemas"]["ModerationPageEnvelopeMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     moderationAdminCreateJuryCase: {
         parameters: {
             query?: never;
@@ -28391,6 +32941,104 @@ export interface operations {
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    moderationAdminOverrideJuryCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                juryCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModerationOverrideJuryCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated Discipline Jury case */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModerationJuryCaseAdmin"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    verificationAdminListMailDeliveries: {
+        parameters: {
+            query?: {
+                before?: string;
+                afterId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending delivery receipts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VerificationDeliveryReceiptsListData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    verificationAdminAckMailDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificationAckDeliveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Delivery receipt acknowledged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VerificationAckDeliveryData"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -28502,12 +33150,60 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    mediaEdgeAdminPreviewAsset: {
+        parameters: {
+            query: {
+                /** @description Stored object assetKey (covers, video streams, evidence images, or attachments). */
+                assetKey: string;
+                /** @description Optional derived image variant preset (falls back to original assetKey when unavailable). */
+                variant?: "original" | "thumb" | "medium" | "large";
+            };
+            header?: {
+                /** @description Optional single byte range such as bytes=0-1048575 for video playback seeking. */
+                Range?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full media preview byte stream */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Partial byte-range media preview stream */
+            206: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Range"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     moderationAdminListCases: {
         parameters: {
             query?: {
                 status?: "open" | "in_review" | "resolved" | "dismissed";
                 targetType?: string;
                 minPriority?: number;
+                q?: string;
                 sort?: "priority" | "latest";
                 page?: number;
                 pageSize?: number;
@@ -28654,6 +33350,42 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    moderationAdminReopenCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ModerationReopenCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Reopened moderation case */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModerationCase"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -28984,6 +33716,42 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    momentsAdminList: {
+        parameters: {
+            query?: {
+                status?: "all" | "pending" | "published" | "rejected" | "archived";
+                kind?: "short" | "note";
+                authorUid?: number;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated moments across statuses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MomentsMoment"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     momentsAdminListPending: {
         parameters: {
             query?: {
@@ -29183,6 +33951,38 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    monetizationAdminListRunStatements: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated creator incentive statements for the run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MonetizationIncentiveStatementData"][];
+                        meta?: components["schemas"]["MonetizationResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     monetizationAdminIngestTelemetry: {
         parameters: {
             query?: never;
@@ -29212,6 +34012,44 @@ export interface operations {
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    notificationsAdminListSystemNotices: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated system broadcast history ledger */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NotificationsSystemBroadcast"][];
+                        meta?: {
+                            page?: {
+                                page?: number;
+                                pageSize?: number;
+                                /** Format: int64 */
+                                total?: number;
+                                hasMore?: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -29247,10 +34085,76 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    notificationsAdminRecallSystemNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                broadcastId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Broadcast recalled with removed count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NotificationsSystemBroadcast"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    badgesAdminListVerifications: {
+        parameters: {
+            query?: {
+                tier?: "creator_yellow" | "organization_blue" | "domain_expert";
+                uid?: number;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated list of active official verification badge holders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BadgesVerificationData"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     badgesAdminListApplications: {
         parameters: {
             query?: {
                 status?: "pending" | "approved" | "rejected";
+                tier?: "creator_yellow" | "organization_blue" | "domain_expert";
+                uid?: number;
+                q?: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -29348,6 +34252,69 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    storefrontAdminListPaidOfferings: {
+        parameters: {
+            query?: {
+                creatorUid?: number;
+                kind?: "paid_column" | "video_course" | "ppv";
+                status?: "draft" | "published" | "archived";
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated paid offerings across all creators */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorefrontPaidOfferingData"][];
+                        meta?: components["schemas"]["StorefrontResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    storefrontAdminTakedownPaidOffering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offeringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StorefrontAdminTakedownRequest"];
+            };
+        };
+        responses: {
+            /** @description Archived paid offering */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorefrontPaidOfferingData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     discoveryAdminCreatePartition: {
@@ -29503,6 +34470,38 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    promotionsAdminPauseCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PromotionsRejectCampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description Paused promotion campaign */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PromotionsCampaignData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     promotionsAdminRejectCampaign: {
         parameters: {
             query?: never;
@@ -29535,6 +34534,98 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    qaAdminDeleteAnswer: {
+        parameters: {
+            query?: {
+                reason?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Immutable UUIDv7 answer identifier */
+                answerId: components["parameters"]["AnswerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answer removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    qaAdminListQuestions: {
+        parameters: {
+            query?: {
+                status?: "all" | "open" | "resolved" | "closed" | "deleted";
+                authorUid?: number;
+                bountyOnly?: boolean;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin question list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QAQuestionSummary"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    qaAdminDeleteQuestion: {
+        parameters: {
+            query?: {
+                reason?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Immutable UUIDv7 question identifier */
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Question removed and held bounty refunded if present */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -29655,6 +34746,39 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    playgroundsAdminListRaffles: {
+        parameters: {
+            query?: {
+                status?: "all" | "open" | "drawn" | "canceled";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated floor raffles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlaygroundsFloorRaffle"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -29847,6 +34971,40 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    rbacUpdateRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RbacUpdateRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated RBAC role metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RbacRoleData"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     rbacSetRolePermissions: {
         parameters: {
             query?: never;
@@ -29874,6 +35032,41 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    rbacListRoleUsers: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated list of accounts holding the specified RBAC role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RbacRoleHolderData"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -30014,6 +35207,37 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    riskControlAdminCreateQuarantinedActor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskControlCreateQuarantinedActorRequest"];
+            };
+        };
+        responses: {
+            /** @description Actor quarantined */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RiskControlQuarantinedActor"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     riskControlAdminReleaseQuarantinedActor: {
         parameters: {
             query?: never;
@@ -30035,6 +35259,31 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    riskControlAdminGetSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-wide risk control metrics summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RiskControlIncidentSummary"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -30964,6 +36213,38 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    searchAdminListDocuments: {
+        parameters: {
+            query?: {
+                kind?: string;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated indexed documents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SearchAdminDocument"][];
+                        meta?: components["schemas"]["SearchResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     searchAdminUpsertDocument: {
         parameters: {
             query?: never;
@@ -31016,6 +36297,64 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    searchAdminReindexDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "video" | "moment" | "article" | "qa" | "post" | "user" | "favorite" | "live" | "entry" | "topic" | "subtitle" | "illustration" | "manga" | "photo" | "poll" | "debate" | "form" | "tag";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document re-indexed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SearchUpsertDocumentResponse"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    searchAdminListHotTerms: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Complete administrative hot search board */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SearchHotBoardResponse"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -31079,6 +36418,31 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    searchAdminGetStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search index health and coverage statistics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SearchAdminStatsResponse"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     searchAdminListSynonyms: {
         parameters: {
             query?: never;
@@ -31133,6 +36497,56 @@ export interface operations {
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    listAdminSecretResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registered logical secret resource inventory (metadata only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            configured: boolean;
+                            driver: string;
+                            region?: string;
+                            items: {
+                                resource: string;
+                                bound: boolean;
+                                driver: string;
+                                region?: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Missing authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Missing admin.secrets.read permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     readAdminSecretResource: {
@@ -31216,6 +36630,69 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+        };
+    };
+    storefrontAdminListShowcaseProducts: {
+        parameters: {
+            query?: {
+                creatorUid?: number;
+                kind?: "physical_merch" | "digital_good";
+                active?: "all" | "true" | "false";
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated showcase products across all creators */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorefrontShowcaseProductData"][];
+                        meta?: components["schemas"]["StorefrontResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    storefrontAdminTakedownShowcaseProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StorefrontAdminTakedownRequest"];
+            };
+        };
+        responses: {
+            /** @description Deactivated showcase product */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorefrontShowcaseProductData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     operationsAdminListDocs: {
@@ -31799,9 +37276,47 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    subtitlesAdminList: {
+        parameters: {
+            query?: {
+                source?: "all" | "author" | "crowd" | "asr";
+                videoUuid?: string;
+                contributorUid?: number;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin subtitle tracks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SubtitlesTrackData"][];
+                        meta?: components["schemas"]["SubtitlesResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     operationsAdminListSupportTickets: {
         parameters: {
             query?: {
+                /** @description Case-insensitive keyword search across ticket ID, subject, and assignee. */
+                q?: string;
+                /** @description Filter tickets submitted by a specific numeric user UID. */
+                uid?: number;
                 status?: "open" | "in_progress" | "waiting_user" | "resolved" | "closed";
                 category?: "bug" | "account" | "content" | "billing" | "suggestion" | "other";
                 priority?: "low" | "normal" | "high" | "urgent";
@@ -32366,6 +37881,328 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    operationsAdminGetSystemHotCache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active node HotCache factory stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemHotCacheStats"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminFlushSystemHotCache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteSystemHotCacheFlushInput"];
+            };
+        };
+        responses: {
+            /** @description HotCache invalidation completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemHotCacheFlushData"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminListSystemJobSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recurring schedule list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemJobSchedule"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminTriggerSystemJobSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduled job enqueued immediately */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemTriggerScheduleData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminListSystemJobs: {
+        parameters: {
+            query?: {
+                queue?: string;
+                kind?: string;
+                state?: "pending" | "running" | "succeeded" | "failed" | "manual" | "canceled";
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated system jobs and queue counters */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemJobsListData"];
+                        meta: components["schemas"]["SiteOperationsOffsetMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminCancelSystemJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job transitioned to canceled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemJob"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminRetrySystemJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job reset to pending for immediate worker retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemJob"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminGetSystemMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Online maintenance catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemMaintenanceCatalog"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    operationsAdminRunSystemMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteSystemMaintenanceRunInput"];
+            };
+        };
+        responses: {
+            /** @description Structured maintenance report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemMaintenanceReport"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminListSystemOutbox: {
+        parameters: {
+            query?: {
+                status?: "pending" | "processing" | "unrouted" | "delivered" | "dead_letter";
+                topic?: string;
+                producer?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Outbox stats and event rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemOutboxListData"];
+                        meta: components["schemas"]["SiteOperationsOffsetMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    operationsAdminReplaySystemOutbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteSystemOutboxReplayInput"];
+            };
+        };
+        responses: {
+            /** @description Dead-letter events queued for immediate redelivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SiteSystemOutboxReplayData"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     tagsAdminDelete: {
         parameters: {
             query?: never;
@@ -32758,6 +38595,65 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    playgroundsAdminListTimeCapsules: {
+        parameters: {
+            query?: {
+                visibility?: "all" | "public" | "private";
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated time capsules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlaygroundsTimeCapsule"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    playgroundsAdminDeleteTimeCapsule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capsuleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Time capsule deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     topicsAdminAssignHost: {
         parameters: {
             query?: never;
@@ -32815,6 +38711,35 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    transcodeAdminListJobs: {
+        parameters: {
+            query?: {
+                status?: "all" | "queued" | "processing" | "ready" | "failed";
+                videoUuid?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated global transcode jobs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeJobListEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -32880,6 +38805,8 @@ export interface operations {
                 sortBy?: "uid" | "updatedAt";
                 sortOrder?: "asc" | "desc";
                 pendingOnly?: boolean;
+                /** @description Optional status filter (normal, muted, banned, deactivating, memorialized, pending_review) */
+                status?: "normal" | "muted" | "banned" | "deactivating" | "memorialized" | "pending_review";
                 uid?: number;
                 /** @description Optional keyword filter matching username, nickname, or numeric UID */
                 q?: string;
@@ -32905,6 +38832,37 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    accountsAdminCreateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountsAdminCreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Account and profile provisioned */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsAdminCreatedUserEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     profilesAdminListRestrictedUsers: {
         parameters: {
             query?: {
@@ -32913,6 +38871,8 @@ export interface operations {
                 sortBy?: "uid" | "updatedAt";
                 sortOrder?: "asc" | "desc";
                 pendingOnly?: boolean;
+                /** @description Optional status filter (normal, muted, banned, deactivating, memorialized, pending_review) */
+                status?: "normal" | "muted" | "banned" | "deactivating" | "memorialized" | "pending_review";
                 uid?: number;
                 /** @description Optional keyword filter matching username, nickname, email, or numeric UID */
                 q?: string;
@@ -32934,6 +38894,61 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    verificationAdminGetUser2FA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User 2FA status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VerificationAdminTwoFactorStatusData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    verificationAdminUnbindUser2FA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User 2FA factor unbound */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -33106,6 +39121,119 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    reactionsAdminGetCoinWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Target user virtual coin wallet summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReactionsCoinWallet"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    complianceAdminGetUserCompliance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User compliance snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComplianceAdminUserData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    complianceAdminUnbindRealname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Real-name verification unbound */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    complianceAdminResetYouthModePin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Youth Mode guardian PIN reset and disabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ComplianceYouthModeData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     moderationAdminAdjustUserCreditScore: {
         parameters: {
             query?: never;
@@ -33139,6 +39267,125 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    dataexportAdminListUserExports: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User export history and cooldown status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DataExportAdminListData"];
+                        meta?: Record<string, never>;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    dataexportAdminResetUserCooldown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Export cooldown cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DataExportAdminResetCooldownData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsAdminCancelUserDeactivation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deactivation cancelled and account restored to active state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsAdminCancelDeactivationEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    decorationsAdminGetUserDecorations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User decoration backpack items and active equipped slots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DecorationsMineData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -33234,6 +39481,37 @@ export interface operations {
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    moderationAdminGetUserGovernance: {
+        parameters: {
+            query?: {
+                accountId?: string;
+            };
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User governance overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModerationUserGovernanceSummary"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -33357,6 +39635,96 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    passkeysAdminListUserPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User passkey list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PasskeyListData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    passkeysAdminDeleteUserPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Passkey removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsAdminResetUserPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountsAdminResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password rotated and all active sessions revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsAdminPasswordResetEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     profilesAdminEditUserProfile: {
         parameters: {
             query?: never;
@@ -33428,7 +39796,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProfilesAdminProfileModerationRequest"];
+            };
+        };
         responses: {
             /** @description Violating profile fields cleared */
             200: {
@@ -33445,6 +39817,67 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    profilesAdminRejectUserProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProfilesAdminProfileModerationRequest"];
+            };
+        };
+        responses: {
+            /** @description Pending profile review flag dismissed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProfilesAdminRejectData"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsAdminGetUserRestriction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current account restriction and lifecycle status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsAccessStatusEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -33569,6 +40002,170 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsAdminListUserSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active sessions list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountsActiveSessionData"][];
+                        meta?: components["schemas"]["AccountsResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsAdminRevokeAllUserSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All active sessions revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsAdminRevokeUserSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Target session revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    patsAdminListUserTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User Personal Access Tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PatsTokenListData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    patsAdminRevokeUserToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Personal Access Token revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    vanityAdminReleaseHandle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Handle forcibly released */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -33724,6 +40321,38 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    vanityAdminListVouchers: {
+        parameters: {
+            query?: {
+                status?: "all" | "active" | "redeemed" | "revoked";
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated vouchers ledger */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VanityVoucher"][];
+                        meta?: components["schemas"]["VanityResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     vanityAdminIssueVoucher: {
         parameters: {
             query?: never;
@@ -33757,6 +40386,157 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    vanityAdminRevokeVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Voucher revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["VanityVoucher"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    videoCollectionsAdminList: {
+        parameters: {
+            query?: {
+                visibility?: "all" | "public" | "private";
+                kind?: "all" | "collection" | "series";
+                ownerUid?: number;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin video collections */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoCollectionsCollectionListEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    videoCollectionsAdminDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collection deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    videosAdminList: {
+        parameters: {
+            query?: {
+                status?: "all" | "draft" | "pending" | "rejected" | "scheduled" | "published";
+                visibility?: "all" | "public" | "unlisted" | "followers_only" | "password" | "private" | "sponsors_only" | "vip_only" | "paid";
+                format?: "all" | "standard" | "short_vertical" | "story";
+                partition?: string;
+                ageRating?: "all" | "teen" | "mature" | "adult";
+                authorUid?: number;
+                q?: string;
+                sortBy?: "updatedAt" | "uploadedAt" | "watchedCount";
+                sortOrder?: "asc" | "desc";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin video directory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideosVideoListEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    videosAdminBatchModerate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideosAdminBatchModerateRequest"];
+            };
+        };
+        responses: {
+            /** @description Batch moderation outcome summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideosAdminBatchModerateEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     videosAdminListPending: {
         parameters: {
             query?: {
@@ -33784,6 +40564,62 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    videosAdminGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                videoRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authoritative admin video record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideosVideoEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    transcodeAdminGetPlayback: {
+        parameters: {
+            query?: {
+                partId?: string;
+            };
+            header?: never;
+            path: {
+                videoRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Moderator playback manifest and fallback raw preview URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeAdminPlaybackEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     videosAdminDelete: {
         parameters: {
             query?: never;
@@ -33802,6 +40638,38 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    videosAdminUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                videoUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideosAdminUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated video record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideosVideoEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -33838,6 +40706,39 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    transcodeAdminTriggerJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                videoUuid: string;
+                partId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TranscodeAdminTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description Transcode job queued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeJobEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -33983,12 +40884,73 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    storefrontAdminGetUserVIP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Target user VIP entitlement and coupon summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorefrontAdminUserVIPData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    storefrontAdminGrantUserVIP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorefrontAdminGrantVIPRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated VIP subscription record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorefrontVIPSubscriptionData"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     visualworksAdminListWorks: {
         parameters: {
             query?: {
-                status?: "pending" | "published" | "rejected";
+                status?: "all" | "pending" | "published" | "rejected" | "archived";
                 kind?: "illustration" | "manga" | "photo";
                 sensitivity?: "all_ages" | "sensitive_mask" | "spoiler";
+                authorUid?: number;
+                q?: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -34015,6 +40977,30 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    visualworksAdminDeleteWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visual work archived by administrator */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -34083,6 +41069,75 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    openPlatformAdminListWebhooks: {
+        parameters: {
+            query?: {
+                ownerType?: "all" | "creator" | "circle";
+                enabled?: boolean;
+                q?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated admin webhooks with delivery health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpenPlatformAdminWebhook"][];
+                        meta?: {
+                            page?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    openPlatformAdminPatchWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenPlatformAdminPatchWebhookRequest"];
+            };
+        };
+        responses: {
+            /** @description Webhook updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpenPlatformWebhook"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -34172,6 +41227,35 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    wikiAdminListProposals: {
+        parameters: {
+            query?: {
+                status?: "all" | "pending" | "approved" | "rejected" | "withdrawn";
+                entryRef?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated global wiki edit proposals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiProposalSummaryListEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -34678,8 +41762,16 @@ export interface operations {
             query?: {
                 page?: number;
                 pageSize?: number;
-                sortBy?: "createdAt" | "viewCount" | "updatedAt";
+                sortBy?: "createdAt" | "viewCount" | "updatedAt" | "hotScore" | "lastRepliedAt";
                 sortOrder?: "asc" | "desc";
+                partition?: string;
+                subPartition?: string;
+                circleId?: string;
+                flairId?: string;
+                venue?: "all" | "circle" | "standalone";
+                hasMath?: boolean;
+                hasCode?: boolean;
+                hasAttachments?: boolean;
                 tag?: string;
                 authorUid?: number;
                 q?: string;
@@ -34717,7 +41809,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Article created with initial revision 1 */
+            /** @description Article created */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -34729,6 +41821,70 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesCreateAttachmentUploadSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesAttachmentUploadSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Direct attachment upload grant issued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesAttachmentUploadGrant"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesCreateWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArticlesCreateDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Working draft initialized */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesWorkingDraftEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
@@ -34768,16 +41924,21 @@ export interface operations {
     };
     articlesGet: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                unlockToken?: string;
+            };
+            header?: {
+                "X-Article-Unlock-Token"?: string;
+            };
             path: {
+                /** @description Accepts UUIDv7, numeric articleNo, cv<articleNo>, or 12-char DA1 Base58 shortcode */
                 articleId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Article detail */
+            /** @description Article detail (physically truncated with accessGate when locked for unentitled viewer) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -34843,8 +42004,262 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesBindAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesBindAttachmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Controlled attachment bound */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesAttachment"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesDeleteAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attachment removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesDownloadAttachment: {
+        parameters: {
+            query?: {
+                unlockToken?: string;
+            };
+            header?: {
+                "X-Article-Unlock-Token"?: string;
+            };
+            path: {
+                articleId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Short-lived attachment download grant */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesAttachmentDownloadGrant"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesMountCircle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesCircleMountRequest"];
+            };
+        };
+        responses: {
+            /** @description Article mounted to circle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesUnmountCircle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArticlesCircleUnmountRequest"];
+            };
+        };
+        responses: {
+            /** @description Article detached by author */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            /** @description Article ejected from circle by moderator without deleting the author's underlying article */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesListCollaborators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaborators list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborator"][];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesInviteCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesInviteCollaboratorRequest"];
+            };
+        };
+        responses: {
+            /** @description Collaborator invitation created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborator"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesRemoveCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaborator removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -34984,6 +42399,40 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    articlesPublishWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArticlesPublishWorkingDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Working draft published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     articlesListRevisions: {
         parameters: {
             query?: {
@@ -35072,6 +42521,153 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesUnlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesUnlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Unlock token issued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesUnlockResponse"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesRecordView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description View deduplication decision recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesRecordViewResponse"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesGetWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current working draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesWorkingDraftEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesSaveWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesSaveWorkingDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Working draft saved and draftVersion incremented */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesWorkingDraftEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesDiscardWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Working draft discarded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -37762,6 +45358,10 @@ export interface operations {
                 previewReplies?: number;
                 /** @description Optional paragraph anchor hash filter for inline article annotations. */
                 paragraphHash?: string;
+                /** @description Optional stable AST blockId filter for inline margin annotations. */
+                blockId?: string;
+                /** @description When true, omits block/paragraph margin annotations from the main floor list. */
+                excludeAnnotations?: boolean;
                 /** @description Optional access token for password-unlocked or restricted works. */
                 unlockToken?: string;
             };
@@ -37821,6 +45421,37 @@ export interface operations {
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    commentsGetBlockCounts: {
+        parameters: {
+            query?: {
+                unlockToken?: string;
+            };
+            header?: never;
+            path: {
+                targetType: string;
+                targetRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active annotation count per blockId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CommentsParagraphCounts"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -41435,6 +49066,92 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesListMyCollaborations: {
+        parameters: {
+            query?: {
+                status?: "all" | "pending" | "accepted" | "declined" | "revoked";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated collaboration invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborationInviteItem"][];
+                        meta?: components["schemas"]["ArticlesPageEnvelopeMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesAcceptCollaboration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaboration accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborator"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesDeclineCollaboration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaboration declined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborator"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -52060,6 +59777,37 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    tagsListWikiRevisions: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                tagId: components["parameters"]["TagsTagId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated wiki revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TagsWikiRevision"][];
+                        meta?: components["schemas"]["TagsPageEnvelopeMeta"];
+                    };
+                };
+            };
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };

@@ -3,7 +3,7 @@ paths:
     get:
       operationId: articlesListPublic
       tags: [community, articles]
-      summary: List public published articles with search, tag, author, and youth-mode filters
+      summary: List public published articles and circle discussions with partition, venue, technical-feature, tag, author, and youth-mode filters
       parameters:
         - name: page
           in: query
@@ -22,7 +22,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [createdAt, viewCount, updatedAt]
+            enum: [createdAt, viewCount, updatedAt, hotScore, lastRepliedAt]
             default: createdAt
         - name: sortOrder
           in: query
@@ -30,6 +30,42 @@ paths:
             type: string
             enum: [asc, desc]
             default: desc
+        - name: partition
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+        - name: subPartition
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+        - name: circleId
+          in: query
+          schema:
+            type: string
+        - name: flairId
+          in: query
+          schema:
+            type: string
+        - name: venue
+          in: query
+          schema:
+            type: string
+            enum: [all, circle, standalone]
+            default: all
+        - name: hasMath
+          in: query
+          schema:
+            type: boolean
+        - name: hasCode
+          in: query
+          schema:
+            type: boolean
+        - name: hasAttachments
+          in: query
+          schema:
+            type: boolean
         - name: tag
           in: query
           schema:
@@ -62,7 +98,7 @@ paths:
     post:
       operationId: articlesCreate
       tags: [community, articles]
-      summary: Create a Markdown or structured AST article with server XSS sanitization, TOC, paragraph hashes, and embed verification
+      summary: Create a Markdown or structured AST article with LaTeX protection, TOC, block anchors, circle venue validation, and embed verification
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -74,7 +110,7 @@ paths:
               $ref: '#/components/schemas/ArticlesCreateRequest'
       responses:
         "201":
-          description: Article created with initial revision 1
+          description: Article created
           content:
             application/json:
               schema:
@@ -84,6 +120,10 @@ paths:
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "413":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -171,21 +211,247 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
-  /api/v1/articles/{articleId}:
-    get:
-      operationId: articlesGet
+  /api/v1/articles/attachment-upload-sessions:
+    post:
+      operationId: articlesCreateAttachmentUploadSession
       tags: [community, articles]
-      summary: Get an article with sanitized HTML, TOC, paragraph anchors, hydrated embeds, and X-Robots-Tag headers
+      summary: Create a direct upload session for a controlled non-image article attachment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesAttachmentUploadSessionRequest'
+      responses:
+        "201":
+          description: Direct attachment upload grant issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesAttachmentUploadGrant'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/drafts:
+    post:
+      operationId: articlesCreateWorkingDraft
+      tags: [community, articles]
+      summary: Allocate an isolated working draft supporting untitled or empty progressive editing
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesCreateDraftRequest'
+      responses:
+        "201":
+          description: Working draft initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesWorkingDraftEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "413":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/working-draft:
+    get:
+      operationId: articlesGetWorkingDraft
+      tags: [community, articles]
+      summary: Get or initialize the author's isolated working draft without altering live revisions
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
           schema:
             type: string
-            format: uuid
       responses:
         "200":
-          description: Article detail
+          description: Current working draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesWorkingDraftEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: articlesSaveWorkingDraft
+      tags: [community, articles]
+      summary: Auto-save a working draft with optimistic draftVersion CAS concurrency control
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesSaveWorkingDraftRequest'
+      responses:
+        "200":
+          description: Working draft saved and draftVersion incremented
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesWorkingDraftEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "413":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: articlesDiscardWorkingDraft
+      tags: [community, articles]
+      summary: Discard unpublished working draft edits and revert to the live article revision
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Working draft discarded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/publish:
+    post:
+      operationId: articlesPublishWorkingDraft
+      tags: [community, articles]
+      summary: Compile and publish a working draft, minting an immutable revision and allocating cv/DA1 public identifiers on first release
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesPublishWorkingDraftRequest'
+      responses:
+        "200":
+          description: Working draft published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}:
+    get:
+      operationId: articlesGet
+      tags: [community, articles]
+      summary: Get an article by UUIDv7, cv<articleNo>, or DA1 shortcode with server-side physical trial-preview truncation for gated content
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          description: Accepts UUIDv7, numeric articleNo, cv<articleNo>, or 12-char DA1 Base58 shortcode
+          schema:
+            type: string
+        - name: unlockToken
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: X-Article-Unlock-Token
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Article detail (physically truncated with accessGate when locked for unentitled viewer)
           content:
             application/json:
               schema:
@@ -209,7 +475,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       requestBody:
         required: true
         content:
@@ -231,6 +496,10 @@ paths:
           $ref: '#/components/responses/Error'
         "404":
           $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "413":
+          $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
         "429":
@@ -250,7 +519,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       responses:
         "204":
           description: Article deleted
@@ -263,18 +531,517 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
-  /api/v1/articles/{articleId}/revisions:
-    get:
-      operationId: articlesListRevisions
+  /api/v1/articles/{articleId}/unlock:
+    post:
+      operationId: articlesUnlock
       tags: [community, articles]
-      summary: List immutable revision snapshots for an article
+      summary: Verify password for a password-protected article and issue a stateless HMAC unlockToken
       parameters:
         - name: articleId
           in: path
           required: true
           schema:
             type: string
-            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesUnlockRequest'
+      responses:
+        "200":
+          description: Unlock token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesUnlockResponse'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/views:
+    post:
+      operationId: articlesRecordView
+      tags: [community, articles]
+      summary: Record a 6-hour deduplicated article view via the 16-shard async counter buffer
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: View deduplication decision recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesRecordViewResponse'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/attachments:
+    post:
+      operationId: articlesBindAttachment
+      tags: [community, articles]
+      summary: Verify file magic bytes and SHA-256 of an uploaded object and bind it as a controlled article attachment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesBindAttachmentRequest'
+      responses:
+        "201":
+          description: Controlled attachment bound
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesAttachment'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/attachments/{attachmentId}:
+    delete:
+      operationId: articlesDeleteAttachment
+      tags: [community, articles]
+      summary: Detach and delete an owned article attachment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: attachmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Attachment removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/attachments/{attachmentId}/download:
+    post:
+      operationId: articlesDownloadAttachment
+      tags: [community, articles]
+      summary: Enforce full article read entitlement and issue a short-lived Content-Disposition attachment download grant
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: attachmentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: unlockToken
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: X-Article-Unlock-Token
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Short-lived attachment download grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesAttachmentDownloadGrant'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/collaborators:
+    get:
+      operationId: articlesListCollaborators
+      tags: [community, articles]
+      summary: List co-author collaborators for an article (pending invitations visible only to author)
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Collaborators list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ArticlesCollaborator'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: articlesInviteCollaborator
+      tags: [community, articles]
+      summary: Invite a user as co-author collaborator with a custom role label
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesInviteCollaboratorRequest'
+      responses:
+        "201":
+          description: Collaborator invitation created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesCollaborator'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/collaborators/{uid}:
+    delete:
+      operationId: articlesRemoveCollaborator
+      tags: [community, articles]
+      summary: Revoke or leave an article co-author collaboration
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Collaborator removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/article-collaborations:
+    get:
+      operationId: articlesListMyCollaborations
+      tags: [community, articles]
+      summary: List co-author collaboration invitations addressed to the current user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, pending, accepted, declined, revoked]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated collaboration invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ArticlesCollaborationInviteItem'
+                  meta:
+                    $ref: '#/components/schemas/ArticlesPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/article-collaborations/{articleId}/accept:
+    post:
+      operationId: articlesAcceptCollaboration
+      tags: [community, articles]
+      summary: Accept a pending co-author collaboration invitation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Collaboration accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesCollaborator'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/article-collaborations/{articleId}/decline:
+    post:
+      operationId: articlesDeclineCollaboration
+      tags: [community, articles]
+      summary: Decline a pending co-author collaboration invitation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Collaboration declined
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesCollaborator'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/circle-mount:
+    post:
+      operationId: articlesMountCircle
+      tags: [community, articles]
+      summary: Mount or move an owned article into a circle venue with optional Flair template values
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesCircleMountRequest'
+      responses:
+        "200":
+          description: Article mounted to circle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: articlesUnmountCircle
+      tags: [community, articles]
+      summary: Detach an article from its mounted circle (author self-unmount or non-destructive circle moderator ejection)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesCircleUnmountRequest'
+      responses:
+        "200":
+          description: Article detached by author
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
+        "204":
+          description: Article ejected from circle by moderator without deleting the author's underlying article
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/articles/{articleId}/revisions:
+    get:
+      operationId: articlesListRevisions
+      tags: [community, articles]
+      summary: List immutable revision snapshots for an article (requires full unlocked read access)
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
         - name: page
           in: query
           schema:
@@ -323,7 +1090,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
         - name: revision
           in: path
           required: true
@@ -361,7 +1127,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
         - name: fromRev
           in: path
           required: true
@@ -398,7 +1163,7 @@ paths:
     post:
       operationId: articlesCreateErrata
       tags: [community, articles]
-      summary: Submit a reader errata correction proposal targeting an article revision or paragraph anchor
+      summary: Submit a reader errata correction proposal targeting an article revision, blockId, or paragraphHash
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -408,7 +1173,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       requestBody:
         required: true
         content:
@@ -446,7 +1210,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
         - name: status
           in: query
           schema:
@@ -503,7 +1266,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
         - name: errataId
           in: path
           required: true
@@ -556,7 +1318,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
         - name: errataId
           in: path
           required: true
@@ -936,7 +1697,7 @@ paths:
     get:
       operationId: articlesAdminList
       tags: [community, articles, admin]
-      summary: Search and paginate articles across all statuses (draft, pending, published, rejected, archived)
+      summary: Search and paginate articles across all statuses, circle/standalone venues, post-then-review flags, attachments, and cv/DA1 identifiers
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -947,6 +1708,24 @@ paths:
             type: string
             enum: [all, draft, pending, published, rejected, archived]
             default: all
+        - name: venue
+          in: query
+          schema:
+            type: string
+            enum: [all, circle, standalone]
+            default: all
+        - name: circleId
+          in: query
+          schema:
+            type: string
+        - name: flagged
+          in: query
+          schema:
+            type: boolean
+        - name: hasAttachments
+          in: query
+          schema:
+            type: boolean
         - name: authorUid
           in: query
           schema:
@@ -1045,7 +1824,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       responses:
         "200":
           description: Full pending article for review
@@ -1076,7 +1854,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       requestBody:
         required: false
         content:
@@ -1121,7 +1898,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       requestBody:
         required: false
         content:
@@ -1168,7 +1944,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       responses:
         "200":
           description: Full article detail for administrators
@@ -1197,7 +1972,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       responses:
         "204":
           description: Article archived and deleted
@@ -1222,6 +1996,26 @@ components:
         pagination:
           $ref: '#/components/schemas/PageMeta'
 
+    ArticlesGalleryImage:
+      type: object
+      required: [imageKey]
+      additionalProperties: false
+      properties:
+        imageKey:
+          type: string
+        alt:
+          type: string
+        caption:
+          type: string
+        width:
+          type: integer
+          minimum: 0
+        height:
+          type: integer
+          minimum: 0
+        blurHash:
+          type: string
+
     ArticlesASTBlock:
       type: object
       required: [type]
@@ -1231,34 +2025,128 @@ components:
           type: string
         type:
           type: string
-          enum: [heading, paragraph, code, quote, list, image, embed, divider]
+          enum:
+            - heading
+            - paragraph
+            - code
+            - math_block
+            - quote
+            - list
+            - callout
+            - details
+            - table
+            - mermaid
+            - image
+            - embed
+            - attachment
+            - footnote_def
+            - paywall_divider
+            - divider
         level:
           type: integer
           minimum: 1
           maximum: 6
         text:
           type: string
+        title:
+          type: string
+        attribution:
+          type: string
         language:
           type: string
           maxLength: 40
+        filename:
+          type: string
+          maxLength: 180
+        highlightLines:
+          type: string
+          maxLength: 120
+        listKind:
+          type: string
+          enum: [bullet, ordered, task]
         items:
           type: array
           items:
             type: string
+        checked:
+          type: array
+          items:
+            type: boolean
+        calloutKind:
+          type: string
+          enum: [note, tip, important, warning, caution]
+        spoiler:
+          type: boolean
+        headers:
+          type: array
+          items:
+            type: string
+        alignments:
+          type: array
+          items:
+            type: string
+            enum: [left, center, right, ""]
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
         imageKey:
           type: string
+        caption:
+          type: string
+        width:
+          type: integer
+          minimum: 0
+        height:
+          type: integer
+          minimum: 0
+        blurHash:
+          type: string
+        images:
+          type: array
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/ArticlesGalleryImage'
         embedKind:
           type: string
-          enum: [video, moment, article, collection]
+          enum:
+            - video
+            - moment
+            - article
+            - anthology
+            - collection
+            - poll
+            - debate
+            - form
+            - question
+            - answer
+            - visual_work
+            - entry
+            - circle
         embedId:
           type: string
           maxLength: 128
+        startSeconds:
+          type: integer
+          minimum: 0
+        attachmentId:
+          type: string
+        footnoteId:
+          type: string
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesASTBlock'
 
     ArticlesTOCEntry:
       type: object
       required: [id, level, text]
       properties:
         id:
+          type: string
+        blockId:
           type: string
         level:
           type: integer
@@ -1274,6 +2162,8 @@ components:
         index:
           type: integer
           minimum: 0
+        blockId:
+          type: string
         hash:
           type: string
         preview:
@@ -1286,10 +2176,26 @@ components:
       properties:
         kind:
           type: string
-          enum: [video, moment, article, collection]
+          enum:
+            - video
+            - moment
+            - article
+            - anthology
+            - collection
+            - poll
+            - debate
+            - form
+            - question
+            - answer
+            - visual_work
+            - entry
+            - circle
         id:
           type: string
           maxLength: 128
+        startSeconds:
+          type: integer
+          minimum: 0
 
     ArticlesCommentPolicy:
       type: object
@@ -1326,13 +2232,196 @@ components:
         avatar:
           type: string
 
+    ArticlesCircleBadge:
+      type: object
+      required: [circleId]
+      properties:
+        circleId:
+          type: string
+        slug:
+          type: string
+        name:
+          type: string
+        icon:
+          type: string
+        joinMode:
+          type: string
+          enum: [open, quiz, application, invite_private]
+        flairId:
+          type: string
+        flairName:
+          type: string
+        flairColor:
+          type: string
+
+    ArticlesAccessGate:
+      type: object
+      required:
+        - locked
+        - gateKind
+        - previewBlockCount
+        - hiddenBlockCount
+        - hiddenWordCount
+        - hiddenAttachmentCount
+      properties:
+        locked:
+          type: boolean
+        gateKind:
+          type: string
+          enum: [followers_only, circle_members_only, sponsors_only, vip_only, paid, password]
+        requiredTierId:
+          type: string
+        previewBlockCount:
+          type: integer
+        hiddenBlockCount:
+          type: integer
+        hiddenWordCount:
+          type: integer
+        hiddenAttachmentCount:
+          type: integer
+
+    ArticlesAttachment:
+      type: object
+      required:
+        - attachmentId
+        - articleId
+        - assetKey
+        - filename
+        - mimeType
+        - sizeBytes
+        - sha256
+        - sortOrder
+        - downloadCount
+        - createdAt
+      properties:
+        attachmentId:
+          type: string
+        articleId:
+          type: string
+        assetKey:
+          type: string
+        filename:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        description:
+          type: string
+        sortOrder:
+          type: integer
+        downloadCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+
+    ArticlesAttachmentDownloadGrant:
+      type: object
+      required:
+        - attachmentId
+        - downloadUrl
+        - method
+        - filename
+        - mimeType
+        - sizeBytes
+        - sha256
+        - contentDisposition
+        - expiresAt
+        - downloadCount
+      properties:
+        attachmentId:
+          type: string
+        downloadUrl:
+          type: string
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        filename:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        contentDisposition:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        downloadCount:
+          type: integer
+          format: int64
+
+    ArticlesCollaborator:
+      type: object
+      required:
+        - articleId
+        - uid
+        - roleLabel
+        - sortOrder
+        - status
+        - createdAt
+      properties:
+        articleId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        user:
+          $ref: '#/components/schemas/ArticlesAuthorCard'
+        roleLabel:
+          type: string
+        sortOrder:
+          type: integer
+        status:
+          type: string
+          enum: [pending, accepted, declined, revoked]
+        createdAt:
+          type: string
+          format: date-time
+        respondedAt:
+          type: string
+          format: date-time
+
+    ArticlesCollaborationInviteItem:
+      type: object
+      required: [collaboration]
+      properties:
+        collaboration:
+          $ref: '#/components/schemas/ArticlesCollaborator'
+        article:
+          $ref: '#/components/schemas/ArticlesSummary'
+
     ArticlesEmbeddedCard:
       type: object
       required: [kind, id, available]
       properties:
         kind:
           type: string
-          enum: [video, moment, article, collection]
+          enum:
+            - video
+            - moment
+            - article
+            - anthology
+            - collection
+            - poll
+            - debate
+            - form
+            - question
+            - answer
+            - visual_work
+            - entry
+            - circle
         id:
           type: string
         title:
@@ -1377,6 +2466,9 @@ components:
         - format
         - wordCount
         - readingTimeSeconds
+        - attachmentCount
+        - hasMath
+        - hasCode
         - tags
         - tagIds
         - visibility
@@ -1388,18 +2480,35 @@ components:
         - commentPolicy
         - currentRevision
         - viewCount
+        - replyCount
+        - annotationCount
+        - likeCount
+        - coinCount
+        - favoriteCount
+        - hotScore
         - createdAt
         - updatedAt
       properties:
         articleId:
           type: string
-          format: uuid
+        articleNo:
+          type: integer
+          format: int64
+        shortCode:
+          type: string
         authorUid:
           type: integer
           format: int64
         author:
           $ref: '#/components/schemas/ArticlesAuthorCard'
+        collaboratorUids:
+          type: array
+          items:
+            type: integer
+            format: int64
         title:
+          type: string
+        subtitle:
           type: string
         summary:
           type: string
@@ -1412,6 +2521,18 @@ components:
           type: integer
         readingTimeSeconds:
           type: integer
+        attachmentCount:
+          type: integer
+        hasMath:
+          type: boolean
+        hasCode:
+          type: boolean
+        hasPassword:
+          type: boolean
+        partition:
+          type: string
+        subPartition:
+          type: string
         tags:
           type: array
           items:
@@ -1421,9 +2542,38 @@ components:
           items:
             type: integer
             format: int64
+        circleId:
+          type: string
+        flairId:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        circleOnly:
+          type: boolean
+        circlePinned:
+          type: boolean
+        circleEssence:
+          type: boolean
+        circleEssenceCategory:
+          type: string
+        circleLocked:
+          type: boolean
+        circle:
+          $ref: '#/components/schemas/ArticlesCircleBadge'
         visibility:
           type: string
-          enum: [public, followers_only, sponsors_only, vip_only, paid, unlisted, private]
+          enum:
+            - public
+            - followers_only
+            - circle_members_only
+            - sponsors_only
+            - vip_only
+            - paid
+            - password
+            - unlisted
+            - private
         requiredTierId:
           type: string
           maxLength: 128
@@ -1439,6 +2589,8 @@ components:
         status:
           type: string
           enum: [draft, pending, published, rejected, archived]
+        flagged:
+          type: boolean
         rejectReason:
           type: string
         ageRating:
@@ -1452,10 +2604,35 @@ components:
           $ref: '#/components/schemas/ArticlesIPRegion'
         currentRevision:
           type: integer
-          minimum: 1
+          minimum: 0
+        hasUnpublishedDraft:
+          type: boolean
         viewCount:
           type: integer
           format: int64
+        replyCount:
+          type: integer
+          format: int64
+        annotationCount:
+          type: integer
+          format: int64
+        likeCount:
+          type: integer
+          format: int64
+        coinCount:
+          type: integer
+          format: int64
+        favoriteCount:
+          type: integer
+          format: int64
+        hotScore:
+          type: number
+        lastRepliedAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
         createdAt:
           type: string
           format: date-time
@@ -1473,6 +2650,9 @@ components:
         - format
         - wordCount
         - readingTimeSeconds
+        - attachmentCount
+        - hasMath
+        - hasCode
         - tags
         - tagIds
         - visibility
@@ -1484,6 +2664,12 @@ components:
         - commentPolicy
         - currentRevision
         - viewCount
+        - replyCount
+        - annotationCount
+        - likeCount
+        - coinCount
+        - favoriteCount
+        - hotScore
         - createdAt
         - updatedAt
         - markdown
@@ -1492,16 +2678,29 @@ components:
         - paragraphs
         - embeddedRefs
         - embeddedCards
+        - attachments
+        - collaborators
       properties:
         articleId:
           type: string
-          format: uuid
+        articleNo:
+          type: integer
+          format: int64
+        shortCode:
+          type: string
         authorUid:
           type: integer
           format: int64
         author:
           $ref: '#/components/schemas/ArticlesAuthorCard'
+        collaboratorUids:
+          type: array
+          items:
+            type: integer
+            format: int64
         title:
+          type: string
+        subtitle:
           type: string
         summary:
           type: string
@@ -1514,6 +2713,18 @@ components:
           type: integer
         readingTimeSeconds:
           type: integer
+        attachmentCount:
+          type: integer
+        hasMath:
+          type: boolean
+        hasCode:
+          type: boolean
+        hasPassword:
+          type: boolean
+        partition:
+          type: string
+        subPartition:
+          type: string
         tags:
           type: array
           items:
@@ -1523,9 +2734,38 @@ components:
           items:
             type: integer
             format: int64
+        circleId:
+          type: string
+        flairId:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        circleOnly:
+          type: boolean
+        circlePinned:
+          type: boolean
+        circleEssence:
+          type: boolean
+        circleEssenceCategory:
+          type: string
+        circleLocked:
+          type: boolean
+        circle:
+          $ref: '#/components/schemas/ArticlesCircleBadge'
         visibility:
           type: string
-          enum: [public, followers_only, sponsors_only, vip_only, paid, unlisted, private]
+          enum:
+            - public
+            - followers_only
+            - circle_members_only
+            - sponsors_only
+            - vip_only
+            - paid
+            - password
+            - unlisted
+            - private
         requiredTierId:
           type: string
           maxLength: 128
@@ -1541,6 +2781,8 @@ components:
         status:
           type: string
           enum: [draft, pending, published, rejected, archived]
+        flagged:
+          type: boolean
         rejectReason:
           type: string
         ageRating:
@@ -1554,10 +2796,35 @@ components:
           $ref: '#/components/schemas/ArticlesIPRegion'
         currentRevision:
           type: integer
-          minimum: 1
+          minimum: 0
+        hasUnpublishedDraft:
+          type: boolean
         viewCount:
           type: integer
           format: int64
+        replyCount:
+          type: integer
+          format: int64
+        annotationCount:
+          type: integer
+          format: int64
+        likeCount:
+          type: integer
+          format: int64
+        coinCount:
+          type: integer
+          format: int64
+        favoriteCount:
+          type: integer
+          format: int64
+        hotScore:
+          type: number
+        lastRepliedAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
         createdAt:
           type: string
           format: date-time
@@ -1580,6 +2847,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ArticlesParagraphAnchor'
+        paywallAfterBlockId:
+          type: string
         embeddedRefs:
           type: array
           items:
@@ -1588,16 +2857,152 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ArticlesEmbeddedCard'
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesAttachment'
+        collaborators:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesCollaborator'
+        accessGate:
+          $ref: '#/components/schemas/ArticlesAccessGate'
+        publishReviewMode:
+          type: string
+          enum: [risk_tiered, strict_pre_review]
 
-    ArticlesCreateRequest:
+    ArticlesWorkingDraft:
       type: object
-      required: [title]
+      required:
+        - articleId
+        - articleStatus
+        - draftVersion
+        - baseRevision
+        - title
+        - summary
+        - format
+        - markdown
+        - embeddedRefs
+        - tags
+        - tagIds
+        - templateValues
+        - circleOnly
+        - visibility
+        - hasPassword
+        - isTrialPreview
+        - containsCommercialPromotion
+        - ageRating
+        - commentPolicy
+        - createdAt
+        - updatedAt
+      properties:
+        articleId:
+          type: string
+        articleStatus:
+          type: string
+          enum: [draft, pending, published, rejected, archived]
+        articleNo:
+          type: integer
+          format: int64
+        shortCode:
+          type: string
+        draftVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        baseRevision:
+          type: integer
+          minimum: 0
+        title:
+          type: string
+        subtitle:
+          type: string
+        summary:
+          type: string
+        cover:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        markdown:
+          type: string
+        astBlocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesASTBlock'
+        embeddedRefs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesEmbedRef'
+        partition:
+          type: string
+        subPartition:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        circleId:
+          type: string
+        flairId:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        circleOnly:
+          type: boolean
+        visibility:
+          type: string
+          enum:
+            - public
+            - followers_only
+            - circle_members_only
+            - sponsors_only
+            - vip_only
+            - paid
+            - password
+            - unlisted
+            - private
+        hasPassword:
+          type: boolean
+        requiredTierId:
+          type: string
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        commentPolicy:
+          $ref: '#/components/schemas/ArticlesCommentPolicy'
+        changeSummary:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ArticlesCreateDraftRequest:
+      type: object
       additionalProperties: false
       properties:
         title:
           type: string
-          minLength: 1
           maxLength: 200
+        subtitle:
+          type: string
+          maxLength: 240
         summary:
           type: string
           maxLength: 500
@@ -1610,7 +3015,7 @@ components:
           type: string
         astBlocks:
           type: array
-          maxItems: 2000
+          maxItems: 3000
           items:
             $ref: '#/components/schemas/ArticlesASTBlock'
         embeddedRefs:
@@ -1618,6 +3023,12 @@ components:
           maxItems: 32
           items:
             $ref: '#/components/schemas/ArticlesEmbedRef'
+        partition:
+          type: string
+          maxLength: 64
+        subPartition:
+          type: string
+          maxLength: 64
         tags:
           type: array
           maxItems: 16
@@ -1631,9 +3042,229 @@ components:
             type: integer
             format: int64
             minimum: 1
+        circleId:
+          type: string
+        flairId:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        circleOnly:
+          type: boolean
         visibility:
           type: string
-          enum: [public, followers_only, sponsors_only, vip_only, paid, unlisted, private]
+          enum:
+            - public
+            - followers_only
+            - circle_members_only
+            - sponsors_only
+            - vip_only
+            - paid
+            - password
+            - unlisted
+            - private
+        password:
+          type: string
+          maxLength: 128
+        requiredTierId:
+          type: string
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        commentPolicy:
+          $ref: '#/components/schemas/ArticlesCommentPolicy'
+
+    ArticlesSaveWorkingDraftRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedDraftVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        title:
+          type: string
+          maxLength: 200
+        subtitle:
+          type: string
+          maxLength: 240
+        summary:
+          type: string
+          maxLength: 500
+        cover:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        markdown:
+          type: string
+        astBlocks:
+          type: array
+          maxItems: 3000
+          items:
+            $ref: '#/components/schemas/ArticlesASTBlock'
+        embeddedRefs:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/ArticlesEmbedRef'
+        partition:
+          type: string
+          maxLength: 64
+        subPartition:
+          type: string
+          maxLength: 64
+        tags:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 40
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        circleId:
+          type: string
+        flairId:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        circleOnly:
+          type: boolean
+        visibility:
+          type: string
+          enum:
+            - public
+            - followers_only
+            - circle_members_only
+            - sponsors_only
+            - vip_only
+            - paid
+            - password
+            - unlisted
+            - private
+        password:
+          type: string
+          maxLength: 128
+        clearPassword:
+          type: boolean
+        requiredTierId:
+          type: string
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+          maxLength: 120
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        commentPolicy:
+          $ref: '#/components/schemas/ArticlesCommentPolicy'
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    ArticlesPublishWorkingDraftRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedDraftVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    ArticlesCreateRequest:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        subtitle:
+          type: string
+          maxLength: 240
+        summary:
+          type: string
+          maxLength: 500
+        cover:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        markdown:
+          type: string
+        astBlocks:
+          type: array
+          maxItems: 3000
+          items:
+            $ref: '#/components/schemas/ArticlesASTBlock'
+        embeddedRefs:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/ArticlesEmbedRef'
+        partition:
+          type: string
+          maxLength: 64
+        subPartition:
+          type: string
+          maxLength: 64
+        tags:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 40
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        circleId:
+          type: string
+        flairId:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        circleOnly:
+          type: boolean
+        visibility:
+          type: string
+          enum:
+            - public
+            - followers_only
+            - circle_members_only
+            - sponsors_only
+            - vip_only
+            - paid
+            - password
+            - unlisted
+            - private
+        password:
+          type: string
+          maxLength: 128
         requiredTierId:
           type: string
           maxLength: 128
@@ -1664,6 +3295,9 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        subtitle:
+          type: string
+          maxLength: 240
         summary:
           type: string
           maxLength: 500
@@ -1676,7 +3310,7 @@ components:
           type: string
         astBlocks:
           type: array
-          maxItems: 2000
+          maxItems: 3000
           items:
             $ref: '#/components/schemas/ArticlesASTBlock'
         embeddedRefs:
@@ -1684,6 +3318,12 @@ components:
           maxItems: 32
           items:
             $ref: '#/components/schemas/ArticlesEmbedRef'
+        partition:
+          type: string
+          maxLength: 64
+        subPartition:
+          type: string
+          maxLength: 64
         tags:
           type: array
           maxItems: 16
@@ -1697,9 +3337,33 @@ components:
             type: integer
             format: int64
             minimum: 1
+        circleId:
+          type: string
+        flairId:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        circleOnly:
+          type: boolean
         visibility:
           type: string
-          enum: [public, followers_only, sponsors_only, vip_only, paid, unlisted, private]
+          enum:
+            - public
+            - followers_only
+            - circle_members_only
+            - sponsors_only
+            - vip_only
+            - paid
+            - password
+            - unlisted
+            - private
+        password:
+          type: string
+          maxLength: 128
+        clearPassword:
+          type: boolean
         requiredTierId:
           type: string
           maxLength: 128
@@ -1721,6 +3385,37 @@ components:
         changeSummary:
           type: string
           maxLength: 300
+
+    ArticlesUnlockRequest:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+    ArticlesUnlockResponse:
+      type: object
+      required: [articleId, unlockToken, expiresAt]
+      properties:
+        articleId:
+          type: string
+        unlockToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    ArticlesRecordViewResponse:
+      type: object
+      required: [articleId, counted]
+      properties:
+        articleId:
+          type: string
+        counted:
+          type: boolean
 
     ArticlesImageUploadSessionRequest:
       type: object
@@ -1760,28 +3455,136 @@ components:
           type: string
           enum: [article-cover, article-image]
 
+    ArticlesAttachmentUploadSessionRequest:
+      type: object
+      required: [filename, contentType, sizeBytes]
+      additionalProperties: false
+      properties:
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 180
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 262144000
+
+    ArticlesAttachmentUploadGrant:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt, purpose]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        purpose:
+          type: string
+          enum: [article-attachment]
+
+    ArticlesBindAttachmentRequest:
+      type: object
+      required: [assetKey, filename, mimeType, sizeBytes]
+      additionalProperties: false
+      properties:
+        assetKey:
+          type: string
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 180
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 262144000
+        sha256:
+          type: string
+          maxLength: 64
+        description:
+          type: string
+          maxLength: 300
+        sortOrder:
+          type: integer
+
+    ArticlesInviteCollaboratorRequest:
+      type: object
+      required: [uid, roleLabel]
+      additionalProperties: false
+      properties:
+        uid:
+          type: integer
+          format: int64
+          minimum: 1
+        roleLabel:
+          type: string
+          minLength: 1
+          maxLength: 32
+        sortOrder:
+          type: integer
+
+    ArticlesCircleMountRequest:
+      type: object
+      required: [circleId]
+      additionalProperties: false
+      properties:
+        circleId:
+          type: string
+        flairId:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        circleOnly:
+          type: boolean
+
+    ArticlesCircleUnmountRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
     ArticlesRevisionSummary:
       type: object
       required: [articleId, revisionNumber, title, summary, format, createdAt]
       properties:
         articleId:
           type: string
-          format: uuid
         revisionNumber:
           type: integer
           minimum: 1
         title:
+          type: string
+        subtitle:
           type: string
         summary:
           type: string
         format:
           type: string
           enum: [markdown, ast]
+        wordCount:
+          type: integer
         changeSummary:
           type: string
         errataId:
           type: string
-          format: uuid
         createdAt:
           type: string
           format: date-time
@@ -1792,22 +3595,24 @@ components:
       properties:
         articleId:
           type: string
-          format: uuid
         revisionNumber:
           type: integer
           minimum: 1
         title:
+          type: string
+        subtitle:
           type: string
         summary:
           type: string
         format:
           type: string
           enum: [markdown, ast]
+        wordCount:
+          type: integer
         changeSummary:
           type: string
         errataId:
           type: string
-          format: uuid
         createdAt:
           type: string
           format: date-time
@@ -1851,7 +3656,6 @@ components:
       properties:
         articleId:
           type: string
-          format: uuid
         fromRevision:
           type: integer
           minimum: 1
@@ -1874,6 +3678,8 @@ components:
       required: [originalExcerpt, suggestedExcerpt]
       additionalProperties: false
       properties:
+        blockId:
+          type: string
         paragraphHash:
           type: string
         originalExcerpt:
@@ -1924,10 +3730,8 @@ components:
       properties:
         errataId:
           type: string
-          format: uuid
         articleId:
           type: string
-          format: uuid
         revisionNumber:
           type: integer
           minimum: 1
@@ -1936,6 +3740,8 @@ components:
           format: int64
         proposer:
           $ref: '#/components/schemas/ArticlesAuthorCard'
+        blockId:
+          type: string
         paragraphHash:
           type: string
         originalExcerpt:
@@ -2007,7 +3813,6 @@ components:
       properties:
         articleId:
           type: string
-          format: uuid
         order:
           type: integer
           minimum: 0
@@ -2032,7 +3837,6 @@ components:
       properties:
         articleId:
           type: string
-          format: uuid
         order:
           type: integer
           minimum: 1
@@ -2058,7 +3862,6 @@ components:
       properties:
         anthologyId:
           type: string
-          format: uuid
         ownerUid:
           type: integer
           format: int64
@@ -2096,7 +3899,6 @@ components:
       properties:
         anthologyId:
           type: string
-          format: uuid
         subscribed:
           type: boolean
         subscriberCount:
@@ -2135,6 +3937,13 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/ArticlesDetail'
+
+    ArticlesWorkingDraftEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ArticlesWorkingDraft'
 
     ArticlesErrataEnvelope:
       type: object

@@ -3,7 +3,7 @@ paths:
     get:
       operationId: searchFederated
       tags: [community, search]
-      summary: Cross-genre federated search across 18 content types with structured query operators, direct ID/DK1 jump, filters, sorting, and automatic local fallback
+      summary: Cross-genre federated search across 18 content types with structured query operators, direct ID/cv/DK1/DA1 jump, filters, sorting, and automatic local fallback
       security:
         - {}
         - sessionCookie: []
@@ -788,14 +788,23 @@ components:
         videoId:
           type: integer
           format: int64
+        articleNo:
+          type: integer
+          format: int64
         shortCode:
+          type: string
+        title:
+          type: string
+        coverUrl:
           type: string
         authorUid:
           type: integer
           format: int64
+        circleId:
+          type: string
         matchType:
           type: string
-          enum: [video_id, short_code]
+          enum: [video_id, article_no, short_code]
     SearchHit:
       type: object
       required: [id, kind, score, title]

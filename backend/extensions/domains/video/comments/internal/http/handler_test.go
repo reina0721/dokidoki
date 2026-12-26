@@ -112,7 +112,10 @@ func (f *fakeCommentStore) Create(_ context.Context, in api.CreateInput) (api.Co
 		Text:          in.Text,
 		Images:        in.Images,
 		StickerID:     in.StickerID,
+		BlockID:       in.BlockID,
 		ParagraphHash: in.ParagraphHash,
+		QuoteExcerpt:  in.QuoteExcerpt,
+		Sage:          in.Sage,
 		IPRegion:      in.IPRegion,
 	}, nil
 }
@@ -175,6 +178,9 @@ func (f *fakeCommentStore) Reject(_ context.Context, _, _ string, isAdmin bool, 
 func (f *fakeCommentStore) ParagraphCounts(_ context.Context, targetType, targetRef, _, _ string) (api.ParagraphCountsResult, error) {
 	return api.ParagraphCountsResult{TargetType: targetType, TargetID: targetRef, Counts: map[string]int64{"p1": 3, "p2": 1}}, nil
 }
+func (f *fakeCommentStore) BlockCounts(_ context.Context, targetType, targetRef, _, _ string) (api.ParagraphCountsResult, error) {
+	return api.ParagraphCountsResult{TargetType: targetType, TargetID: targetRef, Counts: map[string]int64{"blk_1": 4, "p2": 1}}, nil
+}
 
 type fakeSigner struct {
 	lastPurpose     string
@@ -232,8 +238,8 @@ func TestCommentsImmutableFloorAndModernREST(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 21 {
-		t.Fatalf("expected 21 comments routes, got %d", len(routes))
+	if len(routes) != 22 {
+		t.Fatalf("expected 22 comments routes, got %d", len(routes))
 	}
 
 	// 1. Emit comment allocates monotonic floor 1 -> 201 Created
@@ -347,6 +353,7 @@ func TestAllRoutesRegisterInServeMuxWithoutConflictAndWave5HTTP(t *testing.T) {
 		{http.MethodGet, "/api/v1/comments/c-reply/thread", http.StatusOK, `"focusCommentId":"c-reply"`},
 		{http.MethodGet, "/api/v1/comments/article/art-42/pending", http.StatusOK, `"pend-1"`},
 		{http.MethodGet, "/api/v1/comments/article/art-42/paragraph-counts", http.StatusOK, `"p1":3`},
+		{http.MethodGet, "/api/v1/comments/article/art-42/block-counts", http.StatusOK, `"blk_1":4`},
 		{http.MethodPut, "/api/v1/comments/c-1/pin", http.StatusOK, `"pinned":true`},
 		{http.MethodDelete, "/api/v1/comments/c-1/pin", http.StatusNoContent, ""},
 		{http.MethodPut, "/api/v1/comments/c-1/feature", http.StatusOK, `"featured":true`},

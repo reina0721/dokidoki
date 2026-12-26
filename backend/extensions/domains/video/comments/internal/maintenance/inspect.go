@@ -28,6 +28,7 @@ var commentIndexPlans = []indexPlan{
 	{id: "comments.replies", collection: "video-comments", keys: []string{"rootCommentId", "createdAt", "commentId"}},
 	{id: "comments.author-only", collection: "video-comments", keys: []string{"targetType", "targetId", "isTargetAuthor", "rootCommentId", "createdAt"}},
 	{id: "comments.paragraph", collection: "video-comments", keys: []string{"targetType", "targetId", "paragraphHash", "rootCommentId", "createdAt"}},
+	{id: "comments.block", collection: "video-comments", keys: []string{"targetType", "targetId", "blockId", "rootCommentId", "createdAt"}},
 	{id: "comments.moderation", collection: "video-comments", keys: []string{"targetType", "targetId", "moderationStatus", "createdAt"}},
 	{id: "comments.author-export", collection: "video-comments", keys: []string{"accountId", "createdAt"}},
 	{id: "comments.archive-id", collection: "removed-video-comments", keys: []string{"commentId"}, unique: true},

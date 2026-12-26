@@ -4,9 +4,12 @@ import {
   AvatarGroup,
   Badge,
   Button,
+  CodeBlockCard,
   CoverSceneArt,
   Crop,
   Divider,
+  EditorialCardSubAction,
+  EditorialPostCard,
   ExternalLink,
   Grid,
   ImageCropper,
@@ -14,13 +17,17 @@ import {
   LayoutGrid,
   LayoutList,
   Lightbox,
+  MathFormulaView,
   MediaImage,
+  MermaidDiagramView,
   Palette,
   SectionHeader,
   Segmented,
   Spoiler,
   Tag,
   ThumbCard,
+  ThumbCardCreatorAction,
+  Users,
   type ImageCropResult,
   type LightboxItem,
   type ThumbCardLayout,
@@ -127,13 +134,13 @@ export function DisplaySection({
               tags={['手书动画', '4K']}
               creator="星野绘梨香"
               creatorNode={
-                <span
-                  data-testid="playground-thumb-card-1-creator"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0 }}
+                <ThumbCardCreatorAction
+                  testId="playground-thumb-card-1-creator"
+                  onClick={() => pushToast('前往创作者空间：@星野绘梨香', 'info')}
                 >
                   <Avatar size="xs" fallback="星" illustrationSeed="pink" />
                   <span>星野绘梨香</span>
-                </span>
+                </ThumbCardCreatorAction>
               }
               viewsText="12.8万"
               duration="04:18"
@@ -149,13 +156,13 @@ export function DisplaySection({
               tags={['Synthpop', '原创曲']}
               creator="AoiSynth"
               creatorNode={
-                <span
-                  data-testid="playground-thumb-card-2-creator"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0 }}
+                <ThumbCardCreatorAction
+                  testId="playground-thumb-card-2-creator"
+                  onClick={() => pushToast('前往创作者空间：@AoiSynth', 'info')}
                 >
                   <Avatar size="xs" fallback="A" illustrationSeed="blue" />
                   <span>AoiSynth</span>
-                </span>
+                </ThumbCardCreatorAction>
               }
               viewsText="8.4万"
               duration="03:52"
@@ -190,8 +197,27 @@ export function DisplaySection({
             <Avatar size="xs" fallback="心" illustrationSeed="pink" />
             <Avatar size="sm" fallback="智" illustrationSeed="blue" online />
             <Avatar size="md" fallback="理" illustrationSeed="purple" verified />
-            <Avatar size="lg" fallback="千" illustrationSeed="green" hasFrame verified interactive />
-            <Avatar size="xl" fallback="纱" illustrationSeed="amber" hasFrame interactive />
+            <Avatar
+              size="lg"
+              alt="千夜创作者主页"
+              fallback="千"
+              illustrationSeed="green"
+              hasFrame
+              verified
+              interactive
+              testId="playground-avatar-interactive-lg"
+              onClick={() => pushToast('点击了可交互创作者头像：千夜', 'info')}
+            />
+            <Avatar
+              size="xl"
+              alt="纱路创作者主页"
+              fallback="纱"
+              illustrationSeed="amber"
+              hasFrame
+              interactive
+              testId="playground-avatar-interactive-xl"
+              onClick={() => pushToast('点击了可交互创作者头像：纱路', 'info')}
+            />
 
             <div style={{ marginInlineStart: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <span style={{ fontSize: '12px', color: 'var(--dkf-text-3)' }}>放映厅同场观众</span>
@@ -394,6 +420,79 @@ export function DisplaySection({
               前往 /dev 色彩与字形实验室
             </Button>
           </div>
+        </div>
+      </div>
+
+      {/* Family 8: Editorial Post Cards, MathML LaTeX, Scriptless Mermaid SVG & Code Cards */}
+      <div className="dkf-pg-grid-2" data-testid="playground-editorial-showcase">
+        <div className="dkf-pg-card">
+          <div className="dkf-pg-card__title">
+            社区讨论与专栏卡片 EditorialPostCard（无强制 16:9 封面 · 圈子与联合主创双子热区焦点礼让）
+          </div>
+          <EditorialPostCard
+            testId="playground-editorial-card"
+            title="音游音频时钟抗抖动推导：用最小二乘漂移补偿把判定方差压到 0.4ms 以内"
+            excerpt="针对混音器回调间隔抖动推导滑动窗口线性回归时钟，附代码卡片与基准工程包。"
+            publicCode="cv10042"
+            flairLabel="排障求助"
+            pinned
+            essence
+            hasMath
+            hasCode
+            attachmentCount={1}
+            templateFields={[
+              { label: '引擎版本', value: 'Godot 4.4' },
+              { label: '运行平台', value: 'Linux PipeWire' },
+            ]}
+            circleNode={
+              <EditorialCardSubAction
+                tone="accent"
+                testId="playground-editorial-card-circle"
+                onClick={() => pushToast('点击了圈子独立子热区：Godot 与独立音游工坊', 'info')}
+              >
+                <Users size={12} aria-hidden="true" />
+                <span>Godot 与独立音游工坊</span>
+              </EditorialCardSubAction>
+            }
+            authorNode={
+              <EditorialCardSubAction
+                testId="playground-editorial-card-author"
+                onClick={() => pushToast('点击了创作者独立子热区：@PixelHarbor', 'info')}
+              >
+                <Avatar size="xs" fallback="P" illustrationSeed="blue" />
+                <span>PixelHarbor</span>
+              </EditorialCardSubAction>
+            }
+            coAuthorCount={1}
+            coAuthorLabel="+1 位联合主创"
+            readTimeText="约 9 分钟"
+            replyCount={48}
+            likeCount={312}
+            viewCount={5490}
+            onClick={() => pushToast('点击了专栏主热区：打开 cv10042 正文', 'info')}
+          />
+          <CodeBlockCard
+            language="go"
+            filename="clock_sync.go"
+            highlightLines="2-3"
+            code={'slope, intercept := fitLeastSquares(samples)\nclamped := math.Max(0.998, math.Min(1.002, slope))\nreturn clamped*nowSec + intercept'}
+            testId="playground-code-block-card"
+          />
+        </div>
+
+        <div className="dkf-pg-card">
+          <div className="dkf-pg-card__title">
+            原生 MathML 公式排版 MathFormulaView 与无脚本沙盒架构图 MermaidDiagramView
+          </div>
+          <MathFormulaView
+            displayMode
+            latex={'\\hat{t}_{\\text{audio}}(t) = \\bar{y} + \\frac{\\sum_{i=1}^{N}(x_i - \\bar{x})(y_i - \\bar{y})}{\\sum_{i=1}^{N}(x_i - \\bar{x})^2}(t - \\bar{x})'}
+            testId="playground-math-formula"
+          />
+          <MermaidDiagramView
+            code={'flowchart LR\n  A["声卡周期上报"] --> B["32 点滑动最小二乘"]\n  B --> C["单调斜率钳制"]'}
+            testId="playground-mermaid-diagram"
+          />
         </div>
       </div>
 

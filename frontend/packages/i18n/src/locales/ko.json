@@ -302,5 +302,14 @@
   "tasks.runningCount": "{count}건 진행 중",
   "tasks.completed": "완료됨",
   "tasks.failed": "실패",
-  "tasks.clearCompleted": "완료 항목 정리"
+  "tasks.clearCompleted": "완료 항목 정리",
+  "stage.modeMedia": "미디어",
+  "stage.modeCommunity": "커뮤니티",
+  "stage.switcherLabel": "메인 스테이지 모드 전환",
+  "stage.quickPost": "빠른 글쓰기",
+  "stage.openStudioWorkbench": "칼럼 집필 스튜디오",
+  "stage.browseCircles": "서클 광장",
+  "search.directJumpGroup": "코드 바로가기",
+  "search.directJumpArticle": "칼럼 {code} 바로 열기",
+  "search.directJumpCircle": "서클 {code} 바로 열기"
 }

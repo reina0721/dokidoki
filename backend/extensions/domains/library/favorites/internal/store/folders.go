@@ -631,6 +631,100 @@ func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, own
 	return favoriteID, added, nil
 }
 
+// AddItemToDefault idempotently adds a polymorphic work (article, post, moment,
+// illustration, answer, podcast, or video) to the user's earliest favorite folder,
+// creating a default public folder when the user has none yet.
+func (s Store) AddItemToDefault(ctx context.Context, ownerAccountID string, ownerUID int64, targetType, targetRef string, now int64) (favoriteID int64, added bool, err error) {
+	tt := strings.ToLower(strings.TrimSpace(targetType))
+	if tt == "" || tt == api.TargetVideo {
+		return s.AddVideoToDefault(ctx, ownerAccountID, ownerUID, targetRef, now)
+	}
+	if !api.ValidTargetType(tt) || strings.TrimSpace(targetRef) == "" {
+		return 0, false, api.ErrItemNotFound
+	}
+	ds, err := s.ds()
+	if err != nil {
+		return 0, false, err
+	}
+	canonicalRef, videoID, title, _, cover, duration, authorAccountID, authorUID, err := s.resolveTargetMetadata(
+		ctx, ownerAccountID, tt, strings.TrimSpace(targetRef), nil,
+	)
+	if err != nil {
+		return 0, false, err
+	}
+	var folder folderDoc
+	findErr := ds.Collection(collectionFavorites).FindOne(
+		ctx,
+		datastore.Eq("ownerAccountId", ownerAccountID),
+		datastore.FindOneOptions{Sort: []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("favoritesId")}},
+		&folder,
+	)
+	switch {
+	case findErr == nil:
+		favoriteID = folder.FavoriteID
+	case errors.Is(findErr, datastore.ErrNotFound):
+		created, cErr := s.Create(ctx, api.CreateFolderInput{
+			OwnerAccountID: ownerAccountID,
+			OwnerUID:       ownerUID,
+			Title:          "Default",
+			Visibility:     api.VisibilityPublic,
+			Now:            now,
+		})
+		if cErr != nil {
+			return 0, false, cErr
+		}
+		favoriteID = created.FavoriteID
+	default:
+		return 0, false, findErr
+	}
+	slotKey := itemSlotKey(tt, canonicalRef)
+	mut := datastore.NewMutation().
+		SetOnInsert("favoriteId", favoriteID).
+		SetOnInsert("targetType", tt).
+		SetOnInsert("targetRef", canonicalRef).
+		SetOnInsert("videoUuid", slotKey).
+		SetOnInsert("addedByAccountId", ownerAccountID).
+		SetOnInsert("addedAt", now).
+		SetOnInsert("updatedAt", now)
+	if videoID > 0 {
+		mut = mut.SetOnInsert("videoId", videoID)
+	}
+	if title != "" {
+		mut = mut.SetOnInsert("title", title)
+	}
+	if cover != "" {
+		mut = mut.SetOnInsert("cover", cover)
+	}
+	if duration > 0 {
+		mut = mut.SetOnInsert("duration", duration)
+	}
+	if authorAccountID != "" {
+		mut = mut.SetOnInsert("authorAccountId", authorAccountID)
+	}
+	if authorUID > 0 {
+		mut = mut.SetOnInsert("authorUid", authorUID)
+	}
+	res, err := ds.Collection(collectionFavoriteItems).UpdateOne(
+		ctx,
+		datastore.And(datastore.Eq("favoriteId", favoriteID), datastore.Eq("videoUuid", slotKey)),
+		mut,
+		true,
+	)
+	if err != nil && !errors.Is(err, datastore.ErrDuplicateKey) {
+		return 0, false, err
+	}
+	if res.Upserted > 0 {
+		added = true
+		_, _ = ds.Collection(collectionFavorites).UpdateOne(
+			ctx,
+			datastore.And(datastore.Eq("favoritesId", favoriteID), datastore.Eq("ownerAccountId", ownerAccountID)),
+			datastore.NewMutation().Set("updatedAt", now),
+			false,
+		)
+	}
+	return favoriteID, added, nil
+}
+
 func (s Store) RemoveVideo(ctx context.Context, ownerAccountID string, favoriteID int64, videoRef string, now int64) error {
 	return s.RemoveItem(ctx, ownerAccountID, 0, favoriteID, api.TargetVideo, videoRef, now)
 }

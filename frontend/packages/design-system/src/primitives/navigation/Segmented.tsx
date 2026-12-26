@@ -167,22 +167,33 @@ export function Segmented<T extends string = string>({
   }, [measure, options, size, variant, resolvedEqualWidth, fullWidth])
 
   useEffect(() => {
-    if (!railRef.current) return
+    if (!railRef.current || typeof window === 'undefined') return
     let active = true
+    let rafId = 0
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        if (active) measure()
+      })
+    }
+    window.addEventListener('resize', scheduleMeasure, { passive: true })
     const ro =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null
-    ro?.observe(railRef.current)
-    for (const el of Object.values(itemRefs.current)) {
-      if (el) ro?.observe(el)
+      fullWidth && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(scheduleMeasure)
+        : null
+    if (ro) {
+      ro.observe(railRef.current)
     }
     void document.fonts?.ready?.then(() => {
-      if (active) measure()
+      if (active) scheduleMeasure()
     })
     return () => {
       active = false
+      cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', scheduleMeasure)
       ro?.disconnect()
     }
-  }, [measure, options, variant])
+  }, [fullWidth, measure, options, variant])
 
   const applyThumbGeometry = useCallback(
     (left: number, width: number, railWidth: number) => {

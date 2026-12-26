@@ -217,6 +217,7 @@ type FlairDTO struct {
 
 type CreatePostRequest struct {
 	FlairID        string            `json:"flairId"`
+	CircleOnly     bool              `json:"circleOnly,omitempty"`
 	Title          string            `json:"title"`
 	Body           string            `json:"body"`
 	TemplateValues map[string]string `json:"templateValues"`
@@ -244,8 +245,11 @@ type PostModActionRequest struct {
 
 type PostDTO struct {
 	PostID          string            `json:"postId"`
+	ArticleNo       int64             `json:"articleNo,omitempty"`
+	ShortCode       string            `json:"shortCode,omitempty"`
 	CircleID        string            `json:"circleId"`
 	FlairID         string            `json:"flairId,omitempty"`
+	CircleOnly      bool              `json:"circleOnly,omitempty"`
 	AuthorUID       int64             `json:"authorUid"`
 	Author          *AuthorCardDTO    `json:"author,omitempty"`
 	Title           string            `json:"title"`

@@ -2373,6 +2373,8 @@ components:
         flairId:
           type: string
           format: uuid
+        circleOnly:
+          type: boolean
         title:
           type: string
           minLength: 1
@@ -2480,12 +2482,20 @@ components:
         postId:
           type: string
           format: uuid
+        articleNo:
+          type: integer
+          format: int64
+          minimum: 1
+        shortCode:
+          type: string
         circleId:
           type: string
           format: uuid
         flairId:
           type: string
           format: uuid
+        circleOnly:
+          type: boolean
         authorUid:
           type: integer
           format: int64

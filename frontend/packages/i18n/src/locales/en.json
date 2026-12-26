@@ -302,5 +302,14 @@
   "tasks.runningCount": "{count} running",
   "tasks.completed": "Completed",
   "tasks.failed": "Failed",
-  "tasks.clearCompleted": "Clear done"
+  "tasks.clearCompleted": "Clear done",
+  "stage.modeMedia": "Media",
+  "stage.modeCommunity": "Community",
+  "stage.switcherLabel": "Primary stage mode switcher",
+  "stage.quickPost": "Quick Post",
+  "stage.openStudioWorkbench": "Article Workbench",
+  "stage.browseCircles": "Explore Circles",
+  "search.directJumpGroup": "Direct Jump",
+  "search.directJumpArticle": "Open article {code}",
+  "search.directJumpCircle": "Open circle {code}"
 }

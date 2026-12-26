@@ -10,16 +10,20 @@ import (
 )
 
 const (
-	DirectJumpVideoID   = "video_id"
-	DirectJumpShortCode = "short_code"
+	DirectJumpVideoID          = "video_id"
+	DirectJumpShortCode        = "short_code"
+	DirectJumpArticleNo        = "article_no"
+	DirectJumpArticleShortCode = "article_short_code"
 )
 
 var (
 	rePositiveInt = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
 	reDKShortCode = regexp.MustCompile(`^DK1[A-Za-z0-9]{9}$`)
+	reCVArticleNo = regexp.MustCompile(`(?i)^cv([1-9][0-9]{0,17})$`)
+	reDAShortCode = regexp.MustCompile(`^DA1[A-Za-z0-9]{9}$`)
 )
 
-// DirectJump identifies a direct-navigation video ID or 12-char DK1 short-code query.
+// DirectJump identifies a direct-navigation video ID, cv<articleNo>, or 12-char DK1/DA1 short-code query.
 type DirectJump struct {
 	Kind      string
 	Ref       string
@@ -38,8 +42,8 @@ type ParsedQuery struct {
 	DirectJump   *DirectJump
 }
 
-// DetectDirectJump checks whether the entire trimmed query is a positive numeric ID
-// or a 12-character DK1 short-code.
+// DetectDirectJump checks whether the entire trimmed query is a positive numeric ID,
+// a cv<articleNo> article code, or a 12-character DK1/DA1 short-code.
 func DetectDirectJump(raw string) *DirectJump {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -55,9 +59,25 @@ func DetectDirectJump(raw string) *DirectJump {
 			}
 		}
 	}
+	if m := reCVArticleNo.FindStringSubmatch(trimmed); len(m) == 2 {
+		id, err := strconv.ParseInt(m[1], 10, 64)
+		if err == nil && id > 0 {
+			return &DirectJump{
+				Kind:      DirectJumpArticleNo,
+				Ref:       "cv" + m[1],
+				NumericID: id,
+			}
+		}
+	}
 	if reDKShortCode.MatchString(trimmed) {
 		return &DirectJump{
 			Kind: DirectJumpShortCode,
+			Ref:  trimmed,
+		}
+	}
+	if reDAShortCode.MatchString(trimmed) {
+		return &DirectJump{
+			Kind: DirectJumpArticleShortCode,
 			Ref:  trimmed,
 		}
 	}

@@ -3,8 +3,8 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"math"
 	"net/http"
@@ -14,31 +14,45 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/contentfilter"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/richtext"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/unlock"
 )
 
 const (
 	maxTitleRunes           = 200
+	maxSubtitleRunes        = 240
 	maxSummaryRunes         = 500
 	maxChangeSummaryRune    = 300
 	maxTagsCount            = 16
 	maxTagRunes             = 40
 	maxTagIDsCount          = 20
+	maxPartitionLen         = 64
+	maxPasswordRunes        = 128
+	maxRoleLabelRunes       = 32
+	maxFilenameRunes        = 180
+	maxAttachmentDescRunes  = 300
 	maxRequiredTierIDLen    = 128
 	maxDisclosureLabelRunes = 120
 	maxSearchQueryRunes     = 100
 	defaultImageMaxBytes    = 10 * 1024 * 1024
 	hardImageMaxBytes       = 20 * 1024 * 1024
+	defaultRichBodyMaxBytes = 4 * 1024 * 1024
 )
 
 // Guard structurally matches sessionguard.decisions@1.
@@ -128,12 +142,32 @@ type TagResolver interface {
 	BatchCardsLocalized(ctx context.Context, ids []int64, locales []string) (map[int64]ResolvedTagCard, error)
 }
 
+// CircleVenue structurally matches circles.venue@1.
+type CircleVenue interface {
+	InspectVenueAndValidateFlair(ctx context.Context, circleRef, actorAccountID, flairID string, rawValues map[string]string, now int64) (domain.CircleVenueAccess, error)
+	BatchGetCircleCards(ctx context.Context, circleIDs []string) (map[string]domain.CircleVenueAccess, error)
+	RecordExternalModLog(ctx context.Context, rec domain.CircleModAuditRecord) error
+	IncrementPostCount(ctx context.Context, circleID string, delta int64, now int64) error
+}
+
+// PartitionValidator structurally matches discovery.partitions@1.
+type PartitionValidator interface {
+	ValidatePartition(ctx context.Context, partitionSlug, subPartitionSlug string) (bool, error)
+}
+
 // Handlers binds all HTTP routes owned by domains.articles.
 type Handlers struct {
 	Store         api.Store
+	Views         api.ViewCounter
 	Richtext      *richtext.Processor
+	UnlockSigner  *unlock.Signer
 	Guard         Guard
 	Responder     transport.Responder
+	RuntimeCfg    runtimecfg.Reader
+	ContentFilter contentfilter.Checker
+	Objects       objectstore.Store
+	Venue         CircleVenue
+	Partitions    PartitionValidator
 	Accounts      AccountDirectory
 	Profiles      ProfileCards
 	Privacy       InteractionPrivacyReader
@@ -150,6 +184,7 @@ type Handlers struct {
 	Audit         audit.Recorder
 	Admission     admission.Policy
 	Clock         clock.Source
+	Random        io.Reader
 }
 
 func (h Handlers) processor() *richtext.Processor {
@@ -157,6 +192,23 @@ func (h Handlers) processor() *richtext.Processor {
 		return h.Richtext
 	}
 	return richtext.New()
+}
+
+func (h Handlers) unlockSigner() *unlock.Signer {
+	if h.UnlockSigner != nil {
+		return h.UnlockSigner
+	}
+	return defaultFallbackSigner
+}
+
+var defaultFallbackSigner = unlock.NewSigner(nil)
+
+func (h Handlers) settings(ctx context.Context) config.Settings {
+	return config.Load(ctx, h.RuntimeCfg)
+}
+
+func (h Handlers) nowMillis() int64 {
+	return clock.Now(h.Clock).UnixMilli()
 }
 
 // Register contributes all HTTP endpoints owned by domains.articles.
@@ -169,10 +221,40 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/articles", Handle: h.Guard.RequireActiveSession(h.createArticle)},
 		{Method: http.MethodGet, Path: "/api/v1/me/articles", Handle: h.Guard.RequireSession(h.listMyArticles)},
 		{Method: http.MethodPost, Path: "/api/v1/articles/image-upload-sessions", Handle: h.Guard.RequireActiveSession(h.createImageUploadSession)},
+		{Method: http.MethodPost, Path: "/api/v1/articles/attachment-upload-sessions", Handle: h.Guard.RequireActiveSession(h.createAttachmentUploadSession)},
+
+		// Isolated working drafts & dual-track publish
+		{Method: http.MethodPost, Path: "/api/v1/articles/drafts", Handle: h.Guard.RequireActiveSession(h.createWorkingDraft)},
+		{Method: http.MethodGet, Path: "/api/v1/articles/{articleId}/working-draft", Handle: h.Guard.RequireSession(h.getWorkingDraft)},
+		{Method: http.MethodPut, Path: "/api/v1/articles/{articleId}/working-draft", Handle: h.Guard.RequireActiveSession(h.saveWorkingDraft)},
+		{Method: http.MethodDelete, Path: "/api/v1/articles/{articleId}/working-draft", Handle: h.Guard.RequireSession(h.discardWorkingDraft)},
+		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/publish", Handle: h.Guard.RequireActiveSession(h.publishWorkingDraft)},
+
+		// Article detail, unlock, views, update & delete
 		{Method: http.MethodGet, Path: "/api/v1/articles/{articleId}", Handle: h.Guard.Optional(h.getArticle)},
 		{Method: http.MethodPatch, Path: "/api/v1/articles/{articleId}", Handle: h.Guard.RequireActiveSession(h.updateArticle)},
 		{Method: http.MethodDelete, Path: "/api/v1/articles/{articleId}", Handle: h.Guard.RequireSession(h.deleteArticle)},
+		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/unlock", Handle: h.Guard.Optional(h.unlockArticle)},
+		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/views", Handle: h.Guard.Optional(h.recordView)},
 
+		// Controlled non-image attachments
+		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/attachments", Handle: h.Guard.RequireActiveSession(h.bindAttachment)},
+		{Method: http.MethodDelete, Path: "/api/v1/articles/{articleId}/attachments/{attachmentId}", Handle: h.Guard.RequireSession(h.deleteAttachment)},
+		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/attachments/{attachmentId}/download", Handle: h.Guard.Optional(h.downloadAttachment)},
+
+		// Multi-author collaborator handshake
+		{Method: http.MethodGet, Path: "/api/v1/articles/{articleId}/collaborators", Handle: h.Guard.Optional(h.listCollaborators)},
+		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/collaborators", Handle: h.Guard.RequireActiveSession(h.inviteCollaborator)},
+		{Method: http.MethodDelete, Path: "/api/v1/articles/{articleId}/collaborators/{uid}", Handle: h.Guard.RequireSession(h.removeCollaborator)},
+		{Method: http.MethodGet, Path: "/api/v1/me/article-collaborations", Handle: h.Guard.RequireSession(h.listMyCollaborations)},
+		{Method: http.MethodPost, Path: "/api/v1/me/article-collaborations/{articleId}/accept", Handle: h.Guard.RequireActiveSession(h.acceptCollaboration)},
+		{Method: http.MethodPost, Path: "/api/v1/me/article-collaborations/{articleId}/decline", Handle: h.Guard.RequireActiveSession(h.declineCollaboration)},
+
+		// Single-circle mounting & non-destructive moderator ejection
+		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/circle-mount", Handle: h.Guard.RequireActiveSession(h.mountCircle)},
+		{Method: http.MethodDelete, Path: "/api/v1/articles/{articleId}/circle-mount", Handle: h.Guard.RequireActiveSession(h.unmountCircle)},
+
+		// Immutable revision history, diffs & reader errata
 		{Method: http.MethodGet, Path: "/api/v1/articles/{articleId}/revisions", Handle: h.Guard.Optional(h.listRevisions)},
 		{Method: http.MethodGet, Path: "/api/v1/articles/{articleId}/revisions/{revision}", Handle: h.Guard.Optional(h.getRevision)},
 		{Method: http.MethodGet, Path: "/api/v1/articles/{articleId}/revisions/{fromRev}/diff/{toRev}", Handle: h.Guard.Optional(h.diffRevisions)},
@@ -181,6 +263,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/errata/{errataId}/accept", Handle: h.Guard.RequireActiveSession(h.acceptErrata)},
 		{Method: http.MethodPost, Path: "/api/v1/articles/{articleId}/errata/{errataId}/reject", Handle: h.Guard.RequireActiveSession(h.rejectErrata)},
 
+		// Serialized anthologies & subscriptions
 		{Method: http.MethodPost, Path: "/api/v1/anthologies", Handle: h.Guard.RequireActiveSession(h.createAnthology)},
 		{Method: http.MethodGet, Path: "/api/v1/anthologies", Handle: h.Guard.Optional(h.listAnthologies)},
 		{Method: http.MethodGet, Path: "/api/v1/anthologies/{anthologyId}", Handle: h.Guard.Optional(h.getAnthology)},
@@ -192,6 +275,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/me/anthology-subscriptions", Handle: h.Guard.RequireSession(h.listMyAnthologySubscriptions)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/anthologies", Handle: h.Guard.Optional(h.listUserAnthologies)},
 
+		// Site admin moderation
 		{Method: http.MethodGet, Path: "/api/v1/admin/articles", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminListArticles)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/articles/pending", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminListPending)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/articles/pending/{articleId}", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminGetPending)},
@@ -215,9 +299,138 @@ func (h Handlers) writeErr(w http.ResponseWriter, r *http.Request, status int, c
 	transport.WriteError(h.Responder, w, r, locales.Catalog(), status, code, nil, details...)
 }
 
+func (h Handlers) writeErrWithParams(w http.ResponseWriter, r *http.Request, status int, code string, params map[string]any, details ...transport.FieldError) {
+	w.Header().Set("Cache-Control", "no-store")
+	transport.WriteError(h.Responder, w, r, locales.Catalog(), status, code, params, details...)
+}
+
 func (h Handlers) writeRateLimited(w http.ResponseWriter, r *http.Request, retryAfter int) {
 	w.Header().Set("Cache-Control", "no-store")
 	transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "articles.rate_limited", nil)
+}
+
+func (h Handlers) decodeRichBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if r.Body == nil {
+		h.writeErr(w, r, http.StatusBadRequest, "articles.invalid_input")
+		return false
+	}
+	maxBytes := int64(defaultRichBodyMaxBytes)
+	if h.RuntimeCfg != nil {
+		if pol := quota.BindUploadPolicy(h.RuntimeCfg)(); pol.RichJSONMaxBytes > 0 {
+			maxBytes = pol.RichJSONMaxBytes
+		}
+	}
+	limited := http.MaxBytesReader(w, r.Body, maxBytes)
+	dec := json.NewDecoder(limited)
+	dec.DisallowUnknownFields()
+	err := dec.Decode(dst)
+	if err == nil {
+		var trailing json.RawMessage
+		err = dec.Decode(&trailing)
+		if errors.Is(err, io.EOF) {
+			return true
+		}
+		if err == nil {
+			err = errors.New("trailing JSON content")
+		}
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		h.writeErr(w, r, http.StatusRequestEntityTooLarge, "articles.invalid_content")
+		return false
+	}
+	h.writeErr(w, r, http.StatusBadRequest, "articles.invalid_input")
+	return false
+}
+
+func (h Handlers) extractUnlockToken(r *http.Request) string {
+	if tok := strings.TrimSpace(r.Header.Get("X-Article-Unlock-Token")); tok != "" {
+		return tok
+	}
+	return strings.TrimSpace(r.URL.Query().Get("unlockToken"))
+}
+
+func (h Handlers) filterContentText(ctx context.Context, text string) (string, contentfilter.Action) {
+	dec := contentfilter.Check(ctx, h.ContentFilter, text)
+	if dec.Action == contentfilter.ActionMask {
+		return dec.Sanitized, dec.Action
+	}
+	return text, dec.Action
+}
+
+func (h Handlers) validatePartitionInput(w http.ResponseWriter, r *http.Request, part, subPart string) bool {
+	if len(part) > maxPartitionLen || len(subPart) > maxPartitionLen {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_partition")
+		return false
+	}
+	if part == "" && subPart != "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_partition")
+		return false
+	}
+	if part != "" && h.Partitions != nil {
+		ok, err := h.Partitions.ValidatePartition(r.Context(), part, subPart)
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+			return false
+		}
+		if !ok {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_partition")
+			return false
+		}
+	}
+	return true
+}
+
+func (h Handlers) validateCircleVenueForPost(
+	w http.ResponseWriter,
+	r *http.Request,
+	actorAccountID, circleRef, flairID string,
+	rawTemplateValues map[string]string,
+) (canonicalCircleID string, privateCircle bool, validatedProps map[string]string, ok bool) {
+	if circleRef == "" {
+		if flairID != "" || len(rawTemplateValues) > 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return "", false, nil, false
+		}
+		return "", false, nil, true
+	}
+	if h.Venue == nil {
+		return circleRef, false, rawTemplateValues, true
+	}
+	va, err := h.Venue.InspectVenueAndValidateFlair(r.Context(), circleRef, actorAccountID, flairID, rawTemplateValues, h.nowMillis())
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+		return "", false, nil, false
+	}
+	if !va.Found || va.Status != "active" {
+		h.writeErr(w, r, http.StatusNotFound, "articles.circle_not_found")
+		return "", false, nil, false
+	}
+	if va.IsBanned {
+		h.writeErr(w, r, http.StatusForbidden, "articles.circle_banned")
+		return "", false, nil, false
+	}
+	if va.IsMuted {
+		h.writeErr(w, r, http.StatusForbidden, "articles.circle_muted")
+		return "", false, nil, false
+	}
+	if !va.IsMember {
+		h.writeErr(w, r, http.StatusForbidden, "articles.circle_members_only")
+		return "", false, nil, false
+	}
+	if flairID != "" && !va.FlairExists {
+		h.writeErr(w, r, http.StatusNotFound, "articles.flair_not_found")
+		return "", false, nil, false
+	}
+	if !va.TemplateValid {
+		details := make([]transport.FieldError, len(va.TemplateIssues))
+		for i, iss := range va.TemplateIssues {
+			details[i] = transport.FieldError{Field: iss.Field, Code: iss.Code, Message: iss.Code}
+		}
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.template_validation_failed", details...)
+		return "", false, nil, false
+	}
+	return va.CircleID, va.JoinMode == "invite_private", va.ValidatedProps, true
 }
 
 func (h Handlers) resolveIPRegion(r *http.Request) *api.IPRegion {
@@ -260,6 +473,30 @@ func (h Handlers) fetchProfileMap(ctx context.Context, accountIDs []string) map[
 		return nil
 	}
 	return cards
+}
+
+func (h Handlers) fetchCircleBadgeMap(ctx context.Context, articles []api.Article) map[string]*CircleBadgeDTO {
+	if h.Venue == nil || len(articles) == 0 {
+		return nil
+	}
+	var ids []string
+	for _, a := range articles {
+		if a.CircleID != "" && !slices.Contains(ids, a.CircleID) {
+			ids = append(ids, a.CircleID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	cards, err := h.Venue.BatchGetCircleCards(ctx, ids)
+	if err != nil {
+		return nil
+	}
+	out := make(map[string]*CircleBadgeDTO, len(cards))
+	for id, c := range cards {
+		out[id] = toCircleBadgeDTO(c, "")
+	}
+	return out
 }
 
 func (h Handlers) fetchDisclosures(ctx context.Context, articleIDs []string) map[string]WorkDisclosure {
@@ -443,78 +680,142 @@ func (h Handlers) hydrateEmbeds(ctx context.Context, viewerAccountID string, ref
 	return out
 }
 
-// checkArticleReadable verifies lifecycle status, visibility, following, blocking, and compliance.
-// Returns true if readable; otherwise writes the exact error response.
-func (h Handlers) checkArticleReadable(w http.ResponseWriter, r *http.Request, viewer *access.Principal, art api.Article) bool {
+// evaluateArticleAccess checks lifecycle, blocking, circle privacy, compliance, and 9-mode visibility.
+// When allowTrialPreview is true (GET /api/v1/articles/{articleId}), gated articles (followers_only,
+// sponsors_only, vip_only, paid, password) return (allowed=true, previewOnly=true, gateKind=...)
+// so the caller serves a 200 OK physically truncated trial preview instead of a hard 403 wall.
+// When allowTrialPreview is false (revisions, diffs, errata, attachment downloads), full entitlement is required.
+func (h Handlers) evaluateArticleAccess(
+	w http.ResponseWriter,
+	r *http.Request,
+	viewer *access.Principal,
+	art api.Article,
+	allowTrialPreview bool,
+) (allowed bool, previewOnly bool, gateKind string) {
 	var viewerAccountID string
 	if viewer != nil {
 		viewerAccountID = viewer.AccountID
 	}
-	isAuthor := viewerAccountID != "" && viewerAccountID == art.AuthorAccountID
+	isOwner := viewerAccountID != "" && (viewerAccountID == art.AuthorAccountID || slices.Contains(art.CollaboratorAccountIDs, viewerAccountID))
+	if isOwner {
+		return true, false, ""
+	}
 
-	if !isAuthor {
-		if art.Status != api.StatusPublished || art.Visibility == api.VisibilityPrivate {
-			h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
-			return false
+	if art.Status != api.StatusPublished || art.Visibility == api.VisibilityPrivate {
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+		return false, false, ""
+	}
+	if h.Blocking != nil && viewerAccountID != "" {
+		blocked, byOther, _, err := h.Blocking.BlockRelations(r.Context(), viewerAccountID, art.AuthorAccountID, art.AuthorUID)
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+			return false, false, ""
 		}
-		if h.Blocking != nil && viewerAccountID != "" {
-			blocked, byOther, _, err := h.Blocking.BlockRelations(r.Context(), viewerAccountID, art.AuthorAccountID, art.AuthorUID)
+		if blocked || byOther {
+			h.writeErr(w, r, http.StatusForbidden, "articles.user_blocked")
+			return false, false, ""
+		}
+	}
+	if h.Guard != nil {
+		if _, ok := h.Guard.CheckCompliance(w, r, viewer, art.AgeRating, art.YouthPoolApproved); !ok {
+			return false, false, ""
+		}
+	}
+
+	// Private circle / circle_members_only isolation: never expose preview or metadata to outsiders.
+	if art.Visibility == api.VisibilityCircleMembersOnly || art.CircleID != "" {
+		if h.Venue != nil && art.CircleID != "" {
+			va, err := h.Venue.InspectVenueAndValidateFlair(r.Context(), art.CircleID, viewerAccountID, "", nil, h.nowMillis())
 			if err != nil {
 				h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
-				return false
+				return false, false, ""
 			}
-			if blocked || byOther {
-				h.writeErr(w, r, http.StatusForbidden, "articles.user_blocked")
-				return false
+			if (art.Visibility == api.VisibilityCircleMembersOnly || (va.Found && va.JoinMode == "invite_private")) &&
+				(!va.Found || va.Status != "active" || !va.IsMember || va.IsBanned) {
+				h.writeErr(w, r, http.StatusForbidden, "articles.circle_members_only")
+				return false, false, ""
 			}
+		} else if art.Visibility == api.VisibilityCircleMembersOnly {
+			h.writeErr(w, r, http.StatusForbidden, "articles.circle_members_only")
+			return false, false, ""
 		}
-		if art.Visibility == api.VisibilityFollowersOnly {
-			if viewerAccountID == "" || h.Following == nil {
-				h.writeErr(w, r, http.StatusForbidden, "articles.followers_only")
-				return false
-			}
+	}
+
+	switch art.Visibility {
+	case api.VisibilityPublic, api.VisibilityUnlisted, api.VisibilityCircleMembersOnly:
+		return true, false, ""
+
+	case api.VisibilityFollowersOnly:
+		isFollower := false
+		if viewerAccountID != "" && h.Following != nil {
 			following, err := h.Following.IsFollowing(r.Context(), viewerAccountID, art.AuthorAccountID)
 			if err != nil {
 				h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
-				return false
+				return false, false, ""
 			}
-			if !following {
-				h.writeErr(w, r, http.StatusForbidden, "articles.followers_only")
-				return false
-			}
+			isFollower = following
 		}
-		if art.Visibility == api.VisibilitySponsorsOnly || art.Visibility == api.VisibilityVIPOnly || art.Visibility == api.VisibilityPaid {
-			if !art.IsTrialPreview {
-				if viewerAccountID == "" || h.Entitlements == nil {
-					h.writeErr(w, r, http.StatusForbidden, "articles.entitlement_required")
-					return false
-				}
-				dec, err := h.Entitlements.CheckWorkAccess(r.Context(), entitlement.WorkAccessRequest{
-					ViewerAccountID:  viewerAccountID,
-					CreatorAccountID: art.AuthorAccountID,
-					WorkKind:         "article",
-					WorkID:           art.ArticleID,
-					RequiredGate:     art.Visibility,
-					RequiredTierID:   art.RequiredTierID,
-					IsTrialPreview:   art.IsTrialPreview,
-				})
-				if err != nil {
-					h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
-					return false
-				}
-				if !dec.Allowed {
-					h.writeErr(w, r, http.StatusForbidden, "articles.entitlement_required")
-					return false
-				}
-			}
+		if isFollower {
+			return true, false, ""
 		}
-		if h.Guard != nil {
-			if _, ok := h.Guard.CheckCompliance(w, r, viewer, art.AgeRating, art.YouthPoolApproved); !ok {
-				return false
-			}
+		if allowTrialPreview {
+			return true, true, api.VisibilityFollowersOnly
 		}
+		h.writeErr(w, r, http.StatusForbidden, "articles.followers_only")
+		return false, false, ""
+
+	case api.VisibilityPassword:
+		tok := h.extractUnlockToken(r)
+		if h.unlockSigner().Verify(tok, art.ArticleID, art.PasswordHash, h.nowMillis()) {
+			return true, false, ""
+		}
+		if allowTrialPreview {
+			return true, true, api.VisibilityPassword
+		}
+		h.writeErr(w, r, http.StatusForbidden, "articles.password_required")
+		return false, false, ""
+
+	case api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid:
+		// An explicit 100%-free anthology sample chapter (isTrialPreview=true without paywall_divider) passes through in full.
+		if art.IsTrialPreview && art.PaywallAfterBlockID == "" {
+			return true, false, ""
+		}
+		entitled := false
+		if viewerAccountID != "" && h.Entitlements != nil {
+			dec, err := h.Entitlements.CheckWorkAccess(r.Context(), entitlement.WorkAccessRequest{
+				ViewerAccountID:  viewerAccountID,
+				CreatorAccountID: art.AuthorAccountID,
+				WorkKind:         "article",
+				WorkID:           art.ArticleID,
+				RequiredGate:     art.Visibility,
+				RequiredTierID:   art.RequiredTierID,
+				IsTrialPreview:   art.IsTrialPreview,
+			})
+			if err != nil {
+				h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+				return false, false, ""
+			}
+			entitled = dec.Allowed
+		}
+		if entitled {
+			return true, false, ""
+		}
+		if allowTrialPreview {
+			return true, true, art.Visibility
+		}
+		h.writeErr(w, r, http.StatusForbidden, "articles.entitlement_required")
+		return false, false, ""
+
+	default:
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+		return false, false, ""
 	}
-	return true
+}
+
+// checkArticleReadable enforces full read access on sub-resource endpoints (revisions, diffs, errata, downloads).
+func (h Handlers) checkArticleReadable(w http.ResponseWriter, r *http.Request, viewer *access.Principal, art api.Article) bool {
+	ok, _, _ := h.evaluateArticleAccess(w, r, viewer, art, false)
+	return ok
 }
 
 func (h Handlers) writeRichtextError(w http.ResponseWriter, r *http.Request, err error) {
@@ -523,6 +824,8 @@ func (h Handlers) writeRichtextError(w http.ResponseWriter, r *http.Request, err
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_format")
 	case errors.Is(err, richtext.ErrInvalidEmbed):
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_embed")
+	case errors.Is(err, richtext.ErrMultiplePaywalls):
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.multiple_paywalls")
 	default:
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_content")
 	}
@@ -551,7 +854,7 @@ func (h Handlers) listArticles(w http.ResponseWriter, r *http.Request, viewer *a
 	}
 
 	q := r.URL.Query()
-	pg, errs := transport.ParseOffsetPage(q, 20, 100, []string{"createdAt", "viewCount", "updatedAt"}, "createdAt", "desc")
+	pg, errs := transport.ParseOffsetPage(q, 20, 100, []string{"createdAt", "viewCount", "updatedAt", "hotScore", "lastRepliedAt"}, "createdAt", "desc")
 	if len(errs) > 0 {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_pagination", errs...)
 		return
@@ -577,11 +880,53 @@ func (h Handlers) listArticles(w http.ResponseWriter, r *http.Request, viewer *a
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
 		return
 	}
+	partition := strings.TrimSpace(q.Get("partition"))
+	subPartition := strings.TrimSpace(q.Get("subPartition"))
+	circleID := strings.TrimSpace(q.Get("circleId"))
+	flairID := strings.TrimSpace(q.Get("flairId"))
+	venueFilter := strings.ToLower(strings.TrimSpace(q.Get("venue")))
+	if venueFilter != "" && venueFilter != "all" && venueFilter != "circle" && venueFilter != "standalone" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+		return
+	}
+	var hasMath, hasCode, hasAttachments bool
+	if raw := strings.TrimSpace(q.Get("hasMath")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		hasMath = parsed
+	}
+	if raw := strings.TrimSpace(q.Get("hasCode")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		hasCode = parsed
+	}
+	if raw := strings.TrimSpace(q.Get("hasAttachments")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		hasAttachments = parsed
+	}
 
 	excludedAuthors, excludedTagIDs, textMatch := h.resolveContentBlockPolicy(r.Context(), viewer)
 
 	rows, total, err := h.Store.ListPublicArticles(r.Context(), api.ListArticlesQuery{
 		AuthorUID:       authorUID,
+		Partition:       partition,
+		SubPartition:    subPartition,
+		CircleID:        circleID,
+		FlairID:         flairID,
+		VenueFilter:     venueFilter,
+		HasMath:         hasMath,
+		HasCode:         hasCode,
+		HasAttachments:  hasAttachments,
 		Tag:             tag,
 		Query:           search,
 		YouthOnly:       youthOnly,
@@ -622,11 +967,20 @@ func (h Handlers) listArticles(w http.ResponseWriter, r *http.Request, viewer *a
 	}
 	cards := h.fetchProfileMap(r.Context(), authorIDs)
 	disclosures := h.fetchDisclosures(r.Context(), articleIDs)
+	circleBadges := h.fetchCircleBadgeMap(r.Context(), rows)
 
 	items := make([]ArticleSummaryDTO, 0, len(rows))
 	for _, row := range rows {
 		card, ok := cards[row.AuthorAccountID]
-		items = append(items, toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID]))
+		sum := toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID])
+		if circleBadges != nil && row.CircleID != "" {
+			if cb := circleBadges[row.CircleID]; cb != nil {
+				copied := *cb
+				copied.FlairID = row.FlairID
+				sum.Circle = &copied
+			}
+		}
+		items = append(items, sum)
 	}
 
 	h.Responder.OK(w, r, items, &transport.Meta{
@@ -658,18 +1012,28 @@ func (h Handlers) listMyArticles(w http.ResponseWriter, r *http.Request, p acces
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 		return
 	}
+	authorIDs := make([]string, 0, len(rows))
 	articleIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
+		authorIDs = append(authorIDs, row.AuthorAccountID)
 		articleIDs = append(articleIDs, row.ArticleID)
 	}
-	cards := h.fetchProfileMap(r.Context(), []string{p.AccountID})
+	cards := h.fetchProfileMap(r.Context(), authorIDs)
 	disclosures := h.fetchDisclosures(r.Context(), articleIDs)
-	card, hasCard := cards[p.AccountID]
-	authorDTO := toAuthorCard(card, hasCard)
+	circleBadges := h.fetchCircleBadgeMap(r.Context(), rows)
 
 	items := make([]ArticleSummaryDTO, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, toArticleSummary(row, authorDTO, disclosures["article:"+row.ArticleID]))
+		card, hasCard := cards[row.AuthorAccountID]
+		sum := toArticleSummary(row, toAuthorCard(card, hasCard), disclosures["article:"+row.ArticleID])
+		if circleBadges != nil && row.CircleID != "" {
+			if cb := circleBadges[row.CircleID]; cb != nil {
+				copied := *cb
+				copied.FlairID = row.FlairID
+				sum.Circle = &copied
+			}
+		}
+		items = append(items, sum)
 	}
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
@@ -691,16 +1055,33 @@ func (h Handlers) createArticle(w http.ResponseWriter, r *http.Request, p access
 	defer release()
 
 	var in CreateArticleRequest
-	if !h.Responder.Decode(w, r, &in) {
+	if !h.decodeRichBody(w, r, &in) {
 		return
 	}
 
 	title := strings.TrimSpace(in.Title)
+	subtitle := strings.TrimSpace(in.Subtitle)
 	summary := strings.TrimSpace(in.Summary)
 	cover := strings.TrimSpace(in.Cover)
 	changeSummary := strings.TrimSpace(in.ChangeSummary)
-	if title == "" || utf8.RuneCountInString(title) > maxTitleRunes || utf8.RuneCountInString(summary) > maxSummaryRunes || utf8.RuneCountInString(changeSummary) > maxChangeSummaryRune {
+	if title == "" || utf8.RuneCountInString(title) > maxTitleRunes ||
+		utf8.RuneCountInString(subtitle) > maxSubtitleRunes ||
+		utf8.RuneCountInString(summary) > maxSummaryRunes ||
+		utf8.RuneCountInString(changeSummary) > maxChangeSummaryRune {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+		return
+	}
+
+	partition := strings.TrimSpace(in.Partition)
+	subPartition := strings.TrimSpace(in.SubPartition)
+	if !h.validatePartitionInput(w, r, partition, subPartition) {
+		return
+	}
+
+	circleID, privateCircle, tmplVals, ok := h.validateCircleVenueForPost(
+		w, r, p.AccountID, strings.TrimSpace(in.CircleID), strings.TrimSpace(in.FlairID), in.TemplateValues,
+	)
+	if !ok {
 		return
 	}
 
@@ -711,6 +1092,27 @@ func (h Handlers) createArticle(w http.ResponseWriter, r *http.Request, p access
 	if !validVisibility(visibility) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_visibility")
 		return
+	}
+	if privateCircle {
+		visibility = api.VisibilityCircleMembersOnly
+	} else if visibility == api.VisibilityCircleMembersOnly && circleID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_visibility")
+		return
+	}
+
+	var passwordHash string
+	if visibility == api.VisibilityPassword {
+		pw := strings.TrimSpace(in.Password)
+		if pw == "" || utf8.RuneCountInString(pw) > maxPasswordRunes {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_password")
+			return
+		}
+		hashed, err := unlock.HashPassword(pw, h.Random)
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+			return
+		}
+		passwordHash = hashed
 	}
 
 	status := strings.ToLower(strings.TrimSpace(in.Status))
@@ -769,6 +1171,18 @@ func (h Handlers) createArticle(w http.ResponseWriter, r *http.Request, p access
 		return
 	}
 
+	flagged := false
+	if status != api.StatusDraft {
+		var blocked bool
+		title, subtitle, summary, status, flagged, blocked = h.applyPublishReviewDecision(
+			r.Context(), title, subtitle, summary, processed.Markdown, status,
+		)
+		if blocked {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.content_blocked")
+			return
+		}
+	}
+
 	if errStatus, errCode, details := h.verifyEmbeds(r.Context(), p.AccountID, "", processed.EmbeddedRefs); errCode != "" {
 		h.writeErr(w, r, errStatus, errCode, details...)
 		return
@@ -778,31 +1192,43 @@ func (h Handlers) createArticle(w http.ResponseWriter, r *http.Request, p access
 		AuthorAccountID:             p.AccountID,
 		AuthorUID:                   p.UID,
 		Title:                       title,
+		Subtitle:                    subtitle,
 		Summary:                     summary,
 		Cover:                       cover,
 		Format:                      processed.Format,
 		Markdown:                    processed.Markdown,
 		ASTBlocks:                   processed.ASTBlocks,
 		SanitizedHTML:               processed.SanitizedHTML,
-		WordCount:                   processed.WordCount,
-		ReadingTimeSeconds:          processed.ReadingTimeSeconds,
 		TOC:                         processed.TOC,
 		Paragraphs:                  processed.Paragraphs,
+		PaywallAfterBlockID:         processed.PaywallAfterBlockID,
+		WordCount:                   processed.WordCount,
+		ReadingTimeSeconds:          processed.ReadingTimeSeconds,
 		EmbeddedRefs:                processed.EmbeddedRefs,
 		ImageKeys:                   processed.ImageKeys,
+		HasMath:                     processed.HasMath,
+		HasCode:                     processed.HasCode,
+		Partition:                   partition,
+		SubPartition:                subPartition,
 		Tags:                        tags,
 		TagIDs:                      tagIDs,
+		CircleID:                    circleID,
+		FlairID:                     strings.TrimSpace(in.FlairID),
+		TemplateValues:              tmplVals,
+		CircleOnly:                  in.CircleOnly && circleID != "",
 		Visibility:                  visibility,
+		PasswordHash:                passwordHash,
 		RequiredTierID:              requiredTierID,
 		IsTrialPreview:              in.IsTrialPreview,
 		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
 		DisclosureLabel:             disclosureLabel,
 		Status:                      status,
+		Flagged:                     flagged,
 		AgeRating:                   ageRating,
 		CommentPolicy:               policy,
 		IPRegion:                    h.resolveIPRegion(r),
 		ChangeSummary:               changeSummary,
-		Now:                         clock.Now(h.Clock).UnixMilli(),
+		Now:                         h.nowMillis(),
 	})
 	if errors.Is(err, api.ErrAssetOwnershipMismatch) {
 		h.writeErr(w, r, http.StatusForbidden, "articles.asset_ownership_mismatch")
@@ -813,22 +1239,50 @@ func (h Handlers) createArticle(w http.ResponseWriter, r *http.Request, p access
 		return
 	}
 
-	cards := h.fetchProfileMap(r.Context(), []string{p.AccountID})
-	disclosures := h.fetchDisclosures(r.Context(), []string{saved.ArticleID})
-	card, hasCard := cards[p.AccountID]
-	embeds := h.hydrateEmbeds(r.Context(), p.AccountID, saved.EmbeddedRefs)
-	h.Responder.Created(w, r, toArticleDetail(saved, toAuthorCard(card, hasCard), embeds, disclosures["article:"+saved.ArticleID]))
+	detail := h.buildArticleDetailDTO(r.Context(), saved, p.AccountID, true, nil)
+	h.Responder.Created(w, r, detail)
+}
+
+func (h Handlers) applyPublishReviewDecision(
+	ctx context.Context,
+	title, subtitle, summary, body, requestedStatus string,
+) (outTitle, outSubtitle, outSummary, finalStatus string, flagged, blocked bool) {
+	outTitle, tAct := h.filterContentText(ctx, title)
+	outSubtitle, stAct := h.filterContentText(ctx, subtitle)
+	outSummary, sumAct := h.filterContentText(ctx, summary)
+	_, bodyAct := h.filterContentText(ctx, body)
+
+	worst := tAct
+	for _, a := range []contentfilter.Action{stAct, sumAct, bodyAct} {
+		if a.Severity() > worst.Severity() {
+			worst = a
+		}
+	}
+	if worst == contentfilter.ActionReject {
+		return outTitle, outSubtitle, outSummary, requestedStatus, false, true
+	}
+
+	finalStatus = requestedStatus
+	cfg := h.settings(ctx)
+	if finalStatus == api.StatusPublished {
+		if cfg.PublishReviewMode == config.ReviewModeStrictPreReview || worst == contentfilter.ActionSilentQueue {
+			finalStatus = api.StatusPending
+		} else if worst == contentfilter.ActionPostThenReview {
+			flagged = true
+		}
+	}
+	return outTitle, outSubtitle, outSummary, finalStatus, flagged, false
 }
 
 func (h Handlers) getArticle(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	if articleID == "" {
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	if articleRef == "" {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
 	}
 
-	art, err := h.Store.GetArticle(r.Context(), articleID)
+	art, err := h.Store.GetArticle(r.Context(), articleRef)
 	if errors.Is(err, api.ErrNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
@@ -838,7 +1292,8 @@ func (h Handlers) getArticle(w http.ResponseWriter, r *http.Request, viewer *acc
 		return
 	}
 
-	if !h.checkArticleReadable(w, r, viewer, art) {
+	allowed, previewOnly, gateKind := h.evaluateArticleAccess(w, r, viewer, art, true)
+	if !allowed {
 		return
 	}
 
@@ -853,16 +1308,80 @@ func (h Handlers) getArticle(w http.ResponseWriter, r *http.Request, viewer *acc
 	if viewer != nil {
 		viewerAccountID = viewer.AccountID
 	}
-	h.writeArticleDetail(w, r, art, viewerAccountID)
+
+	var gatePtr *api.AccessGate
+	renderedArt := art
+	if previewOnly {
+		cfg := h.settings(r.Context())
+		truncArt, gate := h.processor().TruncatePreview(art, cfg.DefaultPreviewBlocks, gateKind)
+		renderedArt = truncArt
+		gatePtr = &gate
+	}
+
+	detail := h.buildArticleDetailDTO(r.Context(), renderedArt, viewerAccountID, !previewOnly, gatePtr)
+	h.Responder.OK(w, r, detail)
+}
+
+func (h Handlers) buildArticleDetailDTO(
+	ctx context.Context,
+	art api.Article,
+	viewerAccountID string,
+	includeAttachments bool,
+	gate *api.AccessGate,
+) ArticleDetailDTO {
+	isAuthor := viewerAccountID != "" && viewerAccountID == art.AuthorAccountID
+	collabs, _ := h.Store.ListCollaborators(ctx, art.ArticleID, isAuthor)
+
+	accountIDs := []string{art.AuthorAccountID}
+	for _, c := range collabs {
+		if c.AccountID != "" && !slices.Contains(accountIDs, c.AccountID) {
+			accountIDs = append(accountIDs, c.AccountID)
+		}
+	}
+	cards := h.fetchProfileMap(ctx, accountIDs)
+	disclosures := h.fetchDisclosures(ctx, []string{art.ArticleID})
+	authorCard, hasAuthor := cards[art.AuthorAccountID]
+	embeds := h.hydrateEmbeds(ctx, viewerAccountID, art.EmbeddedRefs)
+
+	collabDTOs := make([]CollaboratorDTO, 0, len(collabs))
+	for _, c := range collabs {
+		uCard, hasU := cards[c.AccountID]
+		collabDTOs = append(collabDTOs, toCollaboratorDTO(c, toAuthorCard(uCard, hasU)))
+	}
+
+	var attDTOs []AttachmentDTO
+	if includeAttachments && art.AttachmentCount > 0 {
+		if atts, aErr := h.Store.ListAttachments(ctx, art.ArticleID); aErr == nil {
+			attDTOs = make([]AttachmentDTO, len(atts))
+			for i, a := range atts {
+				attDTOs[i] = toAttachmentDTO(a)
+			}
+		}
+	}
+
+	var circleBadge *CircleBadgeDTO
+	if art.CircleID != "" && h.Venue != nil {
+		if va, vErr := h.Venue.InspectVenueAndValidateFlair(ctx, art.CircleID, viewerAccountID, art.FlairID, nil, h.nowMillis()); vErr == nil && va.Found {
+			circleBadge = toCircleBadgeDTO(va, art.FlairID)
+		}
+	}
+
+	return toArticleDetail(
+		art,
+		toAuthorCard(authorCard, hasAuthor),
+		embeds,
+		attDTOs,
+		collabDTOs,
+		circleBadge,
+		gate,
+		disclosures["article:"+art.ArticleID],
+	)
 }
 
 func (h Handlers) writeArticleDetail(w http.ResponseWriter, r *http.Request, art api.Article, viewerAccountID string) {
-	cards := h.fetchProfileMap(r.Context(), []string{art.AuthorAccountID})
-	disclosures := h.fetchDisclosures(r.Context(), []string{art.ArticleID})
-	card, hasCard := cards[art.AuthorAccountID]
-	embeds := h.hydrateEmbeds(r.Context(), viewerAccountID, art.EmbeddedRefs)
-
-	h.Responder.OK(w, r, toArticleDetail(art, toAuthorCard(card, hasCard), embeds, disclosures["article:"+art.ArticleID]))
+	detail := h.buildArticleDetailDTO(r.Context(), art, viewerAccountID, true, nil)
+	detail.PublishReviewMode = h.settings(r.Context()).PublishReviewMode
+	h.Responder.OK(w, r, detail)
 }
 
 func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -874,18 +1393,18 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 	}
 	defer release()
 
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	if articleID == "" {
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	if articleRef == "" {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
 	}
 
 	var in UpdateArticleRequest
-	if !h.Responder.Decode(w, r, &in) {
+	if !h.decodeRichBody(w, r, &in) {
 		return
 	}
 
-	cur, err := h.Store.GetArticle(r.Context(), articleID)
+	cur, err := h.Store.GetArticle(r.Context(), articleRef)
 	if errors.Is(err, api.ErrNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
@@ -898,6 +1417,10 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 		h.writeErr(w, r, http.StatusForbidden, "articles.forbidden")
 		return
 	}
+	if cur.CircleLocked && cur.CircleID != "" {
+		h.writeErr(w, r, http.StatusConflict, "articles.circle_locked")
+		return
+	}
 
 	changeSummary := strings.TrimSpace(in.ChangeSummary)
 	if utf8.RuneCountInString(changeSummary) > maxChangeSummaryRune {
@@ -906,33 +1429,95 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 	}
 
 	upd := api.UpdateArticleInput{
-		ArticleID:      articleID,
+		ArticleID:      cur.ArticleID,
 		ActorAccountID: p.AccountID,
 		ChangeSummary:  changeSummary,
 		IPRegion:       h.resolveIPRegion(r),
-		Now:            clock.Now(h.Clock).UnixMilli(),
+		Now:            h.nowMillis(),
 	}
 
+	effTitle := cur.Title
 	if in.Title != nil {
 		t := strings.TrimSpace(*in.Title)
 		if t == "" || utf8.RuneCountInString(t) > maxTitleRunes {
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
 			return
 		}
+		effTitle = t
 		upd.Title = &t
 	}
+	effSubtitle := cur.Subtitle
+	if in.Subtitle != nil {
+		st := strings.TrimSpace(*in.Subtitle)
+		if utf8.RuneCountInString(st) > maxSubtitleRunes {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		effSubtitle = st
+		upd.Subtitle = &st
+	}
+	effSummary := cur.Summary
 	if in.Summary != nil {
 		s := strings.TrimSpace(*in.Summary)
 		if utf8.RuneCountInString(s) > maxSummaryRunes {
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
 			return
 		}
+		effSummary = s
 		upd.Summary = &s
 	}
 	if in.Cover != nil {
 		c := strings.TrimSpace(*in.Cover)
 		upd.Cover = &c
 	}
+
+	if in.Partition != nil || in.SubPartition != nil {
+		effPart := cur.Partition
+		if in.Partition != nil {
+			effPart = strings.TrimSpace(*in.Partition)
+			upd.Partition = &effPart
+		}
+		effSub := cur.SubPartition
+		if in.SubPartition != nil {
+			effSub = strings.TrimSpace(*in.SubPartition)
+			upd.SubPartition = &effSub
+		}
+		if !h.validatePartitionInput(w, r, effPart, effSub) {
+			return
+		}
+	}
+
+	effCircleID := cur.CircleID
+	privateCircle := cur.Visibility == api.VisibilityCircleMembersOnly
+	if in.CircleID != nil || in.FlairID != nil || in.TemplateValues != nil {
+		cRef := cur.CircleID
+		if in.CircleID != nil {
+			cRef = strings.TrimSpace(*in.CircleID)
+		}
+		fID := cur.FlairID
+		if in.FlairID != nil {
+			fID = strings.TrimSpace(*in.FlairID)
+		}
+		vals := cur.TemplateValues
+		if in.TemplateValues != nil {
+			vals = in.TemplateValues
+		}
+		canonCID, isPriv, validatedVals, vOK := h.validateCircleVenueForPost(w, r, p.AccountID, cRef, fID, vals)
+		if !vOK {
+			return
+		}
+		effCircleID = canonCID
+		privateCircle = isPriv
+		upd.CircleID = &canonCID
+		upd.FlairID = &fID
+		upd.TemplateValues = validatedVals
+		upd.TemplateValuesSet = true
+	}
+	if in.CircleOnly != nil {
+		co := *in.CircleOnly && effCircleID != ""
+		upd.CircleOnly = &co
+	}
+
 	if in.Tags != nil {
 		tags, ok := normalizeTags(*in.Tags)
 		if !ok {
@@ -951,14 +1536,47 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 		upd.TagIDs = tagIDs
 		upd.TagIDsSet = true
 	}
+
+	effVis := cur.Visibility
 	if in.Visibility != nil {
 		v := strings.ToLower(strings.TrimSpace(*in.Visibility))
 		if !validVisibility(v) {
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_visibility")
 			return
 		}
+		effVis = v
 		upd.Visibility = &v
 	}
+	if privateCircle {
+		clamped := api.VisibilityCircleMembersOnly
+		effVis = clamped
+		upd.Visibility = &clamped
+	} else if effVis == api.VisibilityCircleMembersOnly && effCircleID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_visibility")
+		return
+	}
+
+	if in.ClearPassword {
+		empty := ""
+		upd.PasswordHash = &empty
+	} else if in.Password != nil && strings.TrimSpace(*in.Password) != "" {
+		pw := strings.TrimSpace(*in.Password)
+		if utf8.RuneCountInString(pw) > maxPasswordRunes {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_password")
+			return
+		}
+		hashed, hErr := unlock.HashPassword(pw, h.Random)
+		if hErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+			return
+		}
+		upd.PasswordHash = &hashed
+	}
+	if effVis == api.VisibilityPassword && cur.PasswordHash == "" && (upd.PasswordHash == nil || *upd.PasswordHash == "") {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_password")
+		return
+	}
+
 	if in.RequiredTierID != nil {
 		tid := strings.TrimSpace(*in.RequiredTierID)
 		if len(tid) > maxRequiredTierIDLen {
@@ -981,12 +1599,14 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 		}
 		upd.DisclosureLabel = &lbl
 	}
+	effStatus := cur.Status
 	if in.Status != nil {
 		st := strings.ToLower(strings.TrimSpace(*in.Status))
 		if st != api.StatusDraft && st != api.StatusPending && st != api.StatusPublished && st != api.StatusArchived {
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_status")
 			return
 		}
+		effStatus = st
 		upd.Status = &st
 	}
 	if in.AgeRating != nil {
@@ -1006,6 +1626,7 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 		upd.CommentPolicy = &cp
 	}
 
+	effBody := cur.Markdown
 	if in.Format != nil || in.Markdown != nil || in.ASTBlocks != nil || in.EmbeddedRefs != nil {
 		fmtVal := cur.Format
 		if in.Format != nil {
@@ -1028,16 +1649,18 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 			Format:       fmtVal,
 			Markdown:     mdVal,
 			ASTBlocks:    astVal,
+			PrevBlocks:   cur.ASTBlocks,
 			EmbeddedRefs: explicitEmbeds,
 		})
 		if procErr != nil {
 			h.writeRichtextError(w, r, procErr)
 			return
 		}
-		if errStatus, errCode, details := h.verifyEmbeds(r.Context(), p.AccountID, articleID, processed.EmbeddedRefs); errCode != "" {
+		if errStatus, errCode, details := h.verifyEmbeds(r.Context(), p.AccountID, cur.ArticleID, processed.EmbeddedRefs); errCode != "" {
 			h.writeErr(w, r, errStatus, errCode, details...)
 			return
 		}
+		effBody = processed.Markdown
 		upd.ContentUpdated = true
 		upd.Format = &processed.Format
 		upd.Markdown = &processed.Markdown
@@ -1048,8 +1671,36 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 		upd.ReadingTimeSeconds = &processed.ReadingTimeSeconds
 		upd.TOC = processed.TOC
 		upd.Paragraphs = processed.Paragraphs
+		upd.PaywallAfterBlockID = &processed.PaywallAfterBlockID
 		upd.EmbeddedRefs = processed.EmbeddedRefs
 		upd.ImageKeys = processed.ImageKeys
+		upd.HasMath = &processed.HasMath
+		upd.HasCode = &processed.HasCode
+	}
+
+	if effStatus != api.StatusDraft && (upd.ContentUpdated || upd.Title != nil || upd.Subtitle != nil || upd.Summary != nil || in.Status != nil) {
+		fTitle, fSub, fSum, fStatus, flagged, blocked := h.applyPublishReviewDecision(
+			r.Context(), effTitle, effSubtitle, effSummary, effBody, effStatus,
+		)
+		if blocked {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.content_blocked")
+			return
+		}
+		if upd.Title != nil {
+			upd.Title = &fTitle
+		}
+		if upd.Subtitle != nil {
+			upd.Subtitle = &fSub
+		}
+		if upd.Summary != nil {
+			upd.Summary = &fSum
+		}
+		if fStatus != effStatus {
+			upd.Status = &fStatus
+		}
+		if flagged {
+			upd.Flagged = &flagged
+		}
 	}
 
 	saved, err := h.Store.UpdateArticle(r.Context(), upd)
@@ -1060,6 +1711,9 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 	case errors.Is(err, api.ErrForbidden):
 		h.writeErr(w, r, http.StatusForbidden, "articles.forbidden")
 		return
+	case errors.Is(err, api.ErrCircleLocked):
+		h.writeErr(w, r, http.StatusConflict, "articles.circle_locked")
+		return
 	case errors.Is(err, api.ErrAssetOwnershipMismatch):
 		h.writeErr(w, r, http.StatusForbidden, "articles.asset_ownership_mismatch")
 		return
@@ -1068,29 +1722,28 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 		return
 	}
 
-	cards := h.fetchProfileMap(r.Context(), []string{p.AccountID})
-	disclosures := h.fetchDisclosures(r.Context(), []string{saved.ArticleID})
-	card, hasCard := cards[p.AccountID]
-	embeds := h.hydrateEmbeds(r.Context(), p.AccountID, saved.EmbeddedRefs)
-	h.Responder.OK(w, r, toArticleDetail(saved, toAuthorCard(card, hasCard), embeds, disclosures["article:"+saved.ArticleID]))
+	detail := h.buildArticleDetailDTO(r.Context(), saved, p.AccountID, true, nil)
+	h.Responder.OK(w, r, detail)
 }
 
 func (h Handlers) deleteArticle(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	if articleID == "" {
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	if articleRef == "" {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
 	}
-	err := h.Store.DeleteArticle(r.Context(), articleID, p.AccountID, false, clock.Now(h.Clock).UnixMilli())
+	err := h.Store.DeleteArticle(r.Context(), articleRef, p.AccountID, false, h.nowMillis())
 	switch {
 	case errors.Is(err, api.ErrNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 	case errors.Is(err, api.ErrForbidden):
 		h.writeErr(w, r, http.StatusForbidden, "articles.forbidden")
-	case err != nil:
-		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 	default:
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+			return
+		}
 		h.Responder.NoContent(w, r)
 	}
 }
@@ -1161,7 +1814,6 @@ func (h Handlers) createImageUploadSession(w http.ResponseWriter, r *http.Reques
 func decodeOptionalBody(h Handlers, w http.ResponseWriter, r *http.Request, dst any) bool {
 	if r.Body == nil || r.ContentLength == 0 {
 		if r.Body != nil {
-			// Drain empty body cleanly before handler execution.
 			_, _ = io.Copy(io.Discard, r.Body)
 		}
 		return true
@@ -1171,7 +1823,15 @@ func decodeOptionalBody(h Handlers, w http.ResponseWriter, r *http.Request, dst 
 
 func validVisibility(v string) bool {
 	switch v {
-	case api.VisibilityPublic, api.VisibilityFollowersOnly, api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid, api.VisibilityUnlisted, api.VisibilityPrivate:
+	case api.VisibilityPublic,
+		api.VisibilityFollowersOnly,
+		api.VisibilityCircleMembersOnly,
+		api.VisibilitySponsorsOnly,
+		api.VisibilityVIPOnly,
+		api.VisibilityPaid,
+		api.VisibilityPassword,
+		api.VisibilityUnlisted,
+		api.VisibilityPrivate:
 		return true
 	default:
 		return false

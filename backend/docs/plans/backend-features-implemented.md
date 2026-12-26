@@ -115,16 +115,16 @@
 - [x] **视觉作品敏感分级标记（全年龄 / 敏感遮罩 / 防剧透标记）与 AIGC 生成内容声明字段及过滤查询支持**（[`community/visualworks`](../../extensions/domains/community/visualworks) 支持 `all_ages`/`sensitive_mask`/`spoiler` 分级与青少年模式强制隔离、`none`/`assisted`/`generated` AIGC 声明、`?kind=&sensitivity=&excludeAigc=&aigcOnly=&colorHex=&tagIds=` 过滤与 `visualworks` 动态配置）
 
 ### 3.4 深度长文、专栏与连载文集服务
-- [x] **结构化富文本 AST / Markdown 双格式长文存储、服务端 XSS 净化、字数与预计阅读时长计算及目录大纲（TOC）提取**（[`community/articles`](../../extensions/domains/community/articles) 基于 `goldmark` + `bluemonday` 服务端渲染净化、CJK/拉丁字数与阅读时长估算、TOC 提取与段落确定性哈希 `paragraphs`）
-- [x] **长文内嵌站内富媒体资源引用核验（视频、音频、投票卡片所有权与可见性校验）**（[`community/articles`](../../extensions/domains/community/articles) + [`community/space`](../../extensions/domains/community/space) 经 `content.embed-lookup@1` 发布核验与读时可见性水合）
-- [x] **专栏连载文集（Anthology）创建管理、文章顺序编排、完结标记与文集订阅接口**（[`community/articles`](../../extensions/domains/community/articles) `/api/v1/anthologies*`、`/api/v1/me/anthologies*`、`/api/v1/users/{uid}/anthologies`）
-- [x] **长文历史修订快照存储、版本差异对比（Diff）接口与读者勘误建议提交审核流**（[`community/articles`](../../extensions/domains/community/articles) 不可变 `article-revisions` 快照、基于 `sergi/go-diff` 的 `/revisions/diff` 差异对比及 `/errata` 读者勘误提交、作者采纳/驳回流）
+- [x] **结构化富文本 AST / Markdown 双格式长文存储、服务端 XSS 净化、字数与预计阅读时长计算及目录大纲（TOC）提取**（[`community/articles`](../../extensions/domains/community/articles) 支持 `cv<articleNo>` 与无状态可逆 12 位 `DA1...` 短码双轨公开寻址、16 类结构化 AST 块与 Extended GFM Markdown 双向互转、预解析 `$inline$` / `$$display$$` LaTeX 公式保护、`goldmark` + `bluemonday` 净化、持久 `blockId` 段落哈希、9 级可见性服务端物理试读截断 `accessGate` 与 `article-working-drafts` CAS 独立工作草稿隔离）
+- [x] **长文内嵌站内富媒体资源引用核验（视频、音频、投票卡片所有权与可见性校验）**（[`community/articles`](../../extensions/domains/community/articles) + [`community/space`](../../extensions/domains/community/space) + [`library/assets`](../../extensions/domains/library/assets) 经 `content.embed-lookup@1` 批量水合 13 类社区内嵌卡片［含视频 `startSeconds` 空降秒数］，并提供 Magic Bytes 白名单与 SHA-256 完整性核验的受控非图片工程附件保险箱 `/api/v1/articles/{articleId}/attachments*` 及多人联合署名握手 `/collaborators*`）
+- [x] **专栏连载文集（Anthology）创建管理、文章顺序编排、完结标记与文集订阅接口**（[`community/articles`](../../extensions/domains/community/articles) `/api/v1/anthologies*`、`/api/v1/me/anthologies*`、`/api/v1/users/{uid}/anthologies` 及标准 RSS 2.0 / Atom 1.0 / JSON Feed 1.1 输出）
+- [x] **长文历史修订快照存储、版本差异对比（Diff）接口与读者勘误建议提交审核流**（[`community/articles`](../../extensions/domains/community/articles) 不可变 `article-revisions` 快照、基于 `sergi/go-diff` 的 `/revisions/{fromRev}/diff/{toRev}` 差异对比、`/errata` 读者勘误采纳自动升版，以及段评 `annotations` 与主楼 `sage` 免顶帖严格分流）
 
 ### 3.5 兴趣圈子、板块论坛与贴吧自治服务
 - [x] **兴趣圈子 / 讨论版创建审批、分类目录、圈子资料及入圈准入（自由加入、答题准入、申请审批、邀请私密圈）服务**（[`community/circles`](../../extensions/domains/community/circles) `/api/v1/circles*`、`/api/v1/admin/circles*` 支持四类入圈模式、邀请链接与动态 `runtimecfg` 配置）
-- [x] **圈内子分区（Flairs）管理、发帖结构模板校验与圈内帖子 CRUD 接口**（[`community/circles`](../../extensions/domains/community/circles) `/api/v1/circles/{circleId}/flairs*`、`/api/v1/circles/{circleId}/posts*`，支持按 Flair 模板校验必填结构字段并挂载 `comments.targets@1`、`space.works@1` 与 `feed.sources@1`）
-- [x] **论坛帖双模列表查询索引（按最后回复时间 `lastRepliedAt` 顶帖排序、按发布时间排序、按热度排序）**（[`community/circles`](../../extensions/domains/community/circles) `GET /api/v1/circles/{circleId}/posts?sort=last_replied|newest|hot` 与置顶优先复合索引）
-- [x] **圈子自治版务权限体系（圈主/大小吧主任命、圈内加精/置顶/锁帖禁回/移出圈子/圈内局部禁言封禁及公开版务审计日志接口）**（[`community/circles`](../../extensions/domains/community/circles) `/api/v1/circles/{circleId}/{roles*,bans*,mod-logs}` 与 `/api/v1/circle-posts/{postId}/{pin,essence,lock}` 完整公开版务记录）
+- [x] **圈内子分区（Flairs）管理、发帖结构模板校验与圈内帖子 CRUD 接口**（[`community/circles`](../../extensions/domains/community/circles) + [`community/articles`](../../extensions/domains/community/articles) 经窄接口 `circles.mount-policy@1` / `articles.circle-board@1` 统一底层富文档模型与可选单圈挂载 `0..1`，100% 兼容 `/api/v1/circles/{circleId}/posts*` 与 `/api/v1/circle-posts/{postId}*` 并强制私密邀请圈可见性钳制）
+- [x] **论坛帖双模列表查询索引（按最后回复时间 `lastRepliedAt` 顶帖排序、按发布时间排序、按热度排序）**（[`community/circles`](../../extensions/domains/community/circles) `GET /api/v1/circles/{circleId}/posts?sort=last_replied|latest|hot|essence` 与置顶优先复合索引，配合主楼 `sage: true` 免顶帖与段评不顶帖不变量）
+- [x] **圈子自治版务权限体系（圈主/大小吧主任命、圈内加精/置顶/锁帖禁回/移出圈子/圈内局部禁言封禁及公开版务审计日志接口）**（[`community/circles`](../../extensions/domains/community/circles) `/api/v1/circles/{circleId}/{roles*,bans*,mod-logs}` 与非破坏性「移出本圈」`DELETE /api/v1/articles/{articleId}/circle-mount`：仅卸下 `circleId` 并记入 `circle-mod-logs`，完整保全原作者底层文章）
 - [x] **圈子每日签到计数、圈内经验头衔晋升与圈内精品资料库聚合接口**（[`community/circles`](../../extensions/domains/community/circles) `POST /api/v1/circles/{circleId}/check-in`、`GET /api/v1/circles/{circleId}/essence` 与 `GET /api/v1/circles/{circleId}/ranks`）
 
 ### 3.6 问答社区、悬赏求助与众包百科（Wiki）服务

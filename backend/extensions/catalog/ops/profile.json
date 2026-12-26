@@ -9,6 +9,7 @@
     "domains.accounts.retention",
     "domains.accounts.store",
     "domains.articles.assets",
+    "domains.articles.index-inspections",
     "domains.assets.index-inspections",
     "domains.assets.inventory",
     "domains.blocking.index-inspections",

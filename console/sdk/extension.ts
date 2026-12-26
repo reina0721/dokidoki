@@ -8,6 +8,7 @@ export type EntityRef =
   | { readonly kind: 'audit_log'; readonly id: string; readonly correlationId?: string }
   | { readonly kind: 'tag'; readonly tagId: number }
   | { readonly kind: 'circle'; readonly circleId: string }
+  | { readonly kind: 'article'; readonly articleRef: string }
 
 export function parseEntityQuickJump(input: string): EntityRef | null {
   const value = input.trim()
@@ -16,7 +17,17 @@ export function parseEntityQuickJump(input: string): EntityRef | null {
     const uid = Number(account[1])
     return Number.isSafeInteger(uid) && uid > 0 ? { kind: 'account', uid } : null
   }
-  if (/^DK\d+$/i.test(value)) return { kind: 'video', videoUuid: '', shortCode: value.toUpperCase() }
+  if (/^DK[1-9A-HJ-NP-Za-km-z]+$/i.test(value) || /^DK\d+$/i.test(value)) {
+    return { kind: 'video', videoUuid: '', shortCode: value }
+  }
+  const cvMatch = /^cv(\d+)$/i.exec(value)
+  if (cvMatch?.[1]) {
+    const no = Number(cvMatch[1])
+    return Number.isSafeInteger(no) && no > 0 ? { kind: 'article', articleRef: `cv${no}` } : null
+  }
+  if (/^DA1[1-9A-HJ-NP-Za-km-z]{9}$/.test(value)) {
+    return { kind: 'article', articleRef: value }
+  }
   const moderationCase = /^case:([a-zA-Z0-9_-]+)$/i.exec(value)
   return moderationCase?.[1] ? { kind: 'moderation_case', caseId: moderationCase[1] } : null
 }

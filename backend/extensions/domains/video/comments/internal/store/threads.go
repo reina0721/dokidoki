@@ -495,6 +495,7 @@ func (s *CommentStore) Approve(ctx context.Context, commentID, actorAccountID st
 	if err != nil {
 		return api.Comment{}, err
 	}
+	s.notifyTargetCommitted(st.DetachTx(ctx), updated, 1, now)
 	out := []api.Comment{toAPIComment(updated)}
 	s.hydrateComments(ctx, st, out, actorAccountID)
 	return out[0], nil
@@ -587,6 +588,76 @@ func (s *CommentStore) ParagraphCounts(ctx context.Context, targetType, targetRe
 	for _, row := range rows {
 		if row.Hash != "" && row.Count > 0 {
 			counts[row.Hash] = row.Count
+		}
+	}
+	return api.ParagraphCountsResult{
+		TargetType: target.TargetType,
+		TargetID:   target.TargetID,
+		Counts:     counts,
+	}, nil
+}
+
+func (s *CommentStore) BlockCounts(ctx context.Context, targetType, targetRef, viewerAccountID, unlockToken string) (api.ParagraphCountsResult, error) {
+	tt := strings.ToLower(strings.TrimSpace(targetType))
+	if tt == "" {
+		tt = api.DefaultTargetType
+	}
+	target, err := s.resolveTarget(ctx, tt, targetRef, viewerAccountID, unlockToken)
+	if err != nil {
+		return api.ParagraphCountsResult{}, err
+	}
+	st, err := s.requireStore()
+	if err != nil {
+		return api.ParagraphCountsResult{}, err
+	}
+	approvedNonTombstoned := datastore.And(
+		targetMatchFilter(target.TargetType, target.TargetID),
+		datastore.Or(
+			datastore.Exists("moderationStatus", false),
+			datastore.InAny("moderationStatus", api.ModerationApproved, "", nil),
+		),
+		datastore.Ne("tombstoned", true),
+	)
+	var blockRows []struct {
+		BlockID string `store:"_id"`
+		Count   int64  `store:"count"`
+	}
+	if err := st.Collection("video-comments").AggregateGroup(ctx, datastore.GroupQuery{
+		Match: datastore.And(
+			approvedNonTombstoned,
+			datastore.Exists("blockId", true),
+			datastore.Gt("blockId", ""),
+		),
+		GroupBy: []string{"blockId"},
+		Metrics: []datastore.GroupMetric{{As: "count", Func: datastore.AggCount}},
+	}, &blockRows); err != nil {
+		return api.ParagraphCountsResult{}, err
+	}
+	counts := make(map[string]int64, len(blockRows))
+	for _, row := range blockRows {
+		if row.BlockID != "" && row.Count > 0 {
+			counts[row.BlockID] = row.Count
+		}
+	}
+	// Also include legacy paragraphHash-only annotations that lack a blockId.
+	var legacyRows []struct {
+		Hash  string `store:"_id"`
+		Count int64  `store:"count"`
+	}
+	if err := st.Collection("video-comments").AggregateGroup(ctx, datastore.GroupQuery{
+		Match: datastore.And(
+			approvedNonTombstoned,
+			datastore.Or(datastore.Exists("blockId", false), datastore.InAny("blockId", "", nil)),
+			datastore.Exists("paragraphHash", true),
+			datastore.Gt("paragraphHash", ""),
+		),
+		GroupBy: []string{"paragraphHash"},
+		Metrics: []datastore.GroupMetric{{As: "count", Func: datastore.AggCount}},
+	}, &legacyRows); err == nil {
+		for _, row := range legacyRows {
+			if row.Hash != "" && row.Count > 0 {
+				counts[row.Hash] += row.Count
+			}
 		}
 	}
 	return api.ParagraphCountsResult{

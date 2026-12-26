@@ -347,6 +347,26 @@
       "unit": "domains.articles.http"
     },
     {
+      "route": "DELETE /api/v1/articles/{articleId}/attachments/{attachmentId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "DELETE /api/v1/articles/{articleId}/circle-mount",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "DELETE /api/v1/articles/{articleId}/collaborators/{uid}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "DELETE /api/v1/articles/{articleId}/working-draft",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "DELETE /api/v1/circle-posts/{postId}",
       "leaf": "extensions/domains/community/circles",
       "unit": "domains.circles.http"
@@ -1472,6 +1492,11 @@
       "unit": "domains.articles.http"
     },
     {
+      "route": "GET /api/v1/articles/{articleId}/collaborators",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "GET /api/v1/articles/{articleId}/errata",
       "leaf": "extensions/domains/community/articles",
       "unit": "domains.articles.http"
@@ -1488,6 +1513,11 @@
     },
     {
       "route": "GET /api/v1/articles/{articleId}/revisions/{revision}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/articles/{articleId}/working-draft",
       "leaf": "extensions/domains/community/articles",
       "unit": "domains.articles.http"
     },
@@ -1608,6 +1638,11 @@
     },
     {
       "route": "GET /api/v1/comments/{targetType}/{targetRef}",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "GET /api/v1/comments/{targetType}/{targetRef}/block-counts",
       "leaf": "extensions/domains/video/comments",
       "unit": "domains.comments.http"
     },
@@ -1915,6 +1950,11 @@
       "route": "GET /api/v1/me/appeals",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
+    },
+    {
+      "route": "GET /api/v1/me/article-collaborations",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
     },
     {
       "route": "GET /api/v1/me/articles",
@@ -3947,7 +3987,37 @@
       "unit": "domains.articles.http"
     },
     {
+      "route": "POST /api/v1/articles/attachment-upload-sessions",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/drafts",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "POST /api/v1/articles/image-upload-sessions",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/attachments",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/attachments/{attachmentId}/download",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/circle-mount",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/collaborators",
       "leaf": "extensions/domains/community/articles",
       "unit": "domains.articles.http"
     },
@@ -3963,6 +4033,21 @@
     },
     {
       "route": "POST /api/v1/articles/{articleId}/errata/{errataId}/reject",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/publish",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/unlock",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/views",
       "leaf": "extensions/domains/community/articles",
       "unit": "domains.articles.http"
     },
@@ -4360,6 +4445,16 @@
       "route": "POST /api/v1/me/appeals",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
+    },
+    {
+      "route": "POST /api/v1/me/article-collaborations/{articleId}/accept",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/me/article-collaborations/{articleId}/decline",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
     },
     {
       "route": "POST /api/v1/me/banner/upload-sessions",
@@ -5232,6 +5327,11 @@
       "unit": "domains.articles.http"
     },
     {
+      "route": "PUT /api/v1/articles/{articleId}/working-draft",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "PUT /api/v1/circle-posts/{postId}/essence",
       "leaf": "extensions/domains/community/circles",
       "unit": "domains.circles.http"
@@ -5492,7 +5592,7 @@
     },
     {
       "leaf": "extensions/domains/community/articles",
-      "sha256": "04d3f6b6320bef55b09f63ae0b95ae75a564e422d5f03f607d0e1f4ab0512b29"
+      "sha256": "83fc2c81e0e153606fb8cc85f908d5d70a0fba4d5200a613695a372918dc04df"
     },
     {
       "leaf": "extensions/domains/community/blocking",
@@ -5500,7 +5600,7 @@
     },
     {
       "leaf": "extensions/domains/community/circles",
-      "sha256": "10c53833498688a2055746e55d5eaceadd93e1f728a595703af8a5eff62aa621"
+      "sha256": "6936a81d5f7d82626aa0087d4db84f2fcaf53c4f12b014c70821063c028db4ed"
     },
     {
       "leaf": "extensions/domains/community/cocreate",
@@ -5564,7 +5664,7 @@
     },
     {
       "leaf": "extensions/domains/community/search",
-      "sha256": "91193fa0626bd0eab2365285c1e6b443206da7a9020145a59d050e32e5d06cd3"
+      "sha256": "a10d9f9afaef0c1b9e55b0e83c99844ae4bfff85a9cf6aa76184ff3920cc6e64"
     },
     {
       "leaf": "extensions/domains/community/space",
@@ -5696,7 +5796,7 @@
     },
     {
       "leaf": "extensions/domains/video/comments",
-      "sha256": "2eba3e04646ea4db2e92a599e812fc8d319274efa2441a2885c54917263b0d3c"
+      "sha256": "3d76412acb06dc00c34117c8876f56cb773f137cf428aec3096285cedaec1618"
     },
     {
       "leaf": "extensions/domains/video/danmaku",
@@ -6416,6 +6516,13 @@
       "unit": "domains.storefront.schema",
       "ids": [
         "storefront"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.schema",
+      "ids": [
+        "articles"
       ]
     },
     {

@@ -25,6 +25,7 @@ import (
 const (
 	commentImageMaxBytes  int64 = 10 << 20
 	maxCommentTextRunes         = 2000
+	maxQuoteExcerptRunes        = 300
 	maxCommentImages            = 4
 	defaultPreviewReplies       = 3
 	maxPreviewReplies           = 5
@@ -87,6 +88,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/comments/{commentId}/approve", Handle: h.Guard.RequireActiveSession(h.approve)},
 		{Method: http.MethodPost, Path: "/api/v1/comments/{commentId}/reject", Handle: h.Guard.RequireActiveSession(h.reject)},
 		{Method: http.MethodGet, Path: "/api/v1/comments/{targetType}/{targetRef}/paragraph-counts", Handle: h.Guard.Optional(h.paragraphCounts)},
+		{Method: http.MethodGet, Path: "/api/v1/comments/{targetType}/{targetRef}/block-counts", Handle: h.Guard.Optional(h.blockCounts)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "comments"
@@ -190,8 +192,14 @@ func (h Handlers) listForTarget(w http.ResponseWriter, r *http.Request, viewer *
 		previewReplies = n
 	}
 	paragraphHash := strings.TrimSpace(q.Get("paragraphHash"))
-	if len(paragraphHash) > 128 {
+	blockID := strings.TrimSpace(q.Get("blockId"))
+	if len(paragraphHash) > 128 || len(blockID) > 128 {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_paragraph_anchor")
+		return
+	}
+	excludeAnnotations, ok := parseOptionalBool(q.Get("excludeAnnotations"))
+	if !ok {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_pagination")
 		return
 	}
 	var viewerID string
@@ -199,18 +207,20 @@ func (h Handlers) listForTarget(w http.ResponseWriter, r *http.Request, viewer *
 		viewerID = viewer.AccountID
 	}
 	rows, total, err := h.Store.List(r.Context(), api.ListQuery{
-		TargetType:      targetType,
-		TargetRef:       ref,
-		VideoRef:        ref,
-		UnlockToken:     strings.TrimSpace(q.Get("unlockToken")),
-		ViewerAccountID: viewerID,
-		Page:            pg.Page,
-		PageSize:        pg.PageSize,
-		SortBy:          pg.SortBy,
-		SortOrder:       pg.SortOrder,
-		AuthorOnly:      authorOnly,
-		ParagraphHash:   paragraphHash,
-		PreviewReplies:  previewReplies,
+		TargetType:         targetType,
+		TargetRef:          ref,
+		VideoRef:           ref,
+		UnlockToken:        strings.TrimSpace(q.Get("unlockToken")),
+		ViewerAccountID:    viewerID,
+		Page:               pg.Page,
+		PageSize:           pg.PageSize,
+		SortBy:             pg.SortBy,
+		SortOrder:          pg.SortOrder,
+		AuthorOnly:         authorOnly,
+		BlockID:            blockID,
+		ParagraphHash:      paragraphHash,
+		ExcludeAnnotations: excludeAnnotations,
+		PreviewReplies:     previewReplies,
 	})
 	if err != nil {
 		h.writeTargetError(w, r, err, legacyVideoRoute)
@@ -250,7 +260,9 @@ func (h Handlers) createForTarget(w http.ResponseWriter, r *http.Request, p acce
 	}
 	text := strings.TrimSpace(in.Text)
 	stickerID := strings.TrimSpace(in.StickerID)
+	blockID := strings.TrimSpace(in.BlockID)
 	paragraphHash := strings.TrimSpace(in.ParagraphHash)
+	quoteExcerpt := strings.TrimSpace(in.QuoteExcerpt)
 	if len(in.Images) > maxCommentImages {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.too_many_images")
 		return
@@ -269,7 +281,7 @@ func (h Handlers) createForTarget(w http.ResponseWriter, r *http.Request, p acce
 		seenImg[key] = struct{}{}
 		images = append(images, key)
 	}
-	if len(stickerID) > 128 || len(paragraphHash) > 128 || utf8.RuneCountInString(text) > maxCommentTextRunes {
+	if len(stickerID) > 128 || len(blockID) > 128 || len(paragraphHash) > 128 || utf8.RuneCountInString(quoteExcerpt) > maxQuoteExcerptRunes || utf8.RuneCountInString(text) > maxCommentTextRunes {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_input")
 		return
 	}
@@ -298,7 +310,10 @@ func (h Handlers) createForTarget(w http.ResponseWriter, r *http.Request, p acce
 		Images:          images,
 		StickerID:       stickerID,
 		MentionUIDs:     in.MentionUIDs,
+		BlockID:         blockID,
 		ParagraphHash:   paragraphHash,
+		QuoteExcerpt:    quoteExcerpt,
+		Sage:            in.Sage,
 		IPRegion:        h.resolveIPRegion(r),
 		Now:             clock.Now(h.Clock).UnixMilli(),
 	})
@@ -904,6 +919,37 @@ func (h Handlers) paragraphCounts(w http.ResponseWriter, r *http.Request, viewer
 		viewerID = viewer.AccountID
 	}
 	res, err := h.Store.ParagraphCounts(r.Context(), targetType, ref, viewerID, strings.TrimSpace(r.URL.Query().Get("unlockToken")))
+	if err != nil {
+		h.writeTargetError(w, r, err, false)
+		return
+	}
+	counts := res.Counts
+	if counts == nil {
+		counts = map[string]int64{}
+	}
+	h.Responder.OK(w, r, ParagraphCountsData{
+		TargetType: res.TargetType,
+		TargetID:   res.TargetID,
+		Counts:     counts,
+	})
+}
+
+func (h Handlers) blockCounts(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
+	targetType := strings.ToLower(strings.TrimSpace(r.PathValue("targetType")))
+	if !validTargetTypeRe.MatchString(targetType) {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_target_type")
+		return
+	}
+	ref := strings.TrimSpace(r.PathValue("targetRef"))
+	if ref == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_ref")
+		return
+	}
+	var viewerID string
+	if viewer != nil {
+		viewerID = viewer.AccountID
+	}
+	res, err := h.Store.BlockCounts(r.Context(), targetType, ref, viewerID, strings.TrimSpace(r.URL.Query().Get("unlockToken")))
 	if err != nil {
 		h.writeTargetError(w, r, err, false)
 		return

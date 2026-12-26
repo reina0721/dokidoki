@@ -12,7 +12,10 @@ type CreateCommentRequest struct {
 	Images          []string `json:"images,omitempty"`
 	StickerID       string   `json:"stickerId,omitempty"`
 	MentionUIDs     []int64  `json:"mentionUids,omitempty"`
+	BlockID         string   `json:"blockId,omitempty"`
 	ParagraphHash   string   `json:"paragraphHash,omitempty"`
+	QuoteExcerpt    string   `json:"quoteExcerpt,omitempty"`
+	Sage            bool     `json:"sage,omitempty"`
 	UnlockToken     string   `json:"unlockToken,omitempty"`
 }
 
@@ -98,7 +101,10 @@ type CommentData struct {
 	Timestamps       []CommentTimestampData `json:"timestamps,omitempty"`
 	MentionUIDs      []int64                `json:"mentionUids,omitempty"`
 	ModerationStatus string                 `json:"moderationStatus,omitempty"`
+	BlockID          string                 `json:"blockId,omitempty"`
 	ParagraphHash    string                 `json:"paragraphHash,omitempty"`
+	QuoteExcerpt     string                 `json:"quoteExcerpt,omitempty"`
+	Sage             bool                   `json:"sage,omitempty"`
 	IPRegion         *CommentIPRegionData   `json:"ipRegion,omitempty"`
 	Upvotes          int64                  `json:"upvotes"`
 	Downvotes        int64                  `json:"downvotes"`
@@ -217,7 +223,10 @@ func toCommentData(c api.Comment) CommentData {
 		Timestamps:       ts,
 		MentionUIDs:      c.MentionUIDs,
 		ModerationStatus: c.ModerationStatus,
+		BlockID:          c.BlockID,
 		ParagraphHash:    c.ParagraphHash,
+		QuoteExcerpt:     c.QuoteExcerpt,
+		Sage:             c.Sage,
 		IPRegion:         ipReg,
 		Upvotes:          c.Upvotes,
 		Downvotes:        c.Downvotes,

@@ -101,6 +101,20 @@ func (c *captureFeedSources) AddFeedSource(s content.FeedSource) error {
 	return nil
 }
 
+type captureSearchSources struct{ sources []content.SearchSource }
+
+func (c *captureSearchSources) AddSearchSource(s content.SearchSource) error {
+	c.sources = append(c.sources, s)
+	return nil
+}
+
+type captureModerationTargets struct{ targets []content.ModerationTarget }
+
+func (c *captureModerationTargets) AddModerationTarget(t content.ModerationTarget) error {
+	c.targets = append(c.targets, t)
+	return nil
+}
+
 type captureRoutes map[string]transport.Route
 
 func (c captureRoutes) AddRoute(r transport.Route) error { c[r.ID] = r; return nil }
@@ -228,6 +242,14 @@ func TestManifestRoutesOpenAPIAndContributionsParity(t *testing.T) {
 	var feedSources captureFeedSources
 	if err := circles.RegisterFeedSource(circles.FeedSourceInputs{Sources: &feedSources}); err != nil || len(feedSources.sources) != 1 || feedSources.sources[0].Kind != "post" {
 		t.Fatalf("RegisterFeedSource: %+v err=%v", feedSources.sources, err)
+	}
+	var searchSources captureSearchSources
+	if err := circles.RegisterSearchSource(circles.SearchSourceInputs{Sources: &searchSources}); err != nil || len(searchSources.sources) != 1 || searchSources.sources[0].Kind != "post" {
+		t.Fatalf("RegisterSearchSource: %+v err=%v", searchSources.sources, err)
+	}
+	var modTargets captureModerationTargets
+	if err := circles.RegisterModerationTarget(circles.ModerationTargetInputs{Targets: &modTargets}); err != nil || len(modTargets.targets) != 1 || modTargets.targets[0].TargetType != "circle_post" {
+		t.Fatalf("RegisterModerationTarget: %+v err=%v", modTargets.targets, err)
 	}
 }
 

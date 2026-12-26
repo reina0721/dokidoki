@@ -160,3 +160,98 @@ func TestApplyErrataMarkdownAndAST(t *testing.T) {
 		t.Fatalf("expected ErrErrataExcerptNotFound, got %v", err)
 	}
 }
+
+func TestLaTeXMathProtectionRichBlocksAndPhysicalTrialTruncation(t *testing.T) {
+	proc := New()
+	md := strings.Join([]string{
+		"# Math & Systems Paper",
+		"Inline formula $\\alpha_i * \\beta_j + x_1$ and literal prices $100 and $200 with ||secret spoiler|| and note[^fn1].",
+		"$$\n\\sum_{i=1}^{n} f_i(x_i) * g_i(y_i) = \\int_0^\\infty e^{-t^2}\\,dt\n$$",
+		"```go filename=\"solver.go\" {2,4-6}\nfunc Solve() int { return 42 }\n```",
+		"```mermaid\nflowchart LR\n  A[\"Parse\"] --> B[\"Render\"]\n```",
+		":::callout{type=\"important\" title=\"Invariant\"}\nZero data leakage across paywalls.\n:::",
+		":::details{summary=\"Proof Sketch\" spoiler=\"true\"}\nExpandable proof content.\n:::",
+		"| Engine | Latency |\n| :--- | ---: |\n| SQLite | 0.4ms |",
+		"::embed[video:vid-42@125]",
+		":::paywall",
+		"## Secret Chapter",
+		"Locked premium analysis paragraph one with ::embed[poll:poll-99] and ::attachment[att-1|dataset.zip].",
+		"[^fn1]: Primary citation footnote.",
+	}, "\n\n")
+
+	out, err := proc.Process(Input{Format: api.FormatMarkdown, Markdown: md})
+	if err != nil {
+		t.Fatalf("Process rich markdown: %v", err)
+	}
+	if !out.HasMath || !out.HasCode {
+		t.Fatalf("expected HasMath && HasCode, got math=%v code=%v", out.HasMath, out.HasCode)
+	}
+	// Verify TeX underscores and asterisks were NOT turned into <em> tags!
+	if !strings.Contains(out.SanitizedHTML, `data-tex="\alpha_i * \beta_j + x_1"`) {
+		t.Fatalf("inline TeX mangled by GFM: %s", out.SanitizedHTML)
+	}
+	if !strings.Contains(out.SanitizedHTML, `\sum_{i=1}^{n} f_i(x_i) * g_i(y_i)`) {
+		t.Fatalf("display TeX mangled by GFM: %s", out.SanitizedHTML)
+	}
+	if !strings.Contains(out.SanitizedHTML, `data-filename="solver.go"`) || !strings.Contains(out.SanitizedHTML, `data-hl="2,4-6"`) {
+		t.Fatalf("fenced code metadata missing: %s", out.SanitizedHTML)
+	}
+	if !strings.Contains(out.SanitizedHTML, `class="dk-mermaid"`) || !strings.Contains(out.SanitizedHTML, `data-callout="important"`) {
+		t.Fatalf("mermaid or callout missing: %s", out.SanitizedHTML)
+	}
+	if len(out.EmbeddedRefs) != 2 || out.EmbeddedRefs[0].StartSeconds != 125 {
+		t.Fatalf("expected video@125 + poll embeds, got %+v", out.EmbeddedRefs)
+	}
+	if out.PaywallAfterBlockID == "" {
+		t.Fatalf("expected PaywallAfterBlockID to be captured")
+	}
+
+	// Second paywall divider must be rejected.
+	if _, err := proc.Process(Input{Format: api.FormatMarkdown, Markdown: "Intro\n\n:::paywall\n\nMid\n\n:::paywall\n\nEnd"}); !errors.Is(err, ErrMultiplePaywalls) {
+		t.Fatalf("expected ErrMultiplePaywalls, got %v", err)
+	}
+
+	// Physical trial-preview truncation must strip locked blocks, HTML, embeds, and markdown after :::paywall
+	// while keeping full TOC structure.
+	fullArt := api.Article{
+		ArticleID:           "art-paywall-1",
+		Title:               "Math & Systems Paper",
+		Format:              out.Format,
+		Markdown:            out.Markdown,
+		ASTBlocks:           out.ASTBlocks,
+		SanitizedHTML:       out.SanitizedHTML,
+		TOC:                 out.TOC,
+		Paragraphs:          out.Paragraphs,
+		PaywallAfterBlockID: out.PaywallAfterBlockID,
+		WordCount:           out.WordCount,
+		ReadingTimeSeconds:  out.ReadingTimeSeconds,
+		EmbeddedRefs:        out.EmbeddedRefs,
+		AttachmentCount:     2,
+		RequiredTierID:      "tier-pro",
+	}
+	trunc, gate := proc.TruncatePreview(fullArt, 3, api.VisibilityPaid)
+	if !gate.Locked || gate.GateKind != api.VisibilityPaid || gate.HiddenBlockCount < 2 || gate.HiddenAttachmentCount != 2 {
+		t.Fatalf("unexpected accessGate: %+v", gate)
+	}
+	if len(trunc.TOC) != 2 {
+		t.Fatalf("expected full 2-heading TOC preserved in preview, got %+v", trunc.TOC)
+	}
+	if strings.Contains(trunc.Markdown, "Locked premium analysis") || strings.Contains(trunc.SanitizedHTML, "Locked premium analysis") {
+		t.Fatalf("locked content leaked into preview! md=%q html=%q", trunc.Markdown, trunc.SanitizedHTML)
+	}
+	for _, ref := range trunc.EmbeddedRefs {
+		if ref.Kind == "poll" {
+			t.Fatalf("locked poll embed leaked into preview: %+v", trunc.EmbeddedRefs)
+		}
+	}
+
+	// Errata by persistent blockId keeps blockId unchanged.
+	targetBlk := out.ASTBlocks[1].ID
+	edited, err := proc.ApplyErrataByAnchor(api.FormatAST, "", out.ASTBlocks, targetBlk, "", "literal prices", "exact prices")
+	if err != nil {
+		t.Fatalf("ApplyErrataByAnchor AST: %v", err)
+	}
+	if edited.ASTBlocks[1].ID != targetBlk || !strings.Contains(edited.ASTBlocks[1].Text, "exact prices") {
+		t.Fatalf("expected blockId %q preserved after errata, got %+v", targetBlk, edited.ASTBlocks[1])
+	}
+}

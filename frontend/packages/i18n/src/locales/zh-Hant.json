@@ -302,5 +302,14 @@
   "tasks.runningCount": "{count} 項進行中",
   "tasks.completed": "已完成",
   "tasks.failed": "執行失敗",
-  "tasks.clearCompleted": "清理已完成"
+  "tasks.clearCompleted": "清理已完成",
+  "stage.modeMedia": "視聽",
+  "stage.modeCommunity": "社群",
+  "stage.switcherLabel": "主舞台模式切換",
+  "stage.quickPost": "發文討論",
+  "stage.openStudioWorkbench": "全螢幕專欄寫作台",
+  "stage.browseCircles": "同好圈子廣場",
+  "search.directJumpGroup": "編號直達",
+  "search.directJumpArticle": "直達專欄文章 {code}",
+  "search.directJumpCircle": "直達同好圈子 {code}"
 }

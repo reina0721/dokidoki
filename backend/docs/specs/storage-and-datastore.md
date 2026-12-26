@@ -59,7 +59,7 @@
 - `bootstrap.master_key`
 - `bootstrap.cluster_mode`
 
-控制面以 `system.topology` 保存实例与绑定。`serverfull` 装配 56 个动态配置命名空间，包括平台、外部集成及业务域配置。管理端通过 `expectedVersion` 检查并发修改，并保留版本历史。
+控制面以 `system.topology` 保存实例与绑定。`serverfull` 装配 57 个动态配置命名空间，包括平台、外部集成及业务域配置。管理端通过 `expectedVersion` 检查并发修改，并保留版本历史。
 
 ### 2. 凭据信封加密与多副本无缺口同步
 

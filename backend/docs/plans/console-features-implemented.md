@@ -33,7 +33,7 @@
 ## 一、内容审核与安全审单工作台
 
 - [x] **视频稿件先审后发与全量库运营审阅工作台**（[`video/pending.vue`](../../../console/domains/video/pages/video/pending.vue)：对接 `/api/v1/admin/videos*` 全生命周期路由，支持待审与全状态检索、分栏视频播放预览、`disposeMediaElement` 硬件解码器显式回收、自定义 `assignVideoId` 批准上架、模板原因驳回、就地下架/恢复/编辑元数据与归档删除，并向总览与用户详情注入跨域槽位）
-- [x] **跨体裁内容统一审单台**（[`community/content.vue`](../../../console/domains/community/pages/community/content.vue)：集中覆盖动态、文章专栏、视觉画作、问答折叠/下架与 Wiki 锁定/回滚/修订提案审批与全状态复核）
+- [x] **跨体裁内容统一审单台**（[`community/content.vue`](../../../console/domains/community/pages/community/content.vue) 与 [`CommunityArticlesTab.vue`](../../../console/domains/community/components/CommunityArticlesTab.vue)：集中覆盖动态、文章专栏与圈内讨论帖［支持 `cv<articleNo>` 与 `DA1...` 全局实体快跳、按场域/圈子/风险标签/附件多维过滤、HTML 渲染 / AST 结构块 / 历史修订 Diff 三态审阅、联合主创与 SHA-256 附件核验及 `articles` 动态策略快捷入口］、视觉画作、问答折叠/下架与 Wiki 锁定/回滚/修订提案审批）
 - [x] **专业审核调度与质检面板**（[`moderation/workbench.vue`](../../../console/domains/moderation/pages/moderation/workbench.vue)：领单/释放租约锁倒计时、`J`/`K`/`Enter`/`A`/`R` 键盘流审单、批量裁决、Community Notes 附注督导与审核员质检抽样复核）
 - [x] **评论、弹幕与标签巡查清理台**（[`video/patrol.vue`](../../../console/domains/video/pages/video/patrol.vue) 与 [`video/tags.vue`](../../../console/domains/video/pages/video/tags.vue)：对接跨体裁评论检索/批量删恢、弹幕检索/单条与批量删除、多分 P 弹幕迁移及标签创建/编辑/合并/删除全闭环治理）
 - [x] **全站敏感词库与测试沙盒管理台**（[`moderation/sensitive-words.vue`](../../../console/domains/moderation/pages/moderation/sensitive-words.vue)：分级词条 CRUD、批量导入与实时命中干跑沙盒）
@@ -54,7 +54,7 @@
 ## 三、社区结构、圈子版务、标签百科与题库管理
 
 - [x] **全站频道分区目录配置页与待审关注分组审批台**（[`community/structure.vue`](../../../console/domains/community/pages/community/structure.vue)：分区 CRUD、发现条目写入与待审关注分组批准/删除）
-- [x] **兴趣圈子创建申请审批工作台**（[`community/structure.vue`](../../../console/domains/community/pages/community/structure.vue) 圈子标签页与 `circle` 实体直达深链）
+- [x] **兴趣圈子创建申请审批工作台**（[`community/structure.vue`](../../../console/domains/community/pages/community/structure.vue) 与 [`CommunityCirclesTab.vue`](../../../console/domains/community/components/CommunityCirclesTab.vue)：圈子审批管理、`circle` 实体直达深链、一键反查圈内挂载帖子流及圈子自治版务审计日志 `circle-mod-logs` 检视）
 - [x] **多语言标签百科归并管理与热点 `#话题#` 主持人编排台**（[`video/tags.vue`](../../../console/domains/video/pages/video/tags.vue) + [`community/structure.vue`](../../../console/domains/community/pages/community/structure.vue)：同义合并/解绑、父子层级、编辑锁定、精选推荐与话题主持人维护）
 - [x] **社区入站转正答题与成长进阶题库/任务编辑器**（[`identity/admission.vue`](../../../console/domains/identity/pages/identity/admission.vue) + [`community/culture.vue`](../../../console/domains/community/pages/community/culture.vue)：注册准入策略切换、入站题库编辑、进阶测验题库与成长任务 CRUD、经验/硬币授予与年度报告触发）
 

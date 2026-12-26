@@ -112,17 +112,57 @@ func (h Handlers) federatedSearch(w http.ResponseWriter, r *http.Request, viewer
 	cfg := h.settings(ctx)
 	parsed := queryparser.Parse(rawQ)
 
-	// Resolve direct numeric ID or DK1 short-code jump via optional videos.resolver@1.
+	// Resolve direct numeric ID, cv<articleNo>, or DK1/DA1 short-code jump via optional resolvers.
 	var directMatch *DirectMatchDTO
-	if parsed.DirectJump != nil && h.Videos != nil {
-		if rv, found, err := h.Videos.Resolve(ctx, parsed.DirectJump.Ref); err == nil && found && rv.Published {
-			directMatch = &DirectMatchDTO{
-				Kind:      api.KindVideo,
-				ID:        rv.VideoUUID,
-				VideoID:   rv.VideoID,
-				ShortCode: rv.ShortCode,
-				AuthorUID: rv.AuthorUID,
-				MatchType: parsed.DirectJump.Kind,
+	if parsed.DirectJump != nil {
+		switch parsed.DirectJump.Kind {
+		case queryparser.DirectJumpArticleNo, queryparser.DirectJumpArticleShortCode:
+			if h.Articles != nil {
+				if ra, found, err := h.Articles.Resolve(ctx, parsed.DirectJump.Ref); err == nil && found && ra.Published {
+					matchType := "article_no"
+					if parsed.DirectJump.Kind == queryparser.DirectJumpArticleShortCode {
+						matchType = "short_code"
+					}
+					directMatch = &DirectMatchDTO{
+						Kind:      api.KindArticle,
+						ID:        ra.ArticleID,
+						ArticleNo: ra.ArticleNo,
+						ShortCode: ra.ShortCode,
+						Title:     ra.Title,
+						CoverURL:  ra.CoverURL,
+						AuthorUID: ra.AuthorUID,
+						CircleID:  ra.CircleID,
+						MatchType: matchType,
+					}
+				}
+			}
+		default:
+			if h.Videos != nil {
+				if rv, found, err := h.Videos.Resolve(ctx, parsed.DirectJump.Ref); err == nil && found && rv.Published {
+					directMatch = &DirectMatchDTO{
+						Kind:      api.KindVideo,
+						ID:        rv.VideoUUID,
+						VideoID:   rv.VideoID,
+						ShortCode: rv.ShortCode,
+						AuthorUID: rv.AuthorUID,
+						MatchType: parsed.DirectJump.Kind,
+					}
+				}
+			}
+			if directMatch == nil && parsed.DirectJump.Kind == queryparser.DirectJumpVideoID && h.Articles != nil {
+				if ra, found, err := h.Articles.Resolve(ctx, parsed.DirectJump.Ref); err == nil && found && ra.Published {
+					directMatch = &DirectMatchDTO{
+						Kind:      api.KindArticle,
+						ID:        ra.ArticleID,
+						ArticleNo: ra.ArticleNo,
+						ShortCode: ra.ShortCode,
+						Title:     ra.Title,
+						CoverURL:  ra.CoverURL,
+						AuthorUID: ra.AuthorUID,
+						CircleID:  ra.CircleID,
+						MatchType: "article_no",
+					}
+				}
 			}
 		}
 	}

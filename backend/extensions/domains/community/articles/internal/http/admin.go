@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -10,15 +9,9 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 )
-
-type adminArticlesStore interface {
-	ListAdminArticles(ctx context.Context, q api.ListArticlesQuery) ([]api.Article, int64, error)
-	GetAdminArticle(ctx context.Context, articleID string) (api.Article, error)
-}
 
 func (h Handlers) adminListArticles(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -42,6 +35,30 @@ func (h Handlers) adminListArticles(w http.ResponseWriter, r *http.Request, _ ac
 		}
 		authorUID = uid
 	}
+	venueFilter := strings.ToLower(strings.TrimSpace(q.Get("venue")))
+	if venueFilter != "" && venueFilter != "all" && venueFilter != "circle" && venueFilter != "standalone" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+		return
+	}
+	flaggedOnly := false
+	if raw := strings.TrimSpace(q.Get("flagged")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		flaggedOnly = parsed
+	}
+	hasAttachments := false
+	if raw := strings.TrimSpace(q.Get("hasAttachments")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		hasAttachments = parsed
+	}
+	circleID := strings.TrimSpace(q.Get("circleId"))
 	search := strings.TrimSpace(q.Get("q"))
 	if utf8.RuneCountInString(search) > maxSearchQueryRunes {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
@@ -53,24 +70,18 @@ func (h Handlers) adminListArticles(w http.ResponseWriter, r *http.Request, _ ac
 		return
 	}
 
-	adminStore, ok := h.Store.(adminArticlesStore)
-	var (
-		rows  []api.Article
-		total int64
-		err   error
-	)
-	if ok {
-		rows, total, err = adminStore.ListAdminArticles(r.Context(), api.ListArticlesQuery{
-			Status:    status,
-			AuthorUID: authorUID,
-			Tag:       tag,
-			Query:     search,
-			Page:      pg.Page,
-			PageSize:  pg.PageSize,
-		})
-	} else {
-		rows, total, err = h.Store.ListPendingArticles(r.Context(), pg.Page, pg.PageSize)
-	}
+	rows, total, err := h.Store.ListAdminArticles(r.Context(), api.ListArticlesQuery{
+		Status:         status,
+		AuthorUID:      authorUID,
+		CircleID:       circleID,
+		VenueFilter:    venueFilter,
+		FlaggedOnly:    flaggedOnly,
+		HasAttachments: hasAttachments,
+		Tag:            tag,
+		Query:          search,
+		Page:           pg.Page,
+		PageSize:       pg.PageSize,
+	})
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 		return
@@ -83,10 +94,19 @@ func (h Handlers) adminListArticles(w http.ResponseWriter, r *http.Request, _ ac
 	}
 	cards := h.fetchProfileMap(r.Context(), authorIDs)
 	disclosures := h.fetchDisclosures(r.Context(), articleIDs)
+	circleBadges := h.fetchCircleBadgeMap(r.Context(), rows)
 	items := make([]ArticleSummaryDTO, 0, len(rows))
 	for _, row := range rows {
 		card, ok := cards[row.AuthorAccountID]
-		items = append(items, toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID]))
+		sum := toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID])
+		if circleBadges != nil && row.CircleID != "" {
+			if cb := circleBadges[row.CircleID]; cb != nil {
+				copied := *cb
+				copied.FlairID = row.FlairID
+				sum.Circle = &copied
+			}
+		}
+		items = append(items, sum)
 	}
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
@@ -101,15 +121,7 @@ func (h Handlers) adminListArticles(w http.ResponseWriter, r *http.Request, _ ac
 func (h Handlers) adminGetArticle(w http.ResponseWriter, r *http.Request, reviewer access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := strings.TrimSpace(r.PathValue("articleId"))
-	var (
-		art api.Article
-		err error
-	)
-	if adminStore, ok := h.Store.(adminArticlesStore); ok {
-		art, err = adminStore.GetAdminArticle(r.Context(), id)
-	} else {
-		art, err = h.Store.GetArticle(r.Context(), id)
-	}
+	art, err := h.Store.GetAdminArticle(r.Context(), id)
 	switch {
 	case errors.Is(err, api.ErrNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
@@ -140,10 +152,19 @@ func (h Handlers) adminListPending(w http.ResponseWriter, r *http.Request, _ acc
 	}
 	cards := h.fetchProfileMap(r.Context(), authorIDs)
 	disclosures := h.fetchDisclosures(r.Context(), articleIDs)
+	circleBadges := h.fetchCircleBadgeMap(r.Context(), rows)
 	items := make([]ArticleSummaryDTO, 0, len(rows))
 	for _, row := range rows {
 		card, ok := cards[row.AuthorAccountID]
-		items = append(items, toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID]))
+		sum := toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID])
+		if circleBadges != nil && row.CircleID != "" {
+			if cb := circleBadges[row.CircleID]; cb != nil {
+				copied := *cb
+				copied.FlairID = row.FlairID
+				sum.Circle = &copied
+			}
+		}
+		items = append(items, sum)
 	}
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
@@ -173,8 +194,8 @@ func (h Handlers) adminGetPending(w http.ResponseWriter, r *http.Request, review
 
 func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	if articleID == "" {
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	if articleRef == "" {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
 	}
@@ -182,16 +203,19 @@ func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.
 	if !decodeOptionalBody(h, w, r, &in) {
 		return
 	}
-	saved, err := h.Store.ApproveArticle(r.Context(), articleID, in.YouthPoolApproved, p.AccountID, clock.Now(h.Clock).UnixMilli())
+	saved, err := h.Store.ApproveArticle(r.Context(), articleRef, in.YouthPoolApproved, p.AccountID, h.nowMillis())
+	objID := articleRef
+	if err == nil && saved.ArticleID != "" {
+		objID = saved.ArticleID
+	}
 	event := audit.Event{
 		Action:  audit.Define("articles.admin.approve"),
 		Actor:   audit.UUID(p.AccountID),
-		Object:  audit.Ref("article", articleID),
+		Object:  audit.Ref("article", objID),
 		Outcome: audit.Succeeded,
 	}
 	switch {
 	case err == nil:
-		// Audit emission is non-fatal after the moderation commit succeeds.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		cards := h.fetchProfileMap(r.Context(), []string{saved.AuthorAccountID})
 		disclosures := h.fetchDisclosures(r.Context(), []string{saved.ArticleID})
@@ -199,17 +223,14 @@ func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.
 		h.Responder.OK(w, r, toArticleSummary(saved, toAuthorCard(card, ok), disclosures["article:"+saved.ArticleID]))
 	case errors.Is(err, api.ErrNotFound):
 		event.Outcome = audit.Denied
-		// Audit emission is non-fatal for denied moderation attempts.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 	case errors.Is(err, api.ErrAlreadyPublished):
 		event.Outcome = audit.Denied
-		// Audit emission is non-fatal for duplicate approval attempts.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusConflict, "articles.already_published")
 	default:
 		event.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal on moderation storage failures.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 	}
@@ -217,8 +238,8 @@ func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.
 
 func (h Handlers) adminReject(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	if articleID == "" {
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	if articleRef == "" {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
 	}
@@ -231,16 +252,19 @@ func (h Handlers) adminReject(w http.ResponseWriter, r *http.Request, p access.P
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
 		return
 	}
-	saved, err := h.Store.RejectArticle(r.Context(), articleID, reason, p.AccountID, clock.Now(h.Clock).UnixMilli())
+	saved, err := h.Store.RejectArticle(r.Context(), articleRef, reason, p.AccountID, h.nowMillis())
+	objID := articleRef
+	if err == nil && saved.ArticleID != "" {
+		objID = saved.ArticleID
+	}
 	event := audit.Event{
 		Action:  audit.Define("articles.admin.reject"),
 		Actor:   audit.UUID(p.AccountID),
-		Object:  audit.Ref("article", articleID),
+		Object:  audit.Ref("article", objID),
 		Outcome: audit.Succeeded,
 	}
 	switch {
 	case err == nil:
-		// Audit emission is non-fatal after moderation rejection commits.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		cards := h.fetchProfileMap(r.Context(), []string{saved.AuthorAccountID})
 		disclosures := h.fetchDisclosures(r.Context(), []string{saved.ArticleID})
@@ -248,17 +272,14 @@ func (h Handlers) adminReject(w http.ResponseWriter, r *http.Request, p access.P
 		h.Responder.OK(w, r, toArticleSummary(saved, toAuthorCard(card, ok), disclosures["article:"+saved.ArticleID]))
 	case errors.Is(err, api.ErrNotFound):
 		event.Outcome = audit.Denied
-		// Audit emission is non-fatal for missing article rejection attempts.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 	case errors.Is(err, api.ErrAlreadyPublished):
 		event.Outcome = audit.Denied
-		// Audit emission is non-fatal for rejecting an already published article.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusConflict, "articles.already_published")
 	default:
 		event.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal on moderation storage failures.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 	}
@@ -266,31 +287,28 @@ func (h Handlers) adminReject(w http.ResponseWriter, r *http.Request, p access.P
 
 func (h Handlers) adminDelete(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	if articleID == "" {
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	if articleRef == "" {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
 	}
-	err := h.Store.DeleteArticle(r.Context(), articleID, p.AccountID, true, clock.Now(h.Clock).UnixMilli())
+	err := h.Store.DeleteArticle(r.Context(), articleRef, p.AccountID, true, h.nowMillis())
 	event := audit.Event{
 		Action:  audit.Define("articles.admin.delete"),
 		Actor:   audit.UUID(p.AccountID),
-		Object:  audit.Ref("article", articleID),
+		Object:  audit.Ref("article", articleRef),
 		Outcome: audit.Succeeded,
 	}
 	switch {
 	case err == nil:
-		// Audit emission is non-fatal after administrative deletion commits.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.Responder.NoContent(w, r)
 	case errors.Is(err, api.ErrNotFound):
 		event.Outcome = audit.Denied
-		// Audit emission is non-fatal when target article does not exist.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 	default:
 		event.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal on administrative deletion storage failures.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 	}

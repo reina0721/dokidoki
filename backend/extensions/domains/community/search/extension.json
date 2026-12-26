@@ -158,6 +158,13 @@
           "to": "in.Videos"
         },
         {
+          "name": "articles.resolver",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Articles"
+        },
+        {
           "name": "runtimecfg.reader",
           "range": "1.0",
           "optional": true,

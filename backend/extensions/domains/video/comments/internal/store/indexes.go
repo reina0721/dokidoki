@@ -93,6 +93,16 @@ func Schema() datastore.SchemaSpec {
 						},
 					},
 					{
+						Name: "targetType_1_targetId_1_blockId_1_rootCommentId_1_createdAt_-1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("targetType"),
+							datastore.AscKey("targetId"),
+							datastore.AscKey("blockId"),
+							datastore.AscKey("rootCommentId"),
+							datastore.DescKey("createdAt"),
+						},
+					},
+					{
 						Name: "targetType_1_targetId_1_moderationStatus_1_createdAt_-1",
 						Keys: []datastore.IndexKey{
 							datastore.AscKey("targetType"),

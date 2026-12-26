@@ -22,8 +22,12 @@ type DirectMatchDTO struct {
 	Kind      string `json:"kind"`
 	ID        string `json:"id"`
 	VideoID   int64  `json:"videoId,omitempty"`
+	ArticleNo int64  `json:"articleNo,omitempty"`
 	ShortCode string `json:"shortCode,omitempty"`
+	Title     string `json:"title,omitempty"`
+	CoverURL  string `json:"coverUrl,omitempty"`
 	AuthorUID int64  `json:"authorUid,omitempty"`
+	CircleID  string `json:"circleId,omitempty"`
 	MatchType string `json:"matchType"`
 }
 

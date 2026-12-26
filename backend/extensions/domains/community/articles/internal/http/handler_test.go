@@ -12,15 +12,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/richtext"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/unlock"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/viewcount"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
+	"io"
+	"strconv"
 )
 
 type fakeRoutes map[string]transport.Route
@@ -233,8 +239,8 @@ func TestArticlesHTTPWorkflowEndToEnd(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	if len(routes) != 31 {
-		t.Fatalf("expected 31 registered routes, got %d", len(routes))
+	if len(routes) != 50 {
+		t.Fatalf("expected 50 registered routes, got %d", len(routes))
 	}
 
 	author := &access.Principal{AccountID: "author-1", UID: 1001}
@@ -737,12 +743,14 @@ func TestArticlesPhase4CrossDomainHooks(t *testing.T) {
 		t.Fatalf("expected locked disclosure overlay in list response, got %+v", listResp.Data[0].CommercialDisclosure)
 	}
 
-	// 3. Entitlement gating (sponsors_only / paid / vip_only), fail-closed, allow, owner bypass, and trial preview pass-through.
+	// 3. Entitlement gating (sponsors_only / paid / vip_only):
+	// GET /api/v1/articles/{articleId} serves a 200 OK physically truncated trial preview with accessGate,
+	// while sub-routes (/revisions/1) strictly enforce full entitlement with 403!
 	guard.setViewer(author1)
 	recGated := doJSON("POST /api/v1/articles", http.MethodPost, "/api/v1/articles", nil, map[string]any{
 		"title":          "Sponsor Deep Dive",
 		"format":         "markdown",
-		"markdown":       "Exclusive body.",
+		"markdown":       "Free intro paragraph.\n\n::paywall\n\nSecret paid paragraph that must never leak.",
 		"visibility":     "sponsors_only",
 		"requiredTierId": "tier-gold",
 	})
@@ -755,31 +763,49 @@ func TestArticlesPhase4CrossDomainHooks(t *testing.T) {
 	}
 	gatedID := gatedResp.Data.ArticleID
 
-	// Guest denied (fail-closed).
+	// Guest receives 200 OK trial preview with locked blocks physically stripped, and 403 on revisions.
 	guard.setViewer(nil)
-	recGuestDeny := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
-	if recGuestDeny.Code != http.StatusForbidden || !strings.Contains(recGuestDeny.Body.String(), `"articles.entitlement_required"`) {
-		t.Fatalf("expected 403 articles.entitlement_required for guest, got %d %s", recGuestDeny.Code, recGuestDeny.Body.String())
+	recGuestPreview := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
+	if recGuestPreview.Code != http.StatusOK {
+		t.Fatalf("expected 200 trial preview for guest, got %d %s", recGuestPreview.Code, recGuestPreview.Body.String())
+	}
+	var guestPreview struct{ Data ArticleDetailDTO `json:"data"` }
+	if err := json.Unmarshal(recGuestPreview.Body.Bytes(), &guestPreview); err != nil {
+		t.Fatal(err)
+	}
+	if guestPreview.Data.AccessGate == nil || !guestPreview.Data.AccessGate.Locked || guestPreview.Data.AccessGate.GateKind != "sponsors_only" || guestPreview.Data.AccessGate.RequiredTierID != "tier-gold" {
+		t.Fatalf("expected locked accessGate on guest preview, got %+v", guestPreview.Data.AccessGate)
+	}
+	if strings.Contains(guestPreview.Data.Markdown, "Secret paid paragraph") || strings.Contains(guestPreview.Data.SanitizedHTML, "Secret paid paragraph") {
+		t.Fatalf("locked paywall content leaked into trial preview! md=%q", guestPreview.Data.Markdown)
+	}
+	recGuestRevDeny := doJSON("GET /api/v1/articles/{articleId}/revisions/{revision}", http.MethodGet, "/api/v1/articles/"+gatedID+"/revisions/1", map[string]string{"articleId": gatedID, "revision": "1"}, nil)
+	if recGuestRevDeny.Code != http.StatusForbidden || !strings.Contains(recGuestRevDeny.Body.String(), `"articles.entitlement_required"`) {
+		t.Fatalf("expected 403 articles.entitlement_required on revision sub-route for guest, got %d %s", recGuestRevDeny.Code, recGuestRevDeny.Body.String())
 	}
 
-	// Unentitled signed-in reader denied.
+	// Unentitled signed-in reader gets truncated preview on detail + 403 on revision sub-route.
 	guard.setViewer(reader2)
-	recReaderDeny := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
-	if recReaderDeny.Code != http.StatusForbidden || !strings.Contains(recReaderDeny.Body.String(), `"articles.entitlement_required"`) {
-		t.Fatalf("expected 403 articles.entitlement_required for unentitled reader, got %d %s", recReaderDeny.Code, recReaderDeny.Body.String())
+	recReaderPreview := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
+	if recReaderPreview.Code != http.StatusOK || strings.Contains(recReaderPreview.Body.String(), "Secret paid paragraph") {
+		t.Fatalf("expected truncated preview for unentitled reader, got %d %s", recReaderPreview.Code, recReaderPreview.Body.String())
 	}
 	if ent.lastIn.WorkKind != "article" || ent.lastIn.RequiredGate != "sponsors_only" || ent.lastIn.RequiredTierID != "tier-gold" {
 		t.Fatalf("unexpected WorkAccessRequest: %+v", ent.lastIn)
 	}
-
-	// Entitled reader allowed.
-	ent.allow["reader-2:"+gatedID] = true
-	recReaderAllow := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
-	if recReaderAllow.Code != http.StatusOK {
-		t.Fatalf("expected 200 for entitled reader, got %d %s", recReaderAllow.Code, recReaderAllow.Body.String())
+	recReaderRevDeny := doJSON("GET /api/v1/articles/{articleId}/revisions/{revision}", http.MethodGet, "/api/v1/articles/"+gatedID+"/revisions/1", map[string]string{"articleId": gatedID, "revision": "1"}, nil)
+	if recReaderRevDeny.Code != http.StatusForbidden || !strings.Contains(recReaderRevDeny.Body.String(), `"articles.entitlement_required"`) {
+		t.Fatalf("expected 403 articles.entitlement_required on revision sub-route, got %d %s", recReaderRevDeny.Code, recReaderRevDeny.Body.String())
 	}
 
-	// Trial preview chapter passes through even when guest / evaluator nil, except blocked viewers are still denied.
+	// Entitled reader gets full unlocked article and revision access.
+	ent.allow["reader-2:"+gatedID] = true
+	recReaderAllow := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
+	if recReaderAllow.Code != http.StatusOK || !strings.Contains(recReaderAllow.Body.String(), "Secret paid paragraph") {
+		t.Fatalf("expected full unlocked body for entitled reader, got %d %s", recReaderAllow.Code, recReaderAllow.Body.String())
+	}
+
+	// Full free sample chapter (isTrialPreview=true without paywall_divider) passes through in full even when guest / evaluator nil, except blocked viewers are still denied.
 	guard.setViewer(author1)
 	recTrial := doJSON("POST /api/v1/articles", http.MethodPost, "/api/v1/articles", nil, map[string]any{
 		"title":          "Paid Trial Chapter",
@@ -797,7 +823,7 @@ func TestArticlesPhase4CrossDomainHooks(t *testing.T) {
 	}
 	trialID := trialResp.Data.ArticleID
 
-	// Fail-closed nil evaluator test: non-trial gated denies, trial preview passes through, author bypasses.
+	// Fail-closed nil evaluator test: gated revision denies 403, gated detail strips secret body, free sample passes through, author bypasses.
 	hNil := h
 	hNil.Entitlements = nil
 	routesNil := fakeRoutes{}
@@ -815,23 +841,390 @@ func TestArticlesPhase4CrossDomainHooks(t *testing.T) {
 	}
 
 	guard.setViewer(reader2)
-	recNilDeny := doNil("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID})
-	if recNilDeny.Code != http.StatusForbidden || !strings.Contains(recNilDeny.Body.String(), `"articles.entitlement_required"`) {
-		t.Fatalf("expected fail-closed 403 when evaluator nil, got %d %s", recNilDeny.Code, recNilDeny.Body.String())
+	recNilRevDeny := doNil("GET /api/v1/articles/{articleId}/revisions/{revision}", http.MethodGet, "/api/v1/articles/"+gatedID+"/revisions/1", map[string]string{"articleId": gatedID, "revision": "1"})
+	if recNilRevDeny.Code != http.StatusForbidden || !strings.Contains(recNilRevDeny.Body.String(), `"articles.entitlement_required"`) {
+		t.Fatalf("expected fail-closed 403 on revision when evaluator nil, got %d %s", recNilRevDeny.Code, recNilRevDeny.Body.String())
 	}
 	guard.setViewer(author1)
 	recAuthorBypass := doNil("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID})
-	if recAuthorBypass.Code != http.StatusOK {
-		t.Fatalf("expected author bypass when evaluator nil, got %d %s", recAuthorBypass.Code, recAuthorBypass.Body.String())
+	if recAuthorBypass.Code != http.StatusOK || !strings.Contains(recAuthorBypass.Body.String(), "Secret paid paragraph") {
+		t.Fatalf("expected author full bypass when evaluator nil, got %d %s", recAuthorBypass.Code, recAuthorBypass.Body.String())
 	}
 	guard.setViewer(nil)
 	recTrialGuest := doNil("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+trialID, map[string]string{"articleId": trialID})
-	if recTrialGuest.Code != http.StatusOK {
+	if recTrialGuest.Code != http.StatusOK || !strings.Contains(recTrialGuest.Body.String(), "Free sample chapter.") {
 		t.Fatalf("expected trial preview pass-through for guest, got %d %s", recTrialGuest.Code, recTrialGuest.Body.String())
 	}
 	guard.setViewer(blockedViewer)
 	recTrialBlocked := doNil("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+trialID, map[string]string{"articleId": trialID})
 	if recTrialBlocked.Code != http.StatusForbidden || !strings.Contains(recTrialBlocked.Body.String(), `"articles.user_blocked"`) {
 		t.Fatalf("expected blocked viewer denied even on trial preview, got %d %s", recTrialBlocked.Code, recTrialBlocked.Body.String())
+	}
+}
+
+type fakeMemoryObjectStore struct {
+	objects map[string][]byte
+}
+
+func (*fakeMemoryObjectStore) DriverName() string { return "memory" }
+
+func (f *fakeMemoryObjectStore) PutObject(_ context.Context, in objectstore.PutInput) (objectstore.ObjectInfo, error) {
+	raw, err := io.ReadAll(in.Body)
+	if err != nil {
+		return objectstore.ObjectInfo{}, err
+	}
+	f.objects[in.Key] = raw
+	return objectstore.ObjectInfo{Key: in.Key, Size: int64(len(raw))}, nil
+}
+
+func (f *fakeMemoryObjectStore) GetObject(_ context.Context, in objectstore.GetInput) (objectstore.GetOutput, error) {
+	raw, ok := f.objects[in.Key]
+	if !ok {
+		return objectstore.GetOutput{}, objectstore.ErrNotFound
+	}
+	return objectstore.GetOutput{
+		Info:          objectstore.ObjectInfo{Key: in.Key, Size: int64(len(raw))},
+		ContentLength: int64(len(raw)),
+		Body:          io.NopCloser(bytes.NewReader(raw)),
+	}, nil
+}
+
+func (f *fakeMemoryObjectStore) HeadObject(_ context.Context, key string) (objectstore.ObjectInfo, error) {
+	raw, ok := f.objects[key]
+	if !ok {
+		return objectstore.ObjectInfo{}, objectstore.ErrNotFound
+	}
+	return objectstore.ObjectInfo{Key: key, Size: int64(len(raw))}, nil
+}
+
+func (f *fakeMemoryObjectStore) DeleteObject(_ context.Context, key string) error {
+	delete(f.objects, key)
+	return nil
+}
+
+func (*fakeMemoryObjectStore) ListPrefix(_ context.Context, _ string, _ int, _ string) (objectstore.ListOutput, error) {
+	return objectstore.ListOutput{}, nil
+}
+func (*fakeMemoryObjectStore) PresignPut(_ context.Context, in objectstore.PresignInput) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{URL: "https://obj.example.test/put/" + in.Key, Method: http.MethodPut}, nil
+}
+func (*fakeMemoryObjectStore) PresignGet(_ context.Context, in objectstore.PresignInput) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{URL: "https://obj.example.test/get/" + in.Key, Method: http.MethodGet}, nil
+}
+func (*fakeMemoryObjectStore) InitMultipart(_ context.Context, key, _ string) (objectstore.MultipartInit, error) {
+	return objectstore.MultipartInit{UploadID: "mp-1", Key: key}, nil
+}
+func (*fakeMemoryObjectStore) PresignUploadPart(_ context.Context, key, _ string, _ int32, _ time.Duration) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{URL: "https://obj.example.test/part/" + key, Method: http.MethodPut}, nil
+}
+func (*fakeMemoryObjectStore) CompleteMultipart(_ context.Context, key, _ string, _ []objectstore.CompletedPart) (objectstore.ObjectInfo, error) {
+	return objectstore.ObjectInfo{Key: key}, nil
+}
+func (*fakeMemoryObjectStore) AbortMultipart(_ context.Context, _, _ string) error {
+	return nil
+}
+
+type fakeCircleVenue struct {
+	joinMode string
+	roles    map[string]string
+	logs     []domain.CircleModAuditRecord
+	postCnt  int64
+}
+
+func (v *fakeCircleVenue) InspectVenueAndValidateFlair(_ context.Context, circleRef, actorAccountID, flairID string, rawValues map[string]string, _ int64) (domain.CircleVenueAccess, error) {
+	role := v.roles[actorAccountID]
+	return domain.CircleVenueAccess{
+		Found:          true,
+		CircleID:       circleRef,
+		Slug:           "rust-club",
+		Name:           "Rust Club",
+		Status:         "active",
+		JoinMode:       v.joinMode,
+		IsMember:       role != "",
+		MemberRole:     role,
+		FlairExists:    flairID == "" || flairID == "flair-tech",
+		FlairName:      "Tech",
+		TemplateValid:  true,
+		ValidatedProps: rawValues,
+	}, nil
+}
+
+func (v *fakeCircleVenue) BatchGetCircleCards(_ context.Context, ids []string) (map[string]domain.CircleVenueAccess, error) {
+	out := make(map[string]domain.CircleVenueAccess, len(ids))
+	for _, id := range ids {
+		out[id] = domain.CircleVenueAccess{Found: true, CircleID: id, Slug: "rust-club", Name: "Rust Club", Status: "active", JoinMode: v.joinMode}
+	}
+	return out, nil
+}
+
+func (v *fakeCircleVenue) RecordExternalModLog(_ context.Context, rec domain.CircleModAuditRecord) error {
+	v.logs = append(v.logs, rec)
+	return nil
+}
+
+func (v *fakeCircleVenue) IncrementPostCount(_ context.Context, _ string, delta int64, _ int64) error {
+	v.postCnt += delta
+	return nil
+}
+
+func TestArticlesUnifiedDraftsUnlockAttachmentsCollabAndCircleSovereignty(t *testing.T) {
+	ds := datastoretest.NewStore(t, "domains.articles", store.Schema())
+	signer := unlock.NewSigner(nil)
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	venue := &fakeCircleVenue{
+		joinMode: "invite_private",
+		roles: map[string]string{
+			"author-1": "member",
+			"mod-5":    "moderator",
+		},
+	}
+	st := &store.ArticleStore{
+		Store:        ds,
+		Venue:        venue,
+		Clock:        fixedClock{t: now},
+		UnlockSigner: signer,
+	}
+	viewsBuf := viewcount.New(st, fixedClock{t: now}, nil, viewcount.Settings{})
+	objStore := &fakeMemoryObjectStore{
+		objects: map[string][]byte{
+			"uploads/article-attachment/evil.exe": []byte("MZ\x90\x00\x03\x00\x00\x00PE executable"),
+			"uploads/article-attachment/xss.txt":  []byte("hello <script>alert(1)</script>"),
+			"uploads/article-attachment/paper.pdf": []byte("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n"),
+		},
+	}
+
+	guard := &fakeGuard{permOK: true}
+	h := Handlers{
+		Store:         st,
+		Views:         viewsBuf,
+		Richtext:      richtext.New(),
+		UnlockSigner:  signer,
+		Objects:       objStore,
+		Venue:         venue,
+		PurposeUpload: fakePurposeUpload{},
+		PeerExtractor: fakePeer{},
+		Guard:         guard,
+		Responder:     stubResponder{},
+		Clock:         fixedClock{t: now},
+	}
+	routes := fakeRoutes{}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+
+	doReq := func(routeID, method, target string, pathVals map[string]string, body any, headers map[string]string) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		req := httptest.NewRequest(method, target, &buf)
+		for k, v := range pathVals {
+			req.SetPathValue(k, v)
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		routes[routeID].Handle.ServeHTTP(rec, req)
+		return rec
+	}
+
+	author := &access.Principal{AccountID: "author-1", UID: 1001}
+	collabUser := &access.Principal{AccountID: "uid-3003", UID: 3003}
+	moderator := &access.Principal{AccountID: "mod-5", UID: 5005}
+	outsider := &access.Principal{AccountID: "outsider-9", UID: 9009}
+
+	// 1. Working draft empty init -> CAS auto-save -> CAS 409 conflict with serverDraft -> Publish mints cv/DA1 -> v2 draft isolation!
+	guard.setViewer(author)
+	recDraft := doReq("POST /api/v1/articles/drafts", http.MethodPost, "/api/v1/articles/drafts", nil, map[string]any{}, nil)
+	if recDraft.Code != http.StatusCreated {
+		t.Fatalf("create empty working draft failed: %d %s", recDraft.Code, recDraft.Body.String())
+	}
+	var draftEnv struct{ Data WorkingDraftDTO `json:"data"` }
+	if err := json.Unmarshal(recDraft.Body.Bytes(), &draftEnv); err != nil {
+		t.Fatal(err)
+	}
+	artID := draftEnv.Data.ArticleID
+	if draftEnv.Data.DraftVersion != 1 {
+		t.Fatalf("expected initial draftVersion=1, got %d", draftEnv.Data.DraftVersion)
+	}
+
+	// Save draftVersion 1 -> 2 with LaTeX math + password visibility + paywall divider.
+	titleV1 := "Quantum Latex & Password Guide"
+	mdV1 := "Intro equation $\\alpha_1 + \\beta_2 = 1$.\n\n::paywall\n\n$$\n\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}\n$$"
+	visPw := "password"
+	pwSecret := "doki-secret-42"
+	recSave := doReq("PUT /api/v1/articles/{articleId}/working-draft", http.MethodPut, "/api/v1/articles/"+artID+"/working-draft",
+		map[string]string{"articleId": artID},
+		map[string]any{
+			"expectedDraftVersion": 1,
+			"title":                titleV1,
+			"markdown":             mdV1,
+			"visibility":           visPw,
+			"password":             pwSecret,
+		}, nil)
+	if recSave.Code != http.StatusOK {
+		t.Fatalf("save working draft failed: %d %s", recSave.Code, recSave.Body.String())
+	}
+
+	// Stale expectedDraftVersion=1 must return 409 articles.draft_version_conflict with serverDraft!
+	recConflict := doReq("PUT /api/v1/articles/{articleId}/working-draft", http.MethodPut, "/api/v1/articles/"+artID+"/working-draft",
+		map[string]string{"articleId": artID},
+		map[string]any{
+			"expectedDraftVersion": 1,
+			"title":                "Stale Tab Overwrite",
+		}, nil)
+	if recConflict.Code != http.StatusConflict || !strings.Contains(recConflict.Body.String(), `"articles.draft_version_conflict"`) {
+		t.Fatalf("expected 409 draft_version_conflict, got %d %s", recConflict.Code, recConflict.Body.String())
+	}
+
+	// Publish working draft -> allocates articleNo (cv...) & DA1 shortcode, currentRevision=1, hasMath=true!
+	recPub := doReq("POST /api/v1/articles/{articleId}/publish", http.MethodPost, "/api/v1/articles/"+artID+"/publish",
+		map[string]string{"articleId": artID},
+		map[string]any{"expectedDraftVersion": 2, "changeSummary": "v1 release"}, nil)
+	if recPub.Code != http.StatusOK {
+		t.Fatalf("publish working draft failed: %d %s", recPub.Code, recPub.Body.String())
+	}
+	var pubEnv struct{ Data ArticleDetailDTO `json:"data"` }
+	if err := json.Unmarshal(recPub.Body.Bytes(), &pubEnv); err != nil {
+		t.Fatal(err)
+	}
+	if pubEnv.Data.ArticleNo <= 0 || !strings.HasPrefix(pubEnv.Data.ShortCode, "DA1") || !pubEnv.Data.HasMath || pubEnv.Data.CurrentRevision != 1 {
+		t.Fatalf("unexpected published metadata: no=%d short=%q math=%v rev=%d", pubEnv.Data.ArticleNo, pubEnv.Data.ShortCode, pubEnv.Data.HasMath, pubEnv.Data.CurrentRevision)
+	}
+	cvRef := "cv" + strconv.FormatInt(pubEnv.Data.ArticleNo, 10)
+
+	// Author edits unpublished v2 working draft while v1 remains untouched for readers!
+	recSaveV2 := doReq("PUT /api/v1/articles/{articleId}/working-draft", http.MethodPut, "/api/v1/articles/"+artID+"/working-draft",
+		map[string]string{"articleId": artID},
+		map[string]any{"title": "Unpublished V2 Title"}, nil)
+	if recSaveV2.Code != http.StatusOK {
+		t.Fatalf("save v2 working draft failed: %d %s", recSaveV2.Code, recSaveV2.Body.String())
+	}
+
+	// 2. Magic-byte attachment inspection: reject MZ & <script>, accept %PDF-1.7!
+	recEvil := doReq("POST /api/v1/articles/{articleId}/attachments", http.MethodPost, "/api/v1/articles/"+artID+"/attachments",
+		map[string]string{"articleId": artID},
+		map[string]any{"assetKey": "uploads/article-attachment/evil.exe", "filename": "notes.pdf", "mimeType": "application/pdf", "sizeBytes": 24}, nil)
+	if recEvil.Code != http.StatusUnprocessableEntity || !strings.Contains(recEvil.Body.String(), `"articles.attachment_unsafe_file"`) {
+		t.Fatalf("expected MZ executable disguised as PDF to be rejected with 422 attachment_unsafe_file, got %d %s", recEvil.Code, recEvil.Body.String())
+	}
+	recXSS := doReq("POST /api/v1/articles/{articleId}/attachments", http.MethodPost, "/api/v1/articles/"+artID+"/attachments",
+		map[string]string{"articleId": artID},
+		map[string]any{"assetKey": "uploads/article-attachment/xss.txt", "filename": "readme.txt", "mimeType": "text/plain", "sizeBytes": 31}, nil)
+	if recXSS.Code != http.StatusUnprocessableEntity || !strings.Contains(recXSS.Body.String(), `"articles.attachment_unsafe_file"`) {
+		t.Fatalf("expected <script> text polyglot rejected, got %d %s", recXSS.Code, recXSS.Body.String())
+	}
+	recPDF := doReq("POST /api/v1/articles/{articleId}/attachments", http.MethodPost, "/api/v1/articles/"+artID+"/attachments",
+		map[string]string{"articleId": artID},
+		map[string]any{"assetKey": "uploads/article-attachment/paper.pdf", "filename": "paper.pdf", "mimeType": "application/pdf", "sizeBytes": 48}, nil)
+	if recPDF.Code != http.StatusCreated {
+		t.Fatalf("expected valid PDF attachment accepted, got %d %s", recPDF.Code, recPDF.Body.String())
+	}
+	var attEnv struct{ Data AttachmentDTO `json:"data"` }
+	if err := json.Unmarshal(recPDF.Body.Bytes(), &attEnv); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Password trial preview via cv<articleNo> & DA1 shortcode + attachment lockdown + unlockToken flow!
+	guard.setViewer(outsider)
+	recLockedCV := doReq("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+cvRef,
+		map[string]string{"articleId": cvRef}, nil, nil)
+	if recLockedCV.Code != http.StatusOK {
+		t.Fatalf("get by cvRef failed: %d %s", recLockedCV.Code, recLockedCV.Body.String())
+	}
+	var lockedView struct{ Data ArticleDetailDTO `json:"data"` }
+	if err := json.Unmarshal(recLockedCV.Body.Bytes(), &lockedView); err != nil {
+		t.Fatal(err)
+	}
+	// Live v1 title is still shown (not Unpublished V2 Title!), accessGate is locked, and attachments/locked math are stripped!
+	if lockedView.Data.Title != titleV1 || lockedView.Data.AccessGate == nil || !lockedView.Data.AccessGate.Locked || lockedView.Data.AccessGate.GateKind != "password" || len(lockedView.Data.Attachments) != 0 {
+		t.Fatalf("unexpected locked password preview: %+v", lockedView.Data)
+	}
+	// Locked visitor cannot download attachment!
+	recDlDeny := doReq("POST /api/v1/articles/{articleId}/attachments/{attachmentId}/download", http.MethodPost,
+		"/api/v1/articles/"+pubEnv.Data.ShortCode+"/attachments/"+attEnv.Data.AttachmentID+"/download",
+		map[string]string{"articleId": pubEnv.Data.ShortCode, "attachmentId": attEnv.Data.AttachmentID}, nil, nil)
+	if recDlDeny.Code != http.StatusForbidden || !strings.Contains(recDlDeny.Body.String(), `"articles.password_required"`) {
+		t.Fatalf("expected 403 password_required on attachment download before unlock, got %d %s", recDlDeny.Code, recDlDeny.Body.String())
+	}
+
+	// Wrong password -> 403 articles.invalid_password; right password -> 200 unlockToken!
+	recBadPw := doReq("POST /api/v1/articles/{articleId}/unlock", http.MethodPost, "/api/v1/articles/"+pubEnv.Data.ShortCode+"/unlock",
+		map[string]string{"articleId": pubEnv.Data.ShortCode}, map[string]any{"password": "wrong"}, nil)
+	if recBadPw.Code != http.StatusForbidden || !strings.Contains(recBadPw.Body.String(), `"articles.invalid_password"`) {
+		t.Fatalf("expected 403 invalid_password, got %d %s", recBadPw.Code, recBadPw.Body.String())
+	}
+	recUnlock := doReq("POST /api/v1/articles/{articleId}/unlock", http.MethodPost, "/api/v1/articles/"+pubEnv.Data.ShortCode+"/unlock",
+		map[string]string{"articleId": pubEnv.Data.ShortCode}, map[string]any{"password": pwSecret}, nil)
+	if recUnlock.Code != http.StatusOK {
+		t.Fatalf("unlock failed: %d %s", recUnlock.Code, recUnlock.Body.String())
+	}
+	var unlockEnv struct{ Data UnlockArticleResponseDTO `json:"data"` }
+	if err := json.Unmarshal(recUnlock.Body.Bytes(), &unlockEnv); err != nil {
+		t.Fatal(err)
+	}
+	authHdr := map[string]string{"X-Article-Unlock-Token": unlockEnv.Data.UnlockToken}
+
+	// Unlocked download succeeds with nosniff & Content-Disposition: attachment!
+	recDlOK := doReq("POST /api/v1/articles/{articleId}/attachments/{attachmentId}/download", http.MethodPost,
+		"/api/v1/articles/"+pubEnv.Data.ShortCode+"/attachments/"+attEnv.Data.AttachmentID+"/download",
+		map[string]string{"articleId": pubEnv.Data.ShortCode, "attachmentId": attEnv.Data.AttachmentID}, nil, authHdr)
+	if recDlOK.Code != http.StatusOK || recDlOK.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(recDlOK.Body.String(), "attachment;") {
+		t.Fatalf("expected unlocked attachment download grant with nosniff, got %d %s", recDlOK.Code, recDlOK.Body.String())
+	}
+
+	// 4. 6-hour view deduplication!
+	recView1 := doReq("POST /api/v1/articles/{articleId}/views", http.MethodPost, "/api/v1/articles/"+cvRef+"/views",
+		map[string]string{"articleId": cvRef}, nil, authHdr)
+	recView2 := doReq("POST /api/v1/articles/{articleId}/views", http.MethodPost, "/api/v1/articles/"+cvRef+"/views",
+		map[string]string{"articleId": cvRef}, nil, authHdr)
+	if !strings.Contains(recView1.Body.String(), `"counted":true`) || !strings.Contains(recView2.Body.String(), `"counted":false`) {
+		t.Fatalf("expected first view counted=true and duplicate counted=false: v1=%s v2=%s", recView1.Body.String(), recView2.Body.String())
+	}
+
+	// 5. Collaborator handshake: invite -> accept!
+	guard.setViewer(author)
+	recInvite := doReq("POST /api/v1/articles/{articleId}/collaborators", http.MethodPost, "/api/v1/articles/"+artID+"/collaborators",
+		map[string]string{"articleId": artID}, map[string]any{"uid": 3003, "roleLabel": "Co-Author"}, nil)
+	if recInvite.Code != http.StatusCreated {
+		t.Fatalf("invite collaborator failed: %d %s", recInvite.Code, recInvite.Body.String())
+	}
+	guard.setViewer(collabUser)
+	recCollabAccept := doReq("POST /api/v1/me/article-collaborations/{articleId}/accept", http.MethodPost, "/api/v1/me/article-collaborations/"+artID+"/accept",
+		map[string]string{"articleId": artID}, nil, nil)
+	if recCollabAccept.Code != http.StatusOK || !strings.Contains(recCollabAccept.Body.String(), `"accepted"`) {
+		t.Fatalf("accept collaboration failed: %d %s", recCollabAccept.Code, recCollabAccept.Body.String())
+	}
+
+	// 6. Mount to invite_private circle (clamps visibility to circle_members_only) -> Moderator non-destructive eject reverts visibility to private without deleting author's article!
+	guard.setViewer(author)
+	recMount := doReq("POST /api/v1/articles/{articleId}/circle-mount", http.MethodPost, "/api/v1/articles/"+artID+"/circle-mount",
+		map[string]string{"articleId": artID}, map[string]any{"circleId": "circle-rust", "flairId": "flair-tech"}, nil)
+	if recMount.Code != http.StatusOK || !strings.Contains(recMount.Body.String(), `"visibility":"circle_members_only"`) {
+		t.Fatalf("expected invite_private circle mount to clamp visibility=circle_members_only, got %d %s", recMount.Code, recMount.Body.String())
+	}
+	// Outsider is blocked from reading private-circle post!
+	guard.setViewer(outsider)
+	recPrivDeny := doReq("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+artID,
+		map[string]string{"articleId": artID}, nil, nil)
+	if recPrivDeny.Code != http.StatusForbidden || !strings.Contains(recPrivDeny.Body.String(), `"articles.circle_members_only"`) {
+		t.Fatalf("expected outsider denied 403 circle_members_only, got %d %s", recPrivDeny.Code, recPrivDeny.Body.String())
+	}
+	// Circle moderator ejects post from circle -> returns 204, logs mod action, reverts visibility to private, and preserves author's article!
+	guard.setViewer(moderator)
+	recEject := doReq("DELETE /api/v1/articles/{articleId}/circle-mount", http.MethodDelete, "/api/v1/articles/"+artID+"/circle-mount",
+		map[string]string{"articleId": artID}, map[string]any{"reason": "Off-topic for Rust Club"}, nil)
+	if recEject.Code != http.StatusNoContent || len(venue.logs) != 1 {
+		t.Fatalf("moderator eject failed: code=%d logs=%d %s", recEject.Code, len(venue.logs), recEject.Body.String())
+	}
+	// Author still owns their intact article (now private and detached from circle)!
+	guard.setViewer(author)
+	recAfterEject := doReq("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+artID,
+		map[string]string{"articleId": artID}, nil, nil)
+	if recAfterEject.Code != http.StatusOK || !strings.Contains(recAfterEject.Body.String(), `"visibility":"private"`) {
+		t.Fatalf("expected author article intact and reverted to private after private-circle eject: %d %s", recAfterEject.Code, recAfterEject.Body.String())
 	}
 }

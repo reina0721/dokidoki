@@ -83,6 +83,7 @@ import {
   useAlertQueue,
   useConfirmQueue,
   useRetainedOverlayValue,
+  useRippleRef,
   useToastQueue,
 } from './index.ts'
 
@@ -1023,7 +1024,7 @@ describe('design-system clean-white optics, 8-family component arsenal, and tact
           testId="unit-check-card"
         />
         <ThumbCard
-          layout="tile"
+          layout="grid"
           cover={<div style={{ width: '100%', height: '100%' }} />}
           title="星夜歌会"
           creator="星野"
@@ -1036,11 +1037,37 @@ describe('design-system clean-white optics, 8-family component arsenal, and tact
           }
           onClick={() => {}}
         />
+        <DesignSystemLinkProvider renderLink={props => <a {...props} />}>
+          <ThumbCard
+            layout="list"
+            href="/works/8bit-odyssey"
+            cover={<div style={{ width: '100%', height: '100%' }} />}
+            title="8-Bit 星际漫游独立音游"
+            creator="Pixel Harbor"
+            viewsText="7.2万"
+            testId="unit-thumb-link-card"
+          />
+        </DesignSystemLinkProvider>
+        <Avatar
+          alt="可点击创作者头像"
+          fallback="星"
+          verified
+          onClick={() => {}}
+          testId="unit-clickable-avatar"
+        />
       </div>,
     )
 
-    // 1. PaletteCard mounts underlay ripple inside .dkf-palette-card__stage (never on outer button)
+    function OverlayHookProbe() {
+      const ref = useRippleRef<HTMLDivElement>({ tone: 'tinted', layer: 'overlay' })
+      return <div ref={ref} data-testid="unit-ripple-hook-overlay" />
+    }
+    render(<OverlayHookProbe />)
+    expect(screen.getByTestId('unit-ripple-hook-overlay').getAttribute('data-dkf-ripple-layer')).toBe('overlay')
+
+    // 1. PaletteCard mounts underlay ripple inside .dkf-palette-card__stage and scopes --dkf-ripple-tinted to its own accentHex
     const paletteBtn = screen.getByTestId('unit-palette-card')
+    expect(paletteBtn.style.getPropertyValue('--dkf-ripple-tinted')).not.toBe('')
     const paletteStage = paletteBtn.querySelector('.dkf-palette-card__stage')!
     mockRect(paletteStage, 0, 100)
     fireEvent.pointerDown(paletteStage, { button: 0, pointerId: 31, pointerType: 'mouse', clientX: 80, clientY: 50 })
@@ -1067,22 +1094,58 @@ describe('design-system clean-white optics, 8-family component arsenal, and tact
     expect(checkStage.querySelector(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')).not.toBeNull()
     fireEvent.pointerUp(checkStage, { pointerId: 33, pointerType: 'mouse' })
 
-    // 4. ThumbCard mounts overlay ripple strictly inside .dkf-thumb-card__cover while nested SoftIconButton remains isolated
+    // 4. ThumbCard mounts full-card overlay ripple on <article> across BOTH cover and bottom body (never clamped to __cover)
     const thumbTile = screen.getByTestId('unit-thumb-tile')
     const thumbCover = thumbTile.querySelector('.dkf-thumb-card__cover')!
+    const thumbBody = thumbTile.querySelector('.dkf-thumb-card__body')!
     const nestedBtn = screen.getByTestId('unit-thumb-nested-btn')
-    mockRect(thumbTile, 0, 140)
-    mockRect(thumbCover, 0, 140)
+    mockRect(thumbTile, 0, 240)
+    mockRect(thumbCover, 0, 135)
     mockRect(nestedBtn, 8, 32)
     fireEvent.pointerDown(nestedBtn, { button: 0, pointerId: 34, pointerType: 'mouse', clientX: 16, clientY: 20 })
     expect(thumbTile.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
     expect(thumbCover.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
     fireEvent.pointerUp(nestedBtn, { pointerId: 34, pointerType: 'mouse' })
 
-    fireEvent.pointerDown(thumbTile, { button: 0, pointerId: 35, pointerType: 'mouse', clientX: 80, clientY: 70 })
-    expect(thumbTile.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
-    expect(thumbCover.querySelector(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')).not.toBeNull()
-    fireEvent.pointerUp(thumbTile, { pointerId: 35, pointerType: 'mouse' })
+    // Click in the lower white body (clientY = 205 > cover bottom 135): wave origin MUST stay at 205 on <article>, never clamped to 135
+    fireEvent.pointerDown(thumbBody, { button: 0, pointerId: 35, pointerType: 'mouse', clientX: 90, clientY: 205 })
+    expect(thumbCover.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
+    const cardLayer = thumbTile.querySelector<HTMLElement>(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')
+    expect(cardLayer).not.toBeNull()
+    const cardWave = cardLayer!.querySelector<HTMLElement>('.dkf-ripple-wave')
+    expect(cardWave).not.toBeNull()
+    const waveCenterY = Number.parseFloat(cardWave!.style.top) + Number.parseFloat(cardWave!.style.height) / 2
+    expect(Math.round(waveCenterY)).toBe(205)
+
+    // Synthetic stationary pointerout caused by -6px hover-lifted card sinking 7px beneath stationary pointer must NOT drop press state
+    mockRect(thumbTile, 212, 240)
+    fireEvent.pointerOut(thumbBody, {
+      pointerId: 35,
+      pointerType: 'mouse',
+      clientX: 90,
+      clientY: 205,
+      relatedTarget: document.body,
+    })
+    expect(thumbTile.dataset.dkfPressed).toBe('true')
+    fireEvent.pointerUp(thumbBody, { pointerId: 35, pointerType: 'mouse' })
+
+    // 5. Link-mode ThumbCard (href) passes data-dkf-ripple-passthrough on stretched <a> so clicking primary link ripples full card
+    const linkCard = screen.getByTestId('unit-thumb-link-card')
+    const primaryLink = linkCard.querySelector('a.dkf-thumb-card__primary')!
+    mockRect(linkCard, 0, 148)
+    fireEvent.pointerDown(primaryLink, { button: 0, pointerId: 36, pointerType: 'mouse', clientX: 180, clientY: 96 })
+    expect(linkCard.dataset.dkfPressed).toBe('true')
+    expect(linkCard.querySelector(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay .dkf-ripple-wave')).not.toBeNull()
+    fireEvent.pointerUp(primaryLink, { pointerId: 36, pointerType: 'mouse' })
+
+    // 6. Clickable Avatar mounts centered overlay ripple strictly inside circular .dkf-avatar without clipping outer verified badge
+    const clickableAvatar = screen.getByTestId('unit-clickable-avatar')
+    const avatarDisc = clickableAvatar.querySelector<HTMLElement>('.dkf-avatar')!
+    mockRect(avatarDisc, 0, 42)
+    fireEvent.pointerDown(avatarDisc, { button: 0, pointerId: 37, pointerType: 'mouse', clientX: 21, clientY: 21 })
+    expect(clickableAvatar.querySelector(':scope > .dkf-ripple-layer')).toBeNull()
+    expect(avatarDisc.querySelector(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')).not.toBeNull()
+    fireEvent.pointerUp(avatarDisc, { pointerId: 37, pointerType: 'mouse' })
   })
 
   it('retains overlay payloads while closing and advances FIFO alert/confirm queues cleanly on onExitComplete', async () => {

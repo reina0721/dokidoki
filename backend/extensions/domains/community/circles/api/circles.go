@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 )
 
@@ -541,6 +542,15 @@ type ModLogInput struct {
 type DirectoryStore interface {
 	Store
 	CheckCircleAdmin(ctx context.Context, circleID, accountID string) (active, admin bool, err error)
+}
+
+// VenueInspector exposes circle admission, flair template validation, batch cards,
+// post count maintenance, and external mod-log recording for circles.venue@1.
+type VenueInspector interface {
+	InspectVenueAndValidateFlair(ctx context.Context, circleRef, actorAccountID, flairID string, rawValues map[string]string, now int64) (domain.CircleVenueAccess, error)
+	BatchGetCircleCards(ctx context.Context, circleIDs []string) (map[string]domain.CircleVenueAccess, error)
+	RecordExternalModLog(ctx context.Context, rec domain.CircleModAuditRecord) error
+	IncrementPostCount(ctx context.Context, circleID string, delta int64, now int64) error
 }
 
 // Store is the persistence contract owned by domains.circles.

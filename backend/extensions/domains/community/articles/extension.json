@@ -23,6 +23,20 @@
       ]
     },
     {
+      "id": "domains.articles.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "articles"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
       "id": "domains.articles.store",
       "register": "BindStore",
       "requires": [
@@ -51,11 +65,110 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.References"
+        },
+        {
+          "name": "circles.venue",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Venue"
+        },
+        {
+          "name": "search.indexer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Search"
+        },
+        {
+          "name": "discovery.catalog",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Discovery"
+        },
+        {
+          "name": "topics.ensure",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Topics"
+        },
+        {
+          "name": "notifications.inbox",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Notifications"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
         }
       ],
       "provides": [
         {
           "name": "articles.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "articles.resolver",
+          "version": "1.0.0",
+          "from": "out.Resolver"
+        },
+        {
+          "name": "articles.circle-board",
+          "version": "1.0.0",
+          "from": "out.CircleBoard"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.views",
+      "register": "BindViews",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        }
+      ],
+      "provides": [
+        {
+          "name": "articles.views",
           "version": "1.0.0",
           "from": "result"
         }
@@ -71,6 +184,13 @@
           "to": "in.Store"
         },
         {
+          "name": "articles.views",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Views"
+        },
+        {
           "name": "sessionguard.decisions",
           "range": "1.0",
           "to": "in.Guard"
@@ -79,6 +199,41 @@
           "name": "webpolicy.responder",
           "range": "1.0",
           "to": "in.Responder"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "contentfilter.checker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentFilter"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "circles.venue",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Venue"
+        },
+        {
+          "name": "discovery.partitions",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Partitions"
         },
         {
           "name": "accounts.directory",
@@ -191,6 +346,13 @@
           "optional": true,
           "fallback": "local",
           "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
         }
       ],
       "contributes": [
@@ -202,9 +364,28 @@
             "POST /api/v1/articles",
             "GET /api/v1/me/articles",
             "POST /api/v1/articles/image-upload-sessions",
+            "POST /api/v1/articles/attachment-upload-sessions",
+            "POST /api/v1/articles/drafts",
+            "GET /api/v1/articles/{articleId}/working-draft",
+            "PUT /api/v1/articles/{articleId}/working-draft",
+            "DELETE /api/v1/articles/{articleId}/working-draft",
+            "POST /api/v1/articles/{articleId}/publish",
             "GET /api/v1/articles/{articleId}",
             "PATCH /api/v1/articles/{articleId}",
             "DELETE /api/v1/articles/{articleId}",
+            "POST /api/v1/articles/{articleId}/unlock",
+            "POST /api/v1/articles/{articleId}/views",
+            "POST /api/v1/articles/{articleId}/attachments",
+            "DELETE /api/v1/articles/{articleId}/attachments/{attachmentId}",
+            "POST /api/v1/articles/{articleId}/attachments/{attachmentId}/download",
+            "GET /api/v1/articles/{articleId}/collaborators",
+            "POST /api/v1/articles/{articleId}/collaborators",
+            "DELETE /api/v1/articles/{articleId}/collaborators/{uid}",
+            "GET /api/v1/me/article-collaborations",
+            "POST /api/v1/me/article-collaborations/{articleId}/accept",
+            "POST /api/v1/me/article-collaborations/{articleId}/decline",
+            "POST /api/v1/articles/{articleId}/circle-mount",
+            "DELETE /api/v1/articles/{articleId}/circle-mount",
             "GET /api/v1/articles/{articleId}/revisions",
             "GET /api/v1/articles/{articleId}/revisions/{revision}",
             "GET /api/v1/articles/{articleId}/revisions/{fromRev}/diff/{toRev}",
@@ -256,6 +437,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Entitlements"
+        },
+        {
+          "name": "circles.venue",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Venue"
         }
       ],
       "contributes": [
@@ -271,7 +459,8 @@
           "slot": "content.embed-resolvers",
           "major": 1,
           "ids": [
-            "article"
+            "article",
+            "anthology"
           ],
           "to": "in.Embeds"
         },
@@ -314,6 +503,20 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Entitlements"
+        },
+        {
+          "name": "circles.venue",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Venue"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -321,9 +524,139 @@
           "slot": "comments.targets",
           "major": 1,
           "ids": [
+            "article",
+            "post"
+          ],
+          "to": "in.Targets"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.embed-metadata",
+      "register": "RegisterEmbedMetadata",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "embed.metadata",
+          "major": 1,
+          "ids": [
+            "article",
+            "anthology"
+          ],
+          "to": "in.Metadata"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.search-source",
+      "register": "RegisterSearchSource",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "search.sources",
+          "major": 1,
+          "ids": [
+            "article"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.moderation-target",
+      "register": "RegisterModerationTarget",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "moderation.targets",
+          "major": 1,
+          "ids": [
             "article"
           ],
           "to": "in.Targets"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.publish-hook",
+      "register": "RegisterPublishHook",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "studio.publish-hooks",
+          "major": 1,
+          "ids": [
+            "article"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.syndication",
+      "register": "RegisterSyndication",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "syndication.sources",
+          "major": 1,
+          "ids": [
+            "user",
+            "anthology",
+            "circle"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.rollback-hook",
+      "register": "RegisterRollbackHook",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "risk.rollback-hooks",
+          "major": 1,
+          "ids": [
+            "article"
+          ],
+          "to": "in.Hooks"
         }
       ]
     },
@@ -408,6 +741,27 @@
             "article"
           ],
           "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "articles"
+          ],
+          "to": "in.Out"
         }
       ]
     }

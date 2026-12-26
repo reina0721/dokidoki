@@ -147,19 +147,17 @@ export function Pagination({
 
   const measureThumb = useCallback(() => {
     const el = slotRefs.current[`page-${clampedPage}`]
-    if (el && el.offsetWidth > 0) {
-      setThumbGeom({
-        left: el.offsetLeft,
-        width: el.offsetWidth,
-        ready: true,
-      })
-    } else {
-      setThumbGeom({
-        left: activeSlotIndex * 34 + 3,
-        width: 34,
-        ready: true,
-      })
-    }
+    const nextLeft = el && el.offsetWidth > 0 ? el.offsetLeft : activeSlotIndex * 34 + 3
+    const nextWidth = el && el.offsetWidth > 0 ? el.offsetWidth : 34
+    setThumbGeom(prev =>
+      prev.ready && prev.left === nextLeft && prev.width === nextWidth
+        ? prev
+        : {
+            left: nextLeft,
+            width: nextWidth,
+            ready: true,
+          },
+    )
   }, [activeSlotIndex, clampedPage])
 
   useLayoutEffect(() => {
@@ -168,9 +166,16 @@ export function Pagination({
 
   useEffect(() => {
     if (!railRef.current || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => measureThumb())
+    let rafId = 0
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => measureThumb())
+    })
     ro.observe(railRef.current)
-    return () => ro.disconnect()
+    return () => {
+      cancelAnimationFrame(rafId)
+      ro.disconnect()
+    }
   }, [measureThumb])
 
   const [editingJump, setEditingJump] = useState(false)

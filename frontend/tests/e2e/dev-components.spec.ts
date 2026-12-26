@@ -1312,6 +1312,50 @@ test.describe('DokiDoki /dev/components Full-Arsenal Interactive Playground', ()
       .poll(() => pgCard.locator('.dkf-thumb-card__title').evaluate(el => getComputedStyle(el).color))
       .toBe('rgb(31, 35, 40)')
 
+    // 6b. Switch playground ThumbCard to horizontal list mode and verify clicking right-side body ripples full card
+    await page.getByTestId('playground-card-layout-switch-list').click()
+    const listBodyBox = await pgCard.locator('.dkf-thumb-card__body').boundingBox()
+    expect(listBodyBox).not.toBeNull()
+    await page.mouse.move(listBodyBox!.x + listBodyBox!.width * 0.65, listBodyBox!.y + listBodyBox!.height * 0.4)
+    await page.mouse.down()
+    await page.waitForTimeout(45)
+    const listCardRipple = await pgCard.evaluate(el => {
+      const cardRect = el.getBoundingClientRect()
+      const coverRect = el.querySelector<HTMLElement>('.dkf-thumb-card__cover')!.getBoundingClientRect()
+      const layer = el.querySelector<HTMLElement>(':scope > .dkf-ripple-layer.dkf-ripple-layer--overlay')
+      const layerRect = layer?.getBoundingClientRect()
+      const wave = layer?.querySelector<HTMLElement>('.dkf-ripple-wave')
+      const waveCenterViewportX =
+        layerRect && wave
+          ? layerRect.left + Number.parseFloat(wave.style.left) + Number.parseFloat(wave.style.width) / 2
+          : -1
+      return {
+        fullWidth: Boolean(layerRect && Math.abs(layerRect.width - cardRect.width) <= 1.5),
+        waveInRightBody: waveCenterViewportX > coverRect.right + 12,
+      }
+    })
+    await page.mouse.move(4, 4)
+    await page.mouse.up()
+    expect(listCardRipple.fullWidth).toBe(true)
+    expect(listCardRipple.waveInRightBody).toBe(true)
+    await page.getByTestId('playground-card-layout-switch-grid').click()
+
+    // 6c. Clickable Avatar mounts circular overlay ripple strictly inside .dkf-avatar without clipping outer verified badge
+    const interactiveAvatar = page.getByTestId('playground-avatar-interactive-lg')
+    await interactiveAvatar.scrollIntoViewIfNeeded()
+    const avBox = await interactiveAvatar.boundingBox()
+    expect(avBox).not.toBeNull()
+    await page.mouse.move(avBox!.x + avBox!.width / 2, avBox!.y + avBox!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(40)
+    const avatarRipple = await interactiveAvatar.evaluate(el => ({
+      outerLayer: el.querySelector(':scope > .dkf-ripple-layer') !== null,
+      discOverlayLayer: el.querySelector('.dkf-avatar > .dkf-ripple-layer.dkf-ripple-layer--overlay') !== null,
+    }))
+    await page.mouse.up()
+    expect(avatarRipple.outerLayer).toBe(false)
+    expect(avatarRipple.discOverlayLayer).toBe(true)
+
     // 7. DropdownMenu does NOT carry data-instant="true" (scroll-unroll active)
     await page.getByTestId('open-dropdown-menu-btn').scrollIntoViewIfNeeded()
     await page.getByTestId('open-dropdown-menu-btn').click()

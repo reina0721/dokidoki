@@ -273,7 +273,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search and paginate articles across all statuses (draft, pending, published, rejected, archived) */
+        /** Search and paginate articles across all statuses, circle/standalone venues, post-then-review flags, attachments, and cv/DA1 identifiers */
         get: operations["articlesAdminList"];
         put?: never;
         post?: never;
@@ -5645,11 +5645,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List public published articles with search, tag, author, and youth-mode filters */
+        /** List public published articles and circle discussions with partition, venue, technical-feature, tag, author, and youth-mode filters */
         get: operations["articlesListPublic"];
         put?: never;
-        /** Create a Markdown or structured AST article with server XSS sanitization, TOC, paragraph hashes, and embed verification */
+        /** Create a Markdown or structured AST article with LaTeX protection, TOC, block anchors, circle venue validation, and embed verification */
         post: operations["articlesCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/attachment-upload-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a direct upload session for a controlled non-image article attachment */
+        post: operations["articlesCreateAttachmentUploadSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allocate an isolated working draft supporting untitled or empty progressive editing */
+        post: operations["articlesCreateWorkingDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5680,7 +5714,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get an article with sanitized HTML, TOC, paragraph anchors, hydrated embeds, and X-Robots-Tag headers */
+        /** Get an article by UUIDv7, cv<articleNo>, or DA1 shortcode with server-side physical trial-preview truncation for gated content */
         get: operations["articlesGet"];
         put?: never;
         post?: never;
@@ -5690,6 +5724,110 @@ export interface paths {
         head?: never;
         /** Update an owned article and record an immutable revision snapshot on content changes */
         patch: operations["articlesUpdate"];
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify file magic bytes and SHA-256 of an uploaded object and bind it as a controlled article attachment */
+        post: operations["articlesBindAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Detach and delete an owned article attachment */
+        delete: operations["articlesDeleteAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/attachments/{attachmentId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enforce full article read entitlement and issue a short-lived Content-Disposition attachment download grant */
+        post: operations["articlesDownloadAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/circle-mount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mount or move an owned article into a circle venue with optional Flair template values */
+        post: operations["articlesMountCircle"];
+        /** Detach an article from its mounted circle (author self-unmount or non-destructive circle moderator ejection) */
+        delete: operations["articlesUnmountCircle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List co-author collaborators for an article (pending invitations visible only to author) */
+        get: operations["articlesListCollaborators"];
+        put?: never;
+        /** Invite a user as co-author collaborator with a custom role label */
+        post: operations["articlesInviteCollaborator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/collaborators/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke or leave an article co-author collaboration */
+        delete: operations["articlesRemoveCollaborator"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/articles/{articleId}/errata": {
@@ -5702,7 +5840,7 @@ export interface paths {
         /** List errata proposals (all statuses for author; accepted and self-submitted for readers) */
         get: operations["articlesListErrata"];
         put?: never;
-        /** Submit a reader errata correction proposal targeting an article revision or paragraph anchor */
+        /** Submit a reader errata correction proposal targeting an article revision, blockId, or paragraphHash */
         post: operations["articlesCreateErrata"];
         delete?: never;
         options?: never;
@@ -5744,6 +5882,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/articles/{articleId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compile and publish a working draft, minting an immutable revision and allocating cv/DA1 public identifiers on first release */
+        post: operations["articlesPublishWorkingDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/articles/{articleId}/revisions": {
         parameters: {
             query?: never;
@@ -5751,7 +5906,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List immutable revision snapshots for an article */
+        /** List immutable revision snapshots for an article (requires full unlocked read access) */
         get: operations["articlesListRevisions"];
         put?: never;
         post?: never;
@@ -5790,6 +5945,59 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify password for a password-protected article and issue a stateless HMAC unlockToken */
+        post: operations["articlesUnlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a 6-hour deduplicated article view via the 16-shard async counter buffer */
+        post: operations["articlesRecordView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/articles/{articleId}/working-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get or initialize the author's isolated working draft without altering live revisions */
+        get: operations["articlesGetWorkingDraft"];
+        /** Auto-save a working draft with optimistic draftVersion CAS concurrency control */
+        put: operations["articlesSaveWorkingDraft"];
+        post?: never;
+        /** Discard unpublished working draft edits and revert to the live article revision */
+        delete: operations["articlesDiscardWorkingDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6999,6 +7207,23 @@ export interface paths {
         put?: never;
         /** Post a rich-media root comment, nested reply, or paragraph annotation on a polymorphic target */
         post: operations["commentsCreatePolymorphic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comments/{targetType}/{targetRef}/block-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aggregate approved active annotation counts grouped by stable AST blockId (with legacy paragraphHash fallback) */
+        get: operations["commentsGetBlockCounts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8678,6 +8903,57 @@ export interface paths {
         put?: never;
         /** Submit an evidence-backed appeal against an active penalty notice before its appeal deadline */
         post: operations["moderationSubmitAppeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/article-collaborations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List co-author collaboration invitations addressed to the current user */
+        get: operations["articlesListMyCollaborations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/article-collaborations/{articleId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept a pending co-author collaboration invitation */
+        post: operations["articlesAcceptCollaboration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/article-collaborations/{articleId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a pending co-author collaboration invitation */
+        post: operations["articlesDeclineCollaboration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12470,7 +12746,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cross-genre federated search across 18 content types with structured query operators, direct ID/DK1 jump, filters, sorting, and automatic local fallback */
+        /** Cross-genre federated search across 18 content types with structured query operators, direct ID/cv/DK1/DA1 jump, filters, sorting, and automatic local fallback */
         get: operations["searchFederated"];
         put?: never;
         post?: never;
@@ -15457,15 +15733,37 @@ export interface components {
         ArticlesASTBlock: {
             id?: string;
             /** @enum {string} */
-            type: "heading" | "paragraph" | "code" | "quote" | "list" | "image" | "embed" | "divider";
+            type: "heading" | "paragraph" | "code" | "math_block" | "quote" | "list" | "callout" | "details" | "table" | "mermaid" | "image" | "embed" | "attachment" | "footnote_def" | "paywall_divider" | "divider";
             level?: number;
             text?: string;
+            title?: string;
+            attribution?: string;
             language?: string;
-            items?: string[];
-            imageKey?: string;
+            filename?: string;
+            highlightLines?: string;
             /** @enum {string} */
-            embedKind?: "video" | "moment" | "article" | "collection";
+            listKind?: "bullet" | "ordered" | "task";
+            items?: string[];
+            checked?: boolean[];
+            /** @enum {string} */
+            calloutKind?: "note" | "tip" | "important" | "warning" | "caution";
+            spoiler?: boolean;
+            headers?: string[];
+            alignments?: ("left" | "center" | "right" | "")[];
+            rows?: string[][];
+            imageKey?: string;
+            caption?: string;
+            width?: number;
+            height?: number;
+            blurHash?: string;
+            images?: components["schemas"]["ArticlesGalleryImage"][];
+            /** @enum {string} */
+            embedKind?: "video" | "moment" | "article" | "anthology" | "collection" | "poll" | "debate" | "form" | "question" | "answer" | "visual_work" | "entry" | "circle";
             embedId?: string;
+            startSeconds?: number;
+            attachmentId?: string;
+            footnoteId?: string;
+            children?: components["schemas"]["ArticlesASTBlock"][];
         };
         ArticlesAcceptErrataRequest: {
             apply?: boolean;
@@ -15477,6 +15775,16 @@ export interface components {
             article: components["schemas"]["ArticlesDetail"];
             revision?: components["schemas"]["ArticlesRevisionDetail"];
         };
+        ArticlesAccessGate: {
+            locked: boolean;
+            /** @enum {string} */
+            gateKind: "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password";
+            requiredTierId?: string;
+            previewBlockCount: number;
+            hiddenBlockCount: number;
+            hiddenWordCount: number;
+            hiddenAttachmentCount: number;
+        };
         ArticlesAdminApproveRequest: {
             youthPoolApproved?: boolean;
         };
@@ -15484,7 +15792,6 @@ export interface components {
             reason?: string;
         };
         ArticlesAnthology: {
-            /** Format: uuid */
             anthologyId: string;
             /** Format: int64 */
             ownerUid: number;
@@ -15507,14 +15814,12 @@ export interface components {
             data: components["schemas"]["ArticlesAnthology"];
         };
         ArticlesAnthologyItem: {
-            /** Format: uuid */
             articleId: string;
             order: number;
             chapterTitle?: string;
             article?: components["schemas"]["ArticlesSummary"];
         };
         ArticlesAnthologyItemInput: {
-            /** Format: uuid */
             articleId: string;
             order?: number;
             chapterTitle?: string;
@@ -15523,12 +15828,115 @@ export interface components {
             data: components["schemas"]["ArticlesAnthology"][];
             meta?: components["schemas"]["ArticlesPageEnvelopeMeta"];
         };
+        ArticlesAttachment: {
+            attachmentId: string;
+            articleId: string;
+            assetKey: string;
+            filename: string;
+            mimeType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256: string;
+            description?: string;
+            sortOrder: number;
+            /** Format: int64 */
+            downloadCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ArticlesAttachmentDownloadGrant: {
+            attachmentId: string;
+            downloadUrl: string;
+            method: string;
+            headers?: {
+                [key: string]: string;
+            };
+            filename: string;
+            mimeType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256: string;
+            contentDisposition: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: int64 */
+            downloadCount: number;
+        };
+        ArticlesAttachmentUploadGrant: {
+            assetKey: string;
+            /** Format: uri */
+            uploadUrl: string;
+            method: string;
+            headers?: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            purpose: "article-attachment";
+        };
+        ArticlesAttachmentUploadSessionRequest: {
+            filename: string;
+            contentType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
         ArticlesAuthorCard: {
             /** Format: int64 */
             uid: number;
             username?: string;
             nickname?: string;
             avatar?: string;
+        };
+        ArticlesBindAttachmentRequest: {
+            assetKey: string;
+            filename: string;
+            mimeType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256?: string;
+            description?: string;
+            sortOrder?: number;
+        };
+        ArticlesCircleBadge: {
+            circleId: string;
+            slug?: string;
+            name?: string;
+            icon?: string;
+            /** @enum {string} */
+            joinMode?: "open" | "quiz" | "application" | "invite_private";
+            flairId?: string;
+            flairName?: string;
+            flairColor?: string;
+        };
+        ArticlesCircleMountRequest: {
+            circleId: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+        };
+        ArticlesCircleUnmountRequest: {
+            reason?: string;
+        };
+        ArticlesCollaborationInviteItem: {
+            collaboration: components["schemas"]["ArticlesCollaborator"];
+            article?: components["schemas"]["ArticlesSummary"];
+        };
+        ArticlesCollaborator: {
+            articleId: string;
+            /** Format: int64 */
+            uid: number;
+            user?: components["schemas"]["ArticlesAuthorCard"];
+            roleLabel: string;
+            sortOrder: number;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "declined" | "revoked";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            respondedAt?: string;
         };
         ArticlesCommentPolicy: {
             /** @enum {string} */
@@ -15548,14 +15956,9 @@ export interface components {
             cover?: string;
             completed?: boolean;
         };
-        ArticlesCreateErrataRequest: {
-            paragraphHash?: string;
-            originalExcerpt: string;
-            suggestedExcerpt: string;
-            reason?: string;
-        };
-        ArticlesCreateRequest: {
-            title: string;
+        ArticlesCreateDraftRequest: {
+            title?: string;
+            subtitle?: string;
             summary?: string;
             cover?: string;
             /** @enum {string} */
@@ -15563,10 +15966,55 @@ export interface components {
             markdown?: string;
             astBlocks?: components["schemas"]["ArticlesASTBlock"][];
             embeddedRefs?: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
             tags?: string[];
             tagIds?: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
             /** @enum {string} */
-            visibility?: "public" | "followers_only" | "sponsors_only" | "vip_only" | "paid" | "unlisted" | "private";
+            visibility?: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            password?: string;
+            requiredTierId?: string;
+            isTrialPreview?: boolean;
+            /** @enum {string} */
+            ageRating?: "all" | "teen" | "mature" | "adult";
+            commentPolicy?: components["schemas"]["ArticlesCommentPolicy"];
+        };
+        ArticlesCreateErrataRequest: {
+            blockId?: string;
+            paragraphHash?: string;
+            originalExcerpt: string;
+            suggestedExcerpt: string;
+            reason?: string;
+        };
+        ArticlesCreateRequest: {
+            title: string;
+            subtitle?: string;
+            summary?: string;
+            cover?: string;
+            /** @enum {string} */
+            format?: "markdown" | "ast";
+            markdown?: string;
+            astBlocks?: components["schemas"]["ArticlesASTBlock"][];
+            embeddedRefs?: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
+            tags?: string[];
+            tagIds?: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+            /** @enum {string} */
+            visibility?: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            password?: string;
             requiredTierId?: string;
             isTrialPreview?: boolean;
             containsCommercialPromotion?: boolean;
@@ -15579,22 +16027,43 @@ export interface components {
             changeSummary?: string;
         };
         ArticlesDetail: {
-            /** Format: uuid */
             articleId: string;
+            /** Format: int64 */
+            articleNo?: number;
+            shortCode?: string;
             /** Format: int64 */
             authorUid: number;
             author?: components["schemas"]["ArticlesAuthorCard"];
+            collaboratorUids?: number[];
             title: string;
+            subtitle?: string;
             summary: string;
             cover?: string;
             /** @enum {string} */
             format: "markdown" | "ast";
             wordCount: number;
             readingTimeSeconds: number;
+            attachmentCount: number;
+            hasMath: boolean;
+            hasCode: boolean;
+            hasPassword?: boolean;
+            partition?: string;
+            subPartition?: string;
             tags: string[];
             tagIds: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+            circlePinned?: boolean;
+            circleEssence?: boolean;
+            circleEssenceCategory?: string;
+            circleLocked?: boolean;
+            circle?: components["schemas"]["ArticlesCircleBadge"];
             /** @enum {string} */
-            visibility: "public" | "followers_only" | "sponsors_only" | "vip_only" | "paid" | "unlisted" | "private";
+            visibility: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
             requiredTierId?: string;
             isTrialPreview: boolean;
             containsCommercialPromotion: boolean;
@@ -15602,6 +16071,7 @@ export interface components {
             commercialDisclosure?: components["schemas"]["ArticlesCommercialDisclosure"];
             /** @enum {string} */
             status: "draft" | "pending" | "published" | "rejected" | "archived";
+            flagged?: boolean;
             rejectReason?: string;
             /** @enum {string} */
             ageRating: "all" | "teen" | "mature" | "adult";
@@ -15609,8 +16079,24 @@ export interface components {
             commentPolicy: components["schemas"]["ArticlesCommentPolicy"];
             ipRegion?: components["schemas"]["ArticlesIPRegion"];
             currentRevision: number;
+            hasUnpublishedDraft?: boolean;
             /** Format: int64 */
             viewCount: number;
+            /** Format: int64 */
+            replyCount: number;
+            /** Format: int64 */
+            annotationCount: number;
+            /** Format: int64 */
+            likeCount: number;
+            /** Format: int64 */
+            coinCount: number;
+            /** Format: int64 */
+            favoriteCount: number;
+            hotScore: number;
+            /** Format: date-time */
+            lastRepliedAt?: string;
+            /** Format: date-time */
+            publishedAt?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -15620,8 +16106,14 @@ export interface components {
             sanitizedHtml: string;
             toc: components["schemas"]["ArticlesTOCEntry"][];
             paragraphs: components["schemas"]["ArticlesParagraphAnchor"][];
+            paywallAfterBlockId?: string;
             embeddedRefs: components["schemas"]["ArticlesEmbedRef"][];
             embeddedCards: components["schemas"]["ArticlesEmbeddedCard"][];
+            attachments: components["schemas"]["ArticlesAttachment"][];
+            collaborators: components["schemas"]["ArticlesCollaborator"][];
+            accessGate?: components["schemas"]["ArticlesAccessGate"];
+            /** @enum {string} */
+            publishReviewMode?: "risk_tiered" | "strict_pre_review";
         };
         ArticlesDetailEnvelope: {
             data: components["schemas"]["ArticlesDetail"];
@@ -15641,12 +16133,13 @@ export interface components {
         };
         ArticlesEmbedRef: {
             /** @enum {string} */
-            kind: "video" | "moment" | "article" | "collection";
+            kind: "video" | "moment" | "article" | "anthology" | "collection" | "poll" | "debate" | "form" | "question" | "answer" | "visual_work" | "entry" | "circle";
             id: string;
+            startSeconds?: number;
         };
         ArticlesEmbeddedCard: {
             /** @enum {string} */
-            kind: "video" | "moment" | "article" | "collection";
+            kind: "video" | "moment" | "article" | "anthology" | "collection" | "poll" | "debate" | "form" | "question" | "answer" | "visual_work" | "entry" | "circle";
             id: string;
             title?: string;
             summary?: string;
@@ -15658,14 +16151,13 @@ export interface components {
             reason?: string;
         };
         ArticlesErrata: {
-            /** Format: uuid */
             errataId: string;
-            /** Format: uuid */
             articleId: string;
             revisionNumber: number;
             /** Format: int64 */
             proposerUid: number;
             proposer?: components["schemas"]["ArticlesAuthorCard"];
+            blockId?: string;
             paragraphHash?: string;
             originalExcerpt: string;
             suggestedExcerpt: string;
@@ -15680,6 +16172,14 @@ export interface components {
         };
         ArticlesErrataEnvelope: {
             data: components["schemas"]["ArticlesErrata"];
+        };
+        ArticlesGalleryImage: {
+            imageKey: string;
+            alt?: string;
+            caption?: string;
+            width?: number;
+            height?: number;
+            blurHash?: string;
         };
         ArticlesIPRegion: {
             countryCode?: string;
@@ -15705,6 +16205,12 @@ export interface components {
             /** Format: int64 */
             maxBytes?: number;
         };
+        ArticlesInviteCollaboratorRequest: {
+            /** Format: int64 */
+            uid: number;
+            roleLabel: string;
+            sortOrder?: number;
+        };
         ArticlesPageEnvelopeMeta: {
             requestId?: string;
             page?: components["schemas"]["PageMeta"];
@@ -15712,22 +16218,32 @@ export interface components {
         };
         ArticlesParagraphAnchor: {
             index: number;
+            blockId?: string;
             hash: string;
             preview: string;
+        };
+        ArticlesPublishWorkingDraftRequest: {
+            /** Format: int64 */
+            expectedDraftVersion?: number;
+            changeSummary?: string;
+        };
+        ArticlesRecordViewResponse: {
+            articleId: string;
+            counted: boolean;
         };
         ArticlesRejectErrataRequest: {
             reviewNote?: string;
         };
         ArticlesRevisionDetail: {
-            /** Format: uuid */
             articleId: string;
             revisionNumber: number;
             title: string;
+            subtitle?: string;
             summary: string;
             /** @enum {string} */
             format: "markdown" | "ast";
+            wordCount?: number;
             changeSummary?: string;
-            /** Format: uuid */
             errataId?: string;
             /** Format: date-time */
             createdAt: string;
@@ -15735,7 +16251,6 @@ export interface components {
             astBlocks?: components["schemas"]["ArticlesASTBlock"][];
         };
         ArticlesRevisionDiff: {
-            /** Format: uuid */
             articleId: string;
             fromRevision: number;
             toRevision: number;
@@ -15745,24 +16260,58 @@ export interface components {
             summary: components["schemas"]["ArticlesDiffSummary"];
         };
         ArticlesRevisionSummary: {
-            /** Format: uuid */
             articleId: string;
             revisionNumber: number;
             title: string;
+            subtitle?: string;
             summary: string;
             /** @enum {string} */
             format: "markdown" | "ast";
+            wordCount?: number;
             changeSummary?: string;
-            /** Format: uuid */
             errataId?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        ArticlesSaveWorkingDraftRequest: {
+            /** Format: int64 */
+            expectedDraftVersion?: number;
+            title?: string;
+            subtitle?: string;
+            summary?: string;
+            cover?: string;
+            /** @enum {string} */
+            format?: "markdown" | "ast";
+            markdown?: string;
+            astBlocks?: components["schemas"]["ArticlesASTBlock"][];
+            embeddedRefs?: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
+            tags?: string[];
+            tagIds?: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+            /** @enum {string} */
+            visibility?: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            password?: string;
+            clearPassword?: boolean;
+            requiredTierId?: string;
+            isTrialPreview?: boolean;
+            containsCommercialPromotion?: boolean;
+            disclosureLabel?: string;
+            /** @enum {string} */
+            ageRating?: "all" | "teen" | "mature" | "adult";
+            commentPolicy?: components["schemas"]["ArticlesCommentPolicy"];
+            changeSummary?: string;
         };
         ArticlesSetAnthologyArticlesRequest: {
             items: components["schemas"]["ArticlesAnthologyItemInput"][];
         };
         ArticlesSubscriptionStatus: {
-            /** Format: uuid */
             anthologyId: string;
             subscribed: boolean;
             /** Format: int64 */
@@ -15772,22 +16321,43 @@ export interface components {
             data: components["schemas"]["ArticlesSubscriptionStatus"];
         };
         ArticlesSummary: {
-            /** Format: uuid */
             articleId: string;
+            /** Format: int64 */
+            articleNo?: number;
+            shortCode?: string;
             /** Format: int64 */
             authorUid: number;
             author?: components["schemas"]["ArticlesAuthorCard"];
+            collaboratorUids?: number[];
             title: string;
+            subtitle?: string;
             summary: string;
             cover?: string;
             /** @enum {string} */
             format: "markdown" | "ast";
             wordCount: number;
             readingTimeSeconds: number;
+            attachmentCount: number;
+            hasMath: boolean;
+            hasCode: boolean;
+            hasPassword?: boolean;
+            partition?: string;
+            subPartition?: string;
             tags: string[];
             tagIds: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
+            circlePinned?: boolean;
+            circleEssence?: boolean;
+            circleEssenceCategory?: string;
+            circleLocked?: boolean;
+            circle?: components["schemas"]["ArticlesCircleBadge"];
             /** @enum {string} */
-            visibility: "public" | "followers_only" | "sponsors_only" | "vip_only" | "paid" | "unlisted" | "private";
+            visibility: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
             requiredTierId?: string;
             isTrialPreview: boolean;
             containsCommercialPromotion: boolean;
@@ -15795,6 +16365,7 @@ export interface components {
             commercialDisclosure?: components["schemas"]["ArticlesCommercialDisclosure"];
             /** @enum {string} */
             status: "draft" | "pending" | "published" | "rejected" | "archived";
+            flagged?: boolean;
             rejectReason?: string;
             /** @enum {string} */
             ageRating: "all" | "teen" | "mature" | "adult";
@@ -15802,8 +16373,24 @@ export interface components {
             commentPolicy: components["schemas"]["ArticlesCommentPolicy"];
             ipRegion?: components["schemas"]["ArticlesIPRegion"];
             currentRevision: number;
+            hasUnpublishedDraft?: boolean;
             /** Format: int64 */
             viewCount: number;
+            /** Format: int64 */
+            replyCount: number;
+            /** Format: int64 */
+            annotationCount: number;
+            /** Format: int64 */
+            likeCount: number;
+            /** Format: int64 */
+            coinCount: number;
+            /** Format: int64 */
+            favoriteCount: number;
+            hotScore: number;
+            /** Format: date-time */
+            lastRepliedAt?: string;
+            /** Format: date-time */
+            publishedAt?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -15815,8 +16402,18 @@ export interface components {
         };
         ArticlesTOCEntry: {
             id: string;
+            blockId?: string;
             level: number;
             text: string;
+        };
+        ArticlesUnlockRequest: {
+            password: string;
+        };
+        ArticlesUnlockResponse: {
+            articleId: string;
+            unlockToken: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         ArticlesUpdateAnthologyRequest: {
             title?: string;
@@ -15826,6 +16423,7 @@ export interface components {
         };
         ArticlesUpdateRequest: {
             title?: string;
+            subtitle?: string;
             summary?: string;
             cover?: string;
             /** @enum {string} */
@@ -15833,10 +16431,20 @@ export interface components {
             markdown?: string;
             astBlocks?: components["schemas"]["ArticlesASTBlock"][];
             embeddedRefs?: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
             tags?: string[];
             tagIds?: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues?: {
+                [key: string]: string;
+            };
+            circleOnly?: boolean;
             /** @enum {string} */
-            visibility?: "public" | "followers_only" | "sponsors_only" | "vip_only" | "paid" | "unlisted" | "private";
+            visibility?: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            password?: string;
+            clearPassword?: boolean;
             requiredTierId?: string;
             isTrialPreview?: boolean;
             containsCommercialPromotion?: boolean;
@@ -15847,6 +16455,54 @@ export interface components {
             ageRating?: "all" | "teen" | "mature" | "adult";
             commentPolicy?: components["schemas"]["ArticlesCommentPolicy"];
             changeSummary?: string;
+        };
+        ArticlesWorkingDraft: {
+            articleId: string;
+            /** @enum {string} */
+            articleStatus: "draft" | "pending" | "published" | "rejected" | "archived";
+            /** Format: int64 */
+            articleNo?: number;
+            shortCode?: string;
+            /** Format: int64 */
+            draftVersion: number;
+            baseRevision: number;
+            title: string;
+            subtitle?: string;
+            summary: string;
+            cover?: string;
+            /** @enum {string} */
+            format: "markdown" | "ast";
+            markdown: string;
+            astBlocks?: components["schemas"]["ArticlesASTBlock"][];
+            embeddedRefs: components["schemas"]["ArticlesEmbedRef"][];
+            partition?: string;
+            subPartition?: string;
+            tags: string[];
+            tagIds: number[];
+            circleId?: string;
+            flairId?: string;
+            templateValues: {
+                [key: string]: string;
+            };
+            circleOnly: boolean;
+            /** @enum {string} */
+            visibility: "public" | "followers_only" | "circle_members_only" | "sponsors_only" | "vip_only" | "paid" | "password" | "unlisted" | "private";
+            hasPassword: boolean;
+            requiredTierId?: string;
+            isTrialPreview: boolean;
+            containsCommercialPromotion: boolean;
+            disclosureLabel?: string;
+            /** @enum {string} */
+            ageRating: "all" | "teen" | "mature" | "adult";
+            commentPolicy: components["schemas"]["ArticlesCommentPolicy"];
+            changeSummary?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ArticlesWorkingDraftEnvelope: {
+            data: components["schemas"]["ArticlesWorkingDraft"];
         };
         AuditQueryExportRequest: {
             /**
@@ -16129,6 +16785,7 @@ export interface components {
         CirclesCreatePostRequest: {
             /** Format: uuid */
             flairId?: string;
+            circleOnly?: boolean;
             title: string;
             body: string;
             templateValues?: {
@@ -16328,10 +16985,14 @@ export interface components {
         CirclesPost: {
             /** Format: uuid */
             postId: string;
+            /** Format: int64 */
+            articleNo?: number;
+            shortCode?: string;
             /** Format: uuid */
             circleId: string;
             /** Format: uuid */
             flairId?: string;
+            circleOnly?: boolean;
             /** Format: int64 */
             authorUid: number;
             author?: components["schemas"]["CirclesAuthorCard"];
@@ -16871,6 +17532,15 @@ export interface components {
             mentionUids?: number[];
             /** @description Optional article paragraph anchor hash; replies inherit parent paragraphHash automatically. */
             paragraphHash?: string;
+            /** @description Optional stable AST blockId anchor for margin annotations; replies inherit parent blockId automatically. */
+            blockId?: string;
+            /** @description Optional highlighted quote excerpt snapshot (<= 300 Unicode runes) for margin annotations. */
+            quoteExcerpt?: string;
+            /**
+             * @description When true, suppresses thread lastRepliedAt bumping on circle/forum discussions.
+             * @default false
+             */
+            sage: boolean;
             unlockToken?: string;
         };
         CommentsCursorPageMeta: {
@@ -16947,7 +17617,10 @@ export interface components {
             mentionUids?: number[];
             /** @enum {string} */
             moderationStatus?: "approved" | "pending" | "rejected";
+            blockId?: string;
             paragraphHash?: string;
+            quoteExcerpt?: string;
+            sage?: boolean;
             ipRegion?: components["schemas"]["CommentsIPRegion"];
             /** Format: int64 */
             upvotes: number;
@@ -23303,11 +23976,16 @@ export interface components {
             id: string;
             /** Format: int64 */
             videoId?: number;
+            /** Format: int64 */
+            articleNo?: number;
             shortCode?: string;
+            title?: string;
+            coverUrl?: string;
             /** Format: int64 */
             authorUid?: number;
+            circleId?: string;
             /** @enum {string} */
-            matchType: "video_id" | "short_code";
+            matchType: "video_id" | "article_no" | "short_code";
         };
         SearchHistoryItem: {
             termId: string;
@@ -29148,6 +29826,10 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "all" | "draft" | "pending" | "published" | "rejected" | "archived";
+                venue?: "all" | "circle" | "standalone";
+                circleId?: string;
+                flagged?: boolean;
+                hasAttachments?: boolean;
                 authorUid?: number;
                 tag?: string;
                 q?: string;
@@ -41080,8 +41762,16 @@ export interface operations {
             query?: {
                 page?: number;
                 pageSize?: number;
-                sortBy?: "createdAt" | "viewCount" | "updatedAt";
+                sortBy?: "createdAt" | "viewCount" | "updatedAt" | "hotScore" | "lastRepliedAt";
                 sortOrder?: "asc" | "desc";
+                partition?: string;
+                subPartition?: string;
+                circleId?: string;
+                flairId?: string;
+                venue?: "all" | "circle" | "standalone";
+                hasMath?: boolean;
+                hasCode?: boolean;
+                hasAttachments?: boolean;
                 tag?: string;
                 authorUid?: number;
                 q?: string;
@@ -41119,7 +41809,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Article created with initial revision 1 */
+            /** @description Article created */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -41131,6 +41821,70 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesCreateAttachmentUploadSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesAttachmentUploadSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Direct attachment upload grant issued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesAttachmentUploadGrant"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesCreateWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArticlesCreateDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Working draft initialized */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesWorkingDraftEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
@@ -41170,16 +41924,21 @@ export interface operations {
     };
     articlesGet: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                unlockToken?: string;
+            };
+            header?: {
+                "X-Article-Unlock-Token"?: string;
+            };
             path: {
+                /** @description Accepts UUIDv7, numeric articleNo, cv<articleNo>, or 12-char DA1 Base58 shortcode */
                 articleId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Article detail */
+            /** @description Article detail (physically truncated with accessGate when locked for unentitled viewer) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -41245,8 +42004,262 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesBindAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesBindAttachmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Controlled attachment bound */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesAttachment"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesDeleteAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attachment removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesDownloadAttachment: {
+        parameters: {
+            query?: {
+                unlockToken?: string;
+            };
+            header?: {
+                "X-Article-Unlock-Token"?: string;
+            };
+            path: {
+                articleId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Short-lived attachment download grant */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesAttachmentDownloadGrant"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesMountCircle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesCircleMountRequest"];
+            };
+        };
+        responses: {
+            /** @description Article mounted to circle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesUnmountCircle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArticlesCircleUnmountRequest"];
+            };
+        };
+        responses: {
+            /** @description Article detached by author */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            /** @description Article ejected from circle by moderator without deleting the author's underlying article */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesListCollaborators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaborators list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborator"][];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesInviteCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesInviteCollaboratorRequest"];
+            };
+        };
+        responses: {
+            /** @description Collaborator invitation created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborator"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesRemoveCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaborator removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -41386,6 +42399,40 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    articlesPublishWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ArticlesPublishWorkingDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Working draft published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     articlesListRevisions: {
         parameters: {
             query?: {
@@ -41474,6 +42521,153 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesUnlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesUnlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Unlock token issued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesUnlockResponse"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesRecordView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description View deduplication decision recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesRecordViewResponse"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesGetWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current working draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesWorkingDraftEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesSaveWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticlesSaveWorkingDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Working draft saved and draftVersion incremented */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesWorkingDraftEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesDiscardWorkingDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Working draft discarded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlesDetailEnvelope"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -44164,6 +45358,10 @@ export interface operations {
                 previewReplies?: number;
                 /** @description Optional paragraph anchor hash filter for inline article annotations. */
                 paragraphHash?: string;
+                /** @description Optional stable AST blockId filter for inline margin annotations. */
+                blockId?: string;
+                /** @description When true, omits block/paragraph margin annotations from the main floor list. */
+                excludeAnnotations?: boolean;
                 /** @description Optional access token for password-unlocked or restricted works. */
                 unlockToken?: string;
             };
@@ -44223,6 +45421,37 @@ export interface operations {
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    commentsGetBlockCounts: {
+        parameters: {
+            query?: {
+                unlockToken?: string;
+            };
+            header?: never;
+            path: {
+                targetType: string;
+                targetRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active annotation count per blockId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CommentsParagraphCounts"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -47837,6 +49066,92 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesListMyCollaborations: {
+        parameters: {
+            query?: {
+                status?: "all" | "pending" | "accepted" | "declined" | "revoked";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated collaboration invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborationInviteItem"][];
+                        meta?: components["schemas"]["ArticlesPageEnvelopeMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesAcceptCollaboration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaboration accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborator"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    articlesDeclineCollaboration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collaboration declined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArticlesCollaborator"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };

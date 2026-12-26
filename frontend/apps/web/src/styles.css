@@ -12,6 +12,19 @@
   gap: 20px;
 }
 
+.dkf-mobile-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+@media (min-width: 980px) {
+  .dkf-mobile-stage-bar {
+    display: none;
+  }
+}
+
 .dkf-stage-toolbar {
   display: flex;
   align-items: center;
@@ -268,6 +281,12 @@
   padding: 22px 24px;
   border-radius: var(--dkf-radius-lg);
   background-color: var(--dkf-surface-subtle);
+  scroll-margin-top: 142px;
+}
+
+.dkf-pg-hero a,
+.dkf-pg-hero button {
+  scroll-margin-top: 142px;
 }
 
 .dkf-pg-hero__top {

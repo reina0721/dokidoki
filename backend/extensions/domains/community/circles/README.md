@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理 DokiDoki 兴趣圈子、四模式入圈准入、子板块结构化发帖模板、双模贴吧流、四级社区自治审核与公开审计日志、每日连签头衔阶梯及精华知识库，并向个人空间（`space.works`）、关注流（`feed.sources`）、结构化标签内容源（`tags.content-sources`）、评论目标（`comments.targets`）、站内卡片内嵌（`content.embed-resolvers`）与资产引用审计（`assets.uses`）暴露标准贡献槽；圈子域内的 `{circleId}` 路径参数同时兼容圈子 `UUIDv7` 与小写 URL `slug`，成员治理路径 `{uid}` 统一使用公开正整数 `uid`。
+管理 DokiDoki 兴趣圈子、四模式入圈准入、子板块结构化发帖模板、双模贴吧流、四级社区自治审核与公开审计日志、每日连签头衔阶梯及精华知识库，通过 `circles.venue@1` 向 [`domains.articles`](../articles/README.md) 提供圈子准入、子板块 Flair 模板校验与版务审计能力，并在装配 `articles.circle-board@1` 时将圈内带标题主题帖统一落库为挂载于本圈的富文档文章（无缝向后兼容既有 `/circles/{circleId}/posts*` 与 `/circle-posts/{postId}*` 路径及历史独立 `circle-posts` 记录）。圈子域内的 `{circleId}` 路径参数同时兼容圈子 `UUIDv7` 与小写 URL `slug`，成员治理路径 `{uid}` 统一使用公开正整数 `uid`。
 
 [圈子 Webhook](../openplatform/README.md) 按不可变圈子 ID 查询 `circles.store@1` 的管理权限。只有活跃圈子内未被禁言或封禁的圈主与管理员有权管理订阅。
 
@@ -39,7 +39,7 @@
 | `DELETE /api/v1/circle-posts/{postId}/essence` | `RequireActiveSession` + 圈内 `moderator` 及以上 | 幂等 | 移出精华知识库并写入公开版务日志 |
 | `PUT /api/v1/circle-posts/{postId}/lock` | `RequireActiveSession` + 圈内 `moderator` 及以上 | 幂等 | 锁定帖子（禁止编辑、顶帖与新增评论）并写入公开版务日志 |
 | `DELETE /api/v1/circle-posts/{postId}/lock` | `RequireActiveSession` + 圈内 `moderator` 及以上 | 幂等 | 解锁已锁定的帖子并写入公开版务日志 |
-| `POST /api/v1/circle-posts/{postId}/remove` | `RequireActiveSession` + 圈内 `moderator` 及以上 | 非幂等 | 版务删帖归档并追加不可变公开版务日志 |
+| `POST /api/v1/circle-posts/{postId}/remove` | `RequireActiveSession` + 圈内 `moderator` 及以上 | 非幂等 | 版务移出违规圈帖并追加不可变公开版务日志（对统一文章底座帖子执行非破坏性解绑移出本圈，不删作者原稿） |
 | `POST /api/v1/circles/{circleId}/bans` | `RequireActiveSession` + 圈内 `moderator` 及以上（严格下级约束） | 幂等（按账号覆盖更新） | 对低职级用户执行圈内局部禁言（`mute`）或封禁（`ban`） |
 | `DELETE /api/v1/circles/{circleId}/bans/{uid}` | `RequireActiveSession` + 圈内 `moderator` 及以上 | 非幂等 | 解除指定 `uid` 在本圈的活跃禁言或封禁 |
 | `GET /api/v1/circles/{circleId}/bans` | `RequireSession` + 圈内 `moderator` 及以上 | 只读 | 分页查询本圈当前生效中的禁言与封禁记录 |
@@ -81,7 +81,7 @@
   1. 若帖子配图不为空，先调用 `POST /api/v1/circles/media-upload-sessions`（`purpose` 支持 `icon`、`banner`、`post-image`）完成直传，再把最多 `16` 个本人名下 `assetKey` 传入 `mediaKeys`。
   2. `POST /api/v1/circles/{circleId}/posts` 指定 `flairId` 时，服务端按该子板块的 `templateFields` 逐项校验 `templateValues`（单值 `<= 500` 字符，禁止夹带未声明的未知键；未传 `flairId` 时禁止传非空 `templateValues`）。
   3. 标题、正文与所有结构化字段值统一经过 `contentfilter`：命中拦截直接返回 `422 circles.content_blocked`；命中静默先审则落库为 `status: "pending"`（仅作者本人可见）；命中先发后审则正常公开并标记 `flagged: true`。
-  4. 发帖与改帖均支持传入最多 `20` 个正整数结构化标签 `tagIds`（写入时经可选 `tags.resolve@1` 归一到规范标签 ID）；公开圈子内活跃帖子通过 `tags.content-sources@1`（种类 `"post"`）供全站标签聚合页检索（私密 `invite_private` 圈子不暴露）。
+  4. 发帖与改帖均支持传入最多 `20` 个正整数结构化标签 `tagIds`（写入时经可选 `tags.resolve@1` 归一到规范标签 ID）及 `circleOnly`（设为 `true` 时帖子仅在本圈信息流展示，不进入作者公开个人空间与粉丝关注流）；装配 `articles.circle-board@1` 时，`PostDTO` 同步返回 `articleId`、`articleNo`（`cv...`）、`shortCode`（`DA1...`）与 `circleOnly`，且主楼评论默认推进 `lastRepliedAt` 顶帖（勾选 `sage: true` 免顶帖回复或页边 `blockId` 段评则不触发顶帖）。公开圈子内活跃帖子通过 `tags.content-sources@1` 供全站标签聚合页检索（私密 `invite_private` 圈子不暴露）。
 - **双模贴吧排序与内容屏蔽过滤**：
   `GET /api/v1/circles/{circleId}/posts` 与 `GET /api/v1/circles/{circleId}/essence` 在登录态下自动按可选 `blocking.content-policy@1` 过滤已屏蔽作者与标签（含同义词展开）。帖子流始终优先置顶 `pinned: true` 帖，其下支持三种排序：传统贴吧顶帖流 `sort=last_replied`（默认，配合 `POST /api/v1/circle-posts/{postId}/bump` 推进最新回复时间）、发布时间流 `sort=latest`、以及结合回复/点赞对数权重与 `hotGravity` 时间衰减的社区热度流 `sort=hot`。
 

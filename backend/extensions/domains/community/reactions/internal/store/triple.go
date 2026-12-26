@@ -213,20 +213,33 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 		s.invalidateSummary(target.Type, target.ID)
 	}
 
-	// Step (c): idempotently add video to default favorite folder when wired.
+	// Step (c): idempotently add target work to default favorite folder when wired.
 	var (
 		favorited     bool
 		favoriteID    int64
 		favoriteAdded bool
 	)
-	if target.Type == api.TargetTypeVideo && s.Favorites != nil {
-		favID, favAdded, favErr := s.Favorites.AddVideoToDefault(s.detachTx(ctx), in.ActorAccountID, in.ActorUID, target.VideoRef, now)
-		if favErr != nil {
-			return api.TripleResult{}, favErr
+	if s.Favorites != nil {
+		switch target.Type {
+		case api.TargetTypeVideo:
+			favID, favAdded, favErr := s.Favorites.AddVideoToDefault(s.detachTx(ctx), in.ActorAccountID, in.ActorUID, target.VideoRef, now)
+			if favErr != nil {
+				return api.TripleResult{}, favErr
+			}
+			favorited = true
+			favoriteID = favID
+			favoriteAdded = favAdded
+		case api.TargetTypeArticle, api.TargetTypePost, api.TargetTypeMoment, api.TargetTypeIllustration, api.TargetTypeAnswer, api.TargetTypePodcast:
+			if itemFav, ok := s.Favorites.(DefaultItemFavoriter); ok {
+				favID, favAdded, favErr := itemFav.AddItemToDefault(s.detachTx(ctx), in.ActorAccountID, in.ActorUID, target.Type, target.ID, now)
+				if favErr != nil {
+					return api.TripleResult{}, favErr
+				}
+				favorited = true
+				favoriteID = favID
+				favoriteAdded = favAdded
+			}
 		}
-		favorited = true
-		favoriteID = favID
-		favoriteAdded = favAdded
 	}
 
 	summary, err := s.buildSummary(ctx, target.Type, target.ID, in.ActorAccountID, true)

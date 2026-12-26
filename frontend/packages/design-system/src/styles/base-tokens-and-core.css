@@ -574,9 +574,10 @@ body {
    Feathered Multi-Wave Water Ripple Layer
    - Default `underlay` (`z-index: 1`): paints above host background, below crisp text/icons (`z-index: 2`).
    - Media `overlay` (`z-index: 3`): shimmers over opaque artwork (`<svg>`, `<img>`, `<CoverSceneArt>`) while
-     staying beneath floating sub-actions/badges (`z-index: 4`) and inset selection rings (`z-index: 5`).
-   - Composite cards delegate `[data-dkf-ripple-surface]` onto their inner visual `__stage` so ripples never
-     leak onto external captions or stretched grid dead-zones.
+     staying beneath crisp foreground text, floating sub-actions/badges (`z-index: 4`), and inset rings (`z-index: 5`).
+   - Stage-plus-external-caption cards (`ThemeSchemeCard`, `CheckCard`, `PaletteCard`) and badge-framed
+     circular `Avatar`s delegate `[data-dkf-ripple-surface]` onto their inner visual `__stage` / `.dkf-avatar`,
+     whereas unified-envelope cards (`ThumbCard`, `RadioCard`) ripple across the full card envelope.
    ========================================================================== */
 :where([data-dkf-ripple-host], [data-dkf-ripple-surface]) {
   position: relative;
@@ -612,7 +613,7 @@ body {
     circle,
     var(--dkf-ripple-fill) 0%,
     var(--dkf-ripple-fill) 56%,
-    color-mix(in srgb, var(--dkf-ripple-fill) 62%, transparent) 82%,
+    color-mix(in oklab, var(--dkf-ripple-fill) 62%, transparent) 82%,
     transparent 100%
   );
 }
@@ -1690,8 +1691,20 @@ body {
 }
 
 .dkf-segmented--recessed .dkf-segmented__item {
-  z-index: 1;
+  z-index: auto;
+  isolation: auto;
   font-weight: 600;
+}
+
+.dkf-segmented--recessed .dkf-segmented__item > .dkf-segmented__item-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.dkf-segmented--recessed .dkf-segmented__item > .dkf-ripple-layer[data-dkf-ripple-tone='on-accent'] {
+  z-index: 2;
+  transform-origin: center;
+  transition: scale 240ms var(--dkf-ease-out-smooth);
 }
 
 .dkf-segmented--surface .dkf-segmented__item {
@@ -1872,7 +1885,8 @@ body {
   }
 }
 
-.dkf-segmented[data-pressed-active='true'] .dkf-segmented__thumb {
+.dkf-segmented[data-pressed-active='true'] .dkf-segmented__thumb,
+.dkf-segmented--recessed[data-pressed-active='true'] .dkf-segmented__item[aria-checked='true'] > .dkf-ripple-layer[data-dkf-ripple-tone='on-accent'] {
   scale: calc(35 / 36);
   transition-duration: 95ms;
   transition-timing-function: var(--dkf-ease-out-max);
@@ -1940,11 +1954,25 @@ body {
     box-shadow 240ms var(--dkf-ease-out-max);
 }
 
+.dkf-thumb-card[data-dkf-pressed='true'] {
+  z-index: 2;
+}
+
+.dkf-thumb-card:where(:not(.dkf-thumb-card--tile, .dkf-thumb-card--skeleton))[data-dkf-pressed='true'] {
+  background-color: var(--dkf-surface-elevated);
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .dkf-thumb-card:hover:not([data-dkf-pressed='true']) {
+  .dkf-thumb-card:hover {
     z-index: 2;
-    transform: translate3d(0, -6px, 0);
+  }
+
+  .dkf-thumb-card:where(:not(.dkf-thumb-card--tile, .dkf-thumb-card--skeleton)):hover {
     background-color: var(--dkf-surface-elevated);
+  }
+
+  .dkf-thumb-card:hover:not([data-dkf-pressed='true']) {
+    transform: translate3d(0, -6px, 0);
     box-shadow: var(--dkf-shadow-card-hover);
   }
 
@@ -1982,9 +2010,45 @@ body {
   color: var(--dkf-text-1);
 }
 
-.dkf-thumb-card:is([data-dkf-pressed='true'], :active, :has(.dkf-thumb-card__primary:active)):not(:has(.dkf-thumb-card__action:active, .dkf-thumb-card__more:active, .dkf-thumb-card__meta-interactive:active)) {
+.dkf-thumb-card:is([data-dkf-pressed='true'], :active, :has(.dkf-thumb-card__primary:active)):not(:has(.dkf-thumb-card__action:active, .dkf-thumb-card__more:active, .dkf-thumb-card__meta-interactive:active, .dkf-thumb-card__tags :is(a, button, [data-interactive='true']):active)) {
   transform: scale(var(--dkf-press-card));
   box-shadow: none;
+  transition-duration: 95ms;
+  transition-timing-function: var(--dkf-ease-out-max);
+}
+
+.dkf-thumb-card__creator-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  margin: -2px -5px;
+  padding: 2px 7px 2px 3px;
+  border: 0;
+  border-radius: var(--dkf-radius-pill);
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  text-decoration: none;
+  cursor: pointer;
+  overflow: clip;
+  transition:
+    background-color 160ms var(--dkf-ease-out-max),
+    color 160ms var(--dkf-ease-out-max),
+    transform 200ms var(--dkf-ease-out-smooth);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dkf-thumb-card__creator-btn:not(:disabled):hover {
+    background-color: var(--dkf-accent-soft);
+    color: var(--dkf-accent-text);
+  }
+}
+
+.dkf-thumb-card__creator-btn:not(:disabled):is([data-dkf-pressed='true'], :active) {
+  transform: scale(var(--dkf-press-control));
   transition-duration: 95ms;
   transition-timing-function: var(--dkf-ease-out-max);
 }

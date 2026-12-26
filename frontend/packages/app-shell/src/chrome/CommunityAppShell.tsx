@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   CollapsibleRegion,
   DropdownMenu,
+  ExternalLink,
+  Film,
   Flame,
   FolderHeart,
   Globe,
@@ -17,12 +19,14 @@ import {
   Keyboard,
   LogIn,
   LogOut,
+  MessageCircle,
   Popover,
   ProgressBar,
   ProgressRing,
   RefreshCw,
   RollingNumber,
   Search,
+  Segmented,
   Settings,
   SoftIconButton,
   StageBootVeil,
@@ -52,7 +56,13 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { RECENT_SEARCH_STORAGE_KEY, useAppShell } from '../intents-and-slots/index.tsx'
+import {
+  RECENT_SEARCH_STORAGE_KEY,
+  parseDirectJumpToken,
+  useAppShell,
+  type DirectJumpTarget,
+  type ShellStageMode,
+} from '../intents-and-slots/index.tsx'
 
 export type ShellNavDestinationId = 'discover' | 'following' | 'partitions' | 'library' | 'studio'
 export type ShellLayoutMode = 'standard' | 'wide' | 'immersive' | 'viewport-locked'
@@ -85,6 +95,9 @@ const SHELL_INSET_STYLE_ATTR = 'data-dkf-shell-inset'
 export interface CommunityAppShellProps {
   readonly activeNav?: ShellNavDestinationId
   readonly onSelectNav?: (id: ShellNavDestinationId) => void
+  readonly stageMode?: ShellStageMode
+  readonly onStageModeChange?: (next: ShellStageMode) => void
+  readonly onDirectJump?: (target: DirectJumpTarget) => void
   readonly searchQuery?: string
   readonly onSearchQueryChange?: (next: string) => void
   readonly onSearchSubmit?: (query: string) => void
@@ -110,6 +123,9 @@ export interface CommunityAppShellProps {
 export function CommunityAppShell({
   activeNav = 'discover',
   onSelectNav,
+  stageMode: controlledStageMode,
+  onStageModeChange,
+  onDirectJump,
   searchQuery: controlledSearch,
   onSearchQueryChange,
   onSearchSubmit,
@@ -126,6 +142,8 @@ export function CommunityAppShell({
     t,
     visualPrefs,
     browsingPrefs,
+    stageMode: contextStageMode,
+    setStageMode: setContextStageMode,
     isDark,
     toggleDarkMode,
     appearanceOpen,
@@ -164,6 +182,14 @@ export function CommunityAppShell({
   const [chromeMetrics, setChromeMetrics] = useState(() => ports.viewport.getWindowChromeMetrics())
 
   const searchValue = controlledSearch ?? localSearch
+  const effectiveStageMode = controlledStageMode ?? contextStageMode
+  const handleStageSwitch = useCallback(
+    (next: ShellStageMode) => {
+      setContextStageMode(next)
+      onStageModeChange?.(next)
+    },
+    [onStageModeChange, setContextStageMode],
+  )
   const hasBottomSlot = Boolean(bottomSlot)
 
   useEffect(() => {
@@ -243,6 +269,11 @@ export function CommunityAppShell({
     }
     const deduped = [trimmed, ...recentSearches.filter(q => q !== trimmed)].slice(0, 6)
     persistRecentSearches(deduped)
+    const directTarget = parseDirectJumpToken(trimmed)
+    if (directTarget && onDirectJump) {
+      onDirectJump(directTarget)
+      return
+    }
     onSearchSubmit?.(trimmed)
   }
 
@@ -260,6 +291,20 @@ export function CommunityAppShell({
 
   const searchGroups = useMemo<readonly AutocompleteSuggestionGroup[]>(() => {
     const groups: AutocompleteSuggestionGroup[] = []
+    const liveDirect = parseDirectJumpToken(searchValue)
+    if (liveDirect) {
+      groups.push({
+        id: 'direct-jump',
+        label: t('search.directJumpGroup'),
+        items: [
+          {
+            id: `direct-${liveDirect.ref}`,
+            value: liveDirect.ref,
+            leading: <ExternalLink size={14} style={{ color: 'var(--dkf-accent-text)' }} />,
+          },
+        ],
+      })
+    }
     if (recentSearches.length > 0) {
       groups.push({
         id: 'recent',
@@ -298,7 +343,7 @@ export function CommunityAppShell({
       })
     }
     return groups
-  }, [browsingPrefs.hideTrending, handleClearSearchHistory, persistRecentSearches, recentSearches, t])
+  }, [browsingPrefs.hideTrending, handleClearSearchHistory, persistRecentSearches, recentSearches, searchValue, t])
 
   const localeMenuItems = useMemo<readonly MenuEntry[]>(
     () => [
@@ -429,6 +474,21 @@ export function CommunityAppShell({
             },
             children: <BrandLogo />,
           })}
+
+          <div className="dkf-shell-stage-switch">
+            <Segmented<ShellStageMode>
+              size="sm"
+              variant="soft"
+              ariaLabel={t('stage.switcherLabel')}
+              value={effectiveStageMode}
+              onValueChange={handleStageSwitch}
+              testId="shell-stage-segmented"
+              options={[
+                { id: 'media', label: t('stage.modeMedia'), icon: <Film size={14} /> },
+                { id: 'community', label: t('stage.modeCommunity'), icon: <MessageCircle size={14} /> },
+              ]}
+            />
+          </div>
 
           <div
             className="dkf-shell-search"

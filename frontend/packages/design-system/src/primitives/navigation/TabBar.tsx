@@ -154,17 +154,25 @@ export function TabBar<T extends string = string>({
   useEffect(() => {
     if (!railRef.current) return
     let active = true
+    let rafId = 0
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        if (active) measure()
+      })
+    }
     const ro =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleMeasure) : null
     ro?.observe(railRef.current)
     for (const el of Object.values(itemRefs.current)) {
       if (el) ro?.observe(el)
     }
     void document.fonts?.ready?.then(() => {
-      if (active) measure()
+      if (active) scheduleMeasure()
     })
     return () => {
       active = false
+      cancelAnimationFrame(rafId)
       ro?.disconnect()
     }
   }, [items, measure])

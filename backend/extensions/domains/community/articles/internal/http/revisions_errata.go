@@ -9,7 +9,6 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/diff"
@@ -23,12 +22,12 @@ const (
 
 func (h Handlers) listRevisions(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	if articleID == "" {
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	if articleRef == "" {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
 	}
-	art, err := h.Store.GetArticle(r.Context(), articleID)
+	art, err := h.Store.GetArticle(r.Context(), articleRef)
 	if errors.Is(err, api.ErrNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
@@ -46,7 +45,7 @@ func (h Handlers) listRevisions(w http.ResponseWriter, r *http.Request, viewer *
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_pagination", errs...)
 		return
 	}
-	revs, total, err := h.Store.ListRevisions(r.Context(), articleID, pg.Page, pg.PageSize)
+	revs, total, err := h.Store.ListRevisions(r.Context(), art.ArticleID, pg.Page, pg.PageSize)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 		return
@@ -67,14 +66,14 @@ func (h Handlers) listRevisions(w http.ResponseWriter, r *http.Request, viewer *
 
 func (h Handlers) getRevision(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
 	revNum, err := strconv.Atoi(strings.TrimSpace(r.PathValue("revision")))
 	if err != nil || revNum <= 0 {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_revision")
 		return
 	}
 
-	art, err := h.Store.GetArticle(r.Context(), articleID)
+	art, err := h.Store.GetArticle(r.Context(), articleRef)
 	if errors.Is(err, api.ErrNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
@@ -87,7 +86,7 @@ func (h Handlers) getRevision(w http.ResponseWriter, r *http.Request, viewer *ac
 		return
 	}
 
-	rev, err := h.Store.GetRevision(r.Context(), articleID, revNum)
+	rev, err := h.Store.GetRevision(r.Context(), art.ArticleID, revNum)
 	if errors.Is(err, api.ErrRevisionNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.revision_not_found")
 		return
@@ -101,7 +100,7 @@ func (h Handlers) getRevision(w http.ResponseWriter, r *http.Request, viewer *ac
 
 func (h Handlers) diffRevisions(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
 	fromRevNum, err1 := strconv.Atoi(strings.TrimSpace(r.PathValue("fromRev")))
 	toRevNum, err2 := strconv.Atoi(strings.TrimSpace(r.PathValue("toRev")))
 	if err1 != nil || err2 != nil || fromRevNum <= 0 || toRevNum <= 0 {
@@ -109,7 +108,7 @@ func (h Handlers) diffRevisions(w http.ResponseWriter, r *http.Request, viewer *
 		return
 	}
 
-	art, err := h.Store.GetArticle(r.Context(), articleID)
+	art, err := h.Store.GetArticle(r.Context(), articleRef)
 	if errors.Is(err, api.ErrNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
@@ -122,7 +121,7 @@ func (h Handlers) diffRevisions(w http.ResponseWriter, r *http.Request, viewer *
 		return
 	}
 
-	fromRev, err := h.Store.GetRevision(r.Context(), articleID, fromRevNum)
+	fromRev, err := h.Store.GetRevision(r.Context(), art.ArticleID, fromRevNum)
 	if errors.Is(err, api.ErrRevisionNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.revision_not_found")
 		return
@@ -132,7 +131,7 @@ func (h Handlers) diffRevisions(w http.ResponseWriter, r *http.Request, viewer *
 		return
 	}
 
-	toRev, err := h.Store.GetRevision(r.Context(), articleID, toRevNum)
+	toRev, err := h.Store.GetRevision(r.Context(), art.ArticleID, toRevNum)
 	if errors.Is(err, api.ErrRevisionNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.revision_not_found")
 		return
@@ -144,7 +143,7 @@ func (h Handlers) diffRevisions(w http.ResponseWriter, r *http.Request, viewer *
 
 	res := diff.Compare(fromRev.Title, fromRev.Summary, fromRev.Markdown, toRev.Title, toRev.Summary, toRev.Markdown)
 	h.Responder.OK(w, r, RevisionDiffDTO{
-		ArticleID:      articleID,
+		ArticleID:      art.ArticleID,
 		FromRevision:   fromRevNum,
 		ToRevision:     toRevNum,
 		TitleChanged:   res.TitleChanged,
@@ -163,8 +162,8 @@ func (h Handlers) createErrata(w http.ResponseWriter, r *http.Request, p access.
 	}
 	defer release()
 
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	art, err := h.Store.GetArticle(r.Context(), articleID)
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	art, err := h.Store.GetArticle(r.Context(), articleRef)
 	if errors.Is(err, api.ErrNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
@@ -182,6 +181,7 @@ func (h Handlers) createErrata(w http.ResponseWriter, r *http.Request, p access.
 		return
 	}
 
+	blockID := strings.TrimSpace(in.BlockID)
 	paraHash := strings.TrimSpace(in.ParagraphHash)
 	orig := strings.TrimSpace(in.OriginalExcerpt)
 	sugg := strings.TrimSpace(in.SuggestedExcerpt)
@@ -195,6 +195,27 @@ func (h Handlers) createErrata(w http.ResponseWriter, r *http.Request, p access.
 		return
 	}
 
+	if blockID != "" {
+		matched := false
+		for _, blk := range art.ASTBlocks {
+			if blk.ID == blockID {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			for _, anchor := range art.Paragraphs {
+				if anchor.BlockID == blockID {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_paragraph_hash")
+			return
+		}
+	}
 	if paraHash != "" {
 		matched := false
 		for _, anchor := range art.Paragraphs {
@@ -210,15 +231,16 @@ func (h Handlers) createErrata(w http.ResponseWriter, r *http.Request, p access.
 	}
 
 	saved, err := h.Store.CreateErrata(r.Context(), api.CreateErrataInput{
-		ArticleID:         articleID,
+		ArticleID:         art.ArticleID,
 		RevisionNumber:    art.CurrentRevision,
 		ProposerAccountID: p.AccountID,
 		ProposerUID:       p.UID,
+		BlockID:           blockID,
 		ParagraphHash:     paraHash,
 		OriginalExcerpt:   orig,
 		SuggestedExcerpt:  sugg,
 		Reason:            reason,
-		Now:               clock.Now(h.Clock).UnixMilli(),
+		Now:               h.nowMillis(),
 	})
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
@@ -231,8 +253,8 @@ func (h Handlers) createErrata(w http.ResponseWriter, r *http.Request, p access.
 
 func (h Handlers) listErrata(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
-	art, err := h.Store.GetArticle(r.Context(), articleID)
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
+	art, err := h.Store.GetArticle(r.Context(), articleRef)
 	if errors.Is(err, api.ErrNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
@@ -263,7 +285,7 @@ func (h Handlers) listErrata(w http.ResponseWriter, r *http.Request, viewer *acc
 	}
 	isAuthor := viewerAccountID != "" && viewerAccountID == art.AuthorAccountID
 
-	rows, total, err := h.Store.ListErrata(r.Context(), articleID, viewerAccountID, isAuthor, status, pg.Page, pg.PageSize)
+	rows, total, err := h.Store.ListErrata(r.Context(), art.ArticleID, viewerAccountID, isAuthor, status, pg.Page, pg.PageSize)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 		return
@@ -290,7 +312,7 @@ func (h Handlers) listErrata(w http.ResponseWriter, r *http.Request, viewer *acc
 
 func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
 	errataID := strings.TrimSpace(r.PathValue("errataId"))
 
 	var in AcceptErrataRequest
@@ -304,7 +326,7 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 		return
 	}
 
-	art, err := h.Store.GetArticle(r.Context(), articleID)
+	art, err := h.Store.GetArticle(r.Context(), articleRef)
 	if errors.Is(err, api.ErrNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
 		return
@@ -318,7 +340,7 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 		return
 	}
 
-	errata, err := h.Store.GetErrata(r.Context(), articleID, errataID)
+	errata, err := h.Store.GetErrata(r.Context(), art.ArticleID, errataID)
 	if errors.Is(err, api.ErrErrataNotFound) {
 		h.writeErr(w, r, http.StatusNotFound, "articles.errata_not_found")
 		return
@@ -338,20 +360,21 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 	}
 
 	acceptIn := api.AcceptErrataInput{
-		ArticleID:        articleID,
+		ArticleID:        art.ArticleID,
 		ErrataID:         errataID,
 		ActorAccountID:   p.AccountID,
 		ReviewNote:       reviewNote,
 		ChangeSummary:    changeSummary,
 		ApplyReplacement: applyReplacement,
-		Now:              clock.Now(h.Clock).UnixMilli(),
+		Now:              h.nowMillis(),
 	}
 
 	if applyReplacement {
-		updatedContent, applyErr := h.processor().ApplyErrata(
+		updatedContent, applyErr := h.processor().ApplyErrataByAnchor(
 			art.Format,
 			art.Markdown,
 			art.ASTBlocks,
+			errata.BlockID,
 			errata.ParagraphHash,
 			errata.OriginalExcerpt,
 			errata.SuggestedExcerpt,
@@ -364,7 +387,7 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 			h.writeRichtextError(w, r, applyErr)
 			return
 		}
-		if errStatus, errCode, details := h.verifyEmbeds(r.Context(), p.AccountID, articleID, updatedContent.EmbeddedRefs); errCode != "" {
+		if errStatus, errCode, details := h.verifyEmbeds(r.Context(), p.AccountID, art.ArticleID, updatedContent.EmbeddedRefs); errCode != "" {
 			h.writeErr(w, r, errStatus, errCode, details...)
 			return
 		}
@@ -376,8 +399,11 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 		acceptIn.NewReadingTime = updatedContent.ReadingTimeSeconds
 		acceptIn.NewTOC = updatedContent.TOC
 		acceptIn.NewParagraphs = updatedContent.Paragraphs
+		acceptIn.NewPaywallBlockID = updatedContent.PaywallAfterBlockID
 		acceptIn.NewEmbeddedRefs = updatedContent.EmbeddedRefs
 		acceptIn.NewImageKeys = updatedContent.ImageKeys
+		acceptIn.NewHasMath = updatedContent.HasMath
+		acceptIn.NewHasCode = updatedContent.HasCode
 	}
 
 	savedErrata, savedArticle, savedRev, err := h.Store.AcceptErrata(r.Context(), acceptIn)
@@ -402,11 +428,8 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 		return
 	}
 
-	cards := h.fetchProfileMap(r.Context(), []string{savedArticle.AuthorAccountID, savedErrata.ProposerAccountID})
-	disclosures := h.fetchDisclosures(r.Context(), []string{savedArticle.ArticleID})
-	authorCard, hasAuthor := cards[savedArticle.AuthorAccountID]
+	cards := h.fetchProfileMap(r.Context(), []string{savedErrata.ProposerAccountID})
 	propCard, hasProp := cards[savedErrata.ProposerAccountID]
-	embeds := h.hydrateEmbeds(r.Context(), p.AccountID, savedArticle.EmbeddedRefs)
 
 	var revDTO *RevisionDetailDTO
 	if savedRev != nil {
@@ -415,14 +438,14 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 	}
 	h.Responder.OK(w, r, AcceptErrataResponseDTO{
 		Errata:   toErrataDTO(savedErrata, toAuthorCard(propCard, hasProp)),
-		Article:  toArticleDetail(savedArticle, toAuthorCard(authorCard, hasAuthor), embeds, disclosures["article:"+savedArticle.ArticleID]),
+		Article:  h.buildArticleDetailDTO(r.Context(), savedArticle, p.AccountID, true, nil),
 		Revision: revDTO,
 	})
 }
 
 func (h Handlers) rejectErrata(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	articleID := strings.TrimSpace(r.PathValue("articleId"))
+	articleRef := strings.TrimSpace(r.PathValue("articleId"))
 	errataID := strings.TrimSpace(r.PathValue("errataId"))
 
 	var in RejectErrataRequest
@@ -435,12 +458,22 @@ func (h Handlers) rejectErrata(w http.ResponseWriter, r *http.Request, p access.
 		return
 	}
 
+	art, err := h.Store.GetArticle(r.Context(), articleRef)
+	if errors.Is(err, api.ErrNotFound) {
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+		return
+	}
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+		return
+	}
+
 	saved, err := h.Store.RejectErrata(r.Context(), api.RejectErrataInput{
-		ArticleID:      articleID,
+		ArticleID:      art.ArticleID,
 		ErrataID:       errataID,
 		ActorAccountID: p.AccountID,
 		ReviewNote:     reviewNote,
-		Now:            clock.Now(h.Clock).UnixMilli(),
+		Now:            h.nowMillis(),
 	})
 	switch {
 	case errors.Is(err, api.ErrNotFound):

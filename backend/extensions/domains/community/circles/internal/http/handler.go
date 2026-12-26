@@ -17,6 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/contentfilter"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
@@ -105,9 +106,27 @@ type TagResolver interface {
 	BatchCardsLocalized(ctx context.Context, ids []int64, locales []string) (map[int64]ResolvedTagCard, error)
 }
 
+// ArticleBoard structurally matches articles.circle-board@1 so unified circle-mounted
+// rich documents live in domains.articles while legacy circle-posts endpoints remain 100% compatible.
+type ArticleBoard interface {
+	CreateCirclePost(ctx context.Context, in domain.CircleBoardCreateInput) (domain.CircleBoardPost, error)
+	GetCirclePost(ctx context.Context, postID string) (domain.CircleBoardPost, bool, error)
+	ListCirclePosts(ctx context.Context, q domain.CircleBoardListQuery) ([]domain.CircleBoardPost, int64, error)
+	ListCircleEssence(ctx context.Context, q domain.CircleBoardListQuery) (domain.CircleBoardEssenceResult, error)
+	UpdateCirclePost(ctx context.Context, in domain.CircleBoardUpdateInput) (domain.CircleBoardPost, bool, error)
+	DeleteCirclePostByAuthor(ctx context.Context, postID, actorAccountID string, now int64) (bool, error)
+	BumpCirclePost(ctx context.Context, postID string, replyDelta, repliedAt int64, hotGravity float64) (domain.CircleBoardPost, bool, error)
+	SetCirclePostPinned(ctx context.Context, postID string, pinned bool, actorAccountID string, actorUID int64, reason string, now int64) (domain.CircleBoardPost, bool, error)
+	SetCirclePostEssence(ctx context.Context, postID string, essence bool, category, actorAccountID string, actorUID int64, reason string, now int64) (domain.CircleBoardPost, bool, error)
+	SetCirclePostLocked(ctx context.Context, postID string, locked bool, actorAccountID string, actorUID int64, reason string, now int64) (domain.CircleBoardPost, bool, error)
+	EjectCirclePostByModerator(ctx context.Context, postID, actorAccountID string, actorUID int64, reason string, now int64) (bool, error)
+	ResolveCommentTarget(ctx context.Context, postRef, viewerAccountID, unlockToken string) (content.ResolvedTarget, bool, error)
+}
+
 // Handlers binds all HTTP routes owned by domains.circles.
 type Handlers struct {
 	Store         api.Store
+	ArticleBoard  ArticleBoard
 	Guard         Guard
 	Responder     transport.Responder
 	RuntimeCfg    runtimecfg.Reader

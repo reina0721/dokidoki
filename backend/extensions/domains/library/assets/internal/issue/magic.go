@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 )
@@ -96,9 +97,61 @@ func matchesMagicBytesCategory(header []byte, category, declaredContentType stri
 		return isValidVideoHeader(header)
 	case "audio":
 		return isValidAudioHeader(header)
+	case "attachment":
+		return IsSafeAttachmentMagicHeader(header)
 	default:
 		return true
 	}
+}
+
+// IsSafeAttachmentMagicHeader verifies that an uploaded document/archive attachment
+// begins with a whitelisted non-executable file signature (PDF, ZIP/EPUB, 7z, GZIP, TAR,
+// or clean UTF-8 text/JSON/CSV/Markdown) and never carries PE/ELF/Mach-O/shebang binaries
+// or active HTML/SVG/script polyglots.
+func IsSafeAttachmentMagicHeader(h []byte) bool {
+	if len(h) == 0 || containsActiveContentPolyglot(h) {
+		return false
+	}
+	// Reject Windows PE/MZ, Linux ELF, Mach-O / Java class, and Unix shebang scripts.
+	if (len(h) >= 2 && h[0] == 'M' && h[1] == 'Z') ||
+		bytes.HasPrefix(h, []byte{0x7F, 'E', 'L', 'F'}) ||
+		bytes.HasPrefix(h, []byte{0xFE, 0xED, 0xFA, 0xCE}) ||
+		bytes.HasPrefix(h, []byte{0xFE, 0xED, 0xFA, 0xCF}) ||
+		bytes.HasPrefix(h, []byte{0xCE, 0xFA, 0xED, 0xFE}) ||
+		bytes.HasPrefix(h, []byte{0xCF, 0xFA, 0xED, 0xFE}) ||
+		bytes.HasPrefix(h, []byte{0xCA, 0xFE, 0xBA, 0xBE}) ||
+		bytes.HasPrefix(h, []byte("#!")) {
+		return false
+	}
+	// PDF (%PDF-)
+	if bytes.HasPrefix(h, []byte("%PDF-")) {
+		return true
+	}
+	// ZIP / EPUB (PK\x03\x04 or empty archive PK\x05\x06)
+	if bytes.HasPrefix(h, []byte("PK\x03\x04")) || bytes.HasPrefix(h, []byte("PK\x05\x06")) {
+		return true
+	}
+	// 7-Zip
+	if bytes.HasPrefix(h, []byte{'7', 'z', 0xBC, 0xAF, 0x27, 0x1C}) {
+		return true
+	}
+	// GZIP
+	if len(h) >= 2 && h[0] == 0x1F && h[1] == 0x8B {
+		return true
+	}
+	// POSIX TAR ("ustar" at byte offset 257)
+	if len(h) >= 262 && bytes.Equal(h[257:262], []byte("ustar")) {
+		return true
+	}
+	// Safe UTF-8 plain text / Markdown / JSON / CSV (no NUL bytes; allow trailing multi-byte UTF-8 boundary at 512B clip).
+	if bytes.IndexByte(h, 0x00) >= 0 {
+		return false
+	}
+	check := h
+	for len(check) > 0 && len(h)-len(check) < utf8.UTFMax && !utf8.Valid(check) {
+		check = check[:len(check)-1]
+	}
+	return len(check) > 0 && utf8.Valid(check)
 }
 
 func isValidImageHeader(h []byte, declaredMIME string, allowTIFF bool) bool {

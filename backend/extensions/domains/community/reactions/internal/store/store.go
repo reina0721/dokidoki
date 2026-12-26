@@ -67,6 +67,11 @@ type DefaultVideoFavoriter interface {
 	AddVideoToDefault(ctx context.Context, ownerAccountID string, ownerUID int64, videoRef string, now int64) (favoriteID int64, added bool, err error)
 }
 
+// DefaultItemFavoriter is an optional polymorphic extension satisfied by favorites.default-video@1.0.0.
+type DefaultItemFavoriter interface {
+	AddItemToDefault(ctx context.Context, ownerAccountID string, ownerUID int64, targetType, targetRef string, now int64) (favoriteID int64, added bool, err error)
+}
+
 // CoinTransferInput structurally matches growth.coins@1.0.0 without cross-leaf imports.
 type CoinTransferInput = domain.CoinTransferInput
 

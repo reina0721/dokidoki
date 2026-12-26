@@ -11,7 +11,7 @@ export interface RippleOptions {
    * Controls where `.dkf-ripple-layer` paints relative to children of the ripple surface:
    * - `'underlay'` (default, `z-index: 1`): sits above the host's own background and below crisp text/icons.
    * - `'overlay'` (`z-index: 3`): shimmers over opaque media children (`<svg>`, `<img>`, `<CoverSceneArt>`)
-   *   while staying beneath interactive sub-actions/badges (`z-index: 4`) and inset selection rings (`z-index: 5`).
+   *   while staying beneath crisp typography, interactive sub-actions/badges (`z-index: 4`), and inset selection rings (`z-index: 5`).
    */
   readonly layer?: RippleLayer
 }
@@ -63,6 +63,8 @@ interface DelegatedPointerSession {
   readonly centered: boolean
   readonly layer: RippleLayer
   readonly pointerType: string
+  readonly downX: number
+  readonly downY: number
   pendingTouchTimer: ReturnType<typeof setTimeout> | null
   pendingTouchOrigin: { x: number; y: number } | null
   spawned: boolean
@@ -335,6 +337,8 @@ export function ensureDocumentRippleDelegation(doc?: Document): void {
         centered,
         layer: layerMode,
         pointerType,
+        downX: event.clientX,
+        downY: event.clientY,
         pendingTouchTimer: null,
         pendingTouchOrigin: null,
         spawned: false,
@@ -395,8 +399,11 @@ export function ensureDocumentRippleDelegation(doc?: Document): void {
       if (!session || session.pointerType === 'touch') return
       const related = event.relatedTarget as Node | null
       if (related && session.host.contains(related)) return
-      // WebKit can emit synthetic pointerout (relatedTarget=null) when prepending the ripple layer
-      // or scaling the pressed surface; ignore if the pointer is still geometrically inside the host.
+      // Ignore synthetic pointerout emitted when prepending/appending the ripple layer
+      // or when a hover-lifted card/button (-6px / -2px) sinks down under a stationary cursor on press.
+      if (Math.hypot(event.clientX - session.downX, event.clientY - session.downY) <= 4) {
+        return
+      }
       const rect = session.host.getBoundingClientRect()
       if (
         rect.width > 0 &&
@@ -504,12 +511,12 @@ export function attachRipple(host: HTMLElement, options: RippleOptions = {}): ()
  */
 export function useRippleRef<T extends HTMLElement = HTMLElement>(options: RippleOptions = {}) {
   const ref = useRef<T | null>(null)
-  const { disabled, tone, centered } = options
+  const { disabled, tone, centered, layer } = options
 
   useEffect(() => {
     if (!ref.current) return
-    return attachRipple(ref.current, { disabled, tone, centered })
-  }, [centered, disabled, tone])
+    return attachRipple(ref.current, { disabled, tone, centered, layer })
+  }, [centered, disabled, layer, tone])
 
   return ref
 }

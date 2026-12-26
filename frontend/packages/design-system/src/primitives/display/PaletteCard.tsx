@@ -24,10 +24,12 @@ export function PaletteCard({
   isCustom = false,
   tabIndex,
   className,
+  style,
   ...rest
 }: PaletteCardProps) {
   const softTint = mixOklabHex(accentHex, '#ffffff', 0.84)
   const midTint = mixOklabHex(accentHex, '#ffffff', 0.62)
+  const pressedWaveTint = hexWithAlpha(mixOklabHex(accentHex, '#000000', 0.045), 0.24)
 
   return (
     <button
@@ -38,6 +40,10 @@ export function PaletteCard({
       tabIndex={tabIndex ?? (selected ? 0 : -1)}
       aria-checked={selected}
       className={['dkf-palette-card', className].filter(Boolean).join(' ')}
+      style={{
+        ['--dkf-ripple-tinted' as string]: pressedWaveTint,
+        ...style,
+      }}
       {...rest}
     >
       <div

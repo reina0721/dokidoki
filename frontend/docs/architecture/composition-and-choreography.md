@@ -30,8 +30,9 @@
 社区内容涵盖视频、多图插画集、专栏长文与音频合成器工程等多类媒介，`ThumbCard` 通过复合插槽与细腻的焦点礼让兼顾丰富体裁与清晰交互：
 
 - **复合插槽与多体裁扩展**：`ThumbCard` 支持 `video`（时长与断点续播条 `resumeProgress`）、`illustration`（图集页数 `pageCount`）、`article`（阅读耗时 `readTimeText`）与 `audio`（无损规格与时长 `audioSpecText`）四类媒介体裁，由封面舞台、角标槽、右上快捷动作、正文摘要、标签组与底部创作者/互动指标按需拼装，无需在单一组件上堆砌繁琐的互斥布尔分支。
-- **主动作热区铺满（Stretched Primary Action）与无障碍平级结构**：外层采用语义 `<article>` 容器（不在含子按钮的卡片外层挂 `role="button"` 或外层 `<button>`，避免屏幕阅读器压平内部控件或引发键盘双重抢焦）；主标题内的触发按钮（挂载 `data-dkf-ripple-passthrough="true"` 将整卡水波纹委托给媒体覆盖层）通过 `::after` 伪元素铺满整卡点击热区，多行省略裁切收敛在内部 `.dkf-thumb-card__title-clamp` 节点以防裁切伪元素热区；右上角收藏按钮、创作者入口与更多菜单作为平级兄弟节点抬高局部 `z-index`（`>= 4`），独立响应点击与键盘 `Tab` 漫游。
+- **主动作热区铺满（Stretched Primary Action）与无障碍平级结构**：外层采用语义 `<article>` 容器（不在含子按钮的卡片外层挂 `role="button"` 或外层 `<button>`，避免屏幕阅读器压平内部控件或引发键盘双重抢焦）；主标题内的链接或按钮触发器（统一挂载 `data-dkf-ripple-passthrough="true"` 将整卡水波纹委托给外层 `<article>` 的 `overlay` 波纹层）通过 `::after` 伪元素铺满整卡点击热区，多行省略裁切收敛在内部 `.dkf-thumb-card__title-clamp` 节点（`z-index: 4`）以防裁切伪元素热区并保持文字锐利高于 `z-index: 3` 水波纹；右上角收藏按钮、创作者胶囊入口（`ThumbCardCreatorAction`）与更多菜单作为平级兄弟节点抬高局部 `z-index`（`>= 4`），各自拥有独立局部波纹并支持键盘 `Tab` 漫游。
 - **融白轻浮与创作者子区域焦点礼让（Focus Deference）**：作品卡在静息态零边框融于纯白画布；细指针悬停整卡时轻盈上浮 `-6px`，浮现柔白底面、银灰空气柔影（`--dkf-shadow-card-hover`）并将主标题点亮为主题色（`--dkf-accent-text`）；当指针进一步移入卡片内的创作者头像/昵称等独立子交互区域时，主标题自动礼让退回常规墨水色，让用户一眼看清“此时点击将访问创作者而非打开主作品”。
+- **专栏与圈内讨论卡片（`EditorialPostCard`）的双子热区礼让与富文档编排**：面向不强绑 `16:9` 封面的技术推导、考据长文与圈内快帖，`EditorialPostCard` 复用同一语义 `<article>` + 主标题 `::after` 整卡热区架构，并对所属圈子跳转胶囊、主创/联合主创署名胶囊及右上收藏按钮同时启用多子热区焦点礼让；顶栏 `视听 ⇄ 社区` 双舞台分段器在不膨胀五图标悬浮 Dock 的前提下统领视听流与社区专栏/圈子广场，配合 20 秒圈内快帖抽屉经 `ResilientStoragePort` 一键无损升舱至全屏双模（结构化块 ⇄ Extended GFM Markdown）写作台。
 
 ## 五语种字族路由、社区温度与局部钳制封面氛围
 

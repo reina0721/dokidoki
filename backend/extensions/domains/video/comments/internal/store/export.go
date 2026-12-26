@@ -48,7 +48,10 @@ func ExportAccountData(ctx context.Context, st datastore.Store, accountID string
 		Text             string            `json:"text"`
 		Images           []string          `json:"images,omitempty"`
 		StickerID        string            `json:"stickerId,omitempty"`
+		BlockID          string            `json:"blockId,omitempty"`
 		ParagraphHash    string            `json:"paragraphHash,omitempty"`
+		QuoteExcerpt     string            `json:"quoteExcerpt,omitempty"`
+		Sage             bool              `json:"sage,omitempty"`
 		ModerationStatus string            `json:"moderationStatus"`
 		Tombstoned       bool              `json:"tombstoned,omitempty"`
 		Upvotes          int64             `json:"upvotes"`
@@ -77,7 +80,10 @@ func ExportAccountData(ctx context.Context, st datastore.Store, accountID string
 			Text:             d.Text,
 			Images:           d.Images,
 			StickerID:        d.StickerID,
+			BlockID:          d.BlockID,
 			ParagraphHash:    d.ParagraphHash,
+			QuoteExcerpt:     d.QuoteExcerpt,
+			Sage:             d.Sage,
 			ModerationStatus: effectiveModerationStatus(d.ModerationStatus),
 			Tombstoned:       d.Tombstoned,
 			Upvotes:          d.Upvotes,
